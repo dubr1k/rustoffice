@@ -1,0 +1,26 @@
+[package]
+name = "ro-writer"
+description = "Модель текстового документа: абзацы, стили, операции и выделение"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-charts.workspace = true
+ro-comments.workspace = true
+ro-difference.workspace = true
+ro-equations.workspace = true
+ro-figures.workspace = true
+ro-i18n.workspace = true
+ro-macros.workspace = true
+ro-properties.workspace = true
+ro-protection.workspace = true
+ro-session.workspace = true
+ro-shapes.workspace = true
+ro-text.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "ro-odp"
+description = "Презентации OpenDocument"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-chart-book.workspace = true
+ro-codecs.workspace = true
+ro-comments.workspace = true
+ro-i18n.workspace = true
+ro-odf.workspace = true
+ro-odf-chart.workspace = true
+ro-shapes.workspace = true
+ro-slides.workspace = true
+
+[lints]
+workspace = true

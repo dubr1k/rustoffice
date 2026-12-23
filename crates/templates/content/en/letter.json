@@ -1,0 +1,55 @@
+{
+  "blocks": [
+    {
+      "text": "Company name",
+      "bold": true
+    },
+    {
+      "text": "Address, phone, email"
+    },
+    {
+      "text": ""
+    },
+    {
+      "text": "Date: ",
+      "align": "end"
+    },
+    {
+      "text": ""
+    },
+    {
+      "text": "Recipient name, title"
+    },
+    {
+      "text": "Recipient company"
+    },
+    {
+      "text": ""
+    },
+    {
+      "text": "Subject of the letter",
+      "bold": true
+    },
+    {
+      "text": "Dear recipient,"
+    },
+    {
+      "text": "Say in the first paragraph why you are writing and what decision you need."
+    },
+    {
+      "text": "Add the facts needed for the decision: dates, amounts, terms."
+    },
+    {
+      "text": "Name the next step and the date you expect an answer by."
+    },
+    {
+      "text": ""
+    },
+    {
+      "text": "Kind regards,"
+    },
+    {
+      "text": "Name, title"
+    }
+  ]
+}

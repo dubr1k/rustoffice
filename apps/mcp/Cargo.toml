@@ -1,0 +1,29 @@
+[package]
+name = "ro-mcp"
+description = "Сервер rustoffice-mcp: документы для агентов по протоколу MCP через stdio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "rustoffice-mcp"
+path = "src/main.rs"
+
+[dependencies]
+ro-agent-access.workspace = true
+ro-arguments.workspace = true
+ro-codecs.workspace = true
+ro-commands.workspace = true
+ro-host.workspace = true
+ro-i18n.workspace = true
+ro-tasks.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ro-contract-check.workspace = true
+
+[lints]
+workspace = true

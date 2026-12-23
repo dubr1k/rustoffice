@@ -1,0 +1,91 @@
+//! Высоты строк или блоков длинного документа. Невидимые оцениваются, а
+//! точная высота записывается, когда элемент впервые показан.
+
+use std::ops::Range;
+
+#[derive(Default)]
+pub(crate) struct Stack {
+    heights: Vec<f32>,
+    is_exact: Vec<bool>,
+    /// Верхний край каждого элемента и общий низ последним.
+    tops: Vec<f32>,
+}
+
+impl Stack {
+    pub fn len(&self) -> usize {
+        self.heights.len()
+    }
+
+    /// Заменяет элементы диапазона новыми с примерной высотой.
+    pub fn splice(&mut self, range: Range<usize>, estimates: impl Iterator<Item = f32>) {
+        let start = range.start;
+        let old = self.heights.len() - range.len();
+        self.heights.splice(range.clone(), estimates);
+        let added = self.heights.len() - old;
+        self.is_exact
+            .splice(range, std::iter::repeat_n(false, added));
+        self.rebuild(start);
+    }
+
+    /// `true`, если высота изменилась и место следующих элементов другое.
+    pub fn measure(&mut self, index: usize, height: f32) -> bool {
+        let is_same = (self.heights[index] - height).abs() < 0.5;
+        self.is_exact[index] = true;
+        if is_same {
+            return false;
+        }
+        self.heights[index] = height;
+        self.rebuild(index);
+        true
+    }
+
+    pub fn top(&self, index: usize) -> f32 {
+        self.tops.get(index).copied().unwrap_or(0.0)
+    }
+
+    pub fn total(&self) -> f32 {
+        self.tops.last().copied().unwrap_or(0.0)
+    }
+
+    /// Элемент на этой высоте, первый или последний за краями.
+    pub fn at(&self, y: f32) -> usize {
+        let after = self.tops.partition_point(|top| *top <= y);
+        after.saturating_sub(1).min(self.len().saturating_sub(1))
+    }
+
+    pub fn visible(&self, from: f32, to: f32) -> Range<usize> {
+        match self.len() {
+            0 => 0..0,
+            _ => self.at(from)..self.at(to) + 1,
+        }
+    }
+
+    fn rebuild(&mut self, from: usize) {
+        self.tops.resize(self.heights.len() + 1, 0.0);
+        let mut top = self.tops[from];
+        for index in from..self.heights.len() {
+            self.tops[index] = top;
+            top += self.heights[index];
+        }
+        self.tops[self.heights.len()] = top;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn places_follow_measured_heights() {
+        let mut stack = Stack::default();
+        stack.splice(0..0, [10.0; 4].into_iter());
+        assert_eq!((stack.total(), stack.at(25.0)), (40.0, 2));
+        assert!(stack.measure(1, 30.0));
+        assert!(!stack.measure(1, 30.2));
+        assert_eq!((stack.top(2), stack.at(25.0)), (40.0, 1));
+        stack.splice(1..3, [5.0].into_iter());
+        assert_eq!((stack.len(), stack.total()), (3, 25.0));
+        assert_eq!(stack.visible(-5.0, 1000.0), 0..3);
+        assert_eq!(Stack::default().visible(0.0, 10.0), 0..0);
+    }
+}

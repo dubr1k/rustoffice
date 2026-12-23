@@ -1,0 +1,22 @@
+[package]
+name = "ro-manuscript-docx"
+description = "Текстовый документ целиком в DOCX и обратно"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-codecs.workspace = true
+ro-i18n.workspace = true
+ro-manuscript.workspace = true
+ro-math-format.workspace = true
+ro-opc.workspace = true
+ro-properties-format.workspace = true
+
+[dev-dependencies]
+ro-properties.workspace = true
+
+[lints]
+workspace = true

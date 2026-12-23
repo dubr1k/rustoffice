@@ -1,0 +1,258 @@
+use ro_calc::{Cell, CellKey, Range, Value};
+use ro_sheets::charts::ChartChange;
+use ro_sheets::{
+    PivotEdit, PivotId, PivotPlace, PivotSource, PivotSpec, PivotTotal, PivotValueSpec, Selection,
+    SlicerEdit, TableEdit,
+};
+
+use crate::support::{Opened, Parts, open, part};
+
+fn fill(opened: &mut Opened) {
+    let rows = [
+        ["Город", "Год", "Сумма"],
+        ["Тверь", "2025", "10"],
+        ["Псков", "2025", "20"],
+        ["Тверь", "2026", "30"],
+    ];
+    for (row, values) in rows.into_iter().enumerate() {
+        for (column, value) in ["H", "I", "J"].into_iter().zip(values) {
+            opened.enter(&format!("Данные!{column}{}", row + 1), value);
+        }
+    }
+}
+
+fn create(opened: &mut Opened) -> PivotId {
+    let book = opened.session.model();
+    let sheet = book.first_sheet().unwrap();
+    let source = PivotSource::Cells {
+        sheet,
+        range: Range::parse("H1:J4").unwrap(),
+    };
+    create_from(opened, source)
+}
+
+fn create_from(opened: &mut Opened, source: PivotSource) -> PivotId {
+    let book = opened.session.model();
+    let sheet = book.first_sheet().unwrap();
+    let spec = PivotSpec {
+        name: Some("По городам".into()),
+        rows: vec!["Город".into()],
+        columns: vec!["Год".into()],
+        values: vec![PivotValueSpec {
+            field: "Сумма".into(),
+            total: Some(PivotTotal::Sum),
+            ..PivotValueSpec::default()
+        }],
+        ..PivotSpec::default()
+    };
+    let place = PivotPlace::Cell(CellKey::new(sheet, Cell::parse("L3").unwrap()));
+    let edit = book.add_pivot(source, place, &spec).unwrap();
+    opened.session.commit(edit).unwrap();
+    let (_, own) = opened.session.model().pivots().next().unwrap();
+    own.id
+}
+
+#[test]
+fn a_pivot_table_is_created_refreshed_and_removed() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    create(&mut opened);
+    // Псков, Тверь и общий итог под двумя строками заголовков.
+    assert_eq!(opened.value("Данные!M5"), Value::Number(20.0));
+    assert_eq!(opened.value("Данные!N6"), Value::Number(30.0));
+    assert_eq!(opened.value("Данные!O7"), Value::Number(60.0));
+    let formula = "=GETPIVOTDATA(\"Сумма\";L3;\"Город\";\"Тверь\")";
+    opened.enter("Данные!Q1", formula);
+    assert_eq!(opened.value("Данные!Q1"), Value::Number(40.0));
+
+    let (package, mut again) = opened.save();
+    let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+    assert!(xml.contains("<location ref=\"L3:O7\""), "{xml}");
+    let main = part(&package, "xl/workbook.xml");
+    assert!(main.contains("<pivotCaches>"), "{main}");
+    let records = part(&package, "xl/pivotCache/pivotCacheRecords1.xml");
+    assert!(records.contains("count=\"3\""), "{records}");
+
+    again.enter("Данные!J2", "15");
+    let id = again.session.model().pivots().next().unwrap().1.id;
+    let edit = again.session.model().edit_pivot(id, &[PivotEdit::Refresh]);
+    again.session.commit(edit.unwrap()).unwrap();
+    assert_eq!(again.value("Данные!O7"), Value::Number(65.0));
+    let (_, third) = again.save();
+    assert_eq!(third.value("Данные!O7"), Value::Number(65.0));
+
+    let mut third = third;
+    let id = third.session.model().pivots().next().unwrap().1.id;
+    let edit = third.session.model().remove_pivot(id).unwrap();
+    third.session.commit(edit).unwrap();
+    let (package, _) = third.save();
+    assert!(!package.contains("xl/pivotCache/pivotCacheDefinition1.xml"));
+    let main = part(&package, "xl/workbook.xml");
+    assert!(!main.contains("pivotCaches"), "{main}");
+}
+
+#[test]
+fn a_pivot_table_outlives_the_table_it_was_built_on() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let book = opened.session.model();
+    let cell = Cell::parse("H1").unwrap();
+    let selection = Selection {
+        sheet: book.first_sheet().unwrap(),
+        active: cell,
+        anchor: cell,
+    };
+    let edit = book.add_table(&selection, Some("Продажи"), Some(true), None);
+    opened.session.commit(edit.unwrap()).unwrap();
+    create_from(&mut opened, PivotSource::Table("Продажи".into()));
+    let (package, mut again) = opened.save();
+    let cache = "xl/pivotCache/pivotCacheDefinition1.xml";
+    assert!(part(&package, cache).contains("<worksheetSource name=\"Продажи\"/>"));
+
+    let book = again.session.model();
+    let edit = book.edit_table("Продажи", &TableEdit::ToRange).unwrap();
+    again.session.commit(edit).unwrap();
+    let (package, last) = again.save();
+    let xml = part(&package, cache);
+    let source = "<worksheetSource ref=\"H1:J4\" sheet=\"Данные\"/>";
+    assert!(xml.contains(source), "{xml}");
+    assert_eq!(last.value("Данные!O7"), Value::Number(60.0));
+}
+
+#[test]
+fn a_pivot_chart_follows_its_table() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let book = opened.session.model();
+    let sheet = book.first_sheet().unwrap();
+    let source = (sheet, Range::parse("L3").unwrap());
+    let edit = book.insert_chart(source, None, &ChartChange::default(), None);
+    opened.session.commit(edit.unwrap()).unwrap();
+    let series = |opened: &Opened| {
+        let own = opened.session.model().charts_on(sheet).last().unwrap();
+        let titles = own.chart.series.iter().map(|own| own.title());
+        (own.pivot, titles.collect::<Vec<_>>())
+    };
+    let years = vec!["2025".to_owned(), "2026".to_owned()];
+    assert_eq!(series(&opened), (Some(id), years));
+
+    let axes = PivotEdit::Axes {
+        rows: vec![1, 0],
+        columns: Vec::new(),
+        pages: Vec::new(),
+    };
+    let edit = opened.session.model().edit_pivot(id, &[axes]).unwrap();
+    opened.session.commit(edit).unwrap();
+    let own = opened.session.model().charts_on(sheet).last().unwrap();
+    // Строки групп и общий итог на диаграмму не попадают.
+    assert_eq!(own.chart.series[0].values.points.len(), 3);
+    assert_eq!(own.chart.series[0].categories.points[0], "2025 - Псков");
+
+    let (package, mut again) = opened.save();
+    let xml = part(&package, "xl/charts/chart2.xml");
+    assert!(xml.contains("]Данные!По городам</c:name>"), "{xml}");
+    let id = again.session.model().pivots().next().unwrap().1.id;
+    let edit = again.session.model().remove_pivot(id).unwrap();
+    again.session.commit(edit).unwrap();
+    let (package, last) = again.save();
+    assert!(!part(&package, "xl/charts/chart2.xml").contains("pivotSource"));
+    let own = last.session.model().charts_on(sheet).last().unwrap();
+    assert_eq!(own.chart.series[0].values.points[0], Some(20.0));
+}
+
+#[test]
+fn cells_of_a_pivot_table_are_not_typed_over() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    create(&mut opened);
+    let book = opened.session.model();
+    let key = CellKey::new(book.first_sheet().unwrap(), Cell::parse("M5").unwrap());
+    let edit = book.set_value(key, Value::Number(1.0));
+    assert!(opened.session.commit(edit).is_err());
+}
+
+#[test]
+fn a_slicer_filters_its_pivot_table_and_survives_saving() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let edit = opened.session.model().add_slicer(id, 1, None).unwrap();
+    opened.session.commit(edit).unwrap();
+    let state = |opened: &Opened| {
+        let book = opened.session.model();
+        let (_, own) = book.slicers().next().unwrap();
+        let items = book.slicer_items(own).into_iter();
+        (own.id, items.map(|item| item.is_on).collect::<Vec<_>>())
+    };
+    let (slicer, shown) = state(&opened);
+    assert_eq!(shown, [true, true]);
+    let book = opened.session.model();
+    let own = book.slicer(slicer).unwrap().1;
+    let last = book.slicer_items(own).pop().unwrap().value;
+    let edit = book.edit_slicer(slicer, &SlicerEdit::Pick(vec![last]));
+    opened.session.commit(edit.unwrap()).unwrap();
+    // Остался один год: Тверь и общий итог.
+    assert_eq!(opened.value("Данные!M5"), Value::Number(30.0));
+
+    let (package, mut again) = opened.save();
+    let xml = part(&package, "xl/slicers/slicer1.xml");
+    assert!(xml.contains("caption=\"Год\""), "{xml}");
+    assert!(package.contains("xl/slicerCaches/slicerCache1.xml"));
+    let (slicer, shown) = state(&again);
+    assert_eq!(shown, [false, true]);
+
+    let edit = again
+        .session
+        .model()
+        .edit_slicer(slicer, &SlicerEdit::Remove);
+    again.session.commit(edit.unwrap()).unwrap();
+    let (package, last) = again.save();
+    assert!(!package.contains("xl/slicers/slicer1.xml"));
+    assert!(!package.contains("xl/slicerCaches/slicerCache1.xml"));
+    assert_eq!(last.session.model().slicers().count(), 0);
+}
+
+#[test]
+fn pivot_index_uses_filtered_totals_and_keeps_number_format() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let book = opened.session.model();
+    let mut values = book.pivots().next().unwrap().1.values.clone();
+    values[0].show = ro_sheets::PivotShow::Index;
+    let edit = book.edit_pivot(id, &[PivotEdit::Values(values)]).unwrap();
+    opened.session.commit(edit).unwrap();
+    // Псков: 20 × 60 / (20 × 30). Пустое пересечение остаётся пустым.
+    assert_eq!(opened.value("Данные!M5"), Value::Number(2.0));
+    assert_eq!(opened.value("Данные!N5"), Value::Blank);
+    assert_eq!(opened.value("Данные!M6"), Value::Number(0.5));
+    assert_eq!(opened.value("Данные!O7"), Value::Number(1.0));
+    let (package, mut again) = opened.save();
+    let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+    assert!(xml.contains("showDataAs=\"index\""));
+    assert!(!xml.contains("numFmtId=\"10\""));
+    let book = again.session.model();
+    let pivot = book.pivots().next().unwrap().1;
+    assert_eq!(pivot.values[0].show, ro_sheets::PivotShow::Index);
+    let edit = book.add_slicer(pivot.id, 1, None).unwrap();
+    again.session.commit(edit).unwrap();
+    let book = again.session.model();
+    let slicer = book.slicers().next().unwrap().1;
+    let last = book.slicer_items(slicer).pop().unwrap().value;
+    let edit = book
+        .edit_slicer(slicer.id, &SlicerEdit::Pick(vec![last]))
+        .unwrap();
+    again.session.commit(edit).unwrap();
+    let (_, mut filtered) = again.save();
+    assert_eq!(filtered.value("Данные!M5"), Value::Number(1.0));
+    filtered.enter("Данные!J4", "0");
+    let book = filtered.session.model();
+    let pivot = book.pivots().next().unwrap().1;
+    let edit = book.edit_pivot(pivot.id, &[PivotEdit::Refresh]).unwrap();
+    filtered.session.commit(edit).unwrap();
+    assert_eq!(
+        filtered.value("Данные!M5"),
+        Value::Error(ro_calc::ErrorKind::Div0)
+    );
+}

@@ -1,0 +1,8 @@
+# Программы для Windows связываются со средой выполнения C статически.
+# Иначе им нужен VCRUNTIME140.dll из распространяемого пакета Visual C++,
+# которого нет в чистой Windows 11: запуск падал с кодом 0xC0000135.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

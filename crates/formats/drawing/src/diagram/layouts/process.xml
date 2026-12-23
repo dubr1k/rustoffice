@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<dgm:layoutDef xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" uniqueId="urn:rustoffice:diagram:process">
+  <dgm:title val=""/>
+  <dgm:desc val=""/>
+  <dgm:catLst><dgm:cat type="process" pri="1000"/></dgm:catLst>
+  <dgm:sampData useDef="1"><dgm:dataModel><dgm:ptLst/><dgm:bg/><dgm:whole/></dgm:dataModel></dgm:sampData>
+  <dgm:styleData useDef="1"><dgm:dataModel><dgm:ptLst/><dgm:bg/><dgm:whole/></dgm:dataModel></dgm:styleData>
+  <dgm:clrData useDef="1"><dgm:dataModel><dgm:ptLst/><dgm:bg/><dgm:whole/></dgm:dataModel></dgm:clrData>
+  <dgm:layoutNode name="process">
+    <dgm:varLst><dgm:dir/><dgm:resizeHandles val="exact"/></dgm:varLst>
+    <dgm:choose name="direction">
+      <dgm:if name="forward" func="var" arg="dir" op="equ" val="norm"><dgm:alg type="lin"/></dgm:if>
+      <dgm:else name="backward"><dgm:alg type="lin"><dgm:param type="linDir" val="fromR"/></dgm:alg></dgm:else>
+    </dgm:choose>
+    <dgm:shape xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:blip=""><dgm:adjLst/></dgm:shape>
+    <dgm:presOf/>
+    <dgm:constrLst>
+      <dgm:constr type="w" for="ch" forName="node" refType="w"/>
+      <dgm:constr type="h" for="ch" forName="node" refType="w" refFor="ch" refForName="node" fact="0.6"/>
+      <dgm:constr type="w" for="ch" forName="arrow" refType="w" refFor="ch" refForName="node" fact="0.4"/>
+      <dgm:constr type="primFontSz" for="ch" forName="node" op="equ" val="40"/>
+    </dgm:constrLst>
+    <dgm:ruleLst/>
+    <dgm:forEach name="nodes" axis="ch" ptType="node">
+      <dgm:layoutNode name="node" styleLbl="node1">
+        <dgm:varLst><dgm:bulletEnabled val="1"/></dgm:varLst>
+        <dgm:alg type="tx"/>
+        <dgm:shape type="roundRect" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:blip=""><dgm:adjLst/></dgm:shape>
+        <dgm:presOf axis="desOrSelf" ptType="node"/>
+        <dgm:constrLst>
+          <dgm:constr type="lMarg" refType="primFontSz" fact="0.3"/>
+          <dgm:constr type="rMarg" refType="primFontSz" fact="0.3"/>
+          <dgm:constr type="tMarg" refType="primFontSz" fact="0.3"/>
+          <dgm:constr type="bMarg" refType="primFontSz" fact="0.3"/>
+        </dgm:constrLst>
+        <dgm:ruleLst><dgm:rule type="primFontSz" val="5" fact="NaN" max="NaN"/></dgm:ruleLst>
+      </dgm:layoutNode>
+      <dgm:forEach name="arrows" axis="followSib" ptType="sibTrans" cnt="1">
+        <dgm:layoutNode name="arrow" styleLbl="sibTrans2D1">
+          <dgm:alg type="conn"><dgm:param type="begPts" val="auto"/><dgm:param type="endPts" val="auto"/></dgm:alg>
+          <dgm:shape type="conn" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:blip=""><dgm:adjLst/></dgm:shape>
+          <dgm:presOf axis="self"/>
+          <dgm:constrLst>
+            <dgm:constr type="h" refType="w" fact="0.62"/>
+            <dgm:constr type="connDist"/>
+            <dgm:constr type="begPad" refType="connDist" fact="0.22"/>
+            <dgm:constr type="endPad" refType="connDist" fact="0.22"/>
+          </dgm:constrLst>
+          <dgm:ruleLst/>
+        </dgm:layoutNode>
+      </dgm:forEach>
+    </dgm:forEach>
+  </dgm:layoutNode>
+</dgm:layoutDef>

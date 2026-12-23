@@ -1,0 +1,23 @@
+[package]
+name = "ro-automation"
+description = "Объектные модели Excel, Word и PowerPoint для макросов VBA поверх общих операций"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-basic.workspace = true
+ro-calc.workspace = true
+ro-commands.workspace = true
+ro-documents.workspace = true
+ro-i18n.workspace = true
+ro-macros.workspace = true
+ro-session.workspace = true
+ro-sheets.workspace = true
+ro-slides.workspace = true
+ro-writer.workspace = true
+
+[lints]
+workspace = true

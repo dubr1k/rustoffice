@@ -1,0 +1,229 @@
+//! Поля операций со сводными таблицами.
+
+use ro_sheets::{PivotForm, PivotShow, PivotTotal};
+use serde::{Deserialize, Serialize};
+
+/// Функция итога.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PivotFunction {
+    Sum,
+    Count,
+    Average,
+    Max,
+    Min,
+    Product,
+    CountNumbers,
+    Deviation,
+    DeviationAll,
+    Variance,
+    VarianceAll,
+}
+
+pub(crate) const FUNCTIONS: &[&str] = &[
+    "sum",
+    "count",
+    "average",
+    "max",
+    "min",
+    "product",
+    "count_numbers",
+    "deviation",
+    "deviation_all",
+    "variance",
+    "variance_all",
+];
+
+impl PivotFunction {
+    const ALL: [(Self, PivotTotal); 11] = [
+        (Self::Sum, PivotTotal::Sum),
+        (Self::Count, PivotTotal::Count),
+        (Self::Average, PivotTotal::Average),
+        (Self::Max, PivotTotal::Max),
+        (Self::Min, PivotTotal::Min),
+        (Self::Product, PivotTotal::Product),
+        (Self::CountNumbers, PivotTotal::Numbers),
+        (Self::Deviation, PivotTotal::Deviation),
+        (Self::DeviationAll, PivotTotal::DeviationAll),
+        (Self::Variance, PivotTotal::Variance),
+        (Self::VarianceAll, PivotTotal::VarianceAll),
+    ];
+
+    pub(crate) fn total(self) -> PivotTotal {
+        let mut all = Self::ALL.into_iter();
+        let found = all.find(|(own, _)| *own == self);
+        found.map(|(_, total)| total).unwrap_or_default()
+    }
+
+    /// Имя итога в запросе и ответе.
+    pub(crate) fn name(total: PivotTotal) -> &'static str {
+        let place = Self::ALL.iter().position(|(_, own)| *own == total);
+        place
+            .and_then(|place| FUNCTIONS.get(place))
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+/// Что показывать вместо итога.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PivotShare {
+    Value,
+    PercentOfTotal,
+    PercentOfColumn,
+    PercentOfRow,
+    Index,
+}
+
+pub(crate) const SHARES: &[&str] = &[
+    "value",
+    "percent_of_total",
+    "percent_of_column",
+    "percent_of_row",
+    "index",
+];
+
+impl PivotShare {
+    pub(crate) fn show(self) -> PivotShow {
+        match self {
+            Self::Value => PivotShow::Value,
+            Self::PercentOfTotal => PivotShow::PercentOfTotal,
+            Self::PercentOfColumn => PivotShow::PercentOfColumn,
+            Self::PercentOfRow => PivotShow::PercentOfRow,
+            Self::Index => PivotShow::Index,
+        }
+    }
+
+    pub(crate) fn name(show: PivotShow) -> &'static str {
+        match show {
+            PivotShow::Value => "value",
+            PivotShow::PercentOfTotal => "percent_of_total",
+            PivotShow::PercentOfColumn => "percent_of_column",
+            PivotShow::PercentOfRow => "percent_of_row",
+            PivotShow::Index => "index",
+        }
+    }
+}
+
+/// Значение сводной. Без функции числа складываются, остальное считается.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PivotMeasure {
+    /// Заголовок столбца источника.
+    pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<PivotFunction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<PivotShare>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number_format: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PivotLayout {
+    Compact,
+    Outline,
+    Tabular,
+}
+
+pub(crate) const LAYOUTS: &[&str] = &["compact", "outline", "tabular"];
+
+impl PivotLayout {
+    pub(crate) fn form(self) -> PivotForm {
+        match self {
+            Self::Compact => PivotForm::Compact,
+            Self::Outline => PivotForm::Outline,
+            Self::Tabular => PivotForm::Tabular,
+        }
+    }
+
+    pub(crate) fn name(form: PivotForm) -> &'static str {
+        match form {
+            PivotForm::Compact => "compact",
+            PivotForm::Outline => "outline",
+            PivotForm::Tabular => "tabular",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PivotSort {
+    Ascending,
+    Descending,
+    /// Порядок, который задан в файле.
+    Manual,
+}
+
+pub(crate) const SORTS: &[&str] = &["ascending", "descending", "manual"];
+
+/// Новая сводная.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PivotFields {
+    /// Таблица Excel или диапазон с заголовками.
+    pub at: String,
+    /// Левая верхняя ячейка. Без неё создаётся новый лист.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filters: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<PivotMeasure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<PivotLayout>,
+}
+
+/// Правка сводной. Не указанное остаётся прежним.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PivotSettings {
+    /// Имя сводной или ячейка в ней.
+    pub at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<Vec<PivotMeasure>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<PivotLayout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_totals: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_totals: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// Поле, к которому относятся настройки ниже.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// Скрытые значения поля целиком, пустой список показывает все.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Vec<String>>,
+    /// Свёрнутые группы поля целиком.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<PivotSort>,
+    /// Имя значения, по итогам которого стоят группы.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtotal: Option<bool>,
+}

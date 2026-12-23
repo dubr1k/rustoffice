@@ -1,0 +1,19 @@
+[package]
+name = "ro-latex-manuscript"
+description = "Сборка исходника LaTeX в текстовый документ"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-codecs.workspace = true
+ro-equations.workspace = true
+ro-i18n.workspace = true
+ro-latex.workspace = true
+ro-manuscript.workspace = true
+ro-properties.workspace = true
+
+[lints]
+workspace = true

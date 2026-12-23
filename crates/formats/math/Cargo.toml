@@ -1,0 +1,16 @@
+[package]
+name = "ro-math-format"
+description = "Уравнения в разметке OMML и MathML"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-codecs.workspace = true
+ro-equations.workspace = true
+ro-opc.workspace = true
+
+[lints]
+workspace = true

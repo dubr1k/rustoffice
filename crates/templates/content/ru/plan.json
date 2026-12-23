@@ -1,0 +1,275 @@
+{
+  "edits": [
+    {
+      "op": "rename_sheet",
+      "at": "Лист1",
+      "name": "План"
+    },
+    {
+      "op": "set_cells",
+      "at": "План!A1",
+      "values": [
+        [
+          "План работ"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "План!A2",
+      "values": [
+        [
+          "Готово:",
+          "=СЧЁТЕСЛИ(F5:F24;\"Готова\")",
+          "Осталось:",
+          "=СЧЁТЕСЛИ(A5:A24;\"?*\")-B2"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "План!A4",
+      "values": [
+        [
+          "Задача",
+          "Ответственный",
+          "Начало",
+          "Рабочих дней",
+          "Окончание",
+          "Состояние"
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C5:D5)<2;\"\";РАБДЕНЬ(C5;D5-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C6:D6)<2;\"\";РАБДЕНЬ(C6;D6-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C7:D7)<2;\"\";РАБДЕНЬ(C7;D7-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C8:D8)<2;\"\";РАБДЕНЬ(C8;D8-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C9:D9)<2;\"\";РАБДЕНЬ(C9;D9-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C10:D10)<2;\"\";РАБДЕНЬ(C10;D10-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C11:D11)<2;\"\";РАБДЕНЬ(C11;D11-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C12:D12)<2;\"\";РАБДЕНЬ(C12;D12-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C13:D13)<2;\"\";РАБДЕНЬ(C13;D13-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C14:D14)<2;\"\";РАБДЕНЬ(C14;D14-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C15:D15)<2;\"\";РАБДЕНЬ(C15;D15-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C16:D16)<2;\"\";РАБДЕНЬ(C16;D16-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C17:D17)<2;\"\";РАБДЕНЬ(C17;D17-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C18:D18)<2;\"\";РАБДЕНЬ(C18;D18-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C19:D19)<2;\"\";РАБДЕНЬ(C19;D19-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C20:D20)<2;\"\";РАБДЕНЬ(C20;D20-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C21:D21)<2;\"\";РАБДЕНЬ(C21;D21-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C22:D22)<2;\"\";РАБДЕНЬ(C22;D22-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C23:D23)<2;\"\";РАБДЕНЬ(C23;D23-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=ЕСЛИ(СЧЁТ(C24:D24)<2;\"\";РАБДЕНЬ(C24;D24-1))",
+          null
+        ]
+      ]
+    },
+    {
+      "op": "format",
+      "at": "План!A1",
+      "bold": true,
+      "size": 18
+    },
+    {
+      "op": "format",
+      "at": "План!A4:F4",
+      "bold": true,
+      "fill": "#E6F1F7",
+      "wrap": true
+    },
+    {
+      "op": "set_borders",
+      "at": "План!A4:F24",
+      "sides": "all",
+      "line": "thin",
+      "color": "#C5CDD5"
+    },
+    {
+      "op": "format",
+      "at": "План!C5:C24",
+      "number_format": "dd.mm.yyyy"
+    },
+    {
+      "op": "format",
+      "at": "План!E5:E24",
+      "number_format": "dd.mm.yyyy"
+    },
+    {
+      "op": "set_validation",
+      "at": "План!F5:F24",
+      "allow": "list",
+      "items": [
+        "Не начата",
+        "В работе",
+        "Готова"
+      ],
+      "error": "Выберите состояние из списка"
+    },
+    {
+      "op": "conditional_format",
+      "at": "План!F5:F24",
+      "when": "equal",
+      "value": "Готова",
+      "fill": "#E3F1E5",
+      "color": "#1F6B2E"
+    },
+    {
+      "op": "set_size",
+      "at": "План!A:A",
+      "width": 230
+    },
+    {
+      "op": "set_size",
+      "at": "План!B:F",
+      "width": 95
+    },
+    {
+      "op": "freeze_panes",
+      "at": "План",
+      "rows": 4
+    },
+    {
+      "op": "set_print",
+      "at": "План",
+      "orientation": "landscape",
+      "fit_wide": 1,
+      "repeat_rows": "4:4"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+[package]
+name = "ro-lettering"
+description = "Строки и контуры букв надписи встроенным шрифтом"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+epaint_default_fonts.workspace = true
+skrifa.workspace = true
+
+[lints]
+workspace = true

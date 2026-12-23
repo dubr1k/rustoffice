@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ru</string>
+    <key>CFBundleLocalizations</key>
+    <array><string>ru</string><string>en</string></array>
+    <key>CFBundleName</key>
+    <string>RustOffice</string>
+    <key>CFBundleDisplayName</key>
+    <string>RustOffice</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>by dubr1k</string>
+    <key>CFBundleIdentifier</key>
+    <string>ru.dubr1k.rustoffice</string>
+    <key>CFBundleExecutable</key>
+    <string>rustoffice-desktop</string>
+    <key>CFBundleIconFile</key>
+    <string>RustOffice.icns</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.2</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Микрофон нужен, когда вы записываете показ слайдов с голосом. Запись остаётся на этом компьютере.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>RustOffice document</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>org.openxmlformats.wordprocessingml.document</string>
+                <string>org.openxmlformats.wordprocessingml.document.macroenabled</string>
+                <string>org.openxmlformats.wordprocessingml.template</string>
+                <string>org.openxmlformats.wordprocessingml.template.macroenabled</string>
+                <string>org.openxmlformats.spreadsheetml.sheet</string>
+                <string>org.openxmlformats.spreadsheetml.sheet.macroenabled</string>
+                <string>org.openxmlformats.spreadsheetml.template</string>
+                <string>org.openxmlformats.spreadsheetml.template.macroenabled</string>
+                <string>org.openxmlformats.presentationml.presentation</string>
+                <string>org.openxmlformats.presentationml.presentation.macroenabled</string>
+                <string>org.openxmlformats.presentationml.template</string>
+                <string>org.openxmlformats.presentationml.template.macroenabled</string>
+                <string>org.openxmlformats.presentationml.slideshow</string>
+                <string>org.openxmlformats.presentationml.slideshow.macroenabled</string>
+                <string>net.daringfireball.markdown</string>
+                <string>public.plain-text</string>
+                <string>public.source-code</string>
+                <string>com.adobe.pdf</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>LaTeX source</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>tex</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Import into RustOffice</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.microsoft.word.doc</string>
+                <string>com.microsoft.word.dot</string>
+                <string>com.microsoft.excel.xls</string>
+                <string>com.microsoft.excel.xlt</string>
+                <string>com.microsoft.excel.sheet.binary.macroenabled</string>
+                <string>com.microsoft.powerpoint.ppt</string>
+                <string>com.microsoft.powerpoint.pot</string>
+                <string>com.microsoft.powerpoint.pps</string>
+                <string>org.oasis-open.opendocument.text</string>
+                <string>org.oasis-open.opendocument.text-template</string>
+                <string>org.oasis-open.opendocument.spreadsheet</string>
+                <string>org.oasis-open.opendocument.spreadsheet-template</string>
+                <string>org.oasis-open.opendocument.presentation</string>
+                <string>org.oasis-open.opendocument.presentation-template</string>
+                <string>public.rtf</string>
+                <string>public.comma-separated-values-text</string>
+                <string>public.tab-separated-values-text</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

@@ -1,0 +1,13 @@
+[package]
+name = "ro-grid"
+description = "Видимая часть большой сетки ячеек"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

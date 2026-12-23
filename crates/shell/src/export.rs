@@ -1,0 +1,131 @@
+//! Запись готовых файлов рядом с открытым документом: части страниц PDF и
+//! экспорта. Сам документ не меняется.
+
+use std::path::{Path, PathBuf};
+
+use ro_documents::OpenDocument;
+use ro_i18n::{Language, Localize, tr};
+use ro_storage::{Fingerprint, StorageError, Stored, read, replace_from, write_copy, write_new};
+
+use crate::Tab;
+
+/// Снимок документа, страницы которого записываются.
+pub struct PageExport {
+    document: OpenDocument,
+    origin: Option<PathBuf>,
+}
+
+impl PageExport {
+    pub fn new(tab: &Tab) -> Self {
+        Self {
+            document: tab.document.clone(),
+            origin: tab.source.as_ref().map(|source| source.path.clone()),
+        }
+    }
+
+    pub fn count(&self) -> usize {
+        match &self.document {
+            OpenDocument::Pdf(opened) => opened.session.model().pages.len(),
+            _ => 0,
+        }
+    }
+
+    /// Записывает страницы в файл, который выбрал пользователь. Замену
+    /// существующего он уже подтвердил в системном окне.
+    pub fn write(&self, pages: &[usize], path: &Path, language: Language) -> Result<(), String> {
+        let bytes = self.bytes(pages, language)?;
+        store(path, &bytes, self.origin.as_deref(), language)
+    }
+
+    /// Записывает копию без содержимого, отмеченного к удалению.
+    pub fn write_redacted(&self, path: &Path, language: Language) -> Result<(), String> {
+        let mut document = self.document.clone();
+        if let OpenDocument::Pdf(opened) = &mut document {
+            let edit = opened.session.model().apply_redactions();
+            let result = edit.and_then(|edit| opened.session.commit(edit));
+            result.map_err(|error| error.localize(language))?;
+        }
+        let bytes = document.write().map_err(|error| error.localize(language))?;
+        store(path, &bytes, self.origin.as_deref(), language)
+    }
+
+    /// Имена файлов для разделения: по одному на страницу. Ошибка, если хотя
+    /// бы один уже существует: тогда не записывается ничего.
+    pub fn names(
+        &self,
+        folder: &Path,
+        stem: &str,
+        language: Language,
+    ) -> Result<Vec<PathBuf>, String> {
+        let width = self.count().to_string().len();
+        let names = (1..=self.count()).map(|number| {
+            let name = format!("{stem}-{number:0width$}.pdf");
+            folder.join(name)
+        });
+        let names: Vec<PathBuf> = names.collect();
+        let mut taken = names.iter();
+        match taken.find(|path| std::fs::symlink_metadata(path).is_ok()) {
+            Some(path) => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                Err(tr!(
+                    language,
+                    "в папке уже есть «{name}», выберите другую",
+                    "the folder already has “{name}”, choose another one"
+                ))
+            }
+            None => Ok(names),
+        }
+    }
+
+    /// Записывает одну страницу в новый файл.
+    pub fn write_page(&self, page: usize, path: &Path, language: Language) -> Result<(), String> {
+        let bytes = self.bytes(&[page], language)?;
+        let stored = create(path, &bytes, self.origin.as_deref());
+        stored.map(drop).map_err(|error| error.localize(language))
+    }
+
+    fn bytes(&self, pages: &[usize], language: Language) -> Result<Vec<u8>, String> {
+        let mut document = self.document.clone();
+        if let OpenDocument::Pdf(opened) = &mut document {
+            let edit = opened.session.model().keep_pages(pages);
+            let result = edit.and_then(|edit| opened.session.commit(edit));
+            result.map_err(|error| error.localize(language))?;
+        }
+        let bytes = document.write();
+        bytes.map_err(|error| error.localize(language))
+    }
+}
+
+/// Записывает готовый файл в выбранное место. Замену существующего уже
+/// подтвердили в системном окне, но сам открытый документ `origin` не
+/// заменяется никогда.
+pub fn store(
+    path: &Path,
+    bytes: &[u8],
+    origin: Option<&Path>,
+    language: Language,
+) -> Result<(), String> {
+    let real = std::fs::canonicalize(path).ok();
+    if origin.is_some() && real.as_deref() == origin {
+        return Err(language
+            .pick(
+                "это открытый документ, выберите другой файл",
+                "this is the open document, choose another file",
+            )
+            .to_owned());
+    }
+    let stored = match read(path, u64::MAX) {
+        Ok(known) => replace_from(path, bytes, &Fingerprint::of(&known), origin),
+        Err(_) => create(path, bytes, origin),
+    };
+    stored.map(drop).map_err(|error| error.localize(language))
+}
+
+/// Записывает новый файл. В Windows он получает отметку документа о загрузке
+/// из интернета.
+pub fn create(path: &Path, bytes: &[u8], origin: Option<&Path>) -> Result<Stored, StorageError> {
+    match origin {
+        Some(origin) => write_copy(path, bytes, origin),
+        None => write_new(path, bytes),
+    }
+}

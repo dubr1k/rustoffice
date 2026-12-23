@@ -1,0 +1,241 @@
+//! Таблицы.
+
+use ro_codecs::xml::NodeId;
+use ro_manuscript::{Align, Block, Cell, MAX_DEPTH, Merge, Row, Table, VerticalAlign};
+use ro_odf::units::{color, percent, twips};
+
+use super::{Place, Reader, look};
+
+/// Столбцов у таблицы Word не больше 63, строк — сколько поместится в файл.
+const MAX_COLUMNS: usize = 63;
+const MAX_ROWS: usize = 32_767;
+/// Ширина текста A4 с обычными полями: доли столбцов считаются от неё.
+const USUAL_WIDTH: i32 = 9638;
+
+struct Grid {
+    table: Table,
+    /// Сколько ещё строк занимает ячейка сверху в каждом столбце.
+    pending: Vec<usize>,
+    padding: Option<[i32; 4]>,
+}
+
+impl Reader<'_> {
+    pub(super) fn table(&mut self, place: Place<'_>, node: NodeId, blocks: &mut Vec<Block>) {
+        if place.depth > MAX_DEPTH {
+            return;
+        }
+        let part = place.part;
+        let sheet = &self.file.styles;
+        let name = part.attribute(node, "table:style-name");
+        let own = sheet.look(place.scope, "table", name.as_deref());
+        let length = |name: &str| own.get("table", name).and_then(twips);
+        let mut grid = Grid {
+            table: Table {
+                align: own.get("table", "table:align").and_then(look::align),
+                indent: length("fo:margin-left").unwrap_or_default(),
+                ..Table::default()
+            },
+            pending: Vec::new(),
+            padding: None,
+        };
+        // Отступ слева у таблицы по центру или по правому краю не действует.
+        if matches!(grid.table.align, Some(Align::Center | Align::End)) {
+            grid.table.indent = 0;
+        }
+        let whole = length("style:width").unwrap_or(USUAL_WIDTH);
+        self.widths(place, node, whole, &mut grid.table.widths);
+        self.rows(place, node, false, &mut grid);
+        let mut table = grid.table;
+        table.margins = grid.padding;
+        let columns = table
+            .rows
+            .iter()
+            .map(|row| row.cells.iter().map(|cell| cell.columns).sum())
+            .max()
+            .unwrap_or(0);
+        table.widths.resize(columns, whole / columns.max(1) as i32);
+        if columns > 0 {
+            blocks.push(Block::Table(table));
+        }
+    }
+
+    /// Столбцы могут лежать в группах и в заголовке.
+    fn widths(&self, place: Place<'_>, node: NodeId, whole: i32, widths: &mut Vec<i32>) {
+        let part = place.part;
+        let mut shares = Vec::new();
+        for child in part.descendants(node) {
+            // У вложенных таблиц свои столбцы.
+            if part.is(child, "table:table-row") {
+                break;
+            }
+            if !part.is(child, "table:table-column") {
+                continue;
+            }
+            let name = part.attribute(child, "table:style-name");
+            let own = self
+                .file
+                .styles
+                .look(place.scope, "table-column", name.as_deref());
+            let width = own
+                .get("table-column", "style:column-width")
+                .and_then(twips);
+            let share = own
+                .get("table-column", "style:rel-column-width")
+                .and_then(|text| text.trim_end_matches('*').parse::<f64>().ok());
+            let count = part.number(child, "table:number-columns-repeated");
+            for _ in 0..count.unwrap_or(1).clamp(1, MAX_COLUMNS as i64) {
+                if shares.len() < MAX_COLUMNS {
+                    shares.push((width, share));
+                }
+            }
+        }
+        let total: f64 = shares.iter().filter_map(|(_, share)| *share).sum();
+        let count = shares.len().max(1) as i32;
+        widths.extend(shares.into_iter().map(|(width, share)| {
+            let part = share.map(|share| (f64::from(whole) * share / total.max(1.0)) as i32);
+            width.or(part).unwrap_or(whole / count).max(1)
+        }));
+    }
+
+    fn rows(&mut self, place: Place<'_>, node: NodeId, is_heading: bool, grid: &mut Grid) {
+        let part = place.part;
+        if place.depth > MAX_DEPTH * 2 {
+            return;
+        }
+        for child in part.elements(node) {
+            match part.name(child) {
+                ("table", "table-header-rows") => self.rows(place.inside(), child, true, grid),
+                ("table", "table-rows" | "table-row-group") => {
+                    self.rows(place.inside(), child, is_heading, grid);
+                }
+                ("table", "table-row") => {
+                    let count = part
+                        .number(child, "table:number-rows-repeated")
+                        .unwrap_or(1);
+                    let row = self.row(place, child, is_heading, grid);
+                    for _ in 0..count.clamp(1, 1000) {
+                        if grid.table.rows.len() < MAX_ROWS {
+                            grid.table.rows.push(row.clone());
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn row(&mut self, place: Place<'_>, node: NodeId, is_heading: bool, grid: &mut Grid) -> Row {
+        let part = place.part;
+        let name = part.attribute(node, "table:style-name");
+        let own = self
+            .file
+            .styles
+            .look(place.scope, "table-row", name.as_deref());
+        let height = |name: &str| own.get("table-row", name).and_then(twips);
+        let exact = height("style:row-height").map(|height| (height, true));
+        let mut row = Row {
+            is_heading,
+            height: exact.or_else(|| height("style:min-row-height").map(|height| (height, false))),
+            ..Row::default()
+        };
+        let mut column = 0;
+        let mut skip = 0;
+        for child in part.elements(node) {
+            let is_covered = part.is(child, "table:covered-table-cell");
+            if !is_covered && !part.is(child, "table:table-cell") {
+                continue;
+            }
+            let repeated = part.number(child, "table:number-columns-repeated");
+            for _ in 0..repeated.unwrap_or(1).clamp(1, MAX_COLUMNS as i64) {
+                if column >= MAX_COLUMNS {
+                    break;
+                }
+                if is_covered && skip > 0 {
+                    // Продолжение ячейки слева, оно уже посчитано.
+                    skip -= 1;
+                    column += 1;
+                    continue;
+                }
+                let cell = self.cell(place, child, column, is_covered, grid);
+                column += 1;
+                skip = cell.columns.saturating_sub(1);
+                row.cells.push(cell);
+            }
+        }
+        row
+    }
+
+    fn cell(
+        &mut self,
+        place: Place<'_>,
+        node: NodeId,
+        column: usize,
+        is_covered: bool,
+        grid: &mut Grid,
+    ) -> Cell {
+        let part = place.part;
+        let span = |name: &str| part.number(node, name).unwrap_or(1).max(1) as usize;
+        grid.pending.resize(MAX_COLUMNS + 1, 0);
+        let mut cell = Cell {
+            columns: 1,
+            ..Cell::default()
+        };
+        if is_covered {
+            if grid.pending[column] > 0 {
+                grid.pending[column] -= 1;
+                cell.merge = Merge::Below;
+                cell.columns = self.above(grid, column);
+            }
+            return cell;
+        }
+        cell.columns = span("table:number-columns-spanned").min(MAX_COLUMNS - column);
+        let rows = span("table:number-rows-spanned").min(MAX_ROWS);
+        grid.pending[column] = rows - 1;
+        if rows > 1 {
+            cell.merge = Merge::Start;
+        }
+        let name = part.attribute(node, "table:style-name");
+        let look = self
+            .file
+            .styles
+            .look(place.scope, "table-cell", name.as_deref());
+        if let Some(props) = look.group("table-cell") {
+            cell.edges = look::edges(props);
+            cell.fill = props
+                .get("fo:background-color")
+                .and_then(|text| color(text));
+            cell.align = match props.get("style:vertical-align").map(String::as_str) {
+                Some("middle") => VerticalAlign::Center,
+                Some("bottom") => VerticalAlign::Bottom,
+                _ => VerticalAlign::Top,
+            };
+            let padding = ["top", "right", "bottom", "left"].map(|side| {
+                let own = props.get(&format!("fo:padding-{side}"));
+                let own = own.or_else(|| props.get("fo:padding"));
+                own.and_then(|size| match percent(size) {
+                    Some(_) => None,
+                    None => twips(size),
+                })
+            });
+            // Поля ячеек у таблицы общие, берутся из первой ячейки.
+            if grid.padding.is_none() && padding.iter().any(Option::is_some) {
+                grid.padding = Some(padding.map(Option::unwrap_or_default));
+            }
+        }
+        self.flow(place.inside(), node, &mut cell.blocks);
+        cell
+    }
+
+    /// Ширина ячейки, которая продолжается сверху.
+    fn above(&self, grid: &Grid, column: usize) -> usize {
+        let row = grid.table.rows.last();
+        let mut place = 0;
+        for cell in row.iter().flat_map(|row| &row.cells) {
+            if place == column {
+                return cell.columns;
+            }
+            place += cell.columns;
+        }
+        1
+    }
+}

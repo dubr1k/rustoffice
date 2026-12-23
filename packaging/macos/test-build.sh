@@ -1,0 +1,28 @@
+#!/bin/sh
+# При сборке значка возвращаем ошибку и проверяем очистку рабочего каталога.
+set -eu
+
+here=$(CDPATH='' cd "$(dirname "$0")" && pwd)
+root=$(mktemp -d "${TMPDIR:-/tmp}/rustoffice-test.XXXXXXXX")
+trap 'rm -rf "${root:?}"' EXIT
+trap 'exit 1' HUP INT TERM
+unset RUSTOFFICE_OCR_DATA
+mkdir "$root/bin" "$root/Проверка пакета"
+cat > "$root/bin/iconutil" <<'STUB'
+#!/bin/sh
+exit 76
+STUB
+chmod +x "$root/bin/iconutil"
+out="$root/Проверка пакета/сборка"
+status=0
+PATH="$root/bin:$PATH" sh "$here/build.sh" "$out" >"$root/log" 2>&1 || status=$?
+if [ "$status" -ne 76 ]; then
+    cat "$root/log" >&2
+    printf 'Ожидали ошибку iconutil 76, получили %s\n' "$status" >&2
+    exit 1
+fi
+if ! rmdir "$root/Проверка пакета"; then
+    printf 'После сбоя упаковки остались файлы\n' >&2
+    exit 1
+fi
+printf 'После сбоя пакет и временный каталог отсутствуют\n'

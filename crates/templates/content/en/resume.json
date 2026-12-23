@@ -1,0 +1,56 @@
+{
+  "blocks": [
+    {
+      "text": "Full name",
+      "style": "Title"
+    },
+    {
+      "text": "City, phone, email, portfolio link"
+    },
+    {
+      "text": "Profile",
+      "style": "Heading1"
+    },
+    {
+      "text": "What you do, what you are good at and what job you are looking for."
+    },
+    {
+      "text": "Experience",
+      "style": "Heading1"
+    },
+    {
+      "text": "Title, company, years",
+      "bold": true
+    },
+    {
+      "text": "A result in numbers",
+      "list": "bullets"
+    },
+    {
+      "text": "What you ran and were responsible for",
+      "list": "bullets"
+    },
+    {
+      "text": "Title, company, years",
+      "bold": true
+    },
+    {
+      "text": "A result in numbers",
+      "list": "bullets"
+    },
+    {
+      "text": "Education",
+      "style": "Heading1"
+    },
+    {
+      "text": "School, degree, year"
+    },
+    {
+      "text": "Skills",
+      "style": "Heading1"
+    },
+    {
+      "text": "Languages, software, methods"
+    }
+  ]
+}

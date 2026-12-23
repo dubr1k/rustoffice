@@ -1,0 +1,17 @@
+[package]
+name = "ro-ai-transport"
+description = "Обмен JSON по HTTP с отменой и пределом ответа"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-ai-context.workspace = true
+ro-tasks.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

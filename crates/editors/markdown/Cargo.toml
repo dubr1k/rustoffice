@@ -1,0 +1,21 @@
+[package]
+name = "ro-markdown"
+description = "Разбор Markdown: дерево предпросмотра, заголовки, задачи и ссылки"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-equations.workspace = true
+ro-i18n.workspace = true
+ro-source.workspace = true
+ro-text.workspace = true
+pulldown-cmark.workspace = true
+
+[dev-dependencies]
+ro-session.workspace = true
+
+[lints]
+workspace = true

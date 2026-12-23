@@ -1,0 +1,1056 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use egui::{
+    Align2, Color32, CursorIcon, FontId, Key, PointerButton, Pos2, Response, ScrollArea, Sense,
+    Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+};
+use ro_i18n::{Localize, tr};
+use ro_pdf::{
+    Annotation, AnnotationKind, Body, Document, Field, ImageEdit, Ink, LineEdit, LinkTarget,
+    OcrLayer, Page, PagePlace, PdfSession, Point, Reach, Rect, Selection,
+};
+use ro_session::{DocumentId, Revision};
+use ro_view_kit::{Kit, SCREEN_PER_POINT, rgb};
+
+use crate::content::{self, Content, Typed};
+use crate::form::{Filled, Form, Spot};
+use crate::grip::{self, Grip, Held, Placed};
+use crate::marks::{self, Sheet};
+use crate::pen::{Drawn, Pen};
+use crate::raster::{ImageKey, Job, PdfSource, Raster};
+use crate::stamp::Stamps;
+use crate::travel::{self, Travel};
+
+const GAP: f32 = 14.0;
+
+/// Предложенный распознаванием текст до подтверждения.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Review {
+    pub page: usize,
+    pub layer: OcrLayer,
+    /// Слово, выбранное на странице или в списке.
+    pub word: Option<usize>,
+}
+
+/// Вид одного документа.
+#[derive(Default)]
+pub struct PdfView {
+    /// Где работают другие участники.
+    others: Vec<(ro_pdf::Selection, ro_view_kit::Person)>,
+    /// Результат распознавания, который сейчас проверяют.
+    pub review: Option<Review>,
+    /// Перо. Пока оно есть, указатель рисует, а не выделяет.
+    pub pen: Option<Pen>,
+    /// Правка строк и изображений самой страницы.
+    content: Content,
+    /// Правки содержимого, с которыми нарисованы страницы.
+    edits: Vec<Edits>,
+    /// Отложенное перо помнит цвет и толщину.
+    spare: Option<Pen>,
+    /// Линия, законченная в этом кадре.
+    drawn: Option<Drawn>,
+    raster: Option<Raster>,
+    stamps: Stamps,
+    document: Option<DocumentId>,
+    /// Пометки файлов, с которыми нарисованы страницы.
+    origins: BTreeSet<Mark>,
+    /// Где стояла страница с проверяемым текстом.
+    reviewed: Option<PagePlace>,
+    /// Верхний край каждой страницы при масштабе 1 точка на пункт, без зазоров.
+    tops: Vec<f32>,
+    /// Выбранная пометка, которую тянут.
+    grip: Option<Grip>,
+    /// Новое место пометки, выбранное в этом кадре.
+    placed: Option<Placed>,
+    /// Угол, от которого тянут область.
+    corner: Option<(usize, Point)>,
+    seen: Option<Selection>,
+    current: usize,
+    pub(crate) travel: Travel,
+    /// Ссылка, которую нажали в этом кадре.
+    pressed: Option<LinkTarget>,
+    form: Form,
+    /// Поля, с которыми нарисованы страницы, и правка, после которой их сверяли.
+    fields: (Option<Revision>, Vec<Field>),
+}
+
+/// Страница, на которой стоит пометка файла, её объект и рамка в сотых долях
+/// пункта.
+type Mark = (Option<ImageKey>, (u32, u16), [i32; 4]);
+
+/// Правки строк и изображений одной страницы файла.
+type Edits = (
+    Option<ImageKey>,
+    BTreeMap<usize, LineEdit>,
+    BTreeMap<usize, ImageEdit>,
+);
+
+pub struct PdfShown {
+    /// Область документа. К ней окно привязывает контекстное меню.
+    pub response: Response,
+    /// Нажатая ссылка в сеть или на действие. Переход внутри файла вид
+    /// выполняет сам.
+    pub asked: Option<LinkTarget>,
+    /// Линия пера, которую нужно записать в документ.
+    pub drawn: Option<Drawn>,
+    /// Новая рамка выбранной пометки, строки или изображения.
+    pub placed: Option<Placed>,
+    /// Новый текст строки страницы.
+    pub typed: Option<Typed>,
+    /// Новые значения полей формы.
+    pub filled: Vec<Filled>,
+}
+
+/// Положение страниц на экране.
+#[derive(Clone, Copy)]
+struct Place {
+    origin: Pos2,
+    width: f32,
+    scale: f32,
+}
+
+impl PdfView {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        kit: &Kit,
+        session: &mut PdfSession,
+        zoom: f32,
+        source: &PdfSource,
+    ) -> PdfShown {
+        self.update(ui, session, source);
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, kit.colors.canvas);
+        let id = ui.scope_id().with("pdf");
+        let scale = zoom * SCREEN_PER_POINT;
+        let pages = &session.model().pages;
+        let widest = pages.iter().map(|page| page.width).fold(1.0, f32::max);
+        let total = self.tops.last().copied().unwrap_or(0.0) * scale;
+        let height = total + GAP * (pages.len() as f32 + 1.0);
+        let area = ScrollArea::both().id_salt(id).auto_shrink(false);
+        let shown = area.show_viewport(ui, |ui, viewport| {
+            let size = vec2(widest * scale + 2.0 * GAP, height).max(viewport.size());
+            ui.set_min_size(size);
+            let place = Place {
+                origin: ui.min_rect().min,
+                width: size.x,
+                scale,
+            };
+            let field = egui::Rect::from_min_size(place.origin, size);
+            let response = ui.interact(field, id, Sense::click_and_drag());
+            let view = viewport.translate(place.origin.to_vec2());
+            let visible = self.visible(session.model(), place, view);
+            self.others = kit.people.known(session.guests());
+            self.follow(session, place, view, visible.clone());
+            self.mark_place(session.model(), place, view);
+            if session.model().read_only.is_some() || self.review.is_some() {
+                self.spare = self.pen.take().or(self.spare.take());
+                self.content.is_on = false;
+            }
+            let is_content = self.content.is_on && self.pen.is_none();
+            if !is_content && session.selection().part.is_some() {
+                // Вне правки содержимого выбранная часть страницы не видна.
+                let next = content::chosen(session.selection().page, None);
+                session.select(next);
+                self.seen = Some(next);
+            }
+            match self.pen.is_some() {
+                true => self.write(ui, session, &response, place),
+                false => self.pointer(ui, kit, session, &response, place),
+            }
+            if let Some(LinkTarget::Place(target)) = &self.pressed {
+                let target = target.clone();
+                self.pressed = None;
+                self.go_to(session, &target);
+                ui.ctx().request_repaint();
+            }
+            if response.has_focus() {
+                ro_view_kit::keep_keys(ui, id);
+                let mut pages = session.model().pages[visible.clone()].iter();
+                if !is_content && pages.any(|page| !page.widgets.is_empty()) {
+                    // Tab уходит со страницы к её полям.
+                    let filter = egui::EventFilter {
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: true,
+                        tab: false,
+                    };
+                    ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+                }
+                if is_content {
+                    self.content_keys(ui, session, visible.clone());
+                }
+                self.keys(ui, session, viewport.size());
+            }
+            self.describe(&response, session, kit);
+            self.request(ui, session.model(), place, view, visible.clone());
+            for page in visible {
+                self.page(ui, kit, session, place, page);
+                let is_open = session.model().read_only.is_none();
+                if is_open && self.pen.is_none() && self.review.is_none() {
+                    let area = self.area(session.model(), place, page);
+                    let scale = place.scale;
+                    let spot = Spot { page, area, scale };
+                    match is_content {
+                        true => self.content.show(ui, kit, session, spot),
+                        false => self.form.show(ui, kit, session, spot),
+                    }
+                }
+            }
+            self.reveal(ui, session, place);
+            response
+        });
+        PdfShown {
+            response: shown.inner,
+            asked: self.pressed.take(),
+            drawn: self.drawn.take(),
+            placed: self.placed.take(),
+            typed: self.content.finish(session.model()),
+            filled: self.form.finish(session),
+        }
+    }
+
+    /// Берёт перо или откладывает его.
+    pub fn toggle_pen(&mut self) {
+        match self.pen.take() {
+            Some(pen) => self.spare = Some(pen),
+            None => self.pen = Some(self.spare.take().unwrap_or_default()),
+        }
+    }
+
+    /// Начинает или заканчивает правку содержимого страниц.
+    pub fn toggle_content(&mut self, session: &PdfSession) {
+        match self.content.is_on {
+            true => self.content.stop(session.model()),
+            false => {
+                self.spare = self.pen.take().or(self.spare.take());
+                self.content.is_on = true;
+            }
+        }
+    }
+
+    pub fn is_editing_content(&self) -> bool {
+        self.content.is_on && self.pen.is_none()
+    }
+
+    /// Страница в середине окна, с единицы.
+    pub fn current_page(&self) -> usize {
+        self.current + 1
+    }
+
+    /// Изображение страницы готово.
+    pub fn is_drawn(&mut self, model: &Document, page: usize) -> bool {
+        let (Some(raster), Some(page)) = (&mut self.raster, model.pages.get(page)) else {
+            return false;
+        };
+        let key = raster.key(page);
+        key.is_none_or(|key| raster.page(key).is_some())
+    }
+
+    fn update(&mut self, ui: &Ui, session: &PdfSession, source: &PdfSource) {
+        let model = session.model();
+        let is_new = self.document != Some(session.id());
+        if is_new {
+            self.raster = Some(Raster::start(ui.ctx(), source));
+        }
+        let mut origins = BTreeSet::new();
+        self.tops.clear();
+        self.tops.push(0.0);
+        let mut top = 0.0;
+        for page in &model.pages {
+            top += page.height;
+            self.tops.push(top);
+            let key = match page.annotations.is_empty() {
+                true => None,
+                false => self.raster.as_mut().and_then(|raster| raster.key(page)),
+            };
+            // Поворот пометок не меняет.
+            let key = key.map(ImageKey::straight);
+            let own = page.annotations.iter();
+            origins.extend(own.filter_map(|annotation| {
+                let rect = straight(page, &annotation.rect);
+                Some((key, annotation.origin?, rect))
+            }));
+        }
+        self.keep_review(model);
+        let revision = Some(session.revision());
+        let is_changed = self.fields.0 != revision;
+        let is_filled = is_changed && self.fields.1 != model.fields;
+        let mut is_edited = false;
+        if is_new || is_changed {
+            let raster = &mut self.raster;
+            let pages = model.pages.iter().filter(|page| page.has_content_edits());
+            let edits = pages.map(|page| {
+                let key = raster.as_mut().and_then(|raster| raster.key(page));
+                let key = key.map(ImageKey::straight);
+                (key, page.line_edits.clone(), page.image_edits.clone())
+            });
+            let edits: Vec<Edits> = edits.collect();
+            is_edited = edits != self.edits;
+            self.edits = edits;
+        }
+        self.fields.0 = revision;
+        if is_new || is_filled {
+            self.fields.1.clone_from(&model.fields);
+        }
+        if is_new {
+            self.document = Some(session.id());
+            self.stamps = Stamps::default();
+            self.grip = None;
+            self.form = Form::default();
+            self.content = Content::default();
+            self.origins.clone_from(&origins);
+            // Восстановленный черновик может отличаться от файла с самого начала.
+            self.rebase(model);
+        } else if self.origins != origins || is_filled || is_edited {
+            self.origins = origins;
+            self.rebase(model);
+        }
+        if let Some(raster) = &mut self.raster {
+            raster.receive(ui.ctx());
+        }
+    }
+
+    /// Отмена и повтор могли переставить или повернуть страницу, текст которой
+    /// сейчас проверяют.
+    fn keep_review(&mut self, model: &Document) {
+        let Some(review) = &mut self.review else {
+            self.reviewed = None;
+            return;
+        };
+        if let Some(place) = &self.reviewed
+            && let Some((page, layer)) = model.find_layer(place, &review.layer)
+        {
+            (review.page, review.layer) = (page, layer);
+        }
+        self.reviewed = model.pages.get(review.page).map(Page::place);
+    }
+
+    /// Новые пометки рисует сам вид, поэтому в основу они не входят.
+    fn rebase(&mut self, model: &Document) {
+        let mut base = model.clone();
+        for page in &mut base.pages {
+            page.annotations.retain(|annotation| {
+                annotation.origin.is_some() || annotation.kind == AnnotationKind::Other
+            });
+            page.ocr.clear();
+        }
+        if let Some(raster) = &mut self.raster {
+            raster.rebase(base);
+        }
+    }
+
+    fn area(&self, model: &Document, place: Place, page: usize) -> egui::Rect {
+        let size = model
+            .pages
+            .get(page)
+            .map_or(Vec2::ZERO, |page| vec2(page.width, page.height));
+        let size = size * place.scale;
+        let top = self.tops.get(page).copied().unwrap_or(0.0) * place.scale;
+        let left = ((place.width - size.x) / 2.0).max(GAP).round();
+        let corner = place.origin + vec2(left, (top + GAP * (page as f32 + 1.0)).round());
+        egui::Rect::from_min_size(corner, size)
+    }
+
+    fn visible(&self, model: &Document, place: Place, view: egui::Rect) -> std::ops::Range<usize> {
+        let count = model.pages.len();
+        let first = partition(count, |page| {
+            self.area(model, place, page).bottom() < view.top()
+        });
+        let last = partition(count, |page| {
+            self.area(model, place, page).top() < view.bottom()
+        });
+        first..last.max(first)
+    }
+
+    /// Страница в середине окна становится текущей, если ничего не выделено.
+    fn follow(
+        &mut self,
+        session: &mut PdfSession,
+        place: Place,
+        view: egui::Rect,
+        visible: std::ops::Range<usize>,
+    ) {
+        let selection = *session.selection();
+        let model = session.model();
+        let middle = view.center().y;
+        let found = visible
+            .clone()
+            .find(|page| self.area(model, place, *page).bottom() + GAP >= middle);
+        if let Some(page) = found.or(visible.last()) {
+            self.current = page;
+        }
+        let is_settled = self.seen == Some(selection);
+        let is_free = selection.region.is_none()
+            && selection.annotation.is_none()
+            && selection.part.is_none()
+            && selection.extent == 0;
+        if is_settled && is_free && selection.page != self.current {
+            let next = Selection {
+                page: self.current,
+                ..Selection::default()
+            };
+            session.select(next);
+            self.seen = Some(next);
+        }
+    }
+
+    /// Запоминает место у верхнего края окна: к нему ведёт возврат.
+    fn mark_place(&mut self, model: &Document, place: Place, view: egui::Rect) {
+        let last = model.pages.len().saturating_sub(1);
+        let page = partition(model.pages.len(), |page| {
+            self.area(model, place, page).bottom() < view.top()
+        });
+        let page = page.min(last);
+        let top = view.top() + GAP - self.area(model, place, page).top();
+        self.travel.here = (page, (top / place.scale).max(0.0));
+    }
+
+    fn request(
+        &mut self,
+        ui: &Ui,
+        model: &Document,
+        place: Place,
+        view: egui::Rect,
+        visible: std::ops::Range<usize>,
+    ) {
+        let dense = place.scale * ui.ctx().pixels_per_point();
+        let mut jobs = Vec::new();
+        let mut details = Vec::new();
+        let mut drawn = 0;
+        let near = visible.end..(visible.end + 1).min(model.pages.len());
+        let before = visible.start.saturating_sub(1)..visible.start;
+        for page in visible.clone().chain(near).chain(before) {
+            let sheet = &model.pages[page];
+            let scale = Raster::page_scale(sheet.width, sheet.height, dense);
+            let raster = self.raster.as_mut();
+            let Some(key) = raster.and_then(|raster| raster.key(sheet)) else {
+                continue;
+            };
+            drawn += usize::from(visible.contains(&page));
+            jobs.push(Job {
+                page: key,
+                scale,
+                region: None,
+            });
+            if dense <= scale * 1.05 || !visible.contains(&page) || !details.is_empty() {
+                continue;
+            }
+            let area = self.area(model, place, page);
+            let shown = area.intersect(view);
+            if !shown.is_positive() {
+                continue;
+            }
+            // Границы кратны сетке, чтобы мелкая прокрутка не меняла задание.
+            let step = (view.size().max_elem() / place.scale / 4.0).max(1.0);
+            let grid = |value: f32, up: bool| {
+                let cells = value / place.scale / step;
+                step * if up { cells.ceil() } else { cells.floor() }
+            };
+            let (from, to) = (shown.min - area.min, shown.max - area.min);
+            let region = Rect::from_corners(
+                Point {
+                    x: grid(from.x, false),
+                    y: grid(from.y, false),
+                },
+                Point {
+                    x: grid(to.x, true),
+                    y: grid(to.y, true),
+                },
+            );
+            let Some(region) = region.intersection(&sheet.bounds()) else {
+                continue;
+            };
+            details.push(Job {
+                page: key,
+                scale: dense.min(8192.0 / region.width.max(region.height)),
+                region: Some(region),
+            });
+        }
+        // Сначала все видимые страницы, затем резкая часть, затем соседние.
+        jobs.splice(drawn..drawn, details);
+        if let Some(raster) = &mut self.raster {
+            raster.request(jobs);
+        }
+    }
+
+    fn page(&mut self, ui: &Ui, kit: &Kit, session: &PdfSession, place: Place, page: usize) {
+        let area = self.area(session.model(), place, page);
+        let sheet = &session.model().pages[page];
+        let painter = ui.painter();
+        painter.rect_filled(area, 0.0, Color32::WHITE);
+        let key = self.raster.as_mut().and_then(|raster| raster.key(sheet));
+        if let (Some(raster), Some(key)) = (&mut self.raster, key) {
+            let whole = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            if let Some(picture) = raster.page(key) {
+                painter.image(picture.texture.id(), area, whole, Color32::WHITE);
+            } else if let Some(error) = raster.failure(key) {
+                let text = error.localize(kit.language);
+                let font = FontId::proportional(14.0);
+                let color = Color32::from_gray(0x50);
+                painter.text(area.center(), Align2::CENTER_CENTER, text, font, color);
+            }
+            let detail = raster.detail(key);
+            if let Some((picture, region)) =
+                detail.and_then(|picture| Some((picture, picture.job.region?)))
+                && picture.job.scale > place.scale * ui.ctx().pixels_per_point() * 0.6
+            {
+                let part = on_screen(area, place.scale, &region);
+                painter.image(picture.texture.id(), part, whole, Color32::WHITE);
+            }
+        }
+        let border = Stroke::new(1.0, kit.colors.border);
+        painter.rect_stroke(area, 0.0, border, StrokeKind::Outside);
+        let painter = painter.with_clip_rect(area.intersect(ui.clip_rect()));
+        let selection = session.selection();
+        let own = Sheet {
+            area,
+            scale: place.scale,
+        };
+        if let Some(pen) = &self.pen
+            && let Some((_, points)) = pen.line.as_ref().filter(|(at, _)| *at == page)
+        {
+            let ink = Ink {
+                strokes: vec![points.clone()],
+                width: pen.width,
+            };
+            marks::ink(&painter, &ink, rgb(pen.color), own);
+        }
+        for annotation in &sheet.annotations {
+            // Пока пометку тянут, она видна на новом месте.
+            let grip = self.grip.as_ref();
+            let grip =
+                grip.filter(|grip| (grip.page, grip.held) == (page, Held::Mark(annotation.id)));
+            let moved = grip.and_then(|grip| sheet.placed(annotation, grip.now?).ok());
+            let annotation = moved.as_ref().unwrap_or(annotation);
+            let rect = on_screen(area, place.scale, &annotation.rect);
+            match &annotation.body {
+                Body::Picture(picture) => self.stamps.paint(&painter, rect, picture),
+                _ => marks::paint(&painter, annotation, own),
+            }
+            // Рамка вокруг рисунка мешала бы писать дальше.
+            let is_chosen = selection.annotation == Some(annotation.id) && self.pen.is_none();
+            if selection.page == page && is_chosen {
+                let line = Stroke::new(2.0, kit.colors.focus);
+                let is_editable = session.model().read_only.is_none() && self.review.is_none();
+                if is_editable && annotation.reach() == Reach::Resize {
+                    painter.rect_stroke(rect, 0.0, line, StrokeKind::Middle);
+                    // Маркеры у края страницы видны целиком.
+                    let whole = painter.with_clip_rect(ui.clip_rect());
+                    grip::paint(&whole, rect, kit.colors.focus);
+                } else {
+                    painter.rect_stroke(rect.expand(3.0), 2.0, line, StrokeKind::Outside);
+                }
+            }
+        }
+        if let Some(part) = selection.part.filter(|_| selection.page == page)
+            && let Some(known) = sheet.part_rect(part)
+        {
+            let grip = self.grip.as_ref();
+            let grip = grip.filter(|grip| (grip.page, grip.held) == (page, Held::Part(part)));
+            let rect = grip.and_then(|grip| grip.now).unwrap_or(known);
+            let rect = on_screen(area, place.scale, &rect);
+            let line = Stroke::new(2.0, kit.colors.focus);
+            content::outline(&painter, rect, line);
+            if matches!(part, ro_pdf::Part::Image(_)) {
+                let whole = painter.with_clip_rect(ui.clip_rect());
+                grip::paint(&whole, rect, kit.colors.focus);
+            }
+        }
+        if let Some(region) = selection.region.filter(|_| selection.page == page) {
+            let rect = on_screen(area, place.scale, &region);
+            painter.rect_filled(
+                rect,
+                0.0,
+                Color32::from_rgba_unmultiplied(0x2F, 0x7A, 0xE5, 40),
+            );
+            dashed(&painter, rect, kit.colors.focus);
+        }
+        self.people(ui, &painter, sheet, (area, place.scale), page);
+        self.words(&painter, kit, area, place.scale, page, sheet);
+    }
+
+    /// Что выделили на странице другие участники.
+    fn people(
+        &self,
+        ui: &Ui,
+        painter: &egui::Painter,
+        sheet: &ro_pdf::Page,
+        (area, scale): (egui::Rect, f32),
+        page: usize,
+    ) {
+        for (selection, person) in &self.others {
+            if selection.page != page {
+                continue;
+            }
+            let known = |id| sheet.annotations.iter().find(|own| own.id == id);
+            let note = selection.annotation.and_then(known).map(|own| own.rect);
+            let part = selection.part.and_then(|part| sheet.part_rect(part));
+            match note.or(part).or(selection.region) {
+                Some(rect) => {
+                    let rect = on_screen(area, scale, &rect);
+                    person.frame(ui, painter, rect.expand(2.0));
+                }
+                // Участник только смотрит на страницу.
+                None => {
+                    let corner = area.left_top() + vec2(4.0, 4.0);
+                    let near = egui::Rect::from_min_size(corner, vec2(24.0, 24.0));
+                    painter.circle_filled(near.center(), 5.0, person.color);
+                    person.label(ui, painter, near);
+                }
+            }
+        }
+    }
+
+    /// Рамки слов: сомнительные в принятом тексте и все в проверяемом.
+    fn words(
+        &self,
+        painter: &egui::Painter,
+        kit: &Kit,
+        area: egui::Rect,
+        scale: f32,
+        page: usize,
+        sheet: &Page,
+    ) {
+        let warning = Stroke::new(1.5, Color32::from_rgb(0xB8, 0x6A, 0x00));
+        for word in sheet.ocr.iter().flat_map(|layer| &layer.words) {
+            if word.is_doubtful() {
+                let rect = on_screen(area, scale, &word.rect);
+                painter.hline(rect.x_range(), rect.bottom() + 1.0, warning);
+            }
+        }
+        let Some(review) = self.review.as_ref().filter(|review| review.page == page) else {
+            return;
+        };
+        dashed(
+            painter,
+            on_screen(area, scale, &review.layer.region),
+            kit.colors.focus,
+        );
+        for (index, word) in review.layer.words.iter().enumerate() {
+            let rect = on_screen(area, scale, &word.rect).expand(1.5);
+            let is_chosen = review.word == Some(index);
+            let line = match (is_chosen, word.is_doubtful()) {
+                (true, _) => Stroke::new(2.5, Color32::from_rgb(0x1F, 0x5F, 0xC4)),
+                (false, true) => warning,
+                (false, false) => Stroke::new(1.0, Color32::from_rgb(0x1E, 0x7A, 0x45)),
+            };
+            painter.rect_stroke(rect, 2.0, line, StrokeKind::Outside);
+        }
+    }
+
+    /// Ведёт линию пера.
+    fn write(&mut self, ui: &Ui, session: &PdfSession, response: &Response, place: Place) {
+        let Some(mut pen) = self.pen.take() else {
+            return;
+        };
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+        }
+        let model = session.model();
+        let locate = |at: Pos2, page: Option<usize>| self.locate(model, place, at, page);
+        self.drawn = pen.follow(ui, response, session, &locate);
+        self.pen = Some(pen);
+    }
+
+    /// Страница под указателем и точка на ней. Для известной страницы точка
+    /// может лежать и за её краем.
+    fn locate(
+        &self,
+        model: &Document,
+        place: Place,
+        at: Pos2,
+        page: Option<usize>,
+    ) -> Option<(usize, Point)> {
+        let count = model.pages.len();
+        let page = page.unwrap_or_else(|| {
+            partition(count, |page| {
+                self.area(model, place, page).bottom() + GAP / 2.0 < at.y
+            })
+        });
+        let page = page.min(count.checked_sub(1)?);
+        let local = (at - self.area(model, place, page).min) / place.scale;
+        let (x, y) = (local.x, local.y);
+        Some((page, Point { x, y }))
+    }
+
+    fn pointer(
+        &mut self,
+        ui: &Ui,
+        kit: &Kit,
+        session: &mut PdfSession,
+        response: &Response,
+        place: Place,
+    ) {
+        if self.carry(ui, session, response, place) {
+            return;
+        }
+        let model = session.model();
+        let locate = |at: Pos2| self.locate(model, place, at, None);
+        let is_content = self.content.is_on;
+        let hovered = response.hover_pos().and_then(locate);
+        if let Some((page, point)) = hovered.filter(|_| is_content) {
+            let is_found = content::part_at(model, page, point).is_some();
+            ui.ctx().set_cursor_icon(match is_found {
+                true => CursorIcon::PointingHand,
+                false => CursorIcon::Default,
+            });
+        } else if let Some((page, point)) = hovered {
+            let found = model.pages[page].annotation_at(point);
+            let link = model.pages[page].link_at(point);
+            let link = link.filter(|_| found.is_none());
+            let is_inside = model.pages[page].bounds().contains(point);
+            let icon = match (found.is_some() || link.is_some(), is_inside) {
+                (true, _) => CursorIcon::PointingHand,
+                (false, true) => CursorIcon::Crosshair,
+                _ => CursorIcon::Default,
+            };
+            ui.ctx().set_cursor_icon(icon);
+            let link = link.map(|link| travel::hint(model, link, kit.language));
+            if let Some(text) = found.and_then(hint).or(link) {
+                response.clone().on_hover_text_at_pointer(text);
+            }
+        }
+        let point = ro_view_kit::pointer_pos(ui, response);
+        let Some((page, point)) = point.and_then(locate) else {
+            return;
+        };
+        let pressed = ui.input(|input| input.pointer.primary_pressed());
+        if pressed && response.is_pointer_button_down_on() {
+            self.corner = Some((page, point));
+        }
+        let mut next = None;
+        if is_content {
+            if response.clicked() || response.secondary_clicked() || response.double_clicked() {
+                response.request_focus();
+                let part = content::part_at(model, page, point);
+                let next = content::chosen(page, part);
+                session.select(next);
+                self.seen = Some(next);
+            }
+            if response.double_clicked() {
+                self.content.open(session);
+            }
+            return;
+        }
+        if response.clicked() || response.secondary_clicked() {
+            response.request_focus();
+            let sheet = &model.pages[page];
+            let word = self.review.as_mut().filter(|review| review.page == page);
+            if let Some(review) = word {
+                let words = review.layer.words.iter();
+                let found = words.clone().position(|word| word.rect.contains(point));
+                review.word = found.or(review.word);
+            }
+            let annotation = sheet.annotation_at(point).map(|annotation| annotation.id);
+            let is_checked = self.review.as_ref().is_some_and(|one| one.page == page);
+            if response.clicked() && annotation.is_none() && !is_checked {
+                let link = sheet.link_at(point);
+                self.pressed = link.and_then(|link| link.target.clone());
+            }
+            let selection = session.selection();
+            let is_inside = selection.page == page
+                && selection
+                    .region
+                    .is_some_and(|region| region.contains(point));
+            if !(response.secondary_clicked() && is_inside) {
+                next = Some(Selection {
+                    page,
+                    annotation,
+                    ..Selection::default()
+                });
+            }
+        }
+        if response.double_clicked() {
+            let fragments = model.pages[page].text.iter();
+            let found = fragments
+                .filter(|part| !part.is_blank())
+                .map(|part| part.rect)
+                .find(|rect| rect.contains(point));
+            next = found.map(|region| Selection {
+                page,
+                region: Some(region),
+                ..Selection::default()
+            });
+        }
+        if response.dragged_by(PointerButton::Primary)
+            && let Some((page, corner)) = self.corner
+        {
+            response.request_focus();
+            let area = self.area(model, place, page);
+            let position = response.interact_pointer_pos().unwrap_or(area.min);
+            let local = (position - area.min) / place.scale;
+            let opposite = Point {
+                x: local.x,
+                y: local.y,
+            };
+            let region = model
+                .region(page, Rect::from_corners(corner, opposite))
+                .ok();
+            next = Some(Selection {
+                page,
+                region,
+                ..Selection::default()
+            });
+            ui.scroll_to_rect(
+                egui::Rect::from_center_size(position, Vec2::splat(4.0)),
+                None,
+            );
+        }
+        if let Some(next) = next {
+            session.select(next);
+            self.seen = Some(next);
+        }
+    }
+
+    /// Ведёт выбранную пометку. Отвечает, занят ли ею указатель.
+    fn carry(&mut self, ui: &Ui, session: &PdfSession, response: &Response, place: Place) -> bool {
+        let chosen = grip::chosen(session).filter(|_| self.review.is_none());
+        let Some(chosen) = chosen else {
+            self.grip = None;
+            return false;
+        };
+        let known = self.grip.take();
+        let locate = |at: Pos2| {
+            let (_, point) = self.locate(session.model(), place, at, Some(chosen.page))?;
+            Some(point)
+        };
+        let Some(mut grip) = known else {
+            let is_pressed = ui.input(|input| input.pointer.primary_pressed());
+            let is_pressed = is_pressed && response.is_pointer_button_down_on();
+            let at = match is_pressed {
+                true => ro_view_kit::pointer_pos(ui, response),
+                false => response.hover_pos(),
+            };
+            let found = at.and_then(locate);
+            let found =
+                found.and_then(|point| Some((grip::part(&chosen, point, place.scale)?, point)));
+            let Some((side, point)) = found else {
+                return false;
+            };
+            if is_pressed {
+                response.request_focus();
+                self.corner = None;
+                self.grip = Some(Grip::new(&chosen, side, point));
+            } else if side == (0, 0) {
+                // Щелчок по пометке и подсказка работают как обычно.
+                return false;
+            }
+            ui.ctx().set_cursor_icon(grip::cursor(side));
+            return true;
+        };
+        ui.ctx().set_cursor_icon(grip::cursor(grip.side));
+        let at = response.interact_pointer_pos();
+        let is_led = response.dragged_by(PointerButton::Primary) || response.drag_stopped();
+        if is_led && let Some((at, point)) = at.and_then(|at| Some((at, locate(at)?))) {
+            let is_shift = ui.input(|input| input.modifiers.shift);
+            grip.follow(session, point, is_shift);
+            ui.scroll_to_rect(egui::Rect::from_center_size(at, Vec2::splat(4.0)), None);
+        }
+        if ui.input(|input| input.pointer.primary_down()) {
+            self.grip = Some(grip);
+        } else {
+            self.placed = grip.finish();
+            // Щелчок без движения может выбрать пометку, которая лежит выше.
+            return self.placed.is_some() || grip.side != (0, 0);
+        }
+        true
+    }
+
+    /// Tab переходит между частями страницы, Enter открывает набор строки.
+    fn content_keys(&mut self, ui: &Ui, session: &mut PdfSession, visible: std::ops::Range<usize>) {
+        let (is_tab, is_enter, back) = ui.input(|input| {
+            (
+                input.key_pressed(Key::Tab),
+                input.key_pressed(Key::Enter),
+                input.modifiers.shift,
+            )
+        });
+        if is_enter {
+            self.content.open(session);
+        } else if is_tab && let Some(next) = content::next(session, back, visible) {
+            // Прокрутка к выбранному нужна, поэтому `seen` прежний.
+            session.select(next);
+        }
+    }
+
+    fn keys(&mut self, ui: &Ui, session: &mut PdfSession, view: Vec2) {
+        let pressed = |key: Key| ui.input(|input| input.key_pressed(key));
+        let selection = *session.selection();
+        let last = session.model().pages.len().saturating_sub(1);
+        if pressed(Key::Escape) && self.grip.is_some() {
+            // Пометка возвращается на прежнее место, выделение остаётся.
+            self.grip = None;
+        } else if pressed(Key::Escape) && self.pen.is_some() {
+            self.toggle_pen();
+        } else if pressed(Key::Escape) && self.content.is_on && selection.part.is_none() {
+            self.content.stop(session.model());
+        } else if pressed(Key::Escape) {
+            self.seen = Some(Selection {
+                page: selection.page,
+                ..Selection::default()
+            });
+            session.select(self.seen.unwrap_or_default());
+        }
+        let step = view.y * 0.9;
+        let shift = ui.input(|input| input.modifiers.shift);
+        let delta = [
+            (Key::ArrowDown, vec2(0.0, -48.0)),
+            (Key::ArrowUp, vec2(0.0, 48.0)),
+            (Key::ArrowLeft, vec2(48.0, 0.0)),
+            (Key::ArrowRight, vec2(-48.0, 0.0)),
+            (Key::PageDown, vec2(0.0, -step)),
+            (Key::PageUp, vec2(0.0, step)),
+            (Key::Space, vec2(0.0, if shift { step } else { -step })),
+        ];
+        if ui.input(|input| input.modifiers.alt) && pressed(Key::ArrowLeft) {
+            self.go_back(session);
+            return;
+        }
+        let is_free = self.pen.is_none() && self.review.is_none();
+        // Пометку на прокрученной странице стрелки не трогают: сдвига не видно.
+        let chosen = grip::chosen(session).filter(|one| is_free && one.page == self.current);
+        let is_held = chosen.is_some();
+        if let Some(chosen) = chosen
+            && self.placed.is_none()
+        {
+            self.placed = grip::step(ui, &chosen);
+        }
+        for (key, delta) in delta {
+            let is_arrow = matches!(
+                key,
+                Key::ArrowDown | Key::ArrowUp | Key::ArrowLeft | Key::ArrowRight
+            );
+            if pressed(key) && !(is_arrow && is_held) {
+                ui.scroll_with_delta(delta);
+            }
+        }
+        let target = match () {
+            () if pressed(Key::Home) => Some(0),
+            () if pressed(Key::End) => Some(last),
+            () => None,
+        };
+        if let Some(page) = target {
+            self.seen = None;
+            session.select(Selection {
+                page,
+                ..Selection::default()
+            });
+        }
+    }
+
+    /// Прокручивает к выделению, выбранному не указателем.
+    fn reveal(&mut self, ui: &Ui, session: &PdfSession, place: Place) {
+        let selection = *session.selection();
+        if let Some((page, point)) = self.travel.aim.take() {
+            self.seen = Some(selection);
+            let area = self.area(session.model(), place, page);
+            self.arrive(ui, area, place.scale, point);
+            return;
+        }
+        // Новый рисунок под пером: прокрутка увела бы страницу из-под руки.
+        if self.seen == Some(selection) || self.pen.is_some() {
+            self.seen = Some(selection);
+            return;
+        }
+        self.seen = Some(selection);
+        let model = session.model();
+        let Some(sheet) = model.pages.get(selection.page) else {
+            return;
+        };
+        let area = self.area(model, place, selection.page);
+        let marked = sheet.annotations.iter();
+        let marked = marked
+            .clone()
+            .find(|found| Some(found.id) == selection.annotation);
+        let part = selection.part.and_then(|part| sheet.part_rect(part));
+        let target = selection
+            .region
+            .or(part)
+            .or(marked.map(|annotation| annotation.rect));
+        match target {
+            Some(rect) => {
+                let rect = on_screen(area, place.scale, &rect).expand(24.0);
+                ui.scroll_to_rect(rect, None);
+            }
+            None => {
+                let top = egui::Rect::from_min_size(area.min - vec2(0.0, GAP), vec2(1.0, 1.0));
+                ui.scroll_to_rect(top, Some(egui::Align::Min));
+            }
+        }
+    }
+
+    /// Сведения для программ чтения с экрана: текст страницы или области.
+    fn describe(&self, response: &Response, session: &PdfSession, kit: &Kit) {
+        response.widget_info(|| {
+            let selection = session.selection();
+            let pages = session.model().pages.len();
+            let number = selection.page + 1;
+            let page = session.model().pages.get(selection.page);
+            let part = page.zip(selection.part);
+            let part = part.and_then(|(page, part)| content::title(page, part, kit.language));
+            let text: String = part
+                .or(page.map(Page::plain_text))
+                .map(|text| text.chars().take(4000).collect())
+                .unwrap_or_default();
+            let label = tr!(
+                kit.language,
+                "Страница {number} из {pages}. {text}",
+                "Page {number} of {pages}. {text}"
+            );
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Document, true, label)
+        });
+    }
+}
+
+/// Первый номер, для которого условие уже не выполняется.
+fn partition(count: usize, holds: impl Fn(usize) -> bool) -> usize {
+    let (mut low, mut high) = (0, count);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if holds(middle) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
+/// Рамка пометки на странице без добавленного поворота.
+fn straight(page: &Page, rect: &Rect) -> [i32; 4] {
+    let back = (4 - page.turns % 4) % 4;
+    let rect = rect.turned_by(back, (page.width, page.height));
+    [rect.x, rect.y, rect.width, rect.height].map(|side| (side * 100.0).round() as i32)
+}
+
+fn on_screen(area: egui::Rect, scale: f32, rect: &Rect) -> egui::Rect {
+    let corner = area.min + vec2(rect.x, rect.y) * scale;
+    egui::Rect::from_min_size(corner, vec2(rect.width, rect.height) * scale)
+}
+
+fn hint(annotation: &Annotation) -> Option<String> {
+    let text = annotation.contents.trim();
+    let author = annotation.author.trim();
+    match (text.is_empty(), author.is_empty()) {
+        (true, _) => None,
+        (false, true) => Some(text.to_owned()),
+        (false, false) => Some(format!("{author}: {text}")),
+    }
+}
+
+fn dashed(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
+    let corners = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+        rect.left_top(),
+    ];
+    painter.extend(Shape::dashed_line(
+        &corners,
+        Stroke::new(1.5, color),
+        5.0,
+        4.0,
+    ));
+}

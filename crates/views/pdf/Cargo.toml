@@ -1,0 +1,26 @@
+[package]
+name = "ro-pdf-view"
+description = "Просмотр страниц PDF, пометки и проверка распознанного текста"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+ro-i18n.workspace = true
+ro-lettering.workspace = true
+ro-pdf.workspace = true
+ro-render-pdf.workspace = true
+ro-session.workspace = true
+ro-view-kit.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+ro-codecs.workspace = true
+ro-pdf-format.workspace = true
+ro-stage.workspace = true
+
+[lints]
+workspace = true

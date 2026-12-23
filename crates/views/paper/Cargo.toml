@@ -1,0 +1,22 @@
+[package]
+name = "ro-paper-view"
+description = "Перевод нарисованного в egui в готовые страницы для экспорта и печати"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+harfrust.workspace = true
+ro-i18n.workspace = true
+ro-paper.workspace = true
+skrifa.workspace = true
+
+[dev-dependencies]
+ro-codecs.workspace = true
+ro-pdf-format.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "ro-contract-check"
+description = "Проверка, что CLI и MCP отвечают так же, как общий движок"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-agent-access.workspace = true
+ro-codecs.workspace = true
+ro-fixtures.workspace = true
+ro-i18n.workspace = true
+ro-storage.workspace = true
+ro-tasks.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

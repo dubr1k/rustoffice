@@ -1,0 +1,25 @@
+[package]
+name = "ro-markdown-view"
+description = "Редактор исходника Markdown и предпросмотр"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+ro-equations.workspace = true
+ro-diagrams-view.workspace = true
+ro-equations-view.workspace = true
+ro-i18n.workspace = true
+ro-markdown.workspace = true
+ro-session.workspace = true
+ro-text.workspace = true
+ro-view-kit.workspace = true
+
+[dev-dependencies]
+ro-stage.workspace = true
+
+[lints]
+workspace = true

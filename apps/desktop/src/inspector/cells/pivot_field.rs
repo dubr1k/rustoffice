@@ -1,0 +1,192 @@
+//! Одно поле сводной: порядок, итоги групп и отбор значений.
+
+use egui::{ComboBox, RichText, ScrollArea, Ui};
+use ro_i18n::Language;
+use ro_sheets::{PivotEdit, PivotField, PivotOrder, PivotTable, Workbook};
+use ro_view_kit::Kit;
+
+/// Больше значений разом в списке не нужно: остальные находит поиск.
+const MAX_SHOWN: usize = 200;
+
+#[derive(Default)]
+pub(super) struct State {
+    /// Имя выбранного поля.
+    name: String,
+    search: String,
+}
+
+pub(super) fn show(
+    ui: &mut Ui,
+    kit: &Kit,
+    (book, own): (&Workbook, &PivotTable),
+    state: &mut State,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let language = kit.language;
+    let axes = [&own.rows, &own.columns, &own.pages];
+    let placed: Vec<usize> = axes.into_iter().flatten().copied().collect();
+    let Some(first) = placed.first().copied() else {
+        return;
+    };
+    let known = placed
+        .iter()
+        .find(|field| own.fields[**field].name == state.name);
+    let mut index = known.copied().unwrap_or(first);
+    let label = ui.label(language.pick("Настройки поля", "Field settings"));
+    let list = ComboBox::from_id_salt("pivot field")
+        .selected_text(own.fields[index].title())
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for field in &placed {
+                ui.selectable_value(&mut index, *field, own.fields[*field].title());
+            }
+        });
+    list.response.labelled_by(label.id);
+    let field = &own.fields[index];
+    if state.name != field.name {
+        state.name.clone_from(&field.name);
+        state.search.clear();
+    }
+    if !own.pages.contains(&index) {
+        order(ui, language, own, index, edits);
+        let is_outer = [&own.rows, &own.columns].into_iter().any(|axis| {
+            axis.iter()
+                .position(|own| *own == index)
+                .is_some_and(|at| at + 1 < axis.len())
+        });
+        let mut is_on = field.has_subtotal;
+        let text = language.pick("Итоги групп", "Subtotals");
+        if is_outer && ui.checkbox(&mut is_on, text).changed() {
+            edits.push(PivotEdit::Subtotal(index, is_on));
+        }
+    }
+    items(ui, language, (book, field), index, &mut state.search, edits);
+}
+
+fn order(
+    ui: &mut Ui,
+    language: Language,
+    own: &PivotTable,
+    field: usize,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let mut choices = vec![
+        (
+            PivotOrder::Ascending,
+            language.pick("По возрастанию", "Ascending").to_owned(),
+        ),
+        (
+            PivotOrder::Descending,
+            language.pick("По убыванию", "Descending").to_owned(),
+        ),
+        (
+            PivotOrder::Manual,
+            language.pick("Как в файле", "As in the file").to_owned(),
+        ),
+    ];
+    for (index, value) in own.values.iter().enumerate() {
+        for (descending, sign) in [(false, "↑"), (true, "↓")] {
+            let order = PivotOrder::ByValue {
+                value: index,
+                descending,
+            };
+            choices.push((order, format!("{} {sign}", value.name)));
+        }
+    }
+    let known = own.fields[field].order;
+    let mut chosen = known;
+    let mut shown = choices.iter().filter(|(order, _)| *order == known);
+    let shown = shown
+        .next()
+        .map_or("", |(_, title)| title.as_str())
+        .to_owned();
+    let label = ui.label(language.pick("Порядок", "Order"));
+    let list = ComboBox::from_id_salt("pivot order")
+        .selected_text(shown)
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for (order, title) in choices {
+                ui.selectable_value(&mut chosen, order, title);
+            }
+        });
+    list.response.labelled_by(label.id);
+    if chosen != known {
+        edits.push(PivotEdit::Order {
+            field,
+            order: chosen,
+        });
+    }
+}
+
+fn items(
+    ui: &mut Ui,
+    language: Language,
+    (book, field): (&Workbook, &PivotField),
+    index: usize,
+    search: &mut String,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let mut hide = |hidden: Vec<usize>| {
+        edits.push(PivotEdit::Hide {
+            field: index,
+            hidden,
+        });
+    };
+    let title = language.pick("Значения поля", "Field items");
+    ui.label(RichText::new(title).weak());
+    let hint = language.pick("Найти значение", "Find an item");
+    ui.add(
+        ro_view_kit::singleline(search)
+            .hint_text(hint)
+            .desired_width(f32::INFINITY),
+    );
+    let wanted = search.trim().to_lowercase();
+    let all = field.items.iter().enumerate();
+    let mut found = all
+        .map(|(at, item)| (at, book.pivot_item(field, item)))
+        .filter(|(_, title)| title.to_lowercase().contains(&wanted));
+    let shown: Vec<(usize, String)> = found.by_ref().take(MAX_SHOWN).collect();
+    let has_more = found.next().is_some();
+    let hidden = || -> Vec<usize> {
+        let all = field.items.iter().enumerate();
+        all.filter(|(_, item)| item.is_hidden)
+            .map(|(at, _)| at)
+            .collect()
+    };
+    ui.horizontal_wrapped(|ui| {
+        let is_filtered = field.is_filtered();
+        let all = egui::Button::new(language.pick("Все", "All"));
+        if ui.add_enabled(is_filtered, all).clicked() {
+            hide(Vec::new());
+        }
+        let only = egui::Button::new(language.pick("Только найденные", "Only found"));
+        let is_ready = !wanted.is_empty() && !shown.is_empty() && !has_more;
+        if ui.add_enabled(is_ready, only).clicked() {
+            let is_out = |at: &usize| shown.iter().all(|(own, _)| own != at);
+            hide((0..field.items.len()).filter(is_out).collect());
+        }
+    });
+    let area = ScrollArea::vertical()
+        .id_salt("pivot items")
+        .max_height(200.0);
+    area.show(ui, |ui| {
+        for (at, title) in &shown {
+            let mut is_shown = !field.items[*at].is_hidden;
+            if ui.checkbox(&mut is_shown, title).changed() {
+                let mut hidden = hidden();
+                match is_shown {
+                    true => hidden.retain(|own| own != at),
+                    false => hidden.push(*at),
+                }
+                hide(hidden);
+            }
+        }
+    });
+    if has_more {
+        let text = language.pick(
+            "Показаны первые 200 значений, уточните поиск.",
+            "The first 200 items are shown, refine the search.",
+        );
+        ui.label(RichText::new(text).weak());
+    }
+}

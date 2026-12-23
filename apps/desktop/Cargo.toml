@@ -1,0 +1,90 @@
+[package]
+name = "ro-desktop"
+description = "Окно RustOffice by dubr1k: вкладки, пять редакторов, панели и поиск команд"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ro_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rustoffice-desktop"
+path = "src/main.rs"
+
+[dependencies]
+arboard.workspace = true
+eframe.workspace = true
+egui.workspace = true
+getrandom.workspace = true
+image.workspace = true
+rfd.workspace = true
+ro-agent-access.workspace = true
+ro-ai-context.workspace = true
+ro-ai-local.workspace = true
+ro-ai-proposals.workspace = true
+ro-ai-remote.workspace = true
+ro-automation.workspace = true
+ro-basic.workspace = true
+ro-calc.workspace = true
+ro-channel.workspace = true
+ro-code-view.workspace = true
+ro-coediting.workspace = true
+ro-commands.workspace = true
+ro-comments.workspace = true
+ro-documents.workspace = true
+ro-excerpt.workspace = true
+ro-export.workspace = true
+ro-html.workspace = true
+ro-host.workspace = true
+ro-macros.workspace = true
+ro-media.workspace = true
+ro-print.workspace = true
+ro-i18n.workspace = true
+ro-inspection.workspace = true
+ro-properties.workspace = true
+ro-latex.workspace = true
+ro-latex-files.workspace = true
+ro-latex-view.workspace = true
+ro-markdown.workspace = true
+ro-merge.workspace = true
+ro-markdown-view.workspace = true
+ro-ocr.workspace = true
+ro-pdf.workspace = true
+ro-pdf-view.workspace = true
+ro-render-pdf.workspace = true
+ro-session.workspace = true
+ro-sheets.workspace = true
+ro-sheets-view.workspace = true
+ro-shell.workspace = true
+ro-slides.workspace = true
+ro-slides-view.workspace = true
+ro-spelling.workspace = true
+ro-storage.workspace = true
+ro-tasks.workspace = true
+ro-templates.workspace = true
+ro-text.workspace = true
+ro-view-kit.workspace = true
+ro-writer.workspace = true
+ro-writer-view.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# Запасная отрисовка через Direct3D 12, если нет OpenGL 2.0. Решение 0009.
+[target.'cfg(windows)'.dependencies]
+eframe = { workspace = true, features = ["wgpu_no_default_features"] }
+wgpu.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ro-macos.workspace = true
+
+[dev-dependencies]
+ro-fixtures.workspace = true
+ro-fake-service.workspace = true
+ro-stage.workspace = true
+
+[lints]
+workspace = true

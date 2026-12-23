@@ -1,0 +1,24 @@
+[package]
+name = "ro-ppt"
+description = "Двоичные презентации PowerPoint 97–2003"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2.workspace = true
+ro-codecs.workspace = true
+ro-comments.workspace = true
+ro-compound.workspace = true
+ro-encryption.workspace = true
+ro-i18n.workspace = true
+ro-macros.workspace = true
+ro-odraw.workspace = true
+ro-shapes.workspace = true
+ro-slides.workspace = true
+ro-vba.workspace = true
+
+[lints]
+workspace = true

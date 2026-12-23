@@ -1,0 +1,321 @@
+//! Строки и ячейки таблицы. Строка переходит на следующую страницу целиком,
+//! вместе с таблицами внутри своих ячеек.
+
+use std::collections::BTreeMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use egui::{Rect, pos2, vec2};
+use ro_pages::Block;
+use ro_writer::{Alignment, CellAlign, CellArea, Document, Fill, Place, Table};
+
+use crate::layout::{Cell, Flow, Owner, Piece, gaps, row_top};
+use crate::shape::{Shaper, twips};
+
+/// Ячейки и тексты одной строки: номера в `cells` и `placed`. Их места
+/// отсчитаны от верха строки.
+#[derive(Default)]
+pub(crate) struct Line {
+    height: f32,
+    pub cells: Vec<usize>,
+    pub texts: Vec<usize>,
+}
+
+/// Строки заголовка для повтора на следующих страницах.
+pub(crate) struct Heading {
+    pub height: f32,
+    /// Места отсчитаны от верха заголовка.
+    pub cells: Vec<Cell>,
+    pub pieces: Vec<(usize, Piece)>,
+}
+
+/// Что стоит в ячейке по порядку.
+enum Part {
+    Text(usize),
+    Table(u32, Range<usize>),
+}
+
+/// Место таблицы по горизонтали: левый край и доступная ширина.
+#[derive(Clone, Copy)]
+struct Room {
+    x: f32,
+    width: f32,
+}
+
+impl Flow<'_> {
+    pub fn table(
+        &mut self,
+        shaper: &mut Shaper<'_>,
+        number: u32,
+        range: Range<usize>,
+        x: f32,
+        width: f32,
+    ) {
+        let Some(table) = shaper.document.tables.get(number as usize) else {
+            for index in range {
+                self.body(shaper, index, x, width);
+            }
+            return;
+        };
+        let lines = self.lines(shaper, table, number, range, Room { x, width });
+        // Word не повторяет заголовок, если из него состоит вся таблица.
+        let count = table.heading_rows() as usize;
+        let count = if count < lines.len() { count } else { 0 };
+        let heading = (count > 0).then(|| Arc::new(self.heading(&lines[..count])));
+        for (row, line) in lines.into_iter().enumerate() {
+            let heading = heading.clone().filter(|_| row >= count);
+            let texts = line.texts.iter();
+            let notes = texts.flat_map(|text| self.note_heights(*text, 0..usize::MAX));
+            let notes = vec![notes.sum()];
+            self.blocks.push(Block {
+                rows: vec![line.height],
+                is_solid: true,
+                heading: heading.as_ref().map_or(0.0, |heading| heading.height),
+                notes,
+                ..Block::default()
+            });
+            self.owners.push(Owner::Row(line, heading));
+        }
+    }
+
+    /// Вёрстка строк таблицы без деления на страницы.
+    fn lines(
+        &mut self,
+        shaper: &mut Shaper<'_>,
+        table: &Table,
+        number: u32,
+        range: Range<usize>,
+        room: Room,
+    ) -> Vec<Line> {
+        let edges = columns(table, shaper.scale, room.width);
+        let margin = |side: usize| twips(table.margins.0[side], shaper.scale);
+        let (before, after) = (margin(0), margin(2));
+        // До версии 2013 Word сдвигал таблицу влево, чтобы её текст стоял
+        // вровень с абзацами. Теперь у поля стоит сама граница.
+        let is_shifted = shaper.document.has_old_tables && table.place == Place::Body;
+        let shift = if is_shifted { before } else { 0.0 };
+        let free = room.width - edges.last().copied().unwrap_or(0.0);
+        let x = room.x
+            + match table.align {
+                Alignment::Center => free * 0.5,
+                Alignment::End => free,
+                Alignment::Start | Alignment::Justify => twips(table.indent, shaper.scale) - shift,
+            };
+        let cells = contents(shaper.document, number, range);
+        let last = cells.keys().map(|(row, _)| *row).max().unwrap_or(0);
+        let rows = table.rows.max(last + 1);
+        let line = |row| Line {
+            height: twips(table.row_height(row) as i32, shaper.scale),
+            ..Line::default()
+        };
+        let mut lines: Vec<Line> = (0..rows).map(line).collect();
+        let mut frames = Vec::new();
+        for ((row, column), parts) in cells {
+            let (rows, span) = table.spans.get(&(row, column)).copied().unwrap_or((1, 1));
+            let area = CellArea {
+                row,
+                column,
+                rows: rows.max(1),
+                columns: span.max(1),
+            };
+            let edge = |column: u32| edges[(column as usize).min(edges.len() - 1)];
+            let (left, right) = (x + edge(column), x + edge(column + area.columns));
+            let cell = self.layout.cells.len();
+            self.layout.cells.push(Cell {
+                edges: table.cell_edges(&area),
+                fill: table.cell_look(row, column).fill.and_then(Fill::color),
+                page: 0,
+                rect: Rect::from_min_max(pos2(left, 0.0), pos2(right, 0.0)),
+                copied: None,
+            });
+            let inner = Room {
+                x: left + before,
+                width: (right - left - before - after).max(8.0),
+            };
+            let mut content = self.cell(shaper, table, parts, (cell, inner));
+            let align = table.cell_align(row, column);
+            let own = (align != CellAlign::Top).then(|| Line {
+                height: content.height,
+                cells: content.cells.clone(),
+                texts: content.texts.clone(),
+            });
+            let row = row as usize;
+            let until = (row + area.rows as usize).min(lines.len());
+            let known: f32 = lines[row..until].iter().map(|line| line.height).sum();
+            lines[until - 1].height += (content.height - known).max(0.0);
+            lines[row].cells.push(cell);
+            lines[row].cells.append(&mut content.cells);
+            lines[row].texts.append(&mut content.texts);
+            frames.push((cell, row..until, align, own));
+        }
+        for (cell, rows, align, own) in frames {
+            let full: f32 = lines[rows].iter().map(|line| line.height).sum();
+            self.layout.cells[cell].rect.max.y = full;
+            if let Some(own) = own {
+                let share = if align == CellAlign::Center { 0.5 } else { 1.0 };
+                self.lower(&own, (full - own.height).max(0.0) * share);
+            }
+        }
+        lines
+    }
+
+    /// Содержимое ячейки. Места отсчитываются от её верха.
+    fn cell(
+        &mut self,
+        shaper: &mut Shaper<'_>,
+        table: &Table,
+        parts: Vec<Part>,
+        (cell, room): (usize, Room),
+    ) -> Line {
+        let mut output = Line::default();
+        let mut y = twips(table.margins.0[1], shaper.scale);
+        let mut previous = 0.0;
+        for part in parts {
+            let index = match part {
+                Part::Text(index) => index,
+                Part::Table(number, range) => {
+                    let Some(inner) = shaper.document.tables.get(number as usize) else {
+                        continue;
+                    };
+                    for line in self.lines(shaper, inner, number, range, room) {
+                        self.lower(&line, y);
+                        y += line.height;
+                        output.cells.extend(line.cells);
+                        output.texts.extend(line.texts);
+                    }
+                    previous = 0.0;
+                    continue;
+                }
+            };
+            let placed = self.text(shaper, index, room.x, room.width);
+            let (above, below) = gaps(shaper, index);
+            y += (above - previous).max(0.0);
+            let entry = &mut self.layout.placed[placed];
+            let height = row_top(&entry.galley, usize::MAX);
+            entry.cell = Some(cell);
+            entry.pieces.push(Piece {
+                shift: 0.0,
+                page: 0,
+                y,
+                height,
+                from: 0.0,
+                rows: 0..entry.galley.rows.len(),
+                is_copy: false,
+            });
+            previous = below;
+            y += height + previous;
+            output.texts.push(placed);
+        }
+        output.height = y + twips(table.margins.0[3], shaper.scale);
+        output
+    }
+
+    /// Опускает строку вложенной таблицы на её место в ячейке.
+    fn lower(&mut self, line: &Line, y: f32) {
+        for cell in &line.cells {
+            let rect = &mut self.layout.cells[*cell].rect;
+            *rect = rect.translate(vec2(0.0, y));
+        }
+        for text in &line.texts {
+            for piece in &mut self.layout.placed[*text].pieces {
+                piece.y += y;
+            }
+        }
+    }
+
+    fn heading(&self, lines: &[Line]) -> Heading {
+        let mut output = Heading {
+            height: 0.0,
+            cells: Vec::new(),
+            pieces: Vec::new(),
+        };
+        for line in lines {
+            let y = output.height;
+            output.cells.extend(line.cells.iter().map(|index| {
+                let cell = self.layout.cells[*index];
+                Cell {
+                    rect: cell.rect.translate(vec2(0.0, y)),
+                    copied: Some(*index),
+                    ..cell
+                }
+            }));
+            for text in &line.texts {
+                let pieces = self.layout.placed[*text].pieces.iter();
+                output.pieces.extend(pieces.map(|piece| {
+                    let piece = Piece {
+                        y: piece.y + y,
+                        is_copy: true,
+                        ..piece.clone()
+                    };
+                    (*text, piece)
+                }));
+            }
+            output.height += line.height;
+        }
+        output
+    }
+}
+
+/// Абзацы и вложенные таблицы каждой ячейки по порядку.
+fn contents(
+    document: &Document,
+    number: u32,
+    range: Range<usize>,
+) -> BTreeMap<(u32, u32), Vec<Part>> {
+    let mut cells: BTreeMap<(u32, u32), Vec<Part>> = BTreeMap::new();
+    for index in range {
+        let Some((inner, (row, column))) = owner(document, number, index) else {
+            continue;
+        };
+        let parts = cells.entry((row, column)).or_default();
+        match (inner, parts.last_mut()) {
+            (None, _) => parts.push(Part::Text(index)),
+            (Some(inner), Some(Part::Table(known, range))) if *known == inner => {
+                range.end = index + 1;
+            }
+            (Some(inner), _) => parts.push(Part::Table(inner, index..index + 1)),
+        }
+    }
+    cells
+}
+
+/// Ячейка таблицы, в которой лежит абзац, и вложенная таблица, если он в ней.
+fn owner(document: &Document, number: u32, index: usize) -> Option<(Option<u32>, (u32, u32))> {
+    let mut place = document.paragraphs().get(index)?.place;
+    let mut inner = None;
+    loop {
+        let Place::Cell { table, row, column } = place else {
+            return None;
+        };
+        if table == number {
+            return Some((inner, (row, column)));
+        }
+        // Внешняя таблица всегда начинается раньше вложенной.
+        let next = document.tables.get(table as usize)?.place;
+        if matches!(next, Place::Cell { table: outer, .. } if outer >= table) {
+            return None;
+        }
+        (inner, place) = (Some(table), next);
+    }
+}
+
+/// Границы столбцов от левого края таблицы.
+fn columns(table: &Table, scale: f32, width: f32) -> Vec<f32> {
+    let count = table.columns.max(1) as usize;
+    let known: Vec<f32> = (0..count)
+        .map(|column| table.widths.get(column).copied().unwrap_or(0))
+        .map(|value| twips(value.min(1 << 20) as i32, scale))
+        .collect();
+    let total: f32 = known.iter().sum();
+    let is_complete = known.iter().all(|value| *value > 0.0);
+    let mut edges = vec![0.0];
+    let mut x = 0.0;
+    for value in &known {
+        x += match is_complete {
+            true => value * (width / total).min(1.0),
+            false => width / count as f32,
+        };
+        edges.push(x);
+    }
+    edges
+}

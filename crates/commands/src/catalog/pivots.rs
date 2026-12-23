@@ -1,0 +1,209 @@
+//! Сводные таблицы книг.
+
+use ro_documents::DocumentKind::Sheets;
+use ro_i18n::Phrase;
+
+use super::{AT, Field, FieldType, OperationInfo, field};
+use crate::pivot::{LAYOUTS, SORTS};
+
+const ROWS: Field = field(
+    "rows",
+    FieldType::Names,
+    false,
+    "заголовки столбцов источника для строк, внешнее поле первое",
+    "source headings for the rows, the outer field first",
+);
+const COLUMNS: Field = field(
+    "columns",
+    FieldType::Names,
+    false,
+    "заголовки столбцов источника для столбцов",
+    "source headings for the columns",
+);
+const FILTERS: Field = field(
+    "filters",
+    FieldType::Names,
+    false,
+    "поля фильтра над сводной",
+    "filter fields above the pivot table",
+);
+const VALUES: Field = field(
+    "values",
+    FieldType::PivotValues,
+    false,
+    "итоги: field и, если нужно, total, show, name, number_format. Без total числа складываются, остальное считается",
+    "totals: field and, when needed, total, show, name, number_format. Without total numbers are summed and the rest is counted",
+);
+const LAYOUT: Field = field(
+    "layout",
+    FieldType::Choice(LAYOUTS),
+    false,
+    "подписи строк: в одном столбце, по столбцам с итогом над группой или под ней",
+    "row labels: in one column, in separate columns with the total above the group or below it",
+);
+
+pub(super) const OPERATIONS: &[OperationInfo] = &[
+    OperationInfo {
+        name: "create_pivot",
+        kinds: &[Sheets],
+        about: Phrase::new(
+            "Строит сводную таблицу по таблице Excel или диапазону с заголовками. Занятые ячейки она не закрывает.",
+            "Builds a pivot table from an Excel table or a range with headings. It never covers filled cells.",
+        ),
+        fields: &[
+            field(
+                "at",
+                FieldType::Text,
+                true,
+                "источник: имя таблицы, диапазон или ячейка заполненной области",
+                "the source: a table name, a range or a cell of a filled area",
+            ),
+            field(
+                "to",
+                FieldType::Text,
+                false,
+                "левая верхняя ячейка, без неё создаётся новый лист",
+                "the top left cell, a new sheet is added without it",
+            ),
+            field(
+                "name",
+                FieldType::Text,
+                false,
+                "имя сводной, по умолчанию свободное",
+                "the name of the pivot table, a free one by default",
+            ),
+            ROWS,
+            COLUMNS,
+            FILTERS,
+            VALUES,
+            LAYOUT,
+        ],
+        example: Phrase::new(
+            r#"{"op":"create_pivot","at":"Продажи","name":"По городам","rows":["Город"],"columns":["Год"],"values":[{"field":"Сумма","total":"sum"}]}"#,
+            r#"{"op":"create_pivot","at":"Sales","name":"By city","rows":["City"],"columns":["Year"],"values":[{"field":"Amount","total":"sum"}]}"#,
+        ),
+    },
+    OperationInfo {
+        name: "set_pivot",
+        kinds: &[Sheets],
+        about: Phrase::new(
+            "Меняет сводную таблицу и перечитывает её источник. at — имя сводной или ячейка в ней. Списки rows, columns, filters и values задаются целиком, не указанное остаётся прежним.",
+            "Changes a pivot table and reads its source again. at is its name or a cell inside it. The lists rows, columns, filters and values are given in full, omitted properties stay as they are.",
+        ),
+        fields: &[
+            AT,
+            field("name", FieldType::Text, false, "новое имя", "new name"),
+            field(
+                "source",
+                FieldType::Text,
+                false,
+                "новый источник: таблица или диапазон",
+                "the new source: a table or a range",
+            ),
+            ROWS,
+            COLUMNS,
+            FILTERS,
+            VALUES,
+            LAYOUT,
+            field(
+                "row_totals",
+                FieldType::Flag,
+                false,
+                "общий итог справа",
+                "the grand total on the right",
+            ),
+            field(
+                "column_totals",
+                FieldType::Flag,
+                false,
+                "общий итог снизу",
+                "the grand total at the bottom",
+            ),
+            field(
+                "style",
+                FieldType::Text,
+                false,
+                "Light1–Light28, Medium1–Medium28, Dark1–Dark28 или none",
+                "Light1 to Light28, Medium1 to Medium28, Dark1 to Dark28 or none",
+            ),
+            field(
+                "field",
+                FieldType::Text,
+                false,
+                "поле для hidden, collapsed, sort и subtotal",
+                "the field for hidden, collapsed, sort and subtotal",
+            ),
+            field(
+                "hidden",
+                FieldType::Names,
+                false,
+                "все скрытые значения поля, пустой список показывает все",
+                "all hidden items of the field, an empty list shows everything",
+            ),
+            field(
+                "collapsed",
+                FieldType::Names,
+                false,
+                "все свёрнутые группы поля",
+                "all collapsed groups of the field",
+            ),
+            field(
+                "sort",
+                FieldType::Choice(SORTS),
+                false,
+                "порядок значений поля",
+                "the order of the items of the field",
+            ),
+            field(
+                "sort_by",
+                FieldType::Text,
+                false,
+                "имя значения сводной, по итогам которого стоят группы",
+                "the name of the pivot value whose totals set the order",
+            ),
+            field(
+                "subtotal",
+                FieldType::Flag,
+                false,
+                "итоги групп поля",
+                "subtotals of the field",
+            ),
+        ],
+        example: Phrase::new(
+            r#"{"op":"set_pivot","at":"По городам","filters":["Год"],"field":"Город","hidden":["Тверь"],"sort":"descending"}"#,
+            r#"{"op":"set_pivot","at":"By city","filters":["Year"],"field":"City","hidden":["Tver"],"sort":"descending"}"#,
+        ),
+    },
+    OperationInfo {
+        name: "refresh_pivots",
+        kinds: &[Sheets],
+        about: Phrase::new(
+            "Перечитывает источник сводной и всех сводных с теми же данными. Без at обновляет все сводные книги, закрытые от правки остаются прежними.",
+            "Reads the source of a pivot table and of all pivot tables on the same data again. Without at refreshes the whole workbook, locked ones stay as they are.",
+        ),
+        fields: &[field(
+            "at",
+            FieldType::Text,
+            false,
+            "имя сводной или ячейка в ней",
+            "the name of the pivot table or a cell inside it",
+        )],
+        example: Phrase::new(
+            r#"{"op":"refresh_pivots","at":"По городам"}"#,
+            r#"{"op":"refresh_pivots","at":"By city"}"#,
+        ),
+    },
+    OperationInfo {
+        name: "remove_pivot",
+        kinds: &[Sheets],
+        about: Phrase::new(
+            "Удаляет сводную таблицу вместе с её ячейками. Источник остаётся.",
+            "Removes a pivot table together with its cells. The source stays.",
+        ),
+        fields: &[AT],
+        example: Phrase::new(
+            r#"{"op":"remove_pivot","at":"По городам"}"#,
+            r#"{"op":"remove_pivot","at":"By city"}"#,
+        ),
+    },
+];

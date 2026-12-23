@@ -1,0 +1,17 @@
+[package]
+name = "ro-opc"
+description = "Пакет OPC: части, типы содержимого, отношения и запись с сохранением нетронутых данных"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-i18n.workspace = true
+ro-codecs.workspace = true
+zip.workspace = true
+flate2.workspace = true
+
+[lints]
+workspace = true

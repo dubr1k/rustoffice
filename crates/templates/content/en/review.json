@@ -1,0 +1,62 @@
+{
+  "theme": "graphite",
+  "slides": [
+    {
+      "layout": "title",
+      "texts": [
+        "Period review",
+        "Department, period"
+      ]
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Highlights",
+        "Best result\nWhat did not work\nWhat we change"
+      ]
+    },
+    {
+      "layout": "titleOnly",
+      "texts": [
+        "Figures"
+      ],
+      "table": [
+        [
+          "Measure",
+          "Plan",
+          "Actual"
+        ],
+        [
+          "Measure 1",
+          "",
+          ""
+        ],
+        [
+          "Measure 2",
+          "",
+          ""
+        ],
+        [
+          "Measure 3",
+          "",
+          ""
+        ]
+      ]
+    },
+    {
+      "layout": "twoObj",
+      "texts": [
+        "What helped and what got in the way",
+        "What we keep",
+        "What we fix"
+      ]
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Next period",
+        "Goal\nThree main tasks\nThe help we need"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+[package]
+name = "ro-ai-remote"
+description = "Внешняя служба ИИ, подключённая пользователем"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-ai-context.workspace = true
+ro-ai-transport.workspace = true
+ro-i18n.workspace = true
+ro-tasks.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ro-fake-service.workspace = true
+
+[lints]
+workspace = true

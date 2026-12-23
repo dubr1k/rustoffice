@@ -1,0 +1,29 @@
+[package]
+name = "ro-xls"
+description = "Двоичные книги Excel 97–2003"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-calc.workspace = true
+ro-charts.workspace = true
+ro-codecs.workspace = true
+ro-comments.workspace = true
+ro-compound.workspace = true
+ro-encryption.workspace = true
+ro-figures.workspace = true
+ro-i18n.workspace = true
+ro-ledger.workspace = true
+ro-macros.workspace = true
+ro-odraw.workspace = true
+ro-ptg.workspace = true
+ro-shapes.workspace = true
+ro-sheets.workspace = true
+ro-vba.workspace = true
+ro-xlsx.workspace = true
+
+[lints]
+workspace = true

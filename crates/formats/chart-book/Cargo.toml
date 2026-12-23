@@ -1,0 +1,21 @@
+[package]
+name = "ro-chart-book"
+description = "Диаграмма слайда и документа вместе со вложенной книгой данных"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-calc.workspace = true
+ro-charts.workspace = true
+ro-codecs.workspace = true
+ro-drawing.workspace = true
+ro-i18n.workspace = true
+ro-shapes.workspace = true
+ro-sheets.workspace = true
+ro-xlsx.workspace = true
+
+[lints]
+workspace = true

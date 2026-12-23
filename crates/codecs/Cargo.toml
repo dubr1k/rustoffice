@@ -1,0 +1,17 @@
+[package]
+name = "ro-codecs"
+description = "Лимиты разбора недоверенных данных и XML с сохранением исходных байтов"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+chardetng.workspace = true
+encoding_rs.workspace = true
+ro-i18n.workspace = true
+quick-xml.workspace = true
+
+[lints]
+workspace = true

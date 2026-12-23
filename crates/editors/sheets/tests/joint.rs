@@ -1,0 +1,141 @@
+//! Одновременная правка книги двумя участниками.
+
+use ro_calc::syntax::StructureEdit;
+use ro_calc::{Cell, CellKey, SheetId, Value};
+use ro_i18n::Language;
+use ro_session::Lane;
+use ro_sheets::{Selection, SheetsSession, Workbook};
+
+fn pair() -> (SheetsSession, SheetsSession, SheetId) {
+    let workbook = Workbook::with_sheet("Данные").unwrap();
+    let sheet = workbook.first_sheet().unwrap();
+    let mut host = SheetsSession::new(workbook);
+    enter(&mut host, sheet, "A5", "10");
+    host.host();
+    let guest = host.fork(Lane::new(1).unwrap()).unwrap();
+    (host, guest, sheet)
+}
+
+fn key(sheet: SheetId, address: &str) -> CellKey {
+    CellKey::new(sheet, Cell::parse(address).unwrap())
+}
+
+fn enter(session: &mut SheetsSession, sheet: SheetId, address: &str, text: &str) {
+    let edit = session
+        .model()
+        .enter(key(sheet, address), text, Language::English)
+        .unwrap();
+    session.commit(edit).unwrap();
+}
+
+/// Обмен до тех пор, пока у обеих сторон есть новое.
+fn sync(host: &mut SheetsSession, guest: &mut SheetsSession) {
+    while let Some(batch) = guest.next_batch() {
+        host.accept(guest.lane(), batch).unwrap();
+        for own in host.records_after(guest.seen()).unwrap() {
+            guest.receive(own).unwrap();
+        }
+    }
+    for own in host.records_after(guest.seen()).unwrap() {
+        guest.receive(own).unwrap();
+    }
+}
+
+#[test]
+fn a_formula_follows_rows_inserted_by_the_other_person() {
+    let (mut host, mut guest, sheet) = pair();
+    let insert = StructureEdit::InsertRows { at: 0, count: 2 };
+    let edit = host.model().edit_structure(sheet, insert).unwrap();
+    host.commit(edit).unwrap();
+    enter(&mut guest, sheet, "B6", "=A5*2");
+    sync(&mut host, &mut guest);
+    for session in [&host, &guest] {
+        let value = session.model().book.value(key(sheet, "B8"));
+        assert_eq!(value, Value::Number(20.0));
+    }
+}
+
+#[test]
+fn undo_after_a_foreign_edit_keeps_it() {
+    let (mut host, mut guest, sheet) = pair();
+    let insert = StructureEdit::InsertRows { at: 0, count: 1 };
+    let edit = guest.model().edit_structure(sheet, insert).unwrap();
+    guest.commit(edit).unwrap();
+    sync(&mut host, &mut guest);
+    enter(&mut host, sheet, "C6", "7");
+    sync(&mut host, &mut guest);
+    assert!(guest.undo());
+    sync(&mut host, &mut guest);
+    for session in [&host, &guest] {
+        let book = &session.model().book;
+        assert_eq!(book.value(key(sheet, "A5")), Value::Number(10.0));
+        assert_eq!(book.value(key(sheet, "C5")), Value::Number(7.0));
+    }
+}
+
+#[test]
+fn both_people_add_a_sheet() {
+    let (mut host, mut guest, _) = pair();
+    for session in [&mut host, &mut guest] {
+        let edit = session.model().add_sheet(None, None).unwrap();
+        session.commit(edit).unwrap();
+    }
+    sync(&mut host, &mut guest);
+    let names = |session: &SheetsSession| {
+        let sheets = session.model().book.sheets().iter();
+        sheets.map(|own| own.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&host).len(), 3);
+    assert_eq!(names(&host), names(&guest));
+}
+
+#[test]
+fn a_started_cell_and_foreign_cursors_follow_rows() {
+    let (mut host, mut guest, sheet) = pair();
+    let at = |address| Selection::cell(key(sheet, address));
+    guest.select(at("A5"));
+    let (base, place) = guest.cursor().unwrap();
+    let place = *place;
+    let insert = StructureEdit::InsertRows { at: 0, count: 2 };
+    let edit = host.model().edit_structure(sheet, insert).unwrap();
+    host.commit(edit).unwrap();
+    // Участник назвал место раньше, чем увидел новые строки.
+    host.place_guest(guest.lane(), base, Some(place));
+    assert_eq!(host.guests(), [(guest.lane(), at("A7"))]);
+    guest.hold(Some(at("A5")));
+    sync(&mut host, &mut guest);
+    assert_eq!(guest.held().unwrap().selection, at("A7"));
+    let remove = StructureEdit::DeleteRows { at: 6, count: 1 };
+    let edit = host.model().edit_structure(sheet, remove).unwrap();
+    host.commit(edit).unwrap();
+    sync(&mut host, &mut guest);
+    assert!(guest.held().unwrap().is_gone);
+}
+
+#[test]
+fn one_refused_action_keeps_the_rest_of_offline_work() {
+    let (mut host, mut guest, sheet) = pair();
+    enter(&mut guest, sheet, "B1", "1");
+    let insert = StructureEdit::InsertRows { at: 0, count: 1 };
+    let edit = guest.model().edit_structure(sheet, insert).unwrap();
+    guest.commit(edit).unwrap();
+    enter(&mut guest, sheet, "C9", "3");
+    let mut batch = guest.next_batch().unwrap();
+    assert_eq!(batch.actions.len(), 3);
+    // Чужая программа прислала действие, которое не применяется.
+    batch.actions[1].steps = vec![ro_session::Step {
+        forward: ro_sheets::Operation::DetachSheet {
+            sheet: SheetId(9999),
+            is_undo: false,
+        },
+        back: ro_sheets::Operation::DetachSheet {
+            sheet: SheetId(9999),
+            is_undo: false,
+        },
+    }];
+    let own = host.accept(guest.lane(), batch).unwrap();
+    assert_eq!(own.clashes.len(), 1);
+    let value = |address| host.model().book.value(key(sheet, address));
+    assert_eq!(value("B1"), Value::Number(1.0));
+    assert_eq!(value("C9"), Value::Number(3.0));
+}

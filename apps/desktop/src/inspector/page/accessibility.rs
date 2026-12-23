@@ -1,0 +1,88 @@
+//! Имена редактируемых полей в доступном представлении панели PDF.
+
+use super::{Page, review};
+use egui::accesskit::Role;
+use ro_i18n::Language;
+use ro_pdf::{Annotation, AnnotationId, AnnotationKind, OcrLayer, OcrWord, Rect};
+use ro_pdf_view::{PdfView, Review};
+use ro_stage::Stage;
+use ro_view_kit::Kit;
+
+fn fields(stage: &Stage) -> Vec<&str> {
+    let mut names: Vec<_> = stage
+        .accessibility()
+        .unwrap()
+        .nodes
+        .iter()
+        .filter(|(_, n)| matches!(n.role(), Role::TextInput | Role::MultilineTextInput))
+        .map(|(_, n)| n.label().unwrap_or_default())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn populated_annotation_and_stamp_have_distinct_names() {
+    let mut stage = Stage::new(380.0, 480.0);
+    stage.ctx.enable_accesskit();
+    let mut page = Page::default();
+    let place = (ro_session::DocumentId::next(), 0);
+    for (kind, title) in [
+        (AnnotationKind::Note, "Текст пометки"),
+        (AnnotationKind::Stamp, "Описание изображения"),
+    ] {
+        let mark = Annotation {
+            id: AnnotationId(1),
+            kind,
+            rect: Rect::new(5.0, 10.0, 30.0, 50.0),
+            contents: "Сверено".to_owned(),
+            author: String::new(),
+            color: [0; 3],
+            body: ro_pdf::Body::Plain,
+            origin: None,
+        };
+        stage.frame(Vec::new(), |ui| {
+            page.annotation(
+                ui,
+                Language::Russian,
+                place,
+                Some(&mark),
+                true,
+                &mut Vec::new(),
+            )
+        });
+        assert_eq!(fields(&stage), [title]);
+    }
+}
+
+#[test]
+fn ocr_review_identifies_each_word_even_when_the_values_match() {
+    let mut stage = Stage::new(380.0, 480.0);
+    stage.ctx.enable_accesskit();
+    let mut view = PdfView::default();
+    let word = |x| OcrWord {
+        text: "50".to_owned(),
+        rect: Rect::new(x, 10.0, 35.0, 12.0),
+        confidence: 88.0,
+        corrected: false,
+        line: 0,
+    };
+    view.review = Some(Review {
+        page: 0,
+        word: None,
+        layer: OcrLayer {
+            region: Rect::new(0.0, 0.0, 195.0, 70.0),
+            language: "eng".to_owned(),
+            words: vec![word(15.0), word(70.0)],
+            turns: 0,
+        },
+    });
+    let kit = Kit::new(Language::English);
+    stage.frame(Vec::new(), |ui| {
+        review(ui, &kit, &mut view, &mut Vec::new())
+    });
+    assert_eq!(
+        fields(&stage),
+        ["Recognized word 1 of 2", "Recognized word 2 of 2"]
+    );
+}

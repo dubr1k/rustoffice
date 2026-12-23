@@ -1,0 +1,537 @@
+//! Сводные таблицы для CLI и MCP. Адрес — имя сводной или ячейка в ней.
+
+use ro_calc::{CellKey, Range, SheetId};
+use ro_i18n::{Language, Phrase, tr};
+use ro_sheets::{
+    NumberFormat, Operation, PivotEdit, PivotField, PivotForm, PivotOrder, PivotPlace, PivotSource,
+    PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
+};
+use serde_json::{Value, json};
+
+use super::message;
+use super::sheets::resolve;
+use crate::pivot::{PivotFunction, PivotLayout, PivotShare, PivotSort};
+use crate::scratch::Scratch;
+use crate::{
+    Change, CommandError, Edit, ErrorCode, Item, PivotFields, PivotMeasure, PivotSettings,
+};
+
+pub(super) fn find<'a>(
+    book: &'a Workbook,
+    at: &str,
+) -> Result<(SheetId, &'a PivotTable), CommandError> {
+    let named = book.pivot_named(at.trim(), None);
+    let found = named.or_else(|| {
+        let (sheet, range) = resolve(book, at).ok()?;
+        book.pivot_at(CellKey::new(sheet, range.start))
+    });
+    let found = found.and_then(|pivot| book.pivot(pivot.id));
+    found.ok_or_else(|| {
+        CommandError::invalid(&Phrase::new(
+            "здесь нет сводной таблицы, создайте её операцией create_pivot",
+            "there is no pivot table here, make one with create_pivot",
+        ))
+    })
+}
+
+/// Источник: имя таблицы Excel, ячейка в ней, диапазон или одна ячейка
+/// заполненной области.
+fn source(book: &Workbook, at: &str) -> Result<PivotSource, CommandError> {
+    if let Some(table) = book.table(at.trim()) {
+        return Ok(PivotSource::Table(table.table.name));
+    }
+    let (sheet, range) = resolve(book, at)?;
+    Ok(book.pivot_source_at(sheet, range))
+}
+
+fn measure(own: &PivotMeasure) -> PivotValueSpec {
+    PivotValueSpec {
+        field: own.field.clone(),
+        total: own.total.map(PivotFunction::total),
+        show: own.show.map(PivotShare::show).unwrap_or_default(),
+        name: own.name.clone(),
+        number: own.number_format.as_deref().map(NumberFormat::new),
+    }
+}
+
+fn style(name: &str) -> Result<Option<String>, CommandError> {
+    let name = name.trim();
+    if name == "none" {
+        return Ok(None);
+    }
+    let short = name.strip_prefix("PivotStyle").unwrap_or(name);
+    let is_known = ["Light", "Medium", "Dark"].into_iter().any(|kind| {
+        let number = short.strip_prefix(kind).and_then(|rest| rest.parse().ok());
+        number.is_some_and(|number: u32| (1..=28).contains(&number))
+    });
+    match is_known {
+        true => Ok(Some(format!("PivotStyle{short}"))),
+        false => Err(CommandError::invalid(&Phrase::new(
+            "стиль сводной: Light1–Light28, Medium1–Medium28, Dark1–Dark28 или none",
+            "pivot style: Light1 to Light28, Medium1 to Medium28, Dark1 to Dark28 or none",
+        ))),
+    }
+}
+
+fn area(book: &Workbook, sheet: SheetId, range: Range) -> String {
+    let start = book.address(CellKey::new(sheet, range.start));
+    format!("{start}:{}", range.end)
+}
+
+fn source_name(book: &Workbook, pivot: &PivotTable) -> Option<String> {
+    match &pivot.source {
+        PivotSource::Cells { sheet, range } => Some(area(book, *sheet, *range)),
+        PivotSource::Table(name) => Some(name.clone()),
+        PivotSource::Outside => None,
+    }
+}
+
+fn names(pivot: &PivotTable, axis: &[usize]) -> Vec<String> {
+    let fields = axis.iter().filter_map(|field| pivot.fields.get(*field));
+    fields.map(|field| field.name.clone()).collect()
+}
+
+fn values(pivot: &PivotTable) -> Vec<Value> {
+    let measures = pivot.values.iter().map(|own| {
+        let field = pivot.fields.get(own.field);
+        let mut value = json!({
+            "name": own.name,
+            "field": field.map(|field| field.name.as_str()),
+            "total": PivotFunction::name(own.total),
+        });
+        if own.show != Default::default() {
+            value["show"] = PivotShare::name(own.show).into();
+        }
+        if let Some(number) = &own.number {
+            value["number_format"] = number.code().into();
+        }
+        value
+    });
+    measures.collect()
+}
+
+/// Поля с отбором и скрытыми значениями.
+fn hidden(book: &Workbook, pivot: &PivotTable) -> Option<Value> {
+    /// Длиннее перечень агенту не нужен.
+    const MAX: usize = 50;
+    let fields = pivot.fields.iter().filter(|field| field.is_filtered());
+    let lists = fields.map(|field| {
+        let items = field.items.iter().filter(|item| item.is_hidden);
+        let items: Vec<String> = items
+            .take(MAX)
+            .map(|item| book.pivot_item(field, item))
+            .collect();
+        (field.name.clone(), json!(items))
+    });
+    let lists: serde_json::Map<String, Value> = lists.collect();
+    (!lists.is_empty()).then(|| lists.into())
+}
+
+/// Сводные книги для её оглавления.
+pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
+    let list = |axis: Vec<String>| (!axis.is_empty()).then_some(axis);
+    let item = |(sheet, pivot): (SheetId, &PivotTable)| {
+        Item::new(pivot.name.clone(), "pivot", String::new())
+            .with("range", area(book, sheet, pivot.range))
+            .maybe("source", source_name(book, pivot))
+            .with(
+                "fields",
+                names(pivot, &(0..pivot.fields.len()).collect::<Vec<_>>()),
+            )
+            .maybe("rows", list(names(pivot, &pivot.rows)))
+            .maybe("columns", list(names(pivot, &pivot.columns)))
+            .maybe("filters", list(names(pivot, &pivot.pages)))
+            .with("values", values(pivot))
+            .maybe("hidden", hidden(book, pivot))
+            .maybe(
+                "layout",
+                (pivot.form != PivotForm::Compact).then(|| PivotLayout::name(pivot.form)),
+            )
+            .maybe("locked", pivot.lock.map(|reason| reason.get(language)))
+    };
+    book.pivots().map(item).collect()
+}
+
+fn summary(book: &Workbook, sheet: SheetId, pivot: &PivotTable, language: Language) -> String {
+    let mut parts = vec![area(book, sheet, pivot.range)];
+    let axes = [
+        (language.pick("строки", "rows"), &pivot.rows),
+        (language.pick("столбцы", "columns"), &pivot.columns),
+        (language.pick("фильтр", "filters"), &pivot.pages),
+    ];
+    for (title, axis) in axes {
+        if !axis.is_empty() {
+            parts.push(format!("{title}: {}", names(pivot, axis).join(", ")));
+        }
+    }
+    let values: Vec<&str> = pivot.values.iter().map(|own| own.name.as_str()).collect();
+    if !values.is_empty() {
+        let values = values.join(", ");
+        parts.push(tr!(language, "значения: {values}", "values: {values}"));
+    }
+    parts.join("; ")
+}
+
+/// Остаются ли все правки внутри разрешённой области.
+fn stays(book: &Workbook, edit: &SheetsTransaction, home: SheetId, scope: Range) -> bool {
+    let holds = |range: Range| scope.contains(range.start) && scope.contains(range.end);
+    edit.operations.iter().all(|operation| match operation {
+        Operation::SetCell { key, .. } | Operation::SetStyle { key, .. } => {
+            key.sheet == home && scope.contains(key.cell)
+        }
+        Operation::SetPivots { sheet, pivots } => {
+            let changed = pivots
+                .iter()
+                .filter(|new| book.pivot(new.id).is_none_or(|(_, old)| old != *new));
+            *sheet == home
+                && changed
+                    .flat_map(|own| std::iter::once(own.range).chain(own.page_range()))
+                    .all(holds)
+        }
+        Operation::SetWidth { sheet, .. } => *sheet == home,
+        Operation::AddFormat { .. } => true,
+        _ => false,
+    })
+}
+
+pub(super) fn covers(book: &Workbook, scope: &str, edit: &Edit) -> bool {
+    let Ok((home, scope)) = resolve(book, scope) else {
+        return false;
+    };
+    let made = match edit {
+        Edit::CreatePivot(fields) if fields.to.is_some() => create(book, fields),
+        Edit::RefreshPivots { at: Some(at) } => {
+            find(book, at).and_then(|(_, own)| run(book, own, &[]))
+        }
+        Edit::RemovePivot { at } => find(book, at)
+            .and_then(|(_, own)| book.remove_pivot(own.id).map_err(|error| message(&error))),
+        // Правка по шагам может занять больше места, чем её итог.
+        _ => return false,
+    };
+    made.is_ok_and(|made| stays(book, &made, home, scope))
+}
+
+fn create(book: &Workbook, fields: &PivotFields) -> Result<SheetsTransaction, CommandError> {
+    let place = match &fields.to {
+        Some(to) => {
+            let (sheet, range) = resolve(book, to)?;
+            PivotPlace::Cell(CellKey::new(sheet, range.start))
+        }
+        None => PivotPlace::NewSheet,
+    };
+    let spec = PivotSpec {
+        name: fields.name.clone(),
+        rows: fields.rows.clone(),
+        columns: fields.columns.clone(),
+        pages: fields.filters.clone(),
+        values: fields.values.iter().map(measure).collect(),
+        form: fields.layout.map(PivotLayout::form).unwrap_or_default(),
+    };
+    let made = book.add_pivot(source(book, &fields.at)?, place, &spec);
+    made.map_err(|error| message(&error))
+}
+
+fn run(
+    book: &Workbook,
+    pivot: &PivotTable,
+    edits: &[PivotEdit],
+) -> Result<SheetsTransaction, CommandError> {
+    let done = book.edit_pivot(pivot.id, edits);
+    done.map_err(|error| message(&error))
+}
+
+pub(super) fn unknown_field(name: &str) -> CommandError {
+    CommandError::with(ErrorCode::NotFound, |language| {
+        tr!(
+            language,
+            "в источнике сводной нет столбца «{name}»",
+            "the pivot source has no column \"{name}\""
+        )
+    })
+}
+
+fn axis(pivot: &PivotTable, list: &[String]) -> Result<Vec<usize>, CommandError> {
+    let find = |name: &String| pivot.field(name).ok_or_else(|| unknown_field(name));
+    list.iter().map(find).collect()
+}
+
+/// Состав сводной: поля на осях, значения и общий вид.
+fn structure(
+    book: &Workbook,
+    pivot: &PivotTable,
+    settings: &PivotSettings,
+) -> Result<Vec<PivotEdit>, CommandError> {
+    let mut edits = Vec::new();
+    edits.extend(settings.name.clone().map(PivotEdit::Rename));
+    let axes = [&settings.rows, &settings.columns, &settings.filters];
+    if axes.iter().any(|axis| axis.is_some()) {
+        let mut new = Vec::new();
+        for (list, known) in axes
+            .into_iter()
+            .zip([&pivot.rows, &pivot.columns, &pivot.pages])
+        {
+            new.push(match list {
+                Some(list) => axis(pivot, list)?,
+                None => known.clone(),
+            });
+        }
+        // Поле, которое поставили на новую ось, с прежней уходит.
+        let set = axes.map(Option::is_some);
+        for index in 0..new.len() {
+            if set[index] {
+                continue;
+            }
+            let moved: Vec<usize> = (0..new.len())
+                .filter(|other| set[*other])
+                .flat_map(|other| new[other].clone())
+                .collect();
+            new[index].retain(|field| !moved.contains(field));
+        }
+        let mut new = new.into_iter();
+        let mut next = || new.next().unwrap_or_default();
+        edits.push(PivotEdit::Axes {
+            rows: next(),
+            columns: next(),
+            pages: next(),
+        });
+    }
+    if let Some(values) = &settings.values {
+        let mut draft = pivot.clone();
+        draft.values.clear();
+        for own in values {
+            let value = book.pivot_value(&draft, &measure(own));
+            draft.values.push(value.map_err(|error| message(&error))?);
+        }
+        edits.push(PivotEdit::Values(draft.values));
+    }
+    edits.extend(settings.layout.map(|own| PivotEdit::Form(own.form())));
+    edits.extend(settings.row_totals.map(PivotEdit::RowTotals));
+    edits.extend(settings.column_totals.map(PivotEdit::ColumnTotals));
+    if let Some(name) = &settings.style {
+        edits.push(PivotEdit::Style(style(name)?));
+    }
+    Ok(edits)
+}
+
+fn items(book: &Workbook, field: &PivotField, list: &[String]) -> Result<Vec<usize>, CommandError> {
+    let shown: Vec<String> = field
+        .items
+        .iter()
+        .map(|item| book.pivot_item(field, item).to_lowercase())
+        .collect();
+    let find = |name: &String| {
+        let place = shown
+            .iter()
+            .position(|own| *own == name.trim().to_lowercase());
+        place.ok_or_else(|| {
+            CommandError::with(ErrorCode::NotFound, |language| {
+                tr!(
+                    language,
+                    "у поля сводной нет значения «{name}», имена берутся из её подписей",
+                    "the pivot field has no item \"{name}\", use the names from its labels"
+                )
+            })
+        })
+    };
+    list.iter().map(find).collect()
+}
+
+/// Настройки одного поля.
+fn details(
+    book: &Workbook,
+    pivot: &PivotTable,
+    settings: &PivotSettings,
+) -> Result<Vec<PivotEdit>, CommandError> {
+    let has_details = settings.hidden.is_some()
+        || settings.collapsed.is_some()
+        || settings.sort.is_some()
+        || settings.sort_by.is_some()
+        || settings.subtotal.is_some();
+    let Some(name) = &settings.field else {
+        return match has_details {
+            true => Err(CommandError::invalid(&Phrase::new(
+                "укажите field: поле, к которому относятся настройки",
+                "set field: the field these settings are for",
+            ))),
+            false => Ok(Vec::new()),
+        };
+    };
+    let index = pivot.field(name).ok_or_else(|| unknown_field(name))?;
+    let field = &pivot.fields[index];
+    let mut edits = Vec::new();
+    if let Some(list) = &settings.hidden {
+        edits.push(PivotEdit::Hide {
+            field: index,
+            hidden: items(book, field, list)?,
+        });
+    }
+    if let Some(list) = &settings.collapsed {
+        let wanted = items(book, field, list)?;
+        for (item, own) in field.items.iter().enumerate() {
+            let is_collapsed = wanted.contains(&item);
+            if own.is_collapsed != is_collapsed {
+                edits.push(PivotEdit::Collapse {
+                    field: index,
+                    item,
+                    is_collapsed,
+                });
+            }
+        }
+    }
+    let order = match (&settings.sort_by, settings.sort) {
+        (Some(name), sort) => {
+            let title = name.trim().to_lowercase();
+            let mut values = pivot.values.iter();
+            let value = values.position(|own| own.name.to_lowercase() == title);
+            let value = value.ok_or_else(|| {
+                CommandError::invalid(&Phrase::new(
+                    "в sort_by нужно имя значения этой сводной",
+                    "sort_by needs the name of a value of this pivot table",
+                ))
+            })?;
+            Some(PivotOrder::ByValue {
+                value,
+                descending: sort == Some(PivotSort::Descending),
+            })
+        }
+        (None, Some(PivotSort::Ascending)) => Some(PivotOrder::Ascending),
+        (None, Some(PivotSort::Descending)) => Some(PivotOrder::Descending),
+        (None, Some(PivotSort::Manual)) => Some(PivotOrder::Manual),
+        (None, None) => None,
+    };
+    edits.extend(order.map(|order| PivotEdit::Order {
+        field: index,
+        order,
+    }));
+    edits.extend(settings.subtotal.map(|own| PivotEdit::Subtotal(index, own)));
+    Ok(edits)
+}
+
+fn set(
+    scratch: &mut Scratch<Workbook>,
+    settings: &PivotSettings,
+    language: Language,
+) -> Result<Vec<Change>, CommandError> {
+    let (sheet, own) = find(scratch.model(), &settings.at)?;
+    let id = own.id;
+    let before = summary(scratch.model(), sheet, own, language);
+    let mut is_changed = false;
+    // Каждый шаг опирается на поля и значения, которые дал предыдущий.
+    for step in 0..3 {
+        let book = scratch.model();
+        let (_, own) = book.pivot(id).ok_or_else(|| unknown_field(&settings.at))?;
+        let edits = match step {
+            0 => match &settings.source {
+                Some(at) => vec![PivotEdit::Source(source(book, at)?)],
+                None => Vec::new(),
+            },
+            1 => structure(book, own, settings)?,
+            _ => details(book, own, settings)?,
+        };
+        if !edits.is_empty() {
+            let done = run(book, own, &edits)?;
+            scratch.commit(done)?;
+            is_changed = true;
+        }
+    }
+    if !is_changed {
+        return Err(CommandError::invalid(&Phrase::new(
+            "укажите, что изменить в сводной",
+            "say what to change in the pivot table",
+        )));
+    }
+    let book = scratch.model();
+    let after = book.pivot(id);
+    Ok(after
+        .map(|(sheet, own)| Change {
+            at: own.name.clone(),
+            before,
+            after: summary(book, sheet, own, language),
+            ..Change::default()
+        })
+        .into_iter()
+        .collect())
+}
+
+fn refresh(
+    scratch: &mut Scratch<Workbook>,
+    at: Option<&str>,
+    language: Language,
+) -> Result<Vec<Change>, CommandError> {
+    let book = scratch.model();
+    let state = |book: &Workbook| -> Vec<(String, String)> {
+        let all = book.pivots();
+        all.map(|(sheet, own)| (own.name.clone(), summary(book, sheet, own, language)))
+            .collect()
+    };
+    let before = state(book);
+    let done = match at {
+        Some(at) => {
+            let (_, own) = find(book, at)?;
+            run(book, own, &[PivotEdit::Refresh])?
+        }
+        None => {
+            let done = book.refresh_pivots();
+            done.map_err(|error| message(&error))?.0
+        }
+    };
+    let touched: Vec<String> = done
+        .operations
+        .iter()
+        .filter_map(|operation| match operation {
+            Operation::SetPivots { pivots, .. } => Some(pivots),
+            _ => None,
+        })
+        .flatten()
+        .filter(|own| own.records.is_some())
+        .map(|own| own.name.clone())
+        .collect();
+    scratch.commit(done)?;
+    let pairs = before.into_iter().zip(state(scratch.model()));
+    Ok(pairs
+        .filter(|((name, _), _)| touched.contains(name))
+        .map(|((at, before), (_, after))| Change {
+            at,
+            before,
+            after,
+            ..Change::default()
+        })
+        .collect())
+}
+
+pub(super) fn apply(
+    scratch: &mut Scratch<Workbook>,
+    edit: &Edit,
+    language: Language,
+) -> Result<Vec<Change>, CommandError> {
+    match edit {
+        Edit::CreatePivot(fields) => {
+            let made = create(scratch.model(), fields)?;
+            scratch.commit(made)?;
+            let book = scratch.model();
+            let made = book.pivots().max_by_key(|(_, own)| own.id);
+            let change = made.map(|(sheet, own)| Change {
+                at: own.name.clone(),
+                after: summary(book, sheet, own, language),
+                ..Change::default()
+            });
+            Ok(change.into_iter().collect())
+        }
+        Edit::SetPivot(settings) => set(scratch, settings, language),
+        Edit::RefreshPivots { at } => refresh(scratch, at.as_deref(), language),
+        Edit::RemovePivot { at } => {
+            let (sheet, own) = find(scratch.model(), at)?;
+            let (name, id) = (own.name.clone(), own.id);
+            let before = summary(scratch.model(), sheet, own, language);
+            let done = scratch.model().remove_pivot(id);
+            scratch.commit(done.map_err(|error| message(&error))?)?;
+            Ok(vec![Change {
+                at: name,
+                before,
+                after: String::new(),
+                ..Change::default()
+            }])
+        }
+        _ => Ok(Vec::new()),
+    }
+}

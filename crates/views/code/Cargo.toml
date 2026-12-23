@@ -1,0 +1,15 @@
+[package]
+name = "ro-code-view"
+description = "Просмотр исходного кода: номера строк и раскраска"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+ro-view-kit.workspace = true
+
+[lints]
+workspace = true

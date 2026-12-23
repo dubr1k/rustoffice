@@ -1,0 +1,134 @@
+{
+  "items": [
+    {
+      "before": [
+        "Итоги!B1=37,5"
+      ],
+      "edits": [
+        {
+          "at": "Данные!A2",
+          "op": "set_cells",
+          "values": [
+            [
+              4
+            ]
+          ]
+        }
+      ],
+      "expect": [
+        "Итоги!B1=50"
+      ],
+      "id": "book",
+      "key": "march-ru-book",
+      "output": "out/book.xlsx",
+      "path": "book.xlsx",
+      "revision": "8f7a93a0d2093cd7fbc9b3b082070b8e023317ac531b7162611ab9a1537b8da0"
+    },
+    {
+      "edits": [
+        {
+          "at": "p2",
+          "find": "37,5 рубля",
+          "op": "replace_text",
+          "with": "{total} рублей"
+        },
+        {
+          "at": "p6",
+          "op": "set_text",
+          "text": "4"
+        }
+      ],
+      "expect": [
+        "p2=Итог месяца составил 50 рублей."
+      ],
+      "id": "report",
+      "key": "march-ru-report-v2",
+      "output": "out/report.docx",
+      "path": "report.docx",
+      "revision": "99e9139ab92055f5c62efa7435e34aa9e1d21282836fccf7d8bd57e9d7c86402",
+      "values": {
+        "{total}": {
+          "at": "Итоги!B1",
+          "item": "book"
+        }
+      }
+    },
+    {
+      "edits": [
+        {
+          "find": "37,5",
+          "op": "replace_text",
+          "with": "{total}"
+        }
+      ],
+      "expect": [
+        "#1/title=Итог месяца: 50"
+      ],
+      "id": "deck",
+      "key": "march-ru-deck",
+      "output": "out/deck.pptx",
+      "path": "deck.pptx",
+      "revision": "9ff9fc1bbf98029b97cb9ff2411cbffc7fffd9efd9c262c013da7903608347f8",
+      "values": {
+        "{total}": {
+          "at": "Итоги!B1",
+          "item": "book"
+        }
+      }
+    },
+    {
+      "edits": [
+        {
+          "find": "37,5",
+          "op": "replace_text",
+          "with": "{total}"
+        },
+        {
+          "at": "t2",
+          "done": true,
+          "op": "set_task"
+        }
+      ],
+      "expect": [
+        "4=- [x] Сверить отчёт"
+      ],
+      "id": "plan",
+      "key": "march-ru-plan",
+      "output": "out/plan.md",
+      "path": "plan.md",
+      "revision": "dfc9ddc79e90057de6f06957fdfef546f086bf9175e747d383a329491c48f9a1",
+      "values": {
+        "{total}": {
+          "at": "Итоги!B1",
+          "item": "book"
+        }
+      }
+    },
+    {
+      "edits": [
+        {
+          "author": "RustOffice",
+          "op": "annotate",
+          "page": 1,
+          "rect": [
+            72,
+            180,
+            120,
+            22
+          ],
+          "shape": "highlight",
+          "text": "Количество сверено"
+        }
+      ],
+      "expect": [
+        "a1=Количество сверено"
+      ],
+      "id": "invoice",
+      "key": "march-ru-invoice-v2",
+      "output": "out/invoice.pdf",
+      "path": "invoice.pdf",
+      "revision": "f53af37353046b6c5d89ff43520f6cda45e0499383baf466b60efac3fad98ad2"
+    }
+  ],
+  "schema": "1.0"
+}

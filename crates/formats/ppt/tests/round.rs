@@ -1,0 +1,191 @@
+//! Презентация возвращается в PowerPoint 97–2003 и читается обратно такой же.
+
+use ro_codecs::Limits;
+use ro_ppt::{PptError, read, write};
+use ro_slides::shapes::{Color, Fill};
+use ro_slides::{
+    Bullet, Cell, Count, Digits, Frame, Group, Layout, Link, Master, Presentation, Row, Shape,
+    ShapeId, ShapeKind, Slide, SlideId, TabKind, TabStop, Table, Tabs, TextParagraph, TextRun,
+    TextStyle, Transition, TransitionKind,
+};
+
+fn shape(id: u32, place: (i64, i64), text: &str) -> Shape {
+    Shape {
+        id: ShapeId(id),
+        name: format!("Фигура {id}"),
+        frame: Frame::new(place.0, place.1, 1_828_800, 914_400),
+        text: Some(vec![TextParagraph::plain(text)]),
+        wraps: true,
+        ..Shape::default()
+    }
+}
+
+fn letters() -> Count {
+    Count {
+        digits: Digits::Letters,
+        start: 3,
+        ..Count::from("%)")
+    }
+}
+
+fn tabs() -> Tabs {
+    let stop = |at, kind| TabStop { at, kind };
+    Tabs {
+        step: Some(577_850),
+        stops: Some(vec![
+            stop(857_250, TabKind::Start),
+            stop(1_714_500, TabKind::Decimal),
+        ]),
+    }
+}
+
+fn sample() -> Presentation {
+    let mut words = shape(2, (914_400, 914_400), "жирный и ссылка");
+    let line = &mut words.text.as_mut().unwrap()[0];
+    line.bullet = Some(Some(Bullet::Number(letters())));
+    line.tabs = tabs();
+    line.runs = vec![
+        TextRun {
+            text: "жирный и ".to_owned(),
+            style: TextStyle {
+                bold: Some(true),
+                centipoints: Some(2400),
+                ..TextStyle::default()
+            },
+            ..TextRun::default()
+        },
+        TextRun {
+            text: "ссылка".to_owned(),
+            link: Some(Link::Address("https://example.com/".to_owned())),
+            ..TextRun::default()
+        },
+    ];
+    let mut turned = shape(3, (3_657_600, 914_400), "на боку");
+    turned.frame.rotation = 5_400_000;
+    turned.look.fill = Fill::Solid(Color::rgb([0x11, 0x22, 0x33]));
+    turned.link = Some(Link::Slide(SlideId(257)));
+    let table = Shape {
+        id: ShapeId(4),
+        kind: ShapeKind::Table,
+        frame: Frame::new(914_400, 2_743_200, 1_828_800, 914_400),
+        table: Some(Table {
+            widths: vec![914_400, 914_400],
+            rows: vec![Row {
+                height: 914_400,
+                cells: vec![Cell::new("один"), Cell::new("два")],
+                ..Row::default()
+            }],
+            ..Table::default()
+        }),
+        ..Shape::default()
+    };
+    Presentation {
+        width: 9_144_000,
+        height: 6_858_000,
+        masters: vec![Master::default().into()],
+        layouts: vec![Layout {
+            name: "Простой".to_owned(),
+            shows_master: true,
+            ..Layout::default()
+        }]
+        .into(),
+        slides: vec![
+            Slide {
+                id: SlideId(256),
+                shapes: vec![words, turned, table],
+                notes: "первая\nвторая".to_owned(),
+                shows_master: true,
+                transition: Some(Transition {
+                    kind: Some(TransitionKind::Dissolve),
+                    after: Some(5000),
+                    ..Transition::default()
+                }),
+                ..Slide::default()
+            },
+            Slide {
+                id: SlideId(257),
+                hidden: true,
+                shows_master: true,
+                ..Slide::default()
+            },
+        ],
+        ..Presentation::default()
+    }
+}
+
+fn again(deck: &Presentation) -> Presentation {
+    let limits = Limits::default();
+    let (bytes, _) = write(deck, &|_| None, &limits).unwrap();
+    let root = ro_compound::open(&bytes, &limits).unwrap();
+    read(&root, &[]).unwrap().deck
+}
+
+#[test]
+fn a_presentation_returns_the_same() {
+    let deck = again(&sample());
+    assert_eq!((deck.width, deck.height), (9_144_000, 6_858_000));
+    assert_eq!(deck.layouts[0].name, "Простой");
+    let slide = &deck.slides[0];
+    assert_eq!(slide.notes, "первая\nвторая");
+    let change = slide.transition.as_ref().unwrap();
+    assert_eq!(change.kind, Some(TransitionKind::Dissolve));
+    assert_eq!(change.after, Some(5000));
+    assert!(deck.slides[1].hidden);
+
+    let [words, turned, table] = slide.shapes.as_slice() else {
+        panic!("{:?}", slide.shapes);
+    };
+    let line = &words.text.as_ref().unwrap()[0];
+    assert_eq!(line.bullet, Some(Some(Bullet::Number(letters()))));
+    assert_eq!(line.tabs.over(&words.body.levels[0].tabs), tabs());
+    assert_eq!(line.runs[0].style.bold, Some(true));
+    assert_eq!(line.runs[0].style.centipoints, Some(2400));
+    assert_eq!(
+        line.runs[1].link,
+        Some(Link::Address("https://example.com/".to_owned()))
+    );
+    assert_eq!(turned.frame.rotation, 5_400_000);
+    assert_eq!(turned.frame.width, 1_828_800);
+    assert_eq!(turned.link, Some(Link::Slide(SlideId(257))));
+    let cells = &table.group.as_ref().unwrap().shapes;
+    let texts: Vec<String> = cells.iter().map(Shape::plain_text).collect();
+    assert_eq!(texts, ["один", "два"]);
+}
+
+#[test]
+fn too_many_slides_are_refused() {
+    let mut deck = sample();
+    let slide = deck.slides[1].clone();
+    deck.slides.resize(5001, slide);
+    let result = write(&deck, &|_| None, &Limits::default());
+    assert_eq!(result.unwrap_err(), PptError::TooLarge);
+}
+
+#[test]
+fn a_group_on_its_side_keeps_its_shape() {
+    let inner = shape(4, (0, 0), "внутри");
+    let space = Frame::new(0, 0, 1_828_800, 914_400);
+    let mut frame = Frame::new(914_400, 914_400, 3_657_600, 914_400);
+    frame.rotation = 18_792_000;
+    frame.flips = (true, false);
+    let group = Shape {
+        id: ShapeId(3),
+        name: "Группа".to_owned(),
+        frame,
+        kind: ShapeKind::Group,
+        text: None,
+        group: Some(Group {
+            space,
+            shapes: vec![inner],
+        }),
+        ..Shape::default()
+    };
+    let mut deck = sample();
+    deck.slides[1].shapes = vec![group];
+    let read = &again(&deck).slides[1].shapes[0];
+    let close = |a: i64, b: i64| (a - b).abs() < 3_200;
+    let own = &read.frame;
+    assert!(close(own.x, frame.x) && close(own.y, frame.y), "{own:?}");
+    assert!(close(own.width, frame.width) && close(own.height, frame.height));
+    assert!(close(own.rotation, frame.rotation) && own.flips == frame.flips);
+}

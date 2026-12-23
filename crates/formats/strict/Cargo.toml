@@ -1,0 +1,15 @@
+[package]
+name = "ro-strict"
+description = "Перевод ISO Strict в обычный OOXML"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-codecs.workspace = true
+ro-opc.workspace = true
+
+[lints]
+workspace = true

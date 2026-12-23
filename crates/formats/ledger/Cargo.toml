@@ -1,0 +1,23 @@
+[package]
+name = "ro-ledger"
+description = "Книга для обмена с другими форматами таблиц"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-calc.workspace = true
+ro-codecs.workspace = true
+ro-drawing.workspace = true
+ro-i18n.workspace = true
+ro-opc.workspace = true
+ro-properties.workspace = true
+ro-properties-format.workspace = true
+ro-shapes.workspace = true
+ro-sheets.workspace = true
+ro-xlsx.workspace = true
+
+[lints]
+workspace = true

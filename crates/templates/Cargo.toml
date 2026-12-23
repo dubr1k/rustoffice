@@ -1,0 +1,19 @@
+[package]
+name = "ro-templates"
+description = "Готовые заготовки документов на двух языках"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-commands.workspace = true
+ro-documents.workspace = true
+ro-i18n.workspace = true
+ro-slides.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

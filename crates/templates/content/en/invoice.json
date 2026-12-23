@@ -1,0 +1,202 @@
+{
+  "edits": [
+    {
+      "op": "rename_sheet",
+      "at": "Sheet1",
+      "name": "Invoice"
+    },
+    {
+      "op": "set_cells",
+      "at": "Invoice!A1",
+      "values": [
+        [
+          "Invoice no."
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Invoice!A3",
+      "values": [
+        [
+          "Date:"
+        ],
+        [
+          "From: name, tax ID, address"
+        ],
+        [
+          "Bank: account, code"
+        ],
+        [
+          "To: name, tax ID, address"
+        ],
+        [
+          "Reference:"
+        ],
+        [
+          "Due date:"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Invoice!A10",
+      "values": [
+        [
+          "No.",
+          "Item or service",
+          "Quantity",
+          "Price",
+          "Amount"
+        ],
+        [
+          "=IF(B11=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C11=\"\",\"\",C11*D11)"
+        ],
+        [
+          "=IF(B12=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C12=\"\",\"\",C12*D12)"
+        ],
+        [
+          "=IF(B13=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C13=\"\",\"\",C13*D13)"
+        ],
+        [
+          "=IF(B14=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C14=\"\",\"\",C14*D14)"
+        ],
+        [
+          "=IF(B15=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C15=\"\",\"\",C15*D15)"
+        ],
+        [
+          "=IF(B16=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C16=\"\",\"\",C16*D16)"
+        ],
+        [
+          "=IF(B17=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C17=\"\",\"\",C17*D17)"
+        ],
+        [
+          "=IF(B18=\"\",\"\",ROW()-10)",
+          null,
+          null,
+          null,
+          "=IF(C18=\"\",\"\",C18*D18)"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Invoice!D19",
+      "values": [
+        [
+          "Subtotal",
+          "=SUM(E11:E18)"
+        ],
+        [
+          "Tax rate",
+          0.2
+        ],
+        [
+          "Tax",
+          "=E19*E20"
+        ],
+        [
+          "Total due",
+          "=E19+E21"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Invoice!A24",
+      "values": [
+        [
+          "Signature:"
+        ]
+      ]
+    },
+    {
+      "op": "format",
+      "at": "Invoice!A1",
+      "bold": true,
+      "size": 20
+    },
+    {
+      "op": "format",
+      "at": "Invoice!A10:E10",
+      "bold": true,
+      "fill": "#E6F1F7",
+      "wrap": true
+    },
+    {
+      "op": "set_borders",
+      "at": "Invoice!A10:E18",
+      "sides": "all",
+      "line": "thin",
+      "color": "#C5CDD5"
+    },
+    {
+      "op": "format",
+      "at": "Invoice!C11:E19",
+      "number_format": "#,##0.00"
+    },
+    {
+      "op": "format",
+      "at": "Invoice!E20",
+      "number_format": "0%"
+    },
+    {
+      "op": "format",
+      "at": "Invoice!E21:E22",
+      "number_format": "#,##0.00"
+    },
+    {
+      "op": "format",
+      "at": "Invoice!D22:E22",
+      "bold": true
+    },
+    {
+      "op": "set_size",
+      "at": "Invoice!A:A",
+      "width": 40
+    },
+    {
+      "op": "set_size",
+      "at": "Invoice!B:B",
+      "width": 230
+    },
+    {
+      "op": "set_size",
+      "at": "Invoice!C:E",
+      "width": 85
+    },
+    {
+      "op": "set_print",
+      "at": "Invoice",
+      "fit_wide": 1
+    }
+  ]
+}

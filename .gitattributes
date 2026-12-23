@@ -1,0 +1,10 @@
+# Эталоны сравниваются побайтно. Переводы строк и пробелы в них намеренные.
+/fixtures/synthetic/** -text -whitespace
+/fixtures/synthetic/README.md !text !whitespace
+/fixtures/families/*.* -text -whitespace
+/fixtures/families/README.md !text !whitespace
+# Чужие словари хранятся без изменений: этого требуют их лицензии.
+/crates/spelling/dictionaries/*_*.* -text -whitespace
+# Подпись действительна только для неизменных байтов.
+/crates/formats/pdf/tests/samples/*.pdf -text -whitespace
+/crates/objects/signatures/tests/samples/*.p7s -text -whitespace

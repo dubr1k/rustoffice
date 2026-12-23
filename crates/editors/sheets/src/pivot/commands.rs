@@ -1,0 +1,711 @@
+//! Команды сводных таблиц: создать, расставить поля, отобрать, обновить.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use ro_calc::{BookError, Cell, CellKey, Range, SheetId, Value};
+use ro_i18n::Phrase;
+
+use super::arrange::Placed;
+use super::records::Key;
+use super::{
+    PivotCaptions, PivotField, PivotForm, PivotId, PivotItem, PivotOrder, PivotRecords, PivotShow,
+    PivotSource, PivotTable, PivotTotal, PivotValue,
+};
+use crate::commands::MAX_CELLS;
+use crate::{
+    Content, EditError, NumberFormat, Operation, Selection, SheetsTransaction, StyleId, Workbook,
+};
+
+const NEW: Phrase = Phrase::new("Новая сводная таблица", "New pivot table");
+const CHANGE: Phrase = Phrase::new("Сводная таблица", "Pivot table");
+const REFRESH: Phrase = Phrase::new("Обновление сводных", "Refresh pivot tables");
+const REMOVE: Phrase = Phrase::new("Удаление сводной", "Remove pivot table");
+
+const NO_PIVOT: Phrase = Phrase::new("такой сводной таблицы нет", "there is no such pivot table");
+const NO_FIELD: Phrase = Phrase::new(
+    "в источнике сводной нет столбца с таким именем",
+    "the pivot source has no column with this name",
+);
+const NO_ITEM: Phrase = Phrase::new(
+    "у поля сводной нет такого значения",
+    "the pivot field has no such item",
+);
+const ALL_HIDDEN: Phrase = Phrase::new(
+    "хотя бы одно значение поля должно остаться видимым",
+    "at least one item of the field has to stay visible",
+);
+const OCCUPIED: Phrase = Phrase::new(
+    "сводная таблица заняла бы заполненные ячейки, освободите место или выберите другое",
+    "the pivot table would cover filled cells, make room or choose another place",
+);
+const NAME_TAKEN: Phrase = Phrase::new(
+    "имя сводной или её значения пустое либо уже занято",
+    "the name of the pivot table or of its value is empty or already taken",
+);
+const TWICE: Phrase = Phrase::new(
+    "поле стоит сразу на двух осях сводной",
+    "a field is on two axes of the pivot table at once",
+);
+const SHARED: Phrase = Phrase::new(
+    "сводная с общими данными, которую RustOffice не умеет обновлять",
+    "a pivot table on the same data that RustOffice cannot refresh",
+);
+
+/// Где строить новую сводную.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PivotPlace {
+    NewSheet,
+    Cell(CellKey),
+}
+
+/// Значение, заданное именами. Без функции числа складываются, а остальное
+/// считается.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PivotValueSpec {
+    pub field: String,
+    pub total: Option<PivotTotal>,
+    pub show: PivotShow,
+    pub name: Option<String>,
+    pub number: Option<NumberFormat>,
+}
+
+/// Устройство новой сводной. Поля названы заголовками источника.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PivotSpec {
+    pub name: Option<String>,
+    pub rows: Vec<String>,
+    pub columns: Vec<String>,
+    pub pages: Vec<String>,
+    pub values: Vec<PivotValueSpec>,
+    pub form: PivotForm,
+}
+
+/// Правка сводной. Номера полей и значений относятся к её состоянию до правки.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PivotEdit {
+    Refresh,
+    Rename(String),
+    Axes {
+        rows: Vec<usize>,
+        columns: Vec<usize>,
+        pages: Vec<usize>,
+    },
+    Values(Vec<PivotValue>),
+    /// Скрытые значения поля целиком.
+    Hide {
+        field: usize,
+        hidden: Vec<usize>,
+    },
+    /// Показанные значения поля целиком. Чужие значения пропускаются.
+    Show {
+        field: usize,
+        values: Vec<Value>,
+    },
+    /// Поле получило срез или осталось без него.
+    Slicer(usize, bool),
+    /// Значения с отбором из другой сводной с теми же данными.
+    Items {
+        field: usize,
+        items: Vec<PivotItem>,
+    },
+    Collapse {
+        field: usize,
+        item: usize,
+        is_collapsed: bool,
+    },
+    Order {
+        field: usize,
+        order: PivotOrder,
+    },
+    Subtotal(usize, bool),
+    RowTotals(bool),
+    ColumnTotals(bool),
+    Form(PivotForm),
+    Style(Option<String>),
+    Source(PivotSource),
+}
+
+impl PivotTable {
+    /// Меняет описание. Готовая область обновится при расстановке.
+    fn change(&mut self, edit: &PivotEdit) -> Result<(), EditError> {
+        let count = self.fields.len();
+        let is_field = |field: &usize| *field < count;
+        match edit {
+            PivotEdit::Refresh => {}
+            PivotEdit::Rename(name) => self.name = name.trim().to_owned(),
+            PivotEdit::Axes {
+                rows,
+                columns,
+                pages,
+            } => {
+                let mut seen = HashSet::new();
+                for field in rows.iter().chain(columns).chain(pages) {
+                    if !is_field(field) {
+                        return Err(EditError::Rule(NO_FIELD));
+                    }
+                    if !seen.insert(*field) {
+                        return Err(EditError::Rule(TWICE));
+                    }
+                }
+                self.rows.clone_from(rows);
+                self.columns.clone_from(columns);
+                self.pages.clone_from(pages);
+            }
+            PivotEdit::Values(values) => {
+                if !values.iter().map(|value| &value.field).all(is_field) {
+                    return Err(EditError::Rule(NO_FIELD));
+                }
+                self.values.clone_from(values);
+            }
+            PivotEdit::Hide { field, hidden } => {
+                let field = self.own_field(*field)?;
+                if hidden.iter().any(|item| *item >= field.items.len()) {
+                    return Err(EditError::Rule(NO_ITEM));
+                }
+                for (index, item) in field.items.iter_mut().enumerate() {
+                    item.is_hidden = hidden.contains(&index);
+                }
+                if field.items.iter().all(|item| item.is_hidden) {
+                    return Err(EditError::Rule(ALL_HIDDEN));
+                }
+            }
+            PivotEdit::Show { field, values } => {
+                let field = self.own_field(*field)?;
+                let shown: HashSet<Key> = values.iter().map(Key::new).collect();
+                for item in &mut field.items {
+                    item.is_hidden = !shown.contains(&Key::new(&item.value));
+                }
+                if field.items.iter().all(|item| item.is_hidden) {
+                    return Err(EditError::Rule(ALL_HIDDEN));
+                }
+            }
+            PivotEdit::Slicer(field, is_sliced) => self.own_field(*field)?.is_sliced = *is_sliced,
+            PivotEdit::Items { field, items } => {
+                self.own_field(*field)?.items.clone_from(items);
+            }
+            PivotEdit::Collapse {
+                field,
+                item,
+                is_collapsed,
+            } => {
+                let item = self.own_field(*field)?.items.get_mut(*item);
+                item.ok_or(EditError::Rule(NO_ITEM))?.is_collapsed = *is_collapsed;
+            }
+            PivotEdit::Order { field, order } => self.own_field(*field)?.order = *order,
+            PivotEdit::Subtotal(field, shown) => self.own_field(*field)?.has_subtotal = *shown,
+            PivotEdit::RowTotals(shown) => self.row_totals = *shown,
+            PivotEdit::ColumnTotals(shown) => self.column_totals = *shown,
+            PivotEdit::Form(form) => self.form = *form,
+            PivotEdit::Style(style) => self.style.clone_from(style),
+            PivotEdit::Source(source) => self.source = source.clone(),
+        }
+        Ok(())
+    }
+
+    fn own_field(&mut self, field: usize) -> Result<&mut PivotField, EditError> {
+        self.fields.get_mut(field).ok_or(EditError::Rule(NO_FIELD))
+    }
+
+    /// Имена значений не повторяются и не совпадают с именами полей.
+    fn check_names(&self) -> Result<(), EditError> {
+        let mut used: HashSet<String> = self
+            .fields
+            .iter()
+            .map(|field| field.name.to_lowercase())
+            .collect();
+        for value in &self.values {
+            let name = value.name.trim();
+            if name.is_empty() || !used.insert(name.to_lowercase()) {
+                return Err(EditError::Rule(NAME_TAKEN));
+            }
+        }
+        match self.name.is_empty() {
+            true => Err(EditError::Rule(NAME_TAKEN)),
+            false => Ok(()),
+        }
+    }
+}
+
+impl Workbook {
+    /// Источник по выделению: таблица Excel, диапазон или заполненная область
+    /// вокруг одной ячейки.
+    pub fn pivot_source_at(&self, sheet: SheetId, range: Range) -> PivotSource {
+        if let Some(own) = self.table_at(CellKey::new(sheet, range.start))
+            && (range.is_single() || range == own.table.range)
+        {
+            return PivotSource::Table(own.table.name);
+        }
+        let data = self.book.sheet(sheet).filter(|_| range.is_single());
+        let range = data.map_or(range, |data| data.region(range.start));
+        PivotSource::Cells { sheet, range }
+    }
+
+    /// Значение сводной по имени столбца источника.
+    pub fn pivot_value(
+        &self,
+        pivot: &PivotTable,
+        spec: &PivotValueSpec,
+    ) -> Result<PivotValue, EditError> {
+        let field = pivot.field(&spec.field);
+        let field = field.ok_or(EditError::Rule(NO_FIELD))?;
+        let is_number = |value: &Value| matches!(value, Value::Number(_) | Value::Blank);
+        let total = spec.total.unwrap_or_else(|| {
+            // У открытой сводной копии данных ещё нет.
+            let records = pivot.records.clone();
+            let records = records.or_else(|| self.records(&pivot.source).ok().map(Arc::new));
+            let column = records
+                .as_ref()
+                .and_then(|records| records.columns.get(field));
+            let is_numeric = column.is_some_and(|column| column.iter().all(is_number));
+            match is_numeric {
+                true => PivotTotal::Sum,
+                false => PivotTotal::Count,
+            }
+        });
+        let name = spec.name.clone().unwrap_or_else(|| {
+            let language = self.book.environment.language;
+            let title = total.title().get(language);
+            let of = language.pick("по полю", "of");
+            let base = format!("{title} {of} {}", pivot.fields[field].name);
+            let is_free = |name: &String| pivot.values.iter().all(|value| value.name != *name);
+            let mut names = std::iter::once(base.clone())
+                .chain((2..).map(|number: u32| format!("{base}{number}")));
+            names.find(is_free).unwrap_or_default()
+        });
+        Ok(PivotValue {
+            field,
+            total,
+            show: spec.show,
+            name,
+            number: spec.number.clone(),
+        })
+    }
+
+    /// Строит сводную по диапазону или таблице.
+    pub fn add_pivot(
+        &self,
+        source: PivotSource,
+        place: PivotPlace,
+        spec: &PivotSpec,
+    ) -> Result<SheetsTransaction, EditError> {
+        let source = match source {
+            PivotSource::Table(name) => match self.book.table(&name) {
+                Some(table) => PivotSource::Table(table.name.clone()),
+                None => PivotSource::Table(name),
+            },
+            source => source,
+        };
+        let records = Arc::new(self.records(&source)?);
+        let (key, mut operations) = match place {
+            PivotPlace::Cell(key) => (key, Vec::new()),
+            PivotPlace::NewSheet => {
+                let after = self.pivot_source(&source).map(|(sheet, _)| sheet);
+                let added = self.add_sheet(None, after)?;
+                let sheet = added.selection.map(|selection| selection.sheet);
+                let sheet = sheet.ok_or(BookError::UnknownSheet)?;
+                // Над сводной остаётся место для поля фильтра, как в Excel.
+                (CellKey::new(sheet, Cell::new(2, 0)), added.operations)
+            }
+        };
+        let ids = self.pivots().map(|(_, pivot)| pivot.id.0);
+        let caches = self.pivots().map(|(_, pivot)| pivot.cache);
+        let mut pivot = PivotTable {
+            id: PivotId(self.lane.next(ids)),
+            name: match &spec.name {
+                Some(name) => name.trim().to_owned(),
+                None => self.free_pivot_name(),
+            },
+            cache: self.lane.next(caches.chain([0])),
+            source,
+            fields: records
+                .names
+                .iter()
+                .map(|name| PivotField::new(name))
+                .collect(),
+            rows: Vec::new(),
+            columns: Vec::new(),
+            pages: Vec::new(),
+            values: Vec::new(),
+            form: spec.form,
+            row_totals: true,
+            column_totals: true,
+            style: Some(PivotTable::STYLE.to_owned()),
+            captions: PivotCaptions::default(),
+            range: Range::cell(key.cell),
+            header_rows: 0,
+            label_columns: 0,
+            row_lines: Vec::new(),
+            column_lines: Vec::new(),
+            records: Some(Arc::clone(&records)),
+            lock: None,
+            origin: None,
+        };
+        let find = |names: &[String]| -> Result<Vec<usize>, EditError> {
+            let fields = names.iter().map(|name| pivot.field(name));
+            fields
+                .collect::<Option<_>>()
+                .ok_or(EditError::Rule(NO_FIELD))
+        };
+        let axes = PivotEdit::Axes {
+            rows: find(&spec.rows)?,
+            columns: find(&spec.columns)?,
+            pages: find(&spec.pages)?,
+        };
+        pivot.change(&axes)?;
+        for value in &spec.values {
+            let value = self.pivot_value(&pivot, value)?;
+            pivot.values.push(value);
+        }
+        self.check_pivot_name(&pivot)?;
+        let ready = self.arranged(pivot, &records)?;
+        let selection = ready.selection(key.sheet);
+        self.widen(key.sheet, &ready, &mut operations);
+        self.replace_pivots(vec![(key.sheet, None, ready)], &mut operations)?;
+        Ok(SheetsTransaction::new(NEW, operations).select(selection))
+    }
+
+    /// Меняет сводную за один раз. Она и все сводные с общими данными читают источник
+    /// заново.
+    pub fn edit_pivot(
+        &self,
+        id: PivotId,
+        edits: &[PivotEdit],
+    ) -> Result<SheetsTransaction, EditError> {
+        let (sheet, own) = self.pivot(id).ok_or(EditError::Rule(NO_PIVOT))?;
+        let selection = Selection::cell(CellKey::new(sheet, own.range.start));
+        let output = self.edit_pivots(&[(id, edits.to_vec())])?;
+        Ok(output.select(selection))
+    }
+
+    /// Меняет несколько сводных с общими данными.
+    pub(crate) fn edit_pivots(
+        &self,
+        changes: &[(PivotId, Vec<PivotEdit>)],
+    ) -> Result<SheetsTransaction, EditError> {
+        let mut changed: HashMap<PivotId, PivotTable> = HashMap::new();
+        let mut sources: HashMap<u32, PivotSource> = HashMap::new();
+        for (id, edits) in changes {
+            let (_, own) = self.pivot(*id).ok_or(EditError::Rule(NO_PIVOT))?;
+            let mut new = own.clone();
+            for edit in edits {
+                new.change(edit)?;
+            }
+            if new.name != own.name {
+                self.check_pivot_name(&new)?;
+            }
+            // Новый источник относится ко всем сводным с этими данными.
+            sources.insert(new.cache, new.source.clone());
+            changed.insert(*id, new);
+        }
+        let is_refresh = |(_, edits): &(PivotId, Vec<PivotEdit>)| {
+            matches!(edits.as_slice(), [] | [PivotEdit::Refresh])
+        };
+        let label = match changes.iter().all(is_refresh) {
+            true => REFRESH,
+            false => CHANGE,
+        };
+        let mut all = Vec::new();
+        for (home, pivot) in self.pivots() {
+            let Some(source) = sources.get(&pivot.cache) else {
+                continue;
+            };
+            let new = changed.remove(&pivot.id).unwrap_or_else(|| PivotTable {
+                source: source.clone(),
+                ..pivot.clone()
+            });
+            all.push((home, pivot, new));
+        }
+        let mut operations = Vec::new();
+        self.renew(all, &mut operations)?;
+        Ok(SheetsTransaction::new(label, operations))
+    }
+
+    /// Обновляет все сводные, которые приложение умеет обновлять. Возвращает
+    /// и то, сколько сводных осталось прежними.
+    pub fn refresh_pivots(&self) -> Result<(SheetsTransaction, usize), EditError> {
+        let locked: HashSet<u32> = self
+            .pivots()
+            .filter(|(_, pivot)| pivot.lock.is_some())
+            .map(|(_, pivot)| pivot.cache)
+            .collect();
+        let (mut all, mut skipped) = (Vec::new(), 0);
+        for (sheet, pivot) in self.pivots() {
+            match locked.contains(&pivot.cache) {
+                true => skipped += 1,
+                false => all.push((sheet, pivot, pivot.clone())),
+            }
+        }
+        let mut operations = Vec::new();
+        self.renew(all, &mut operations)?;
+        Ok((SheetsTransaction::new(REFRESH, operations), skipped))
+    }
+
+    /// Убирает сводную вместе с её ячейками.
+    pub fn remove_pivot(&self, id: PivotId) -> Result<SheetsTransaction, EditError> {
+        let (sheet, own) = self.pivot(id).ok_or(EditError::Rule(NO_PIVOT))?;
+        let layout = self.layout(sheet).ok_or(BookError::UnknownSheet)?;
+        let mut pivots = layout.pivots.clone();
+        pivots.retain(|pivot| pivot.id != id);
+        let mut operations = Vec::new();
+        self.leave_pivot_charts(id, &mut operations);
+        self.leave_slicers(id, &mut operations);
+        operations.push(Operation::SetPivots { sheet, pivots });
+        for area in own.areas() {
+            let keys = self.occupied(sheet, area).into_iter();
+            operations.extend(keys.map(|key| Operation::SetCell {
+                key,
+                content: Content::Value(Value::Blank),
+            }));
+        }
+        Ok(SheetsTransaction::new(REMOVE, operations)
+            .select(Selection::cell(CellKey::new(sheet, own.range.start))))
+    }
+
+    fn free_pivot_name(&self) -> String {
+        let base = self.book.environment.language;
+        let base = base.pick("Сводная таблица", "PivotTable");
+        let mut names = (1..).map(|number: u32| format!("{base}{number}"));
+        let free = names.find(|name| self.pivots().all(|(_, pivot)| pivot.name != *name));
+        free.unwrap_or_default()
+    }
+
+    /// Имена не повторяются во всей книге: по имени сводную находит агент.
+    fn check_pivot_name(&self, own: &PivotTable) -> Result<(), EditError> {
+        let name = own.name.to_lowercase();
+        let mut others = self.pivots().filter(|(_, pivot)| pivot.id != own.id);
+        let is_taken = others.any(|(_, pivot)| pivot.name.to_lowercase() == name);
+        match is_taken || name.trim().is_empty() || name.chars().count() > 255 {
+            true => Err(EditError::Rule(NAME_TAKEN)),
+            false => Ok(()),
+        }
+    }
+
+    fn arranged(
+        &self,
+        mut pivot: PivotTable,
+        records: &Arc<PivotRecords>,
+    ) -> Result<Ready, EditError> {
+        for value in &mut pivot.values {
+            let is_share = value.show.is_percentage();
+            // Обычный вид значения отдельным форматом не считается.
+            value.number = value
+                .number
+                .take()
+                .filter(|number| !number.is_general() && !(is_share && number.code() == "0.00%"));
+        }
+        pivot.check_names()?;
+        let placed = pivot.arrange(records, self.pivot_words())?;
+        if placed.len() as u64 > MAX_CELLS {
+            return Err(EditError::TooManyCells(pivot.range));
+        }
+        pivot.records = Some(Arc::clone(records));
+        Ok(Ready { pivot, placed })
+    }
+
+    fn renew(
+        &self,
+        all: Vec<(SheetId, &PivotTable, PivotTable)>,
+        operations: &mut Vec<Operation>,
+    ) -> Result<(), EditError> {
+        for (_, old, _) in &all {
+            if let Some(reason) = old.lock {
+                let reason = if all.len() > 1 { SHARED } else { reason };
+                return Err(EditError::Locked(reason));
+            }
+        }
+        let mut known: HashMap<u32, Arc<PivotRecords>> = HashMap::new();
+        let mut output = Vec::new();
+        for (sheet, old, new) in all {
+            let records = match known.get(&new.cache) {
+                Some(records) => Arc::clone(records),
+                None => {
+                    let records = Arc::new(self.records(&new.source)?);
+                    known.insert(new.cache, Arc::clone(&records));
+                    records
+                }
+            };
+            output.push((sheet, Some(old), self.arranged(new, &records)?));
+        }
+        self.replace_pivots(output, operations)
+    }
+
+    fn replace_pivots(
+        &self,
+        all: Vec<(SheetId, Option<&PivotTable>, Ready)>,
+        operations: &mut Vec<Operation>,
+    ) -> Result<(), EditError> {
+        self.check_room(&all)?;
+        let mut sheets: Vec<SheetId> = all.iter().map(|(sheet, ..)| *sheet).collect();
+        sheets.dedup();
+        for sheet in sheets.iter().collect::<HashSet<_>>() {
+            let known = self.layout(*sheet).map(|layout| layout.pivots.clone());
+            let mut pivots = known.unwrap_or_default();
+            for (_, _, ready) in all.iter().filter(|(home, ..)| home == sheet) {
+                match pivots.iter_mut().find(|own| own.id == ready.pivot.id) {
+                    Some(own) => *own = ready.pivot.clone(),
+                    None => pivots.push(ready.pivot.clone()),
+                }
+            }
+            operations.push(Operation::SetPivots {
+                sheet: *sheet,
+                pivots,
+            });
+        }
+        for (sheet, old, ready) in &all {
+            self.write_cells(*sheet, *old, ready, operations);
+        }
+        let changed = all.iter().map(|(sheet, _, ready)| (*sheet, &ready.pivot));
+        self.follow_pivot_charts(changed, operations)?;
+        Ok(())
+    }
+
+    /// Не закроет ли новая область чужое содержимое.
+    fn check_room(&self, all: &[(SheetId, Option<&PivotTable>, Ready)]) -> Result<(), EditError> {
+        for (index, (sheet, _, ready)) in all.iter().enumerate() {
+            let Some(layout) = self.layout(*sheet) else {
+                // Новый лист пуст.
+                continue;
+            };
+            let is_over = |known: &Range| {
+                let mut areas = ready.pivot.areas();
+                areas.any(|area| area.intersection(known).is_some())
+            };
+            let moving: Vec<PivotId> = all.iter().map(|(.., ready)| ready.pivot.id).collect();
+            let still = layout
+                .pivots
+                .iter()
+                .filter(|own| !moving.contains(&own.id))
+                .flat_map(PivotTable::areas);
+            let others = all[..index]
+                .iter()
+                .filter(|(home, ..)| home == sheet)
+                .flat_map(|(.., other)| other.pivot.areas());
+            let tables = self.book.tables().iter();
+            let tables = tables.filter(|table| table.sheet == *sheet);
+            let filter = layout.filter.iter().map(|filter| filter.range);
+            let mut busy = still
+                .chain(others)
+                .chain(tables.map(|table| table.range))
+                .chain(layout.merged.iter().copied())
+                .chain(filter);
+            if busy.any(|known| is_over(&known)) {
+                return Err(EditError::Rule(OCCUPIED));
+            }
+            let leaving: Vec<Range> = all
+                .iter()
+                .filter(|(home, ..)| home == sheet)
+                .filter_map(|(_, old, _)| *old)
+                .flat_map(PivotTable::areas)
+                .collect();
+            let is_free = |key: &CellKey| leaving.iter().any(|area| area.contains(key.cell));
+            for area in ready.pivot.areas() {
+                if !self.occupied(*sheet, area).iter().all(is_free) {
+                    return Err(EditError::Rule(OCCUPIED));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn write_cells(
+        &self,
+        sheet: SheetId,
+        old: Option<&PivotTable>,
+        ready: &Ready,
+        operations: &mut Vec<Operation>,
+    ) {
+        // Форматы, которые ставила сама сводная, вместе с ней и уходят.
+        let own = old.iter().flat_map(|old| &old.values);
+        let own = own.filter_map(|value| value.number.as_ref());
+        let mut stale: Vec<&str> = own.map(NumberFormat::code).collect();
+        stale.extend([NumberFormat::DATE, NumberFormat::DATE_TIME, "0.00%"]);
+        let mut filled: HashMap<Cell, &Placed> = HashMap::new();
+        for placed in &ready.placed {
+            filled.insert(placed.cell, placed);
+        }
+        let mut left = Vec::new();
+        for area in old.iter().flat_map(|old| old.areas()) {
+            let keys = self.occupied(sheet, area).into_iter();
+            left.extend(keys.map(|key| key.cell));
+        }
+        left.retain(|cell| !filled.contains_key(cell));
+        left.sort_unstable();
+        left.dedup();
+        let mut formats: Vec<((StyleId, NumberFormat), StyleId)> = Vec::new();
+        let blank = Placed {
+            cell: Cell::default(),
+            value: Value::Blank,
+            number: None,
+        };
+        let vacated = left.iter().map(|cell| (*cell, &blank));
+        let placed = ready.placed.iter().map(|placed| (placed.cell, placed));
+        for (cell, placed) in vacated.chain(placed) {
+            let key = CellKey::new(sheet, cell);
+            if self.book.value(key) != placed.value || self.book.formula(key).is_some() {
+                operations.push(Operation::SetCell {
+                    key,
+                    content: Content::Value(placed.value.clone()),
+                });
+            }
+            let known = self.format(key);
+            let wanted = match &placed.number {
+                Some(number) if *number != known.number => number.clone(),
+                None if old.is_some() && stale.contains(&known.number.code()) => {
+                    NumberFormat::default()
+                }
+                _ => continue,
+            };
+            let pattern = (self.style(key), wanted);
+            let ready = formats.iter().find(|(known, _)| *known == pattern);
+            let style = match ready {
+                Some((_, style)) => *style,
+                None => {
+                    let mut format = known.clone();
+                    format.number = pattern.1.clone();
+                    let style = self.intern(format, key, operations);
+                    formats.push((pattern, style));
+                    style
+                }
+            };
+            operations.push(Operation::SetStyle {
+                key,
+                style: Some(style),
+            });
+        }
+    }
+
+    /// Расширяет столбцы новой сводной под подписи.
+    fn widen(&self, sheet: SheetId, ready: &Ready, operations: &mut Vec<Operation>) {
+        let mut widths: std::collections::BTreeMap<u32, f64> = Default::default();
+        for placed in &ready.placed {
+            if let Value::Text(text) = &placed.value {
+                let wanted = (text.chars().count() as f64 * 5.6 + 12.0).min(220.0);
+                let width = widths.entry(placed.cell.column).or_default();
+                *width = width.max(wanted);
+            }
+        }
+        let layout = self.layout(sheet);
+        for (column, width) in widths {
+            if width > layout.map_or(48.0, |layout| layout.width(column)) {
+                operations.push(Operation::SetWidth {
+                    sheet,
+                    column,
+                    width: Some(width),
+                });
+            }
+        }
+    }
+}
+
+/// Посчитанная сводная и её ячейки.
+struct Ready {
+    pivot: PivotTable,
+    placed: Vec<Placed>,
+}
+
+impl Ready {
+    fn selection(&self, sheet: SheetId) -> Selection {
+        Selection::cell(CellKey::new(sheet, self.pivot.range.start))
+    }
+}

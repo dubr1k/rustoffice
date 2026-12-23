@@ -1,0 +1,222 @@
+{
+  "edits": [
+    {
+      "op": "rename_sheet",
+      "at": "Sheet1",
+      "name": "Budget"
+    },
+    {
+      "op": "set_cells",
+      "at": "Budget!A1",
+      "values": [
+        [
+          "Monthly budget"
+        ],
+        [
+          "Fill in the plan and the actual amounts, the rest is calculated."
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Budget!A4",
+      "values": [
+        [
+          "Income",
+          "Plan",
+          "Actual",
+          "Difference"
+        ],
+        [
+          "Salary",
+          null,
+          null,
+          "=C5-B5"
+        ],
+        [
+          "Side jobs",
+          null,
+          null,
+          "=C6-B6"
+        ],
+        [
+          "Other",
+          null,
+          null,
+          "=C7-B7"
+        ],
+        [
+          "Total",
+          "=SUM(B5:B7)",
+          "=SUM(C5:C7)",
+          "=SUM(D5:D7)"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Budget!A10",
+      "values": [
+        [
+          "Expenses",
+          "Plan",
+          "Actual",
+          "Difference"
+        ],
+        [
+          "Housing",
+          null,
+          null,
+          "=B11-C11"
+        ],
+        [
+          "Groceries",
+          null,
+          null,
+          "=B12-C12"
+        ],
+        [
+          "Transport",
+          null,
+          null,
+          "=B13-C13"
+        ],
+        [
+          "Health",
+          null,
+          null,
+          "=B14-C14"
+        ],
+        [
+          "Phone and internet",
+          null,
+          null,
+          "=B15-C15"
+        ],
+        [
+          "Leisure",
+          null,
+          null,
+          "=B16-C16"
+        ],
+        [
+          "Savings",
+          null,
+          null,
+          "=B17-C17"
+        ],
+        [
+          "Total",
+          "=SUM(B11:B17)",
+          "=SUM(C11:C17)",
+          "=SUM(D11:D17)"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Budget!A20",
+      "values": [
+        [
+          "Left over",
+          "=B8-B18",
+          "=C8-C18",
+          "=C20-B20"
+        ]
+      ]
+    },
+    {
+      "op": "format",
+      "at": "Budget!A1",
+      "bold": true,
+      "size": 18
+    },
+    {
+      "op": "format",
+      "at": "Budget!A2",
+      "color": "#6B7280"
+    },
+    {
+      "op": "format",
+      "at": "Budget!A4:D4",
+      "bold": true,
+      "fill": "#E6F1F7"
+    },
+    {
+      "op": "format",
+      "at": "Budget!B4:D4",
+      "align": "end"
+    },
+    {
+      "op": "format",
+      "at": "Budget!A10:D10",
+      "bold": true,
+      "fill": "#E6F1F7"
+    },
+    {
+      "op": "format",
+      "at": "Budget!B10:D10",
+      "align": "end"
+    },
+    {
+      "op": "format",
+      "at": "Budget!A8:D8",
+      "bold": true
+    },
+    {
+      "op": "format",
+      "at": "Budget!A18:D18",
+      "bold": true
+    },
+    {
+      "op": "format",
+      "at": "Budget!A20:D20",
+      "bold": true
+    },
+    {
+      "op": "set_borders",
+      "at": "Budget!A8:D8",
+      "sides": "top",
+      "line": "thin"
+    },
+    {
+      "op": "set_borders",
+      "at": "Budget!A18:D18",
+      "sides": "top",
+      "line": "thin"
+    },
+    {
+      "op": "set_borders",
+      "at": "Budget!A20:D20",
+      "sides": "top",
+      "line": "medium"
+    },
+    {
+      "op": "format",
+      "at": "Budget!B5:D20",
+      "number_format": "#,##0.00"
+    },
+    {
+      "op": "conditional_format",
+      "at": "Budget!D5:D20",
+      "when": "less",
+      "value": "0",
+      "color": "#9C0006"
+    },
+    {
+      "op": "set_size",
+      "at": "Budget!A:A",
+      "width": 190
+    },
+    {
+      "op": "set_size",
+      "at": "Budget!B:D",
+      "width": 95
+    },
+    {
+      "op": "set_print",
+      "at": "Budget",
+      "fit_wide": 1
+    }
+  ]
+}

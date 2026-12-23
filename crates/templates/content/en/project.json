@@ -1,0 +1,70 @@
+{
+  "theme": "ocean",
+  "slides": [
+    {
+      "layout": "title",
+      "texts": [
+        "Project name",
+        "Name, company, date"
+      ],
+      "notes": "Say in one sentence what you propose."
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Problem",
+        "Who struggles now and with what\nWhat it costs\nWhy solve it now"
+      ]
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Solution",
+        "What you propose\nHow it works\nWhy it is better than before"
+      ]
+    },
+    {
+      "layout": "twoObj",
+      "texts": [
+        "What we need and what we get",
+        "Money\nPeople\nTime",
+        "The result in numbers\nWhen it appears"
+      ]
+    },
+    {
+      "layout": "titleOnly",
+      "texts": [
+        "Plan"
+      ],
+      "table": [
+        [
+          "Stage",
+          "Due",
+          "Owner"
+        ],
+        [
+          "Preparation",
+          "",
+          ""
+        ],
+        [
+          "Launch",
+          "",
+          ""
+        ],
+        [
+          "Review",
+          "",
+          ""
+        ]
+      ]
+    },
+    {
+      "layout": "secHead",
+      "texts": [
+        "The decision we need",
+        "State it plainly and give a date"
+      ]
+    }
+  ]
+}

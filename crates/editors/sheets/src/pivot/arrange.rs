@@ -1,0 +1,386 @@
+//! Расстановка готовой сводной по ячейкам: заголовки, подписи и значения.
+
+use ro_calc::{Cell, Range, Value};
+use ro_i18n::Language;
+
+use super::lines::Cube;
+use super::records::update_items;
+use super::{LineKind, PivotField, PivotForm, PivotItem, PivotLine, PivotRecords, PivotTable};
+use crate::{EditError, NumberFormat, Workbook};
+
+/// Язык подписей и счёт дат книги.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Words {
+    pub language: Language,
+    pub date_1904: bool,
+}
+
+impl Words {
+    fn pick(self, russian: &'static str, english: &'static str) -> &'static str {
+        self.language.pick(russian, english)
+    }
+}
+
+/// Содержимое ячейки сводной.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Placed {
+    pub cell: Cell,
+    pub value: Value,
+    pub number: Option<NumberFormat>,
+}
+
+impl PivotTable {
+    /// Пересчитывает сводную по записям и расставляет её ячейки. Положение
+    /// левого верхнего угла без фильтра остаётся прежним, если фильтру над
+    /// ним хватает места.
+    pub(super) fn arrange(
+        &mut self,
+        records: &PivotRecords,
+        words: Words,
+    ) -> Result<Vec<Placed>, EditError> {
+        self.follow(records)?;
+        let cube = Cube::new(self, records);
+        let (rows, columns) = (cube.row_lines(), cube.column_lines());
+        let cells = cube.cells(&rows, &columns);
+        let sliced = (0..self.fields.len()).filter(|field| self.fields[*field].is_sliced);
+        let present: Vec<_> = sliced.map(|field| (field, cube.present(field))).collect();
+        for (field, present) in present {
+            for (index, item) in self.fields[field].items.iter_mut().enumerate() {
+                item.is_empty = !present.contains(&index);
+            }
+        }
+        self.header_rows = match (self.columns.len(), self.has_value_level()) {
+            (0, _) => 1,
+            (count, false) => count as u32 + 1,
+            (count, true) => count as u32 + 2,
+        };
+        self.label_columns = match self.form {
+            // Одни итоги без групп подписей слева не имеют.
+            _ if self.rows.is_empty() && self.columns.is_empty() && !self.values.is_empty() => 0,
+            PivotForm::Compact => 1,
+            _ => self.rows.len().max(1) as u32,
+        };
+        let mut start = self.range.start;
+        if !self.pages.is_empty() {
+            start.row = start.row.max(self.pages.len() as u32 + 1);
+        }
+        let height = (self.header_rows as usize + rows.len()).max(2);
+        let width = self.label_columns as usize + columns.len();
+        let end = (
+            start.row as usize + height - 1,
+            start.column as usize + width - 1,
+        );
+        if end.0 >= ro_calc::MAX_ROWS as usize || end.1 >= ro_calc::MAX_COLUMNS as usize {
+            return Err(EditError::PastEdge);
+        }
+        self.range = Range::new(start, Cell::new(end.0 as u32, end.1 as u32));
+        (self.row_lines, self.column_lines) = (rows, columns);
+        let mut output = Vec::new();
+        self.place_pages(words, &mut output);
+        self.place_header(words, &mut output);
+        self.place_labels(words, &mut output);
+        let corner = Cell::new(
+            start.row + self.header_rows,
+            start.column + self.label_columns,
+        );
+        for (down, line) in cells.into_iter().enumerate() {
+            for (over, value) in line.into_iter().enumerate() {
+                let own = &self.column_lines[over];
+                output.push(Placed {
+                    cell: Cell::new(corner.row + down as u32, corner.column + over as u32),
+                    value,
+                    number: self.values.get(own.value).and_then(|value| {
+                        let share = || NumberFormat::new("0.00%");
+                        let is_share = value.show.is_percentage();
+                        value.number.clone().or_else(|| is_share.then(share))
+                    }),
+                });
+            }
+        }
+        output.retain(|placed| self.contains(placed.cell));
+        Ok(output)
+    }
+
+    /// Сопоставляет поля со столбцами источника по именам. Поле исчезнувшего
+    /// столбца уходит, для нового появляется.
+    fn follow(&mut self, records: &PivotRecords) -> Result<(), EditError> {
+        let same =
+            |field: &PivotField, name: &String| field.name.to_lowercase() == name.to_lowercase();
+        let mut old = std::mem::take(&mut self.fields)
+            .into_iter()
+            .map(Some)
+            .collect::<Vec<_>>();
+        let mut places = vec![None; old.len()];
+        for (index, name) in records.names.iter().enumerate() {
+            let known = old
+                .iter()
+                .position(|field| field.as_ref().is_some_and(|field| same(field, name)));
+            let field = known.and_then(|at| {
+                places[at] = Some(index);
+                old[at].take()
+            });
+            self.fields.push(PivotField {
+                name: name.clone(),
+                is_date: records.dates[index],
+                ..field.unwrap_or_else(|| PivotField::new(name))
+            });
+        }
+        let place = |field: &usize| places.get(*field).copied().flatten();
+        for axis in [&mut self.rows, &mut self.columns, &mut self.pages] {
+            *axis = axis.iter().filter_map(place).collect();
+        }
+        self.values.retain_mut(|value| {
+            let known = place(&value.field);
+            value.field = known.unwrap_or_default();
+            known.is_some()
+        });
+        for index in 0..self.fields.len() {
+            let axes = [&self.rows, &self.columns, &self.pages];
+            let is_used = axes.iter().any(|axis| axis.contains(&index));
+            if is_used || self.fields[index].is_sliced {
+                update_items(&mut self.fields[index], &records.columns[index])?;
+            } else {
+                self.fields[index].items.clear();
+            }
+        }
+        Ok(())
+    }
+
+    fn place_pages(&self, words: Words, output: &mut Vec<Placed>) {
+        let Some(area) = self.page_range() else {
+            return;
+        };
+        for (row, field) in (area.start.row..).zip(&self.pages) {
+            let field = &self.fields[*field];
+            let mut shown = field.items.iter().filter(|item| !item.is_hidden);
+            let (first, second) = (shown.next(), shown.next());
+            let (value, number) = match (first, second) {
+                (Some(item), None) if field.items.len() > 1 => label(field, item, words),
+                _ if field.is_filtered() => {
+                    let text = words.pick("(несколько элементов)", "(Multiple Items)");
+                    (Value::text(text), None)
+                }
+                _ => (Value::text(words.pick("(Все)", "(All)")), None),
+            };
+            let at = |column| Cell::new(row, area.start.column + column);
+            output.push(text(at(0), field.title()));
+            output.push(Placed {
+                cell: at(1),
+                value,
+                number,
+            });
+        }
+    }
+
+    fn place_header(&self, words: Words, output: &mut Vec<Placed>) {
+        let start = self.range.start;
+        let at = |row: u32, column: u32| Cell::new(start.row + row, start.column + column);
+        let last = self.header_rows - 1;
+        let is_compact = self.form == PivotForm::Compact;
+        if self.label_columns == 0 {
+            // Подписывать нечего.
+        } else if is_compact || self.rows.is_empty() {
+            let title = self.captions.rows.as_deref();
+            let title = title.unwrap_or(words.pick("Названия строк", "Row Labels"));
+            let is_empty = self.columns.is_empty() && self.values.is_empty();
+            let title = match self.rows.is_empty() {
+                true if is_empty => &self.name,
+                true => "",
+                false => title,
+            };
+            output.push(text(at(last, 0), title));
+        } else {
+            for (column, field) in (0..).zip(&self.rows) {
+                output.push(text(at(last, column), self.fields[*field].title()));
+            }
+        }
+        if let [only] = self.values.as_slice()
+            && !self.columns.is_empty()
+        {
+            output.push(text(at(0, 0), &only.name));
+        }
+        if !self.columns.is_empty() {
+            let title = self.captions.columns.as_deref();
+            let title = title.unwrap_or(words.pick("Названия столбцов", "Column Labels"));
+            if is_compact {
+                output.push(text(at(0, self.label_columns), title));
+            } else {
+                for (column, field) in (self.label_columns..).zip(&self.columns) {
+                    output.push(text(at(0, column), self.fields[*field].title()));
+                }
+            }
+        }
+        let mut before: Option<&PivotLine> = None;
+        for (column, line) in (self.label_columns..).zip(&self.column_lines) {
+            self.place_column(line, before, at(0, column), words, output);
+            before = Some(line);
+        }
+    }
+
+    fn place_column(
+        &self,
+        line: &PivotLine,
+        before: Option<&PivotLine>,
+        top: Cell,
+        words: Words,
+        output: &mut Vec<Placed>,
+    ) {
+        let name = self.values.get(line.value).map(|value| value.name.as_str());
+        let name = name.unwrap_or_default();
+        let at = |row: u32| Cell::new(top.row + row, top.column);
+        if self.columns.is_empty() {
+            output.push(text(at(0), name));
+            return;
+        }
+        let is_first = line.value == 0;
+        match line.kind {
+            LineKind::Grand => {
+                let title = match self.has_value_level() {
+                    true => format!("{} {name}", words.pick("Итог", "Total")),
+                    false => self.grand(words).to_owned(),
+                };
+                output.push(text(at(1), &title));
+            }
+            LineKind::Subtotal => {
+                let depth = line.path.len() - 1;
+                let field = &self.fields[self.columns[depth]];
+                let title = item_text(field, &field.items[line.path[depth]], words);
+                let title = match self.has_value_level() {
+                    true => format!("{title} {name}"),
+                    false => format!("{title} {}", words.pick("Итог", "Total")),
+                };
+                output.push(text(at(depth as u32 + 1), &title));
+            }
+            LineKind::Item => {
+                let known = before.filter(|line| line.kind == LineKind::Item);
+                let known = known.map_or(&[][..], |line| &line.path);
+                for (depth, item) in line.path.iter().enumerate() {
+                    let is_same = known.get(..=depth) == Some(&line.path[..=depth]);
+                    if is_same || !is_first {
+                        continue;
+                    }
+                    let field = &self.fields[self.columns[depth]];
+                    let (value, number) = label(field, &field.items[*item], words);
+                    output.push(Placed {
+                        cell: at(depth as u32 + 1),
+                        value,
+                        number,
+                    });
+                }
+                if self.has_value_level() {
+                    output.push(text(at(self.header_rows - 1), name));
+                }
+            }
+        }
+    }
+
+    fn place_labels(&self, words: Words, output: &mut Vec<Placed>) {
+        let start = self.range.start;
+        let mut known: &[usize] = &[];
+        for (row, line) in (start.row + self.header_rows..).zip(&self.row_lines) {
+            let at = |column: usize| Cell::new(row, start.column + column as u32);
+            if self.label_columns == 0 {
+                continue;
+            }
+            if self.rows.is_empty() {
+                let name = self.values.first().map(|value| value.name.as_str());
+                let name = name.filter(|_| self.values.len() == 1);
+                let name = name.unwrap_or(words.pick("Итог", "Total"));
+                output.push(text(at(0), name));
+                continue;
+            }
+            let Some(depth) = line.path.len().checked_sub(1) else {
+                output.push(text(at(0), self.grand(words)));
+                known = &[];
+                continue;
+            };
+            if line.kind == LineKind::Subtotal {
+                let field = &self.fields[self.rows[depth]];
+                let title = item_text(field, &field.items[line.path[depth]], words);
+                let title = format!("{title} {}", words.pick("Итог", "Total"));
+                output.push(text(at(depth), &title));
+                known = &[];
+                continue;
+            }
+            let first = match self.form {
+                // В табличной форме внешние подписи стоят в первой строке группы.
+                PivotForm::Tabular => {
+                    let same = known.iter().zip(&line.path);
+                    same.take_while(|(a, b)| a == b).count().min(depth)
+                }
+                _ => depth,
+            };
+            for level in first..=depth {
+                let field = &self.fields[self.rows[level]];
+                let (value, number) = label(field, &field.items[line.path[level]], words);
+                output.push(Placed {
+                    cell: at(if self.form == PivotForm::Compact {
+                        0
+                    } else {
+                        level
+                    }),
+                    value,
+                    number,
+                });
+            }
+            known = &line.path;
+        }
+    }
+
+    fn grand(&self, words: Words) -> &str {
+        let own = self.captions.total.as_deref();
+        own.unwrap_or(words.pick("Общий итог", "Grand Total"))
+    }
+}
+
+fn text(cell: Cell, text: &str) -> Placed {
+    Placed {
+        cell,
+        value: match text.is_empty() {
+            true => Value::Blank,
+            false => Value::text(text),
+        },
+        number: None,
+    }
+}
+
+/// Подпись значения поля. Число и дата остаются числами.
+fn label(field: &PivotField, item: &PivotItem, words: Words) -> (Value, Option<NumberFormat>) {
+    if let Some(caption) = &item.caption {
+        return (Value::text(caption), None);
+    }
+    match &item.value {
+        Value::Blank => (Value::text(words.pick("(пусто)", "(blank)")), None),
+        Value::Number(number) if field.is_date => {
+            let code = match number.fract() == 0.0 {
+                true => NumberFormat::DATE,
+                false => NumberFormat::DATE_TIME,
+            };
+            (item.value.clone(), Some(NumberFormat::new(code)))
+        }
+        value => (value.clone(), None),
+    }
+}
+
+/// То же текстом, для подписей вида «Север Итог».
+fn item_text(field: &PivotField, item: &PivotItem, words: Words) -> String {
+    let (value, number) = label(field, item, words);
+    number
+        .unwrap_or_default()
+        .render(&value, words.language, words.date_1904)
+        .text
+}
+
+impl Workbook {
+    pub(super) fn pivot_words(&self) -> Words {
+        Words {
+            language: self.book.environment.language,
+            date_1904: self.book.settings.date_1904,
+        }
+    }
+
+    /// Значение поля так, как его видно в сводной.
+    pub fn pivot_item(&self, field: &PivotField, item: &PivotItem) -> String {
+        item_text(field, item, self.pivot_words())
+    }
+}

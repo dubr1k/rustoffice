@@ -1,0 +1,23 @@
+[package]
+name = "ro-sheets-view"
+description = "Сетка листа, строка формул и правка ячеек"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+ro-calc.workspace = true
+ro-grid.workspace = true
+ro-i18n.workspace = true
+ro-session.workspace = true
+ro-sheets.workspace = true
+ro-view-kit.workspace = true
+
+[dev-dependencies]
+ro-stage.workspace = true
+
+[lints]
+workspace = true

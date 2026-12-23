@@ -1,0 +1,16 @@
+name	russian	english
+CALL	запускает стороннюю библиотеку, запрещено	runs a third-party library, not allowed
+CUBEKPIMEMBER	нужно подключение к кубу данных	needs a data cube connection
+CUBEMEMBER	нужно подключение к кубу данных	needs a data cube connection
+CUBEMEMBERPROPERTY	нужно подключение к кубу данных	needs a data cube connection
+CUBERANKEDMEMBER	нужно подключение к кубу данных	needs a data cube connection
+CUBESET	нужно подключение к кубу данных	needs a data cube connection
+CUBESETCOUNT	нужно подключение к кубу данных	needs a data cube connection
+CUBEVALUE	нужно подключение к кубу данных	needs a data cube connection
+DETECTLANGUAGE	нужна служба Microsoft	needs a Microsoft service
+IMAGE	обращается к сети	accesses the network
+REGISTER.ID	запускает стороннюю библиотеку, запрещено	runs a third-party library, not allowed
+RTD	нужен сервер данных COM	needs a COM data server
+STOCKHISTORY	нужна служба Microsoft	needs a Microsoft service
+TRANSLATE	нужна служба Microsoft	needs a Microsoft service
+WEBSERVICE	обращается к сети	accesses the network

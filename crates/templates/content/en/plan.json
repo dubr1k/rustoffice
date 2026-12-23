@@ -1,0 +1,275 @@
+{
+  "edits": [
+    {
+      "op": "rename_sheet",
+      "at": "Sheet1",
+      "name": "Plan"
+    },
+    {
+      "op": "set_cells",
+      "at": "Plan!A1",
+      "values": [
+        [
+          "Work plan"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Plan!A2",
+      "values": [
+        [
+          "Done:",
+          "=COUNTIF(F5:F24,\"Done\")",
+          "Remaining:",
+          "=COUNTIF(A5:A24,\"?*\")-B2"
+        ]
+      ]
+    },
+    {
+      "op": "set_cells",
+      "at": "Plan!A4",
+      "values": [
+        [
+          "Task",
+          "Owner",
+          "Start",
+          "Working days",
+          "End",
+          "Status"
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C5:D5)<2,\"\",WORKDAY(C5,D5-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C6:D6)<2,\"\",WORKDAY(C6,D6-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C7:D7)<2,\"\",WORKDAY(C7,D7-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C8:D8)<2,\"\",WORKDAY(C8,D8-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C9:D9)<2,\"\",WORKDAY(C9,D9-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C10:D10)<2,\"\",WORKDAY(C10,D10-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C11:D11)<2,\"\",WORKDAY(C11,D11-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C12:D12)<2,\"\",WORKDAY(C12,D12-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C13:D13)<2,\"\",WORKDAY(C13,D13-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C14:D14)<2,\"\",WORKDAY(C14,D14-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C15:D15)<2,\"\",WORKDAY(C15,D15-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C16:D16)<2,\"\",WORKDAY(C16,D16-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C17:D17)<2,\"\",WORKDAY(C17,D17-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C18:D18)<2,\"\",WORKDAY(C18,D18-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C19:D19)<2,\"\",WORKDAY(C19,D19-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C20:D20)<2,\"\",WORKDAY(C20,D20-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C21:D21)<2,\"\",WORKDAY(C21,D21-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C22:D22)<2,\"\",WORKDAY(C22,D22-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C23:D23)<2,\"\",WORKDAY(C23,D23-1))",
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          "=IF(COUNT(C24:D24)<2,\"\",WORKDAY(C24,D24-1))",
+          null
+        ]
+      ]
+    },
+    {
+      "op": "format",
+      "at": "Plan!A1",
+      "bold": true,
+      "size": 18
+    },
+    {
+      "op": "format",
+      "at": "Plan!A4:F4",
+      "bold": true,
+      "fill": "#E6F1F7",
+      "wrap": true
+    },
+    {
+      "op": "set_borders",
+      "at": "Plan!A4:F24",
+      "sides": "all",
+      "line": "thin",
+      "color": "#C5CDD5"
+    },
+    {
+      "op": "format",
+      "at": "Plan!C5:C24",
+      "number_format": "yyyy-mm-dd"
+    },
+    {
+      "op": "format",
+      "at": "Plan!E5:E24",
+      "number_format": "yyyy-mm-dd"
+    },
+    {
+      "op": "set_validation",
+      "at": "Plan!F5:F24",
+      "allow": "list",
+      "items": [
+        "Not started",
+        "In progress",
+        "Done"
+      ],
+      "error": "Choose a status from the list"
+    },
+    {
+      "op": "conditional_format",
+      "at": "Plan!F5:F24",
+      "when": "equal",
+      "value": "Done",
+      "fill": "#E3F1E5",
+      "color": "#1F6B2E"
+    },
+    {
+      "op": "set_size",
+      "at": "Plan!A:A",
+      "width": 230
+    },
+    {
+      "op": "set_size",
+      "at": "Plan!B:F",
+      "width": 95
+    },
+    {
+      "op": "freeze_panes",
+      "at": "Plan",
+      "rows": 4
+    },
+    {
+      "op": "set_print",
+      "at": "Plan",
+      "orientation": "landscape",
+      "fit_wide": 1,
+      "repeat_rows": "4:4"
+    }
+  ]
+}

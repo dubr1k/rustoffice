@@ -1,0 +1,19 @@
+//! Вид PDF. Страницы рисует отдельный поток, новые пометки и распознанные
+//! слова показываются поверх изображения.
+
+mod content;
+mod form;
+mod grip;
+mod marks;
+mod pen;
+mod raster;
+mod stamp;
+mod travel;
+mod view;
+
+pub use content::Typed;
+pub use form::{Filled, unfilled};
+pub use grip::Placed;
+pub use pen::{Drawn, Pen};
+pub use raster::PdfSource;
+pub use view::{PdfShown, PdfView, Review};

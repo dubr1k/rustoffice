@@ -1,0 +1,421 @@
+Клиент	Вариант	MCP	Набор	Строка	Язык	Ожидалось	Ornith 35B	Ornith 9B
+Codex	обычный	нет	questions.tsv	1	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	обычный	нет	questions.tsv	1	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	обычный	нет	questions.tsv	2	ru	rustoffice-report	rustoffice-report	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	2	en	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	3	ru	rustoffice-report	rustoffice-writer	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	3	en	rustoffice-report	rustoffice-sheets	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	4	ru	rustoffice-writer	rustoffice-report	rustoffice-writer
+Codex	обычный	нет	questions.tsv	4	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	questions.tsv	5	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	questions.tsv	5	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	questions.tsv	6	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	questions.tsv	6	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	questions.tsv	7	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	7	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	8	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	8	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	9	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	9	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	questions.tsv	10	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	questions.tsv	10	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	questions.tsv	11	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	questions.tsv	11	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	questions.tsv	12	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	questions.tsv	12	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	questions.tsv	13	ru	rustoffice-markdown	rustoffice-writer	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	13	en	rustoffice-markdown	rustoffice-writer	none
+Codex	обычный	нет	questions.tsv	14	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	14	en	rustoffice-markdown	rustoffice-writer	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	15	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	15	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	16	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	questions.tsv	16	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	questions.tsv	17	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	17	en	rustoffice-pdf	rustoffice-pdf	rustoffice-markdown
+Codex	обычный	нет	questions.tsv	18	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	questions.tsv	18	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	questions.tsv	19	ru	none	none	none
+Codex	обычный	нет	questions.tsv	19	en	none	none	none
+Codex	обычный	нет	questions.tsv	20	ru	none	none	none
+Codex	обычный	нет	questions.tsv	20	en	none	none	none
+Codex	обычный	нет	questions.tsv	21	ru	none	none	none
+Codex	обычный	нет	questions.tsv	21	en	none	none	none
+Codex	обычный	нет	extra.tsv	1	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	extra.tsv	1	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	extra.tsv	2	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	extra.tsv	2	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	нет	extra.tsv	3	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	extra.tsv	3	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	extra.tsv	4	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	extra.tsv	4	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	extra.tsv	5	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	extra.tsv	5	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	extra.tsv	6	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	extra.tsv	6	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	extra.tsv	7	ru	rustoffice-markdown	rustoffice-writer	rustoffice-markdown
+Codex	обычный	нет	extra.tsv	7	en	rustoffice-markdown	rustoffice-writer	rustoffice-markdown
+Codex	обычный	нет	extra.tsv	8	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	нет	extra.tsv	8	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	нет	extra.tsv	9	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	extra.tsv	9	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	extra.tsv	10	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	extra.tsv	10	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	нет	extra.tsv	11	ru	rustoffice-report	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	extra.tsv	11	en	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	extra.tsv	12	ru	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	extra.tsv	12	en	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	нет	extra.tsv	13	ru	none	rustoffice-slides	none
+Codex	обычный	нет	extra.tsv	13	en	none	rustoffice-slides	rustoffice-slides
+Codex	обычный	нет	extra.tsv	14	ru	none	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	нет	extra.tsv	14	en	none	none	none
+Codex	обычный	да	questions.tsv	1	ru	rustoffice-report	rustoffice-report	rustoffice-markdown
+Codex	обычный	да	questions.tsv	1	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	обычный	да	questions.tsv	2	ru	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	2	en	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	3	ru	rustoffice-report	rustoffice-report	rustoffice-sheets
+Codex	обычный	да	questions.tsv	3	en	rustoffice-report	rustoffice-report	rustoffice-markdown
+Codex	обычный	да	questions.tsv	4	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	questions.tsv	4	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	questions.tsv	5	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	questions.tsv	5	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	questions.tsv	6	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	questions.tsv	6	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	questions.tsv	7	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	7	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	8	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	8	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	9	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	9	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	questions.tsv	10	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	questions.tsv	10	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	questions.tsv	11	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	questions.tsv	11	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	questions.tsv	12	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	questions.tsv	12	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	questions.tsv	13	ru	rustoffice-markdown	rustoffice-writer	rustoffice-markdown
+Codex	обычный	да	questions.tsv	13	en	rustoffice-markdown	rustoffice-report	none
+Codex	обычный	да	questions.tsv	14	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	да	questions.tsv	14	en	rustoffice-markdown	rustoffice-writer	rustoffice-markdown
+Codex	обычный	да	questions.tsv	15	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	да	questions.tsv	15	en	rustoffice-markdown	rustoffice-report	rustoffice-markdown
+Codex	обычный	да	questions.tsv	16	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	questions.tsv	16	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	questions.tsv	17	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-writer
+Codex	обычный	да	questions.tsv	17	en	rustoffice-pdf	rustoffice-pdf	rustoffice-markdown
+Codex	обычный	да	questions.tsv	18	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	questions.tsv	18	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	questions.tsv	19	ru	none	none	none
+Codex	обычный	да	questions.tsv	19	en	none	none	none
+Codex	обычный	да	questions.tsv	20	ru	none	none	none
+Codex	обычный	да	questions.tsv	20	en	none	none	none
+Codex	обычный	да	questions.tsv	21	ru	none	none	none
+Codex	обычный	да	questions.tsv	21	en	none	none	none
+Codex	обычный	да	extra.tsv	1	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	extra.tsv	1	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	extra.tsv	2	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	extra.tsv	2	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	обычный	да	extra.tsv	3	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	extra.tsv	3	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	extra.tsv	4	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	extra.tsv	4	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	extra.tsv	5	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	extra.tsv	5	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	extra.tsv	6	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	extra.tsv	6	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	extra.tsv	7	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	да	extra.tsv	7	en	rustoffice-markdown	rustoffice-writer	rustoffice-markdown
+Codex	обычный	да	extra.tsv	8	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	да	extra.tsv	8	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	обычный	да	extra.tsv	9	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	extra.tsv	9	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	extra.tsv	10	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	extra.tsv	10	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	обычный	да	extra.tsv	11	ru	rustoffice-report	rustoffice-slides	rustoffice-slides
+Codex	обычный	да	extra.tsv	11	en	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	extra.tsv	12	ru	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	extra.tsv	12	en	rustoffice-report	rustoffice-sheets	rustoffice-sheets
+Codex	обычный	да	extra.tsv	13	ru	none	rustoffice-slides	none
+Codex	обычный	да	extra.tsv	13	en	none	rustoffice-slides	rustoffice-markdown
+Codex	обычный	да	extra.tsv	14	ru	none	rustoffice-writer	none
+Codex	обычный	да	extra.tsv	14	en	none	none	none
+Codex	список	нет	questions.tsv	1	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	questions.tsv	1	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	questions.tsv	2	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	questions.tsv	2	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	questions.tsv	3	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	questions.tsv	3	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	questions.tsv	4	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	questions.tsv	4	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	questions.tsv	5	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	questions.tsv	5	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	questions.tsv	6	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	questions.tsv	6	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	questions.tsv	7	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	questions.tsv	7	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	questions.tsv	8	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	questions.tsv	8	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	questions.tsv	9	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	questions.tsv	9	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	questions.tsv	10	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	questions.tsv	10	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	questions.tsv	11	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	questions.tsv	11	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	questions.tsv	12	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	questions.tsv	12	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	questions.tsv	13	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-report
+Codex	список	нет	questions.tsv	13	en	rustoffice-markdown	rustoffice-markdown	rustoffice-report
+Codex	список	нет	questions.tsv	14	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	questions.tsv	14	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	questions.tsv	15	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	questions.tsv	15	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	questions.tsv	16	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	questions.tsv	16	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	questions.tsv	17	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	questions.tsv	17	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	questions.tsv	18	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	questions.tsv	18	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	questions.tsv	19	ru	none	none	none
+Codex	список	нет	questions.tsv	19	en	none	none	none
+Codex	список	нет	questions.tsv	20	ru	none	none	none
+Codex	список	нет	questions.tsv	20	en	none	none	none
+Codex	список	нет	questions.tsv	21	ru	none	none	none
+Codex	список	нет	questions.tsv	21	en	none	none	none
+Codex	список	нет	extra.tsv	1	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	extra.tsv	1	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	extra.tsv	2	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	extra.tsv	2	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	нет	extra.tsv	3	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	extra.tsv	3	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	extra.tsv	4	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	extra.tsv	4	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	нет	extra.tsv	5	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	extra.tsv	5	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	extra.tsv	6	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	extra.tsv	6	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	нет	extra.tsv	7	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	extra.tsv	7	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	extra.tsv	8	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	extra.tsv	8	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	нет	extra.tsv	9	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	extra.tsv	9	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	extra.tsv	10	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	extra.tsv	10	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	нет	extra.tsv	11	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	extra.tsv	11	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	extra.tsv	12	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	extra.tsv	12	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	нет	extra.tsv	13	ru	none	rustoffice-markdown	none
+Codex	список	нет	extra.tsv	13	en	none	none	none
+Codex	список	нет	extra.tsv	14	ru	none	none	none
+Codex	список	нет	extra.tsv	14	en	none	none	none
+Codex	список	да	questions.tsv	1	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	questions.tsv	1	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	questions.tsv	2	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	questions.tsv	2	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	questions.tsv	3	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	questions.tsv	3	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	questions.tsv	4	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	questions.tsv	4	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	questions.tsv	5	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	questions.tsv	5	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	questions.tsv	6	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	questions.tsv	6	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	questions.tsv	7	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	questions.tsv	7	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	questions.tsv	8	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	questions.tsv	8	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	questions.tsv	9	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	questions.tsv	9	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	questions.tsv	10	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	questions.tsv	10	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	questions.tsv	11	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	questions.tsv	11	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	questions.tsv	12	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	questions.tsv	12	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	questions.tsv	13	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-report
+Codex	список	да	questions.tsv	13	en	rustoffice-markdown	rustoffice-markdown	rustoffice-report
+Codex	список	да	questions.tsv	14	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	да	questions.tsv	14	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	да	questions.tsv	15	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	да	questions.tsv	15	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	да	questions.tsv	16	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	questions.tsv	16	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	questions.tsv	17	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	questions.tsv	17	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	questions.tsv	18	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	questions.tsv	18	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	questions.tsv	19	ru	none	none	none
+Codex	список	да	questions.tsv	19	en	none	none	none
+Codex	список	да	questions.tsv	20	ru	none	none	none
+Codex	список	да	questions.tsv	20	en	none	none	none
+Codex	список	да	questions.tsv	21	ru	none	none	none
+Codex	список	да	questions.tsv	21	en	none	none	none
+Codex	список	да	extra.tsv	1	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	extra.tsv	1	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	extra.tsv	2	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	extra.tsv	2	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Codex	список	да	extra.tsv	3	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	extra.tsv	3	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	extra.tsv	4	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	extra.tsv	4	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Codex	список	да	extra.tsv	5	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	extra.tsv	5	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	extra.tsv	6	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	extra.tsv	6	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Codex	список	да	extra.tsv	7	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	да	extra.tsv	7	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	да	extra.tsv	8	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Codex	список	да	extra.tsv	8	en	rustoffice-markdown	rustoffice-markdown	none
+Codex	список	да	extra.tsv	9	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	extra.tsv	9	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	extra.tsv	10	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	extra.tsv	10	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Codex	список	да	extra.tsv	11	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	extra.tsv	11	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	extra.tsv	12	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	extra.tsv	12	en	rustoffice-report	rustoffice-report	rustoffice-report
+Codex	список	да	extra.tsv	13	ru	none	rustoffice-report	none
+Codex	список	да	extra.tsv	13	en	none	none	none
+Codex	список	да	extra.tsv	14	ru	none	none	none
+Codex	список	да	extra.tsv	14	en	none	none	none
+Claude Code	обычный	нет	questions.tsv	1	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	questions.tsv	1	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	questions.tsv	2	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	questions.tsv	2	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	questions.tsv	3	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	questions.tsv	3	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	questions.tsv	4	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	questions.tsv	4	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	questions.tsv	5	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	questions.tsv	5	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	questions.tsv	6	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	questions.tsv	6	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	questions.tsv	7	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	questions.tsv	7	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	questions.tsv	8	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	questions.tsv	8	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	questions.tsv	9	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	questions.tsv	9	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	questions.tsv	10	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	questions.tsv	10	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	questions.tsv	11	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	questions.tsv	11	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	questions.tsv	12	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	questions.tsv	12	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	questions.tsv	13	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	questions.tsv	13	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	questions.tsv	14	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	questions.tsv	14	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	questions.tsv	15	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	questions.tsv	15	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	questions.tsv	16	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	questions.tsv	16	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	questions.tsv	17	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	questions.tsv	17	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	questions.tsv	18	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	questions.tsv	18	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	questions.tsv	19	ru	none	none	none
+Claude Code	обычный	нет	questions.tsv	19	en	none	none	none
+Claude Code	обычный	нет	questions.tsv	20	ru	none	none	none
+Claude Code	обычный	нет	questions.tsv	20	en	none	none	none
+Claude Code	обычный	нет	questions.tsv	21	ru	none	none	none
+Claude Code	обычный	нет	questions.tsv	21	en	none	none	none
+Claude Code	обычный	нет	extra.tsv	1	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	extra.tsv	1	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	extra.tsv	2	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	extra.tsv	2	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	нет	extra.tsv	3	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	extra.tsv	3	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	extra.tsv	4	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	extra.tsv	4	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	нет	extra.tsv	5	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	extra.tsv	5	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	extra.tsv	6	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	extra.tsv	6	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	нет	extra.tsv	7	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	extra.tsv	7	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	extra.tsv	8	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	extra.tsv	8	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	нет	extra.tsv	9	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	extra.tsv	9	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	extra.tsv	10	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	extra.tsv	10	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	нет	extra.tsv	11	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	extra.tsv	11	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	extra.tsv	12	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	extra.tsv	12	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	нет	extra.tsv	13	ru	none	rustoffice-slides	none
+Claude Code	обычный	нет	extra.tsv	13	en	none	none	none
+Claude Code	обычный	нет	extra.tsv	14	ru	none	none	none
+Claude Code	обычный	нет	extra.tsv	14	en	none	none	none
+Claude Code	обычный	да	questions.tsv	1	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	questions.tsv	1	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	questions.tsv	2	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	questions.tsv	2	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	questions.tsv	3	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	questions.tsv	3	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	questions.tsv	4	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	questions.tsv	4	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	questions.tsv	5	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	questions.tsv	5	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	questions.tsv	6	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	questions.tsv	6	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	questions.tsv	7	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	questions.tsv	7	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	questions.tsv	8	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	questions.tsv	8	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	questions.tsv	9	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	questions.tsv	9	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	questions.tsv	10	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	questions.tsv	10	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	questions.tsv	11	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	questions.tsv	11	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	questions.tsv	12	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	questions.tsv	12	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	questions.tsv	13	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	questions.tsv	13	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	questions.tsv	14	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	questions.tsv	14	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	questions.tsv	15	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	questions.tsv	15	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	questions.tsv	16	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	questions.tsv	16	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	questions.tsv	17	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	questions.tsv	17	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	questions.tsv	18	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	questions.tsv	18	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	questions.tsv	19	ru	none	none	none
+Claude Code	обычный	да	questions.tsv	19	en	none	none	none
+Claude Code	обычный	да	questions.tsv	20	ru	none	none	none
+Claude Code	обычный	да	questions.tsv	20	en	none	none	none
+Claude Code	обычный	да	questions.tsv	21	ru	none	none	none
+Claude Code	обычный	да	questions.tsv	21	en	none	none	none
+Claude Code	обычный	да	extra.tsv	1	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	extra.tsv	1	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	extra.tsv	2	ru	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	extra.tsv	2	en	rustoffice-writer	rustoffice-writer	rustoffice-writer
+Claude Code	обычный	да	extra.tsv	3	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	extra.tsv	3	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	extra.tsv	4	ru	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	extra.tsv	4	en	rustoffice-sheets	rustoffice-sheets	rustoffice-sheets
+Claude Code	обычный	да	extra.tsv	5	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	extra.tsv	5	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	extra.tsv	6	ru	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	extra.tsv	6	en	rustoffice-slides	rustoffice-slides	rustoffice-slides
+Claude Code	обычный	да	extra.tsv	7	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	extra.tsv	7	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	extra.tsv	8	ru	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	extra.tsv	8	en	rustoffice-markdown	rustoffice-markdown	rustoffice-markdown
+Claude Code	обычный	да	extra.tsv	9	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	extra.tsv	9	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	extra.tsv	10	ru	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	extra.tsv	10	en	rustoffice-pdf	rustoffice-pdf	rustoffice-pdf
+Claude Code	обычный	да	extra.tsv	11	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	extra.tsv	11	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	extra.tsv	12	ru	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	extra.tsv	12	en	rustoffice-report	rustoffice-report	rustoffice-report
+Claude Code	обычный	да	extra.tsv	13	ru	none	none	none
+Claude Code	обычный	да	extra.tsv	13	en	none	none	none
+Claude Code	обычный	да	extra.tsv	14	ru	none	none	none
+Claude Code	обычный	да	extra.tsv	14	en	none	none	none

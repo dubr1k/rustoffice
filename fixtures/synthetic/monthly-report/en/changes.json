@@ -1,0 +1,133 @@
+{
+  "items": [
+    {
+      "before": [
+        "Totals!B1=37.5"
+      ],
+      "edits": [
+        {
+          "at": "Data!A2",
+          "op": "set_cells",
+          "values": [
+            [
+              4
+            ]
+          ]
+        }
+      ],
+      "expect": [
+        "Totals!B1=50"
+      ],
+      "id": "book",
+      "key": "march-en-book",
+      "output": "out/book.xlsx",
+      "path": "book.xlsx",
+      "revision": "bd94762fb498b66f6ebc6dc0acb695e5a80c629640f28901a601eb48c8381be8"
+    },
+    {
+      "edits": [
+        {
+          "find": "37.5",
+          "op": "replace_text",
+          "with": "{total}"
+        },
+        {
+          "at": "p6",
+          "op": "set_text",
+          "text": "4"
+        }
+      ],
+      "expect": [
+        "p2=The monthly total is 50 roubles."
+      ],
+      "id": "report",
+      "key": "march-en-report",
+      "output": "out/report.docx",
+      "path": "report.docx",
+      "revision": "9e285740c815233a1b405d1b8d261a0dccf7ea267f29bdf6aefa75cb85c6ddb1",
+      "values": {
+        "{total}": {
+          "at": "Totals!B1",
+          "item": "book"
+        }
+      }
+    },
+    {
+      "edits": [
+        {
+          "find": "37.5",
+          "op": "replace_text",
+          "with": "{total}"
+        }
+      ],
+      "expect": [
+        "#1/title=Monthly total: 50"
+      ],
+      "id": "deck",
+      "key": "march-en-deck",
+      "output": "out/deck.pptx",
+      "path": "deck.pptx",
+      "revision": "a74bbf6478eeb8527eb379f6adb5b4da434fcaeb3499ebcda538c823829c69af",
+      "values": {
+        "{total}": {
+          "at": "Totals!B1",
+          "item": "book"
+        }
+      }
+    },
+    {
+      "edits": [
+        {
+          "find": "37.5",
+          "op": "replace_text",
+          "with": "{total}"
+        },
+        {
+          "at": "t2",
+          "done": true,
+          "op": "set_task"
+        }
+      ],
+      "expect": [
+        "4=- [x] Check the report"
+      ],
+      "id": "plan",
+      "key": "march-en-plan",
+      "output": "out/plan.md",
+      "path": "plan.md",
+      "revision": "40f5a3820a7c01f15ba06aecb59bdc759e624f9426f003b79aadd49c15930ff4",
+      "values": {
+        "{total}": {
+          "at": "Totals!B1",
+          "item": "book"
+        }
+      }
+    },
+    {
+      "edits": [
+        {
+          "author": "RustOffice",
+          "op": "annotate",
+          "page": 1,
+          "rect": [
+            72,
+            180,
+            120,
+            22
+          ],
+          "shape": "highlight",
+          "text": "The quantity is checked"
+        }
+      ],
+      "expect": [
+        "a1=The quantity is checked"
+      ],
+      "id": "invoice",
+      "key": "march-en-invoice-v2",
+      "output": "out/invoice.pdf",
+      "path": "invoice.pdf",
+      "revision": "c35628f5b5dd2f03d9e9d058a2960803a1fb9dc4c5eb2c679d2fbada578aca6b"
+    }
+  ],
+  "schema": "1.0"
+}

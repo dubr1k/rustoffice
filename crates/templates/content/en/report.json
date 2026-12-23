@@ -1,0 +1,85 @@
+{
+  "blocks": [
+    {
+      "text": "Report title",
+      "style": "Title"
+    },
+    {
+      "text": "Author, department, period"
+    },
+    {
+      "text": "Summary",
+      "style": "Heading1"
+    },
+    {
+      "text": "Two or three sentences: what was done, what came out of it and what decision is needed."
+    },
+    {
+      "text": "Results",
+      "style": "Heading1"
+    },
+    {
+      "text": "Compare the plan with the actual figures."
+    },
+    {
+      "table": [
+        [
+          "Measure",
+          "Plan",
+          "Actual",
+          "Comment"
+        ],
+        [
+          "Measure 1",
+          "",
+          "",
+          ""
+        ],
+        [
+          "Measure 2",
+          "",
+          "",
+          ""
+        ],
+        [
+          "Measure 3",
+          "",
+          "",
+          ""
+        ]
+      ]
+    },
+    {
+      "text": "What got in the way",
+      "style": "Heading1"
+    },
+    {
+      "text": "Cause and effect",
+      "list": "bullets"
+    },
+    {
+      "text": "What has been done already",
+      "list": "bullets"
+    },
+    {
+      "text": "Next steps",
+      "style": "Heading1"
+    },
+    {
+      "text": "Action, owner, due date",
+      "list": "numbers"
+    },
+    {
+      "text": "Action, owner, due date",
+      "list": "numbers"
+    },
+    {
+      "text": "Appendix",
+      "style": "Heading1"
+    },
+    {
+      "text": "Data sources and calculations."
+    }
+  ],
+  "footer": "{PAGE} of {PAGES}"
+}

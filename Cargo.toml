@@ -1,0 +1,314 @@
+[workspace]
+resolver = "3"
+members = [
+    "apps/cli",
+    "apps/desktop",
+    "apps/mcp",
+    "crates/agent_access",
+    "crates/ai/context",
+    "crates/ai/local",
+    "crates/ai/proposals",
+    "crates/ai/remote",
+    "crates/ai/transport",
+    "crates/arguments",
+    "crates/automation",
+    "crates/basic",
+    "crates/calc",
+    "crates/i18n",
+    "crates/platform/host",
+    "crates/platform/macos",
+    "crates/platform/media",
+    "crates/platform/print",
+    "crates/render/pdf",
+    "crates/services/channel",
+    "crates/services/coediting",
+    "crates/services/latex",
+    "crates/services/ocr",
+    "crates/services/storage",
+    "crates/session",
+    "crates/shell",
+    "crates/spelling",
+    "crates/tasks",
+    "crates/xpath",
+    "crates/codecs",
+    "crates/commands",
+    "crates/documents",
+    "crates/export",
+    "crates/merge",
+    "crates/formats/delimited",
+    "crates/formats/doc",
+    "crates/formats/docx",
+    "crates/formats/chart-book",
+    "crates/formats/drawing",
+    "crates/formats/html",
+    "crates/formats/markdown",
+    "crates/formats/latex-manuscript",
+    "crates/formats/ledger",
+    "crates/formats/manuscript-docx",
+    "crates/formats/math",
+    "crates/formats/metafile",
+    "crates/formats/odf",
+    "crates/formats/odf-chart",
+    "crates/formats/odp",
+    "crates/formats/odraw",
+    "crates/formats/ods",
+    "crates/formats/odt",
+    "crates/formats/opc",
+    "crates/formats/pdf",
+    "crates/formats/ppt",
+    "crates/formats/pptx",
+    "crates/formats/ptg",
+    "crates/formats/vba",
+    "crates/formats/xls",
+    "crates/formats/xlsb",
+    "crates/formats/properties",
+    "crates/formats/compound",
+    "crates/formats/encryption",
+    "crates/formats/iwork",
+    "crates/formats/rtf",
+    "crates/formats/strict",
+    "crates/formats/xlsx",
+    "crates/editors/latex",
+    "crates/editors/markdown",
+    "crates/editors/pdf",
+    "crates/editors/sheets",
+    "crates/editors/slides",
+    "crates/editors/source",
+    "crates/editors/writer",
+    "crates/inspection",
+    "crates/objects/charts",
+    "crates/objects/comments",
+    "crates/objects/diagrams",
+    "crates/objects/difference",
+    "crates/objects/equations",
+    "crates/objects/excerpt",
+    "crates/objects/figures",
+    "crates/objects/macros",
+    "crates/objects/manuscript",
+    "crates/exchange",
+    "crates/objects/paper",
+    "crates/objects/properties",
+    "crates/objects/protection",
+    "crates/objects/signatures",
+    "crates/objects/shapes",
+    "crates/layout/diagrams",
+    "crates/layout/grid",
+    "crates/layout/lettering",
+    "crates/layout/motion",
+    "crates/layout/pages",
+    "crates/layout/slides",
+    "crates/layout/text",
+    "crates/templates",
+    "crates/views/code",
+    "crates/views/diagrams",
+    "crates/views/equations",
+    "crates/views/kit",
+    "crates/views/latex",
+    "crates/views/markdown",
+    "crates/views/paper",
+    "crates/views/pdf",
+    "crates/views/sheets",
+    "crates/views/slides",
+    "crates/views/writer",
+    "tools/bench",
+    "tools/compat",
+    "tools/contract",
+    "tools/fixtures",
+    "tools/service",
+    "tools/skills",
+    "tools/stage",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["dubr1k"]
+# Лицензия не назначена: решение принимает владелец, см. PLAN.md, раздел «Открытые решения».
+publish = false
+
+[workspace.dependencies]
+ro-agent-access = { path = "crates/agent_access" }
+ro-ai-context = { path = "crates/ai/context" }
+ro-ai-local = { path = "crates/ai/local" }
+ro-ai-proposals = { path = "crates/ai/proposals" }
+ro-ai-remote = { path = "crates/ai/remote" }
+ro-ai-transport = { path = "crates/ai/transport" }
+ro-arguments = { path = "crates/arguments" }
+ro-automation = { path = "crates/automation" }
+ro-basic = { path = "crates/basic" }
+ro-calc = { path = "crates/calc" }
+ro-contract-check = { path = "tools/contract" }
+ro-channel = { path = "crates/services/channel" }
+ro-chart-book = { path = "crates/formats/chart-book" }
+ro-charts = { path = "crates/objects/charts" }
+ro-comments = { path = "crates/objects/comments" }
+ro-diagrams = { path = "crates/objects/diagrams" }
+ro-diagrams-layout = { path = "crates/layout/diagrams" }
+ro-code-view = { path = "crates/views/code" }
+ro-diagrams-view = { path = "crates/views/diagrams" }
+ro-difference = { path = "crates/objects/difference" }
+ro-equations = { path = "crates/objects/equations" }
+ro-shapes = { path = "crates/objects/shapes" }
+ro-equations-view = { path = "crates/views/equations" }
+ro-inspection = { path = "crates/inspection" }
+ro-html = { path = "crates/formats/html" }
+ro-i18n = { path = "crates/i18n" }
+ro-session = { path = "crates/session" }
+ro-codecs = { path = "crates/codecs" }
+ro-coediting = { path = "crates/services/coediting" }
+ro-xpath = { path = "crates/xpath" }
+ro-commands = { path = "crates/commands" }
+ro-desktop = { path = "apps/desktop" }
+ro-fixtures = { path = "tools/fixtures" }
+ro-fake-service = { path = "tools/service" }
+ro-documents = { path = "crates/documents" }
+ro-exchange = { path = "crates/exchange" }
+ro-macros = { path = "crates/objects/macros" }
+ro-manuscript = { path = "crates/objects/manuscript" }
+ro-compound = { path = "crates/formats/compound" }
+ro-encryption = { path = "crates/formats/encryption" }
+ro-strict = { path = "crates/formats/strict" }
+ro-rtf = { path = "crates/formats/rtf" }
+ro-ledger = { path = "crates/formats/ledger" }
+ro-manuscript-docx = { path = "crates/formats/manuscript-docx" }
+ro-excerpt = { path = "crates/objects/excerpt" }
+ro-figures = { path = "crates/objects/figures" }
+ro-export = { path = "crates/export" }
+ro-merge = { path = "crates/merge" }
+ro-delimited = { path = "crates/formats/delimited" }
+ro-doc = { path = "crates/formats/doc" }
+ro-docx = { path = "crates/formats/docx" }
+ro-drawing = { path = "crates/formats/drawing" }
+ro-grid = { path = "crates/layout/grid" }
+ro-lettering = { path = "crates/layout/lettering" }
+ro-pages = { path = "crates/layout/pages" }
+ro-motion = { path = "crates/layout/motion" }
+ro-scene = { path = "crates/layout/slides" }
+ro-host = { path = "crates/platform/host" }
+ro-iwork = { path = "crates/formats/iwork" }
+ro-macos = { path = "crates/platform/macos" }
+ro-latex = { path = "crates/editors/latex" }
+ro-latex-manuscript = { path = "crates/formats/latex-manuscript" }
+ro-latex-files = { path = "crates/services/latex" }
+ro-latex-view = { path = "crates/views/latex" }
+ro-markdown = { path = "crates/editors/markdown" }
+ro-markdown-format = { path = "crates/formats/markdown" }
+ro-markdown-view = { path = "crates/views/markdown" }
+ro-math-format = { path = "crates/formats/math" }
+ro-metafile = { path = "crates/formats/metafile" }
+ro-odf = { path = "crates/formats/odf" }
+ro-odf-chart = { path = "crates/formats/odf-chart" }
+ro-odp = { path = "crates/formats/odp" }
+ro-odraw = { path = "crates/formats/odraw" }
+ro-ods = { path = "crates/formats/ods" }
+ro-odt = { path = "crates/formats/odt" }
+ro-opc = { path = "crates/formats/opc" }
+ro-pdf = { path = "crates/editors/pdf" }
+ro-pdf-format = { path = "crates/formats/pdf" }
+ro-pdf-view = { path = "crates/views/pdf" }
+ro-paper = { path = "crates/objects/paper" }
+ro-paper-view = { path = "crates/views/paper" }
+ro-ocr = { path = "crates/services/ocr" }
+ro-media = { path = "crates/platform/media" }
+ro-print = { path = "crates/platform/print" }
+ro-properties = { path = "crates/objects/properties" }
+ro-protection = { path = "crates/objects/protection" }
+ro-signatures = { path = "crates/objects/signatures" }
+ro-properties-format = { path = "crates/formats/properties" }
+ro-ptg = { path = "crates/formats/ptg" }
+ro-vba = { path = "crates/formats/vba" }
+ro-xls = { path = "crates/formats/xls" }
+ro-xlsb = { path = "crates/formats/xlsb" }
+ro-ppt = { path = "crates/formats/ppt" }
+ro-pptx = { path = "crates/formats/pptx" }
+ro-render-pdf = { path = "crates/render/pdf" }
+ro-shell = { path = "crates/shell" }
+ro-templates = { path = "crates/templates" }
+ro-text = { path = "crates/layout/text" }
+ro-sheets = { path = "crates/editors/sheets" }
+ro-sheets-view = { path = "crates/views/sheets" }
+ro-slides = { path = "crates/editors/slides" }
+ro-slides-view = { path = "crates/views/slides" }
+ro-source = { path = "crates/editors/source" }
+ro-spelling = { path = "crates/spelling" }
+ro-storage = { path = "crates/services/storage" }
+ro-tasks = { path = "crates/tasks" }
+ro-view-kit = { path = "crates/views/kit" }
+ro-stage = { path = "tools/stage" }
+ro-writer-view = { path = "crates/views/writer" }
+ro-writer = { path = "crates/editors/writer" }
+ro-xlsx = { path = "crates/formats/xlsx" }
+
+# Внешние библиотеки. Обоснование каждой — docs/decisions/0002-dependencies.md.
+objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSCell", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSToolbar", "NSToolbarItem", "NSView", "NSWindow"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSData", "NSError", "NSNotification", "NSObject", "NSString", "NSURL", "objc2-core-services"] }
+objc2-av-foundation = { version = "=0.3.2", default-features = false, features = ["std", "AVAsset", "AVCaptureDevice", "AVMediaFormat", "AVPlayer", "AVPlayerItem", "AVPlayerItemOutput", "block2", "objc2-core-foundation", "objc2-core-media", "objc2-core-video"] }
+objc2-avf-audio = { version = "=0.3.2", default-features = false, features = ["std", "AVAudioRecorder", "AVAudioSettings"] }
+objc2-core-media = { version = "=0.3.2", default-features = false, features = ["std", "CMTime"] }
+objc2-core-video = { version = "=0.3.2", default-features = false, features = ["std", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+block2 = { version = "=0.6.2", default-features = false, features = ["std"] }
+raw-window-handle = { version = "=0.6.2", default-features = false, features = ["std"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
+libc = { version = "=0.2.191", default-features = false }
+ctrlc = { version = "3.5.4", default-features = false, features = ["termination"] }
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+sys-locale = "0.3.2"
+hayro = { version = "0.9.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
+hayro-interpret = { version = "0.9.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
+eframe = { version = "=0.38.0", default-features = false, features = ["accesskit", "clipboard", "glow", "wayland", "x11", "system_fonts", "default_fonts"] }
+vello_cpu = { version = "0.4.0", default-features = false, features = ["std", "u8_pipeline"] }
+windows = { version = "=0.62.2", default-features = false, features = ["std", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps"] }
+windows-core = { version = "=0.62.2", default-features = false, features = ["std"] }
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "wgsl"] }
+egui = { version = "=0.38.0", default-features = false, features = ["default_fonts"] }
+epaint_default_fonts = { version = "=0.38.0", default-features = false }
+harfrust = { version = "0.15.0", default-features = false, features = ["std"] }
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+subsetter = { version = "0.2.6", default-features = false }
+skrifa = { version = "0.49.0", default-features = false, features = ["std"] }
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+html5ever = "0.40.1"
+resvg = { version = "0.50.0", default-features = false, features = ["raster-images", "text"] }
+fontique = { version = "0.13.0", default-features = false, features = ["system", "fontconfig-dlopen"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+fancy-regex = { version = "0.21.0", default-features = false, features = ["std", "unicode"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
+sha1 = { version = "0.11.0", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+p384 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+rsa = { version = "0.10.0", default-features = false, features = ["encoding", "pkcs1v15", "sha1"] }
+x509-cert = { version = "=0.3.1", default-features = false }
+getrandom = { version = "0.4.4", default-features = false }
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default"] }
+serde = { version = "1.0.228", default-features = false, features = ["std", "derive", "rc"] }
+rmp-serde = { version = "1.3.1", default-features = false }
+snow = { version = "0.10.3", default-features = false, features = ["std", "use-chacha20poly1305", "use-curve25519", "use-getrandom", "use-sha2"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+quick-xml = { version = "0.42.0", default-features = false }
+encoding_rs = { version = "0.8.44", default-features = false, features = ["alloc"] }
+aes = { version = "0.9.4", default-features = false }
+cbc = { version = "0.2.1", default-features = false }
+hmac = { version = "0.13.0", default-features = false }
+md-5 = { version = "0.11.0", default-features = false }
+rc4 = { version = "0.2.0", default-features = false }
+cfb = { version = "0.17.0", default-features = false }
+chardetng = { version = "1.0.0", default-features = false }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

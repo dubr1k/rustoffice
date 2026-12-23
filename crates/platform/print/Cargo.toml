@@ -1,0 +1,19 @@
+[package]
+name = "ro-print"
+description = "Список принтеров и печать готового PDF средствами системы"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-i18n.workspace = true
+ro-tasks.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ro-render-pdf.workspace = true
+windows.workspace = true
+
+[lints]
+workspace = true

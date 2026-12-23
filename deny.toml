@@ -1,0 +1,59 @@
+# Правила проверки дерева зависимостей. Запуск: cargo deny check
+
+[graph]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
+
+[advisories]
+yanked = "deny"
+ignore = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+[licenses]
+confidence-threshold = 0.9
+# Только разрешительные лицензии. Unicode-3.0 нужна таблицам символов Unicode,
+# BSD-3-Clause — распаковке таблиц кодировок PDF (brotli), Zlib — zlib-rs.
+# BSL-1.0 и ISC — буфер обмена и поиск библиотек в дереве egui.
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "BSD-3-Clause", "Zlib", "BSL-1.0", "ISC"]
+# Запасные шрифты egui. Распространять вместе с программой разрешено.
+# arrayref приходит с записью PDF, условия BSD-2-Clause не строже разрешённой
+# BSD-3-Clause.
+exceptions = [
+    { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+    { crate = "arrayref", allow = ["BSD-2-Clause"] },
+]
+# Лицензия самого продукта ещё не выбрана.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+# Сторонние движки и криптография на C/C++ запрещены правилами проекта.
+deny = [
+    { crate = "libz-sys" },
+    { crate = "libz-ng-sys" },
+    { crate = "bzip2-sys" },
+    { crate = "zstd-sys" },
+    { crate = "lzma-sys" },
+    { crate = "freetype-sys" },
+    { crate = "harfbuzz-sys" },
+    { crate = "pdfium-render" },
+    { crate = "mupdf-sys" },
+    { crate = "tesseract-sys" },
+    { crate = "leptonica-sys" },
+    { crate = "aws-lc-sys" },
+    { crate = "ring" },
+    { crate = "openssl-src" },
+    { crate = "cmake" },
+    { crate = "skia-bindings" },
+]

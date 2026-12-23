@@ -1,0 +1,18 @@
+[package]
+name = "ro-odraw"
+description = "Двоичные рисунки Office: фигуры, картинки и их свойства"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2.workspace = true
+image.workspace = true
+ro-codecs.workspace = true
+ro-figures.workspace = true
+ro-shapes.workspace = true
+
+[lints]
+workspace = true

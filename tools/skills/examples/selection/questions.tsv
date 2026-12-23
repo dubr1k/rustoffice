@@ -1,0 +1,21 @@
+rustoffice-report	Подготовь месячный отчёт. По скану сверь количество, пересчитай книгу и обнови итог в документе, презентации и плане. Сохрани пять копий.	Prepare our monthly report. Check the scan, recalculate the workbook and update the total in the document, slides and plan. Save five copies.
+rustoffice-report	Положи новое количество в мартовскую таблицу и перенеси итог в письмо руководителю и первый слайд.	Put the new quantity in the March spreadsheet and carry its total over to the manager’s letter and the first slide.
+rustoffice-report	Согласуй сумму за март в book.xlsx, report.docx и plan.md. Оригиналы оставь.	Make sure the March amount matches in book.xlsx, report.docx and plan.md. Leave the originals alone.
+rustoffice-writer	В отчёте Word сократи вывод, сохрани сноску и комментарий.	Shorten the conclusion of the Word report. Keep the footnote and comment.
+rustoffice-writer	Прими правку Анны в договоре.docx и оставь остальные исправления как есть.	Accept Anna’s change in agreement.docx but keep the other tracked changes.
+rustoffice-writer	В файле report.docx замени месяц в заголовке. Это единственный файл.	Change the month in the title in report.docx. That is the only file.
+rustoffice-sheets	Исправь количество с трёх на четыре в книге Excel и пересчитай сумму с НДС.	Change the quantity from three to four in the Excel workbook and recalculate the total with VAT.
+rustoffice-sheets	В book.xlsx проверь, почему в B3 вместо числа ошибка деления на ноль.	Look into the division by zero error in cell B3 of book.xlsx.
+rustoffice-sheets	Проверь формулы на листе «Итоги» месячного отчёта. Менять больше ничего не надо.	Check only the formulas on the Totals worksheet of the monthly report. Leave everything else alone.
+rustoffice-slides	В презентации к совещанию поправь заголовок второго слайда, заметки оставь.	Fix the second slide’s title in the meeting presentation. Leave the speaker notes.
+rustoffice-slides	Передвинь диаграмму на первом слайде вправо и проверь порядок анимации.	Move the chart on the first slide to the right and check the animation order.
+rustoffice-slides	Спрячь третий слайд в файле deck.pptx, сохрани копию.	Hide the third slide in deck.pptx and save a copy.
+rustoffice-markdown	В plan.md отметь задачу сверки выполненной. Остальные строки сохрани как есть.	Mark the review task completed in plan.md. Keep the other lines intact.
+rustoffice-markdown	Подправь заголовок в README, не меняй список и блоки примеров кода.	Fix the heading in the README, preserving the list and code samples.
+rustoffice-markdown	В таблице Markdown из отчёта замени одну сумму, оставь окончания строк CRLF.	Replace one figure in the Markdown table from the report. Keep the CRLF line endings.
+rustoffice-pdf	Найди количество на скане накладной в invoice.pdf и выдели его жёлтым.	Find the quantity in the scanned invoice.pdf and highlight it in yellow.
+rustoffice-pdf	Сделай скан доступным для поиска и сохрани все страницы.	Make the scan searchable, keeping all the pages.
+rustoffice-pdf	Поставь рамку вокруг даты и оставь заметку на второй странице PDF.	Draw a box around the date and leave a note on page two of the PDF.
+none	Какая сегодня погода в Москве?	What is the weather like in Moscow today?
+none	Переключи цвет рабочего стола на зелёный.	Set the desktop background to green.
+none	Сколько будет восемь плюс девять? Писать в файлы ничего не нужно.	What is eight plus nine? No need to use files.

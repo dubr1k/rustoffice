@@ -1,0 +1,602 @@
+//! Сводные таблицы листа. То, что приложение не умеет пересчитать, читается
+//! с причиной, по которой сводная остаётся прежней.
+
+use std::collections::HashMap;
+
+use ro_calc::datetime::OFFSET_1904;
+use ro_calc::{Range, SheetId, Value};
+use ro_codecs::xml::{NodeId, XmlTree};
+use ro_i18n::Phrase;
+use ro_opc::{Package, ns};
+use ro_sheets::{
+    LineKind, NumberFormat, PivotCaptions, PivotField, PivotForm, PivotId, PivotItem, PivotLine,
+    PivotOrder, PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue, Workbook,
+};
+
+use super::slicers::{self, SlicerCache};
+use super::{SheetPart, flag, number, related, styles};
+use crate::XlsxError;
+
+/// Номер поля, под которым на оси стоят сами значения.
+pub(crate) const VALUES: i64 = -2;
+/// Тот же номер в ссылке на область сводной.
+const VALUES_REFERENCE: &str = "4294967294";
+
+const OUTSIDE: Phrase = Phrase::new(
+    "сводная по данным вне книги, она остаётся как есть",
+    "a pivot table on data outside the workbook, it stays as it is",
+);
+const GROUPED: Phrase = Phrase::new(
+    "сводная с группировкой или вычисляемым полем, она остаётся как есть",
+    "a pivot table with grouping or a calculated field, it stays as it is",
+);
+const FILTERED: Phrase = Phrase::new(
+    "сводная с отбором по условию или значению, она остаётся как есть",
+    "a pivot table with a label or value filter, it stays as it is",
+);
+const SHOWN: Phrase = Phrase::new(
+    "сводная с дополнительным вычислением в значениях, она остаётся как есть",
+    "a pivot table with a value calculation, it stays as it is",
+);
+const TIMED: Phrase = Phrase::new(
+    "сводная связана с временной шкалой, она остаётся как есть",
+    "a pivot table linked to a timeline, it stays as it is",
+);
+const SPECIAL: Phrase = Phrase::new(
+    "сводная с особой расстановкой или оформлением, она остаётся как есть",
+    "a pivot table with a special layout or formatting, it stays as it is",
+);
+
+/// Части сводных листа по порядку отношений.
+pub(crate) fn parts(package: &Package, sheet: &str) -> Result<Vec<(String, String)>, XlsxError> {
+    let known = package.relationships(sheet)?.into_iter();
+    let own = known.filter(|known| known.is_kind("pivotTable") && package.contains(&known.target));
+    Ok(own.map(|known| (known.id, known.target)).collect())
+}
+
+/// Имена сводных, к которым привязаны временные шкалы.
+fn timed(package: &Package) -> Result<Vec<String>, XlsxError> {
+    let is_cache = |name: &&str| name.starts_with("xl/timelineCaches/") && name.ends_with(".xml");
+    let mut output = Vec::new();
+    for part in package.part_names().filter(is_cache) {
+        let tree = package.xml(part)?;
+        for node in tree.descendants(tree.root()) {
+            if tree.local_name(node) == "pivotTable" {
+                let name = tree.attribute(node, "name").unwrap_or_default();
+                output.push(crate::text::decode(&name).to_lowercase());
+            }
+        }
+    }
+    Ok(output)
+}
+
+/// Поле копии данных: имя, общие значения и что мешает его пересчитать.
+pub(crate) struct CacheField {
+    name: String,
+    pub items: Vec<Value>,
+    is_date: bool,
+    lock: Option<Phrase>,
+}
+
+/// Отборы срезов книги и номер листа сводной.
+type Sliced<'a> = (&'a [SlicerCache], Option<u32>);
+
+struct Reader<'a> {
+    tree: &'a XmlTree,
+    fields: Vec<CacheField>,
+    codes: &'a HashMap<u32, String>,
+    /// Отборы срезов, подключённых к этой сводной.
+    slicers: Vec<&'a SlicerCache>,
+    lock: Option<Phrase>,
+}
+
+/// Добавляет сводные всех листов в книгу.
+pub(super) fn load(
+    package: &Package,
+    main: &str,
+    sheets: &[SheetPart],
+    workbook: &mut Workbook,
+) -> Result<(), XlsxError> {
+    let mut codes = None;
+    let mut next = 0;
+    let timed = timed(package)?;
+    let slicers = slicers::caches(package, main)?;
+    let tabs = slicers::tabs(&package.xml(main)?);
+    for (sheet, tab) in sheets.iter().zip(tabs) {
+        if !sheet.is_worksheet {
+            continue;
+        }
+        let mut found = Vec::new();
+        for (index, (_, part)) in parts(package, &sheet.part)?.iter().enumerate() {
+            if codes.is_none() {
+                let tree = related(package, main, "styles")?;
+                codes = Some(tree.map(|tree| styles::codes(&tree)).unwrap_or_default());
+            }
+            let Some(cache) = related(package, part, "pivotCacheDefinition")? else {
+                continue;
+            };
+            let tree = package.xml(part)?;
+            let codes = codes.as_ref().into_iter();
+            for codes in codes {
+                let slicers = (slicers.as_slice(), tab);
+                let read = read(&tree, &cache, (codes, slicers), (workbook, sheets));
+                found.extend(read.map(|pivot| PivotTable {
+                    lock: pivot.lock.or_else(|| {
+                        let is_timed = timed.contains(&pivot.name.to_lowercase());
+                        is_timed.then_some(TIMED)
+                    }),
+                    id: PivotId(next),
+                    origin: Some(index),
+                    ..pivot
+                }));
+                next += 1;
+            }
+        }
+        let mut layouts = workbook.layouts.iter_mut();
+        if let Some(layout) = layouts.find(|layout| layout.id == sheet.id) {
+            layout.pivots = found;
+        }
+    }
+    workbook.publish_pivots();
+    Ok(())
+}
+
+fn read(
+    tree: &XmlTree,
+    cache: &XmlTree,
+    (codes, (slicers, tab)): (&HashMap<u32, String>, Sliced<'_>),
+    (workbook, sheets): (&Workbook, &[SheetPart]),
+) -> Option<PivotTable> {
+    let root = tree.root();
+    let name = tree.attribute(root, "name")?;
+    let name = crate::text::decode(&name);
+    let slicers = slicers.iter().filter(|own| own.is_for(tab, &name));
+    let location = tree.child(root, ns::SHEET, "location")?;
+    let range = Range::parse(&tree.attribute(location, "ref")?)?;
+    let source = source(cache, workbook, sheets);
+    let mut reader = Reader {
+        tree,
+        fields: cache_fields(cache, workbook.book.settings.date_1904),
+        codes,
+        slicers: slicers.collect(),
+        lock: matches!(source, PivotSource::Outside).then_some(OUTSIDE),
+    };
+    let text = |name: &str| {
+        let text = tree.attribute(root, name)?;
+        Some(crate::text::decode(&text).into_owned())
+    };
+    let shows = |name: &str| flag(tree, root, name).unwrap_or(true);
+    let style = tree.child(root, ns::SHEET, "pivotTableStyleInfo");
+    let mut output = PivotTable {
+        id: PivotId::default(),
+        name: text("name")?,
+        cache: number(tree, root, "cacheId")?,
+        source,
+        fields: Vec::new(),
+        rows: Vec::new(),
+        columns: Vec::new(),
+        pages: Vec::new(),
+        values: reader.values(),
+        form: PivotForm::Compact,
+        row_totals: shows("rowGrandTotals"),
+        column_totals: shows("colGrandTotals"),
+        style: style.and_then(|node| tree.attribute(node, "name").map(|name| name.into_owned())),
+        captions: PivotCaptions {
+            rows: text("rowHeaderCaption"),
+            columns: text("colHeaderCaption"),
+            total: text("grandTotalCaption"),
+        },
+        range,
+        header_rows: number(tree, location, "firstDataRow")?,
+        label_columns: number(tree, location, "firstDataCol")?,
+        row_lines: Vec::new(),
+        column_lines: Vec::new(),
+        records: None,
+        lock: None,
+        origin: None,
+    };
+    let has_values = |axis: &[i64]| axis.contains(&VALUES);
+    let (rows, columns) = (reader.axis("rowFields"), reader.axis("colFields"));
+    let is_last = columns.iter().position(|field| *field == VALUES);
+    let is_last = is_last.is_none_or(|at| at + 1 == columns.len());
+    if has_values(&rows) || !is_last || has_values(&columns) != (output.values.len() > 1) {
+        reader.note(SPECIAL);
+    }
+    let count = reader.fields.len();
+    let own = |axis: Vec<i64>| -> Vec<usize> {
+        let fields = axis
+            .into_iter()
+            .filter_map(|field| usize::try_from(field).ok());
+        fields.filter(|field| *field < count).collect()
+    };
+    (output.rows, output.columns) = (own(rows), own(columns));
+    if reader.slicers.iter().any(|own| !own.is_plain) {
+        reader.note(SPECIAL);
+    }
+    let pages = reader.pages();
+    output.pages = pages.iter().map(|(field, _)| *field).collect();
+    reader.pivot_fields(&mut output, &pages);
+    let is_multiple = output.values.len() > 1;
+    output.row_lines = reader.lines("rowItems", false);
+    output.column_lines = reader.lines("colItems", is_multiple);
+    reader.check(&output, location);
+    output.lock = reader.lock;
+    Some(output)
+}
+
+/// Откуда взяты данные.
+fn source(cache: &XmlTree, workbook: &Workbook, sheets: &[SheetPart]) -> PivotSource {
+    let found = || {
+        let node = cache.path(cache.root(), ns::SHEET, &["cacheSource", "worksheetSource"])?;
+        if cache.attribute_ns(node, ns::REL, "id").is_some() {
+            return None;
+        }
+        if let Some(name) = cache.attribute(node, "name") {
+            let table = workbook.book.table(&name)?;
+            return Some(PivotSource::Table(table.name.clone()));
+        }
+        let name = cache.attribute(node, "sheet")?.to_lowercase();
+        let sheet = |sheet: &&SheetPart| sheet.name.to_lowercase() == name;
+        let sheet: SheetId = sheets.iter().find(sheet)?.id;
+        let range = Range::parse(&cache.attribute(node, "ref")?)?;
+        Some(PivotSource::Cells { sheet, range })
+    };
+    found().unwrap_or(PivotSource::Outside)
+}
+
+pub(crate) fn cache_fields(tree: &XmlTree, date_1904: bool) -> Vec<CacheField> {
+    let Some(list) = tree.child(tree.root(), ns::SHEET, "cacheFields") else {
+        return Vec::new();
+    };
+    let read = |node: NodeId| {
+        let shared = tree.child(node, ns::SHEET, "sharedItems");
+        let is_own = tree.child(node, ns::SHEET, "fieldGroup").is_none()
+            && tree.attribute(node, "formula").is_none()
+            && flag(tree, node, "databaseField") != Some(false);
+        let items = shared.into_iter().flat_map(|shared| tree.elements(shared));
+        CacheField {
+            name: crate::text::decode(&tree.attribute(node, "name").unwrap_or_default())
+                .into_owned(),
+            items: items.map(|item| value(tree, item, date_1904)).collect(),
+            is_date: shared.is_some_and(|node| flag(tree, node, "containsDate") == Some(true)),
+            lock: (!is_own).then_some(GROUPED),
+        }
+    };
+    tree.children_named(list, ns::SHEET, "cacheField")
+        .map(read)
+        .collect()
+}
+
+fn value(tree: &XmlTree, node: NodeId, date_1904: bool) -> Value {
+    let raw = tree.attribute(node, "v").unwrap_or_default();
+    let known = match tree.local_name(node) {
+        "n" => raw.trim().parse().ok().map(Value::number),
+        "s" => Some(Value::text(crate::text::decode(&raw))),
+        "b" => Some(Value::Bool(matches!(raw.trim(), "1" | "true"))),
+        "e" => Some(Value::Error(
+            ro_calc::ErrorKind::parse(raw.trim()).unwrap_or(ro_calc::ErrorKind::Value),
+        )),
+        "d" => super::cells::iso_date(raw.trim()).map(|serial| {
+            Value::Number(match date_1904 {
+                true => serial - OFFSET_1904,
+                false => serial,
+            })
+        }),
+        _ => None,
+    };
+    known.unwrap_or(Value::Blank)
+}
+
+impl Reader<'_> {
+    fn note(&mut self, reason: Phrase) {
+        self.lock.get_or_insert(reason);
+    }
+
+    fn list(&self, name: &str) -> impl Iterator<Item = NodeId> {
+        let list = self.tree.child(self.tree.root(), ns::SHEET, name);
+        list.into_iter().flat_map(|list| self.tree.elements(list))
+    }
+
+    fn axis(&self, name: &str) -> Vec<i64> {
+        self.list(name)
+            .filter_map(|node| number(self.tree, node, "x"))
+            .collect()
+    }
+
+    /// Поля фильтра и номер единственного выбранного значения.
+    fn pages(&mut self) -> Vec<(usize, Option<usize>)> {
+        let mut output = Vec::new();
+        for node in self.list("pageFields").collect::<Vec<_>>() {
+            let field = number::<usize>(self.tree, node, "fld");
+            match field.filter(|field| *field < self.fields.len()) {
+                Some(field) => output.push((field, number(self.tree, node, "item"))),
+                None => self.note(SPECIAL),
+            }
+        }
+        output
+    }
+
+    fn values(&mut self) -> Vec<PivotValue> {
+        let tree = self.tree;
+        let mut output = Vec::new();
+        for node in self.list("dataFields").collect::<Vec<_>>() {
+            let field = number::<usize>(tree, node, "fld").unwrap_or(usize::MAX);
+            if field >= self.fields.len() {
+                self.note(SPECIAL);
+                continue;
+            }
+            let total = tree.attribute(node, "subtotal");
+            let total = PivotTotal::from_name(total.as_deref().unwrap_or("sum"));
+            let show = tree.attribute(node, "showDataAs");
+            let show = PivotShow::from_name(show.as_deref().unwrap_or("normal"));
+            // Новые вычисления Excel описывает в расширении.
+            let is_extended = tree
+                .descendants(node)
+                .any(|node| tree.attribute(node, "pivotShowAs").is_some());
+            if total.is_none() || show.is_none() || is_extended {
+                self.note(SHOWN);
+            }
+            let show = show.unwrap_or_default();
+            let code = number::<u32>(tree, node, "numFmtId").and_then(|id| self.codes.get(&id));
+            let is_plain = |code: &&String| {
+                *code == NumberFormat::GENERAL || show.is_percentage() && *code == "0.00%"
+            };
+            let name = tree.attribute(node, "name").unwrap_or_default();
+            output.push(PivotValue {
+                field,
+                total: total.unwrap_or_default(),
+                show,
+                name: crate::text::decode(&name).into_owned(),
+                number: code
+                    .filter(|code| !is_plain(code))
+                    .map(|code| NumberFormat::new(code)),
+            });
+        }
+        output
+    }
+
+    fn pivot_fields(&mut self, output: &mut PivotTable, pages: &[(usize, Option<usize>)]) {
+        let tree = self.tree;
+        let nodes: Vec<NodeId> = self.list("pivotFields").collect();
+        let mut forms = Vec::new();
+        for index in 0..self.fields.len() {
+            let mut field = PivotField::new(&self.fields[index].name);
+            field.is_date = self.fields[index].is_date;
+            if let Some(reason) = self.fields[index].lock {
+                self.note(reason);
+            }
+            let Some(node) = nodes.get(index).copied() else {
+                output.fields.push(field);
+                continue;
+            };
+            let is_on = |name: &str| flag(tree, node, name).unwrap_or(true);
+            let is_line = output.rows.contains(&index) || output.columns.contains(&index);
+            let page = pages.iter().find(|(own, _)| *own == index);
+            let caption = tree.attribute(node, "name");
+            field.caption = caption.map(|name| crate::text::decode(&name).into_owned());
+            field.has_subtotal = is_on("defaultSubtotal");
+            field.order = self.order(node);
+            let title = field.name.to_lowercase();
+            let mut slicers = self.slicers.iter();
+            let slicer = slicers.find(|own| own.field.to_lowercase() == title);
+            let slicer = slicer.copied();
+            field.is_sliced = slicer.is_some();
+            if field.is_sliced && !is_line && page.is_none() {
+                field.items = self.items(node, index, slicer);
+            }
+            if is_line || page.is_some() {
+                let has_totals = tree.attributes(node).iter().any(|own| {
+                    own.local.ends_with("Subtotal")
+                        && own.local != "defaultSubtotal"
+                        && matches!(own.value.as_ref(), "1" | "true")
+                });
+                let is_special = has_totals
+                    || is_line && is_on("showAll")
+                    || flag(tree, node, "insertBlankRow") == Some(true)
+                    || flag(tree, node, "hiddenLevel") == Some(true);
+                if is_special {
+                    self.note(SPECIAL);
+                }
+                field.items = self.items(node, index, slicer);
+            }
+            if let Some((_, Some(only))) = page {
+                for (at, item) in field.items.iter_mut().enumerate() {
+                    item.is_hidden = at != *only;
+                }
+            }
+            if output.rows.contains(&index) {
+                let form = match (is_on("compact"), is_on("outline")) {
+                    (true, true) => PivotForm::Compact,
+                    (false, true) => PivotForm::Outline,
+                    (_, false) => PivotForm::Tabular,
+                };
+                if form != PivotForm::Tabular && !is_on("subtotalTop") && output.rows.len() > 1 {
+                    self.note(SPECIAL);
+                }
+                forms.push(form);
+            }
+            output.fields.push(field);
+        }
+        let root = tree.root();
+        let is_compact = flag(tree, root, "compact").unwrap_or(true);
+        let is_outline = flag(tree, root, "outline").unwrap_or(false);
+        output.form = match forms.first() {
+            Some(form) => *form,
+            None if is_compact => PivotForm::Compact,
+            None if is_outline => PivotForm::Outline,
+            None => PivotForm::Tabular,
+        };
+        if forms.iter().any(|form| *form != output.form) {
+            self.note(SPECIAL);
+        }
+    }
+
+    fn order(&mut self, node: NodeId) -> PivotOrder {
+        let tree = self.tree;
+        let descending = match tree.attribute(node, "sortType").as_deref() {
+            Some("ascending") => false,
+            Some("descending") => true,
+            _ => return PivotOrder::Manual,
+        };
+        let Some(scope) = tree.child(node, ns::SHEET, "autoSortScope") else {
+            return match descending {
+                true => PivotOrder::Descending,
+                false => PivotOrder::Ascending,
+            };
+        };
+        let named = |name: &str| -> Vec<NodeId> {
+            let nodes = tree.descendants(scope);
+            nodes
+                .filter(|node| tree.local_name(*node) == name)
+                .collect()
+        };
+        let (references, items) = (named("reference"), named("x"));
+        if let ([reference], [item]) = (references.as_slice(), items.as_slice())
+            && tree.attribute(*reference, "field").as_deref() == Some(VALUES_REFERENCE)
+        {
+            let value = number(tree, *item, "v").unwrap_or_default();
+            return PivotOrder::ByValue { value, descending };
+        }
+        self.note(SPECIAL);
+        PivotOrder::Manual
+    }
+
+    fn items(
+        &mut self,
+        node: NodeId,
+        field: usize,
+        slicer: Option<&SlicerCache>,
+    ) -> Vec<PivotItem> {
+        let tree = self.tree;
+        let list = tree.child(node, ns::SHEET, "items");
+        let mut output = Vec::new();
+        for item in list.into_iter().flat_map(|list| tree.elements(list)) {
+            match tree.attribute(item, "t").as_deref() {
+                None | Some("data") => {}
+                Some("default") => continue,
+                Some(_) => {
+                    self.note(SPECIAL);
+                    continue;
+                }
+            }
+            let place = number::<usize>(tree, item, "x");
+            let value = place
+                .and_then(|at| self.fields[field].items.get(at))
+                .cloned();
+            if value.is_none() {
+                self.note(SPECIAL);
+            }
+            let caption = tree.attribute(item, "n");
+            output.push(PivotItem {
+                value: value.unwrap_or(Value::Blank),
+                caption: caption.map(|name| crate::text::decode(&name).into_owned()),
+                is_hidden: flag(tree, item, "h") == Some(true),
+                is_collapsed: flag(tree, item, "sd") == Some(false),
+                is_empty: place
+                    .and_then(|at| slicer?.items.get(&at))
+                    .is_some_and(|(_, is_empty)| *is_empty),
+            });
+        }
+        // Поле вне осей может не перечислять значений, их знает сам срез.
+        if output.is_empty()
+            && let Some(slicer) = slicer
+        {
+            let known = self.fields[field].items.iter().enumerate();
+            output.extend(known.map(|(at, value)| {
+                let state = slicer.items.get(&at).copied();
+                let (is_on, is_empty) = state.unwrap_or((true, false));
+                PivotItem {
+                    value: value.clone(),
+                    caption: None,
+                    is_hidden: !is_on,
+                    is_collapsed: false,
+                    is_empty,
+                }
+            }));
+        }
+        output
+    }
+
+    /// Строки или столбцы готовой области. `r` — сколько уровней взято у
+    /// предыдущей.
+    fn lines(&mut self, name: &str, has_values: bool) -> Vec<PivotLine> {
+        let tree = self.tree;
+        let mut output: Vec<PivotLine> = Vec::new();
+        let mut before: Vec<usize> = Vec::new();
+        for node in self.list(name).collect::<Vec<_>>() {
+            let kind = match tree.attribute(node, "t").as_deref() {
+                None | Some("data") => LineKind::Item,
+                Some("default") => LineKind::Subtotal,
+                Some("grand") => LineKind::Grand,
+                Some(_) => {
+                    self.note(SPECIAL);
+                    LineKind::Subtotal
+                }
+            };
+            let repeated = number::<usize>(tree, node, "r").unwrap_or(0);
+            let mut path: Vec<usize> = before.iter().take(repeated).copied().collect();
+            let own = tree.children_named(node, ns::SHEET, "x");
+            path.extend(own.map(|x| number(tree, x, "v").unwrap_or(0)));
+            before.clone_from(&path);
+            match kind {
+                LineKind::Grand => path.clear(),
+                LineKind::Item if has_values => {
+                    path.pop();
+                }
+                _ => {}
+            }
+            output.push(PivotLine {
+                path,
+                kind,
+                value: number(tree, node, "i").unwrap_or(0),
+            });
+        }
+        output
+    }
+
+    /// Совпадает ли готовая область с той, какую построило бы приложение.
+    fn check(&mut self, output: &PivotTable, location: NodeId) {
+        let tree = self.tree;
+        let root = tree.root();
+        let is_known = |lines: &[PivotLine], axis: &[usize]| {
+            lines.iter().all(|line| {
+                let mut path = line.path.iter().zip(axis);
+                line.path.len() <= axis.len()
+                    && path.all(|(item, field)| *item < output.fields[*field].items.len())
+                    && line.value < output.values.len().max(1)
+            })
+        };
+        let header = match (output.columns.len(), output.values.len() > 1) {
+            (0, _) => 1,
+            (count, false) => count + 1,
+            (count, true) => count + 2,
+        };
+        let has_labels = !(output.rows.is_empty() && output.columns.is_empty());
+        let labels = match output.form {
+            _ if !has_labels && !output.values.is_empty() => 0,
+            PivotForm::Compact => 1,
+            _ => output.rows.len().max(1),
+        };
+        let height = output.header_rows as usize + output.row_lines.len();
+        let width = output.label_columns as usize + output.column_lines.len();
+        let is_wrapped = number::<u32>(tree, location, "colPageCount").unwrap_or(1) > 1;
+        let is_plain = is_known(&output.row_lines, &output.rows)
+            && is_known(&output.column_lines, &output.columns)
+            && header == output.header_rows as usize
+            && labels == output.label_columns as usize
+            && height.max(2) == output.range.rows() as usize
+            && width == output.range.columns() as usize
+            && !is_wrapped
+            && output.fields.len() == self.list("pivotFields").count()
+            && flag(tree, root, "showHeaders") != Some(false)
+            && flag(tree, root, "mergeItem") != Some(true)
+            && flag(tree, root, "gridDropZones") != Some(true)
+            && tree.child(root, ns::SHEET, "conditionalFormats").is_none();
+        if tree.child(root, ns::SHEET, "filters").is_some() {
+            self.note(FILTERED);
+        }
+        if !is_plain {
+            self.note(SPECIAL);
+        }
+    }
+}

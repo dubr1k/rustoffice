@@ -1,0 +1,111 @@
+## Текст
+A1	Миндаль и фундук
+A2	1234.567
+=ASC("ＡＢＣ　１")	"ABC 1"
+=DBCS("AB 1")	"ＡＢ　１"
+=JIS("AB 1")	"ＡＢ　１"
+=BAHTTEXT(1234)	"หนึ่งพันสองร้อยสามสิบสี่บาทถ้วน"
+=CHAR(65)	"A"
+=CLEAN("a"&CHAR(7)&"b")	"ab"
+=CODE("A")	65
+=CONCAT("а","б",1)	"аб1"
+=CONCATENATE("а","б",1)	"аб1"
+=DOLLAR(1234.567,2)	"$1,234.57"
+=DOLLAR(-0.123,4)	"($0.1230)"
+=EXACT("слово","Слово")	FALSE
+=FIND("и",A1)	2
+=FIND("и",A1,3)	9
+=FINDB("b","abc")	2
+=FIXED(1234.567,1)	"1,234.6"
+=FIXED(-1234.567,-1,TRUE)	"-1230"
+=LEFT(A1,3)	"Мин"
+=LEFTB("abc",2)	"ab"
+=LEN(A1)	16
+=LENB("abc")	3
+=LOWER("ПрИвЕт")	"привет"
+=MID(A1,9,10)	"и фундук"
+=MIDB("abcd",2,2)	"bc"
+=NUMBERVALUE("2.500,27",",",".")	2500.27
+=NUMBERVALUE("3.5%")	0.035
+=PHONETIC(A1)	"Миндаль и фундук"
+=PROPER("иван-да-марья 2-й")	"Иван-Да-Марья 2-Й"
+=REPLACE("abcdefghijk",6,5,"*")	"abcde*k"
+=REPLACEB("abcdef",2,2,"-")	"a-def"
+=REPT("*-",3)	"*-*-*-"
+=RIGHT(A1,6)	"фундук"
+=RIGHTB("abc",2)	"bc"
+=SEARCH("ФУН",A1)	11
+=SEARCH("н?а",A1)	3
+=SEARCHB("c","abc")	3
+=SUBSTITUTE("1-2-1-2","1","x")	"x-2-x-2"
+=SUBSTITUTE("1-2-1-2","1","x",2)	"1-2-x-2"
+=T(5)	""
+=T("да")	"да"
+=TEXT(A2,"#,##0.00")	"1,234.57"
+=TEXT(0.285,"0.0%")	"28.5%"
+=TEXT(46375.5,"yyyy-mm-dd hh:mm")	"2026-12-19 12:00"
+=TEXT(1234567898,"[<=9999999]###-####;(###) ###-####")	"(123) 456-7898"
+=TEXT(4.34,"# ?/?")	"4 1/3"
+=TEXT(12200000,"0.00E+00")	"1.22E+07"
+=TEXTJOIN(", ",TRUE,"a","","b")	"a, b"
+=TEXTJOIN(", ",FALSE,"a","","b")	"a, , b"
+=TRIM("  один   два ")	"один два"
+=UNICHAR(1071)	"Я"
+=UNICODE("Я")	1071
+=UPPER("привет")	"ПРИВЕТ"
+=VALUE("$1,000")	1000
+=VALUE("16:48:00")-VALUE("12:00:00")	0.2
+=VALUE("нет")	#VALUE!
+=ENCODEURL("а b/1")	"%D0%B0%20b%2F1"
+=TEXTBEFORE("а-б-в","-",2)	"а-б"
+=TEXTAFTER("а-б-в","-",-1)	"в"
+=TEXTAFTER("а-б","=",1,0,0,"нет")	"нет"
+=TEXTSPLIT("а,б;в",",",";")	{"а","б";"в",#N/A}
+=TEXTSPLIT("a  b"," ",,TRUE)	{"a","b"}
+=ARRAYTOTEXT({1,"a";TRUE,2})	"1, a, TRUE, 2"
+=ARRAYTOTEXT({1,"a";TRUE,2},1)	"{1,""a"";TRUE,2}"
+=VALUETOTEXT("a",1)	"""a"""
+=REGEXTEST("дом 12","\d+")	TRUE
+=REGEXEXTRACT("дом 12, кв. 34","\d+",1)	{"12";"34"}
+=REGEXEXTRACT("Иван Петров","(\w+) (\w+)",2)	{"Иван","Петров"}
+=REGEXREPLACE("Иван Петров","(\w+) (\w+)","$2 $1")	"Петров Иван"
+=REGEXREPLACE("a1b2","\d","#",-1)	"a1b#"
+=REGEXEXTRACT("f(a(b)c)d","\((?:[^()]|(?R))*\)")	"(a(b)c)"
+=REGEXTEST("2026-12","(?<n>\d+)-(?&n)")	TRUE
+=REGEXTEST("ab","(a)(?1)")	FALSE
+=FILTERXML("<a><b>1</b><b>x</b></a>","//b")	{1;"x"}
+=FILTERXML("<a><b k='1'>5</b><b k='2'>7</b></a>","//b[@k='2']")	7
+=FILTERXML("<a><b>1</b><b>2</b></a>","count(//b)")	2
+=FILTERXML("<a><b>1</b></a>","//c")	#VALUE!
+=FILTERXML("<a>","//a")	#VALUE!
+="a"&1&TRUE	"a1TRUE"
+="5"+3	8
+
+## Значения с полями
+B1	=ENTITY("Ann",{"Team","Start date"},{"North",5})
+B2	=ENTITY("Lab","Lead",B1)
+B3	=FORMATNUMBER(0.5,"0%")
+=B1.Team	"North"
+=B1.[start date]+1	6
+=B2.Lead.Team	"North"
+=B1.Price	#FIELD!
+=B3.Price	#FIELD!
+=LET(x,B1,x.Team)	"North"
+=FIELDVALUE(B1,{"Team","Start date"})	{"North",5}
+="x"&B1	#VALUE!
+=B1="Ann"	FALSE
+=B1=B1	TRUE
+=VALUETOTEXT(B1)	"Ann"
+=ENTITY("a",{"x","y"},{1,2,3})	#VALUE!
+=FIELDVALUE(ENTITY("a",{"x","X"},{1,2}),"x")	2
+=B3+1	1.5
+=SUM(B3,B3)	1
+=FORMATNUMBER("a","0")	"a"
+## Диапазон читается по строкам
+A1	а
+B1	б
+A2	в
+B2	г
+=CONCAT(A1:B2)	"абвг"
+=TEXTJOIN(",",TRUE,A1:B2)	"а,б,в,г"
+=CONCAT(A1:B2,"-",A1:A2)	"абвг-ав"

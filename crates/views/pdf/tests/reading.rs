@@ -1,0 +1,291 @@
+//! Просмотр, выделение и пометки в окне без экрана.
+
+use std::fmt::Write;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use egui::{Event, Key, Modifiers};
+use ro_codecs::Limits;
+use ro_i18n::Language;
+use ro_pdf::{AnnotationKind, OcrLayer, OcrWord, PdfSession, Rect, Selection};
+use ro_pdf_format::PdfFile;
+use ro_pdf_view::{PdfSource, PdfView, Review};
+use ro_stage::{Stage, click, drag, key, press, release};
+use ro_view_kit::Kit;
+
+/// Три страницы 300×400. На первой текст и пометка с собственным рисунком.
+fn sample() -> Vec<u8> {
+    let text = "BT /F1 20 Tf 40 340 Td (Hello page) Tj ET";
+    let stream = |entries: &str, body: &str| {
+        let length = body.len();
+        format!("<<{entries}/Length {length}>>\nstream\n{body}\nendstream")
+    };
+    let page = "/Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Resources<</Font<</F1 7 0 R>>>>";
+    let look = stream(
+        "/Type/XObject/Subtype/Form/BBox[100 100 150 120]",
+        "1 0 0 rg 100 100 50 20 re f",
+    );
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+        "<</Type/Pages/Count 3/Kids[3 0 R 4 0 R 5 0 R]>>".to_owned(),
+        format!("<<{page}/Contents 6 0 R/Annots[8 0 R]>>"),
+        format!("<<{page}>>"),
+        format!("<<{page}>>"),
+        stream("", text),
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".to_owned(),
+        "<</Type/Annot/Subtype/Square/Rect[100 100 150 120]/Contents(old)/AP<</N 9 0 R>>>>"
+            .to_owned(),
+        look,
+    ];
+    let mut output = String::from("%PDF-1.5\n");
+    let mut table = String::from("xref\n0 10\n0000000000 65535 f \n");
+    for (index, body) in objects.iter().enumerate() {
+        writeln!(table, "{:010} 00000 n ", output.len()).unwrap();
+        write!(output, "{} 0 obj\n{body}\nendobj\n", index + 1).unwrap();
+    }
+    let start = output.len();
+    let trailer = "trailer\n<</Size 10/Root 1 0 R>>\nstartxref";
+    write!(output, "{table}{trailer}\n{start}\n%%EOF").unwrap();
+    output.into_bytes()
+}
+
+struct Desk {
+    stage: Stage,
+    kit: Kit,
+    view: PdfView,
+    session: PdfSession,
+    source: PdfSource,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let (file, document) = PdfFile::open(sample(), Limits::default()).unwrap();
+        let file = Arc::new(file);
+        let source = PdfSource {
+            bytes: Arc::clone(file.bytes()),
+            marked: Arc::new(move |document, import| file.marked(document, import).ok().flatten()),
+        };
+        let mut desk = Self {
+            stage: Stage::new(800.0, 600.0),
+            kit: Kit::new(Language::Russian),
+            view: PdfView::default(),
+            session: PdfSession::new(document),
+            source,
+        };
+        desk.send(Vec::new());
+        desk
+    }
+
+    fn send(&mut self, events: Vec<Event>) {
+        for events in [events, Vec::new()] {
+            let (view, session) = (&mut self.view, &mut self.session);
+            self.stage.frame(events, |ui| {
+                view.show(ui, &self.kit, session, 1.0, &self.source);
+            });
+        }
+    }
+
+    /// Точка страницы в пунктах. Первая страница начинается в (200, 14).
+    fn at(x: f32, y: f32) -> (f32, f32) {
+        (200.0 + x * 4.0 / 3.0, 14.0 + y * 4.0 / 3.0)
+    }
+
+    fn pull(&mut self, from: (f32, f32), to: (f32, f32)) {
+        let (from, to) = (Self::at(from.0, from.1), Self::at(to.0, to.1));
+        self.send(press(from.0, from.1));
+        self.send(drag((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0));
+        self.send(drag(to.0, to.1));
+        self.send(release(to.0, to.1));
+    }
+
+    fn wait(&mut self, page: usize) {
+        let started = Instant::now();
+        while !self.view.is_drawn(self.session.model(), page) {
+            assert!(started.elapsed() < Duration::from_secs(20), "нет страницы");
+            std::thread::sleep(Duration::from_millis(5));
+            self.send(Vec::new());
+        }
+    }
+}
+
+#[test]
+fn pages_are_drawn_and_followed() {
+    let mut desk = Desk::new();
+    desk.wait(0);
+    assert_eq!(desk.view.current_page(), 1);
+    let (x, y) = Desk::at(20.0, 300.0);
+    desk.send(click(x, y));
+    desk.send(key(Key::End, Modifiers::NONE));
+    (0..10).for_each(|_| desk.send(Vec::new()));
+    assert_eq!(desk.session.selection().page, 2);
+    desk.wait(2);
+    desk.send(key(Key::PageUp, Modifiers::NONE));
+    (0..10).for_each(|_| desk.send(Vec::new()));
+    assert_eq!(desk.view.current_page(), 2);
+    assert_eq!(desk.session.selection().page, 1);
+}
+
+#[test]
+fn region_is_selected_and_marked() {
+    let mut desk = Desk::new();
+    desk.pull((30.0, 30.0), (180.0, 70.0));
+    let region = desk.session.selection().region.unwrap();
+    assert!((region.x - 30.0).abs() < 0.6 && (region.width - 150.0).abs() < 1.0);
+    let edit = desk
+        .session
+        .model()
+        .annotate(0, AnnotationKind::Highlight, region, "важно", "RustOffice")
+        .unwrap();
+    desk.session.commit(edit).unwrap();
+    let id = desk.session.selection().annotation;
+    desk.send(key(Key::Escape, Modifiers::NONE));
+    assert_eq!(*desk.session.selection(), Selection::default());
+    let (x, y) = Desk::at(100.0, 50.0);
+    desk.send(click(x, y));
+    assert_eq!(desk.session.selection().annotation, id);
+    // Область не выходит за страницу.
+    desk.pull((250.0, 350.0), (500.0, 390.0));
+    let region = desk.session.selection().region.unwrap();
+    assert!((region.right() - 300.0).abs() < 0.1);
+}
+
+/// Текстура изображения, нарисованного в этой области страницы.
+/// В долгий кадр нажатие и движение приходят вместе. Область начинается там,
+/// где нажали.
+#[test]
+fn region_starts_where_the_button_was_pressed() {
+    let mut desk = Desk::new();
+    let ((x, y), (right, bottom)) = (Desk::at(50.0, 60.0), Desk::at(150.0, 100.0));
+    desk.send([press(x, y), drag(x + 40.0, y + 15.0)].concat());
+    desk.send(drag(right, bottom));
+    desk.send(release(right, bottom));
+    let region = desk.session.selection().region.unwrap();
+    assert!((region.x - 50.0).abs() < 1.0, "{region:?}");
+    assert!((region.y - 60.0).abs() < 1.0, "{region:?}");
+}
+
+fn painted(desk: &Desk, area: Rect) -> Option<egui::TextureId> {
+    let side = 4.0 / 3.0;
+    let place = egui::Rect::from_min_size(
+        Desk::at(area.x, area.y).into(),
+        egui::vec2(area.width * side, area.height * side),
+    );
+    let pictures = desk.stage.pictures().into_iter();
+    let mut found = pictures.filter(|(_, rect)| {
+        (rect.min - place.min).length() < 1.0 && (rect.max - place.max).length() < 1.0
+    });
+    found.next().map(|(texture, _)| texture)
+}
+
+#[test]
+fn inserted_image_is_painted_before_saving() {
+    let area = Rect::new(50.0, 200.0, 80.0, 40.0);
+    let insert = |desk: &mut Desk, color: [u8; 3]| {
+        let image = image::RgbImage::from_pixel(40, 20, image::Rgb(color));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        let picture = ro_pdf_format::read_picture(bytes.into_inner()).unwrap();
+        let model = desk.session.model();
+        let edit = model.insert_picture(0, Some(area), picture, "", "");
+        desk.session.commit(edit.unwrap()).unwrap();
+        let started = Instant::now();
+        loop {
+            desk.send(Vec::new());
+            if let Some(texture) = painted(desk, area) {
+                return texture;
+            }
+            assert!(started.elapsed() < Duration::from_secs(20), "нет рисунка");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let mut desk = Desk::new();
+    desk.wait(0);
+    let red = insert(&mut desk, [200, 0, 0]);
+    let id = desk.session.selection().annotation;
+    desk.send(key(Key::Escape, Modifiers::NONE));
+    let (x, y) = Desk::at(90.0, 220.0);
+    desk.send(click(x, y));
+    assert_eq!(desk.session.selection().annotation, id);
+    // Новая вставка после отмены получает прежний номер, но рисуется своя.
+    assert!(desk.session.undo());
+    desk.send(Vec::new());
+    assert_eq!(painted(&desk, area), None);
+    let blue = insert(&mut desk, [0, 0, 200]);
+    assert_eq!(desk.session.selection().annotation, id);
+    assert_ne!(red, blue);
+}
+
+#[test]
+fn removed_mark_leaves_the_picture_and_undo_returns_it() {
+    let mut desk = Desk::new();
+    desk.wait(0);
+    let (x, y) = Desk::at(120.0, 290.0);
+    desk.send(click(x, y));
+    let id = desk.session.selection().annotation.expect("пометка файла");
+    let edit = desk.session.model().remove_annotation(0, id).unwrap();
+    desk.session.commit(edit).unwrap();
+    desk.send(Vec::new());
+    // Основа без пометки собирается в фоне, прежняя страница ещё видна.
+    assert!(desk.view.is_drawn(desk.session.model(), 0));
+    let written = (desk.source.marked)(desk.session.model(), None).unwrap();
+    let (_, document) = PdfFile::open(written, Limits::default()).unwrap();
+    assert!(document.pages[0].annotations.is_empty());
+    desk.session.undo();
+    desk.send(Vec::new());
+    assert_eq!(desk.session.model().pages[0].annotations.len(), 1);
+}
+
+#[test]
+fn recognized_word_is_chosen_on_the_page() {
+    let mut desk = Desk::new();
+    let word = |text: &str, x: f32, confidence| OcrWord {
+        text: text.to_owned(),
+        rect: Rect::new(x, 200.0, 50.0, 12.0),
+        confidence,
+        corrected: false,
+        line: 0,
+    };
+    desk.view.review = Some(Review {
+        page: 0,
+        layer: OcrLayer {
+            region: Rect::new(10.0, 190.0, 200.0, 30.0),
+            language: "rus".to_owned(),
+            words: vec![word("Итого", 20.0, 96.0), word("5O", 90.0, 41.0)],
+            turns: 0,
+        },
+        word: None,
+    });
+    let (x, y) = Desk::at(100.0, 206.0);
+    desk.send(click(x, y));
+    assert_eq!(desk.view.review.as_ref().unwrap().word, Some(1));
+}
+
+#[test]
+fn chosen_mark_is_dragged_and_escape_returns_it() {
+    let mut desk = Desk::new();
+    desk.wait(0);
+    let mut placed = Vec::new();
+    let (x, y) = Desk::at(120.0, 290.0);
+    desk.send(click(x, y));
+    assert!(desk.session.selection().annotation.is_some());
+    let mut send = |desk: &mut Desk, events: Vec<Event>| {
+        let (view, session) = (&mut desk.view, &mut desk.session);
+        desk.stage.frame(events, |ui| {
+            let shown = view.show(ui, &desk.kit, session, 1.0, &desk.source);
+            placed.extend(shown.placed);
+        });
+    };
+    send(&mut desk, press(x, y));
+    send(&mut desk, drag(x + 20.0, y + 20.0));
+    send(&mut desk, key(Key::Escape, Modifiers::NONE));
+    send(&mut desk, release(x + 20.0, y + 20.0));
+    send(&mut desk, press(x, y));
+    send(&mut desk, drag(x + 20.0, y + 20.0));
+    send(&mut desk, drag(x + 40.0, y + 40.0));
+    send(&mut desk, release(x + 40.0, y + 40.0));
+    assert!(desk.session.selection().region.is_none());
+    let [placed] = placed.as_slice() else {
+        panic!("одно перемещение: {placed:?}");
+    };
+    assert!((placed.rect.x - 130.0).abs() < 0.5 && (placed.rect.width - 50.0).abs() < 0.1);
+}

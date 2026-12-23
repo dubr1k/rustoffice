@@ -1,0 +1,54 @@
+use ro_codecs::CodecError;
+use ro_i18n::{Language, Localize};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum IworkError {
+    Damaged,
+    /// Архив не прочитан: повреждён или больше разрешённого.
+    Archive(CodecError),
+    /// Документ сохранён до 2013 года: содержимое записано по-другому.
+    Old,
+    /// Документ открывается только с паролем.
+    Locked,
+    /// Записанный файл прочитался не так, как ожидалось.
+    Unverified,
+    /// Это не документ Pages, Numbers или Keynote.
+    Unknown,
+}
+
+impl Localize for IworkError {
+    fn localize(&self, language: Language) -> String {
+        let text = match self {
+            Self::Archive(error) => return error.localize(language),
+            Self::Damaged => language.pick(
+                "документ iWork повреждён",
+                "the iWork document is damaged",
+            ),
+            Self::Old => language.pick(
+                "документ сохранён в iWork 2009 года или старше, и снимка страниц в нём нет",
+                "the document was saved by iWork ’09 or earlier and has no page preview",
+            ),
+            Self::Locked => language.pick(
+                "документ iWork защищён паролем: снимите пароль в Pages, Numbers или Keynote",
+                "the iWork document is protected with a password: remove it in Pages, Numbers or Keynote",
+            ),
+            Self::Unverified => language.pick(
+                "проверка готового файла iWork не прошла, поэтому он не создан",
+                "the finished iWork file failed its check, so it was not created",
+            ),
+            Self::Unknown => language.pick(
+                "в архиве нет документа Pages, Numbers или Keynote",
+                "the archive contains no Pages, Numbers or Keynote document",
+            ),
+        };
+        text.to_owned()
+    }
+}
+
+impl std::fmt::Display for IworkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.localize(Language::English))
+    }
+}
+
+impl std::error::Error for IworkError {}

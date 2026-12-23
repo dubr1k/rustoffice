@@ -1,0 +1,255 @@
+//! Сводные таблицы: поля источника на строках, столбцах, в фильтре и в
+//! значениях. Готовый итог лежит в обычных ячейках листа, здесь его описание.
+
+mod arrange;
+mod commands;
+mod data;
+mod guard;
+mod lines;
+mod look;
+mod records;
+mod total;
+
+use std::sync::Arc;
+
+use ro_calc::{Cell, Range, SheetId, Value};
+use ro_i18n::Phrase;
+
+pub use commands::{PivotEdit, PivotPlace, PivotSpec, PivotValueSpec};
+pub use lines::{LineKind, PivotLine};
+pub use records::{PivotRecords, SharedItems};
+pub use total::{PivotShow, PivotTotal};
+
+use crate::NumberFormat;
+
+pub(crate) const PIVOT: Phrase =
+    Phrase::new("сводная таблица на листе", "a pivot table on the sheet");
+pub(crate) const PIVOT_CELLS: Phrase = Phrase::new(
+    "сводная таблица: её ячейки меняет обновление, а не ввод",
+    "a pivot table: its cells change on refresh, not by typing",
+);
+pub(crate) const PIVOT_SOURCE: Phrase = Phrase::new(
+    "сводная таблица, построенная по данным этого листа",
+    "a pivot table built from the data of this sheet",
+);
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+pub struct PivotId(pub u32);
+
+/// Откуда берутся записи.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum PivotSource {
+    Cells {
+        sheet: SheetId,
+        range: Range,
+    },
+    /// Таблица Excel по имени.
+    Table(String),
+    /// Другая книга, куб или запрос.
+    Outside,
+}
+
+/// Порядок значений поля.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum PivotOrder {
+    #[default]
+    Ascending,
+    Descending,
+    /// Порядок, который задал пользователь.
+    Manual,
+    /// По итогу значения с этим номером.
+    ByValue {
+        value: usize,
+        descending: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PivotItem {
+    pub value: Value,
+    /// Подпись, которую задали вместо значения.
+    pub caption: Option<String>,
+    pub is_hidden: bool,
+    pub is_collapsed: bool,
+    /// Остальной отбор не оставил записей с этим значением. Известно только
+    /// у полей со срезом.
+    pub is_empty: bool,
+}
+
+/// Столбец источника.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PivotField {
+    pub name: String,
+    /// Подпись, которую задали вместо имени столбца.
+    pub caption: Option<String>,
+    /// Значения в порядке показа. Есть только у полей на осях и со срезом.
+    pub items: Vec<PivotItem>,
+    pub order: PivotOrder,
+    pub has_subtotal: bool,
+    pub is_date: bool,
+    /// Отбор поля показывает срез. Он действует и вне осей.
+    pub is_sliced: bool,
+}
+
+impl PivotField {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            caption: None,
+            items: Vec::new(),
+            order: PivotOrder::default(),
+            has_subtotal: true,
+            is_date: false,
+            is_sliced: false,
+        }
+    }
+
+    pub fn title(&self) -> &str {
+        self.caption.as_deref().unwrap_or(&self.name)
+    }
+
+    /// Отобраны ли не все значения.
+    pub fn is_filtered(&self) -> bool {
+        self.items.iter().any(|item| item.is_hidden)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PivotValue {
+    pub field: usize,
+    pub total: PivotTotal,
+    pub show: PivotShow,
+    /// Заголовок столбца значений.
+    pub name: String,
+    pub number: Option<NumberFormat>,
+}
+
+/// Как расставлены подписи строк.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum PivotForm {
+    /// Все поля строк в одном столбце.
+    #[default]
+    Compact,
+    /// У каждого поля свой столбец, итог группы над ней.
+    Outline,
+    /// У каждого поля свой столбец, итог группы под ней.
+    Tabular,
+}
+
+/// Подписи, заданные вместо обычных.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+pub struct PivotCaptions {
+    pub rows: Option<String>,
+    pub columns: Option<String>,
+    pub total: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PivotTable {
+    pub id: PivotId,
+    pub name: String,
+    /// Сводные с одним номером построены по общей копии данных и обновляются
+    /// вместе.
+    pub cache: u32,
+    pub source: PivotSource,
+    pub fields: Vec<PivotField>,
+    /// Номера полей на строках, столбцах и в фильтре.
+    pub rows: Vec<usize>,
+    pub columns: Vec<usize>,
+    pub pages: Vec<usize>,
+    pub values: Vec<PivotValue>,
+    pub form: PivotForm,
+    /// Общий итог справа, по каждой строке.
+    pub row_totals: bool,
+    /// Общий итог снизу, по каждому столбцу.
+    pub column_totals: bool,
+    pub style: Option<String>,
+    pub captions: PivotCaptions,
+    /// Готовая область без строк фильтра.
+    pub range: Range,
+    pub header_rows: u32,
+    pub label_columns: u32,
+    pub row_lines: Vec<PivotLine>,
+    pub column_lines: Vec<PivotLine>,
+    /// Копия данных последнего обновления. У открытого файла её нет.
+    pub records: Option<Arc<PivotRecords>>,
+    /// Что мешает обновить и изменить сводную.
+    pub lock: Option<Phrase>,
+    /// Номер сводной на листе исходного файла.
+    pub origin: Option<usize>,
+}
+
+impl PivotTable {
+    pub const STYLE: &str = "PivotStyleLight16";
+
+    /// Строки фильтра над сводной: подпись и выбранное значение.
+    pub fn page_range(&self) -> Option<Range> {
+        let count = u32::try_from(self.pages.len()).ok()?;
+        let start = self.range.start;
+        let row = start.row.checked_sub(count + 1)?;
+        (count > 0).then(|| {
+            Range::new(
+                Cell::new(row, start.column),
+                Cell::new(row + count - 1, start.column + 1),
+            )
+        })
+    }
+
+    pub fn contains(&self, cell: Cell) -> bool {
+        self.areas().any(|range| range.contains(cell))
+    }
+
+    pub(crate) fn areas(&self) -> impl Iterator<Item = Range> {
+        std::iter::once(self.range).chain(self.page_range())
+    }
+
+    pub fn field(&self, name: &str) -> Option<usize> {
+        let wanted = name.trim().to_lowercase();
+        let is_same = |known: &str| known.to_lowercase() == wanted;
+        let named = |field: &PivotField| is_same(&field.name) || is_same(field.title());
+        self.fields.iter().position(named)
+    }
+
+    /// Разделяются ли столбцы ещё и по значениям.
+    pub(crate) fn has_value_level(&self) -> bool {
+        self.values.len() > 1
+    }
+}
+
+impl crate::Workbook {
+    pub fn pivots(&self) -> impl Iterator<Item = (SheetId, &PivotTable)> {
+        let layouts = self.layouts.iter();
+        layouts.flat_map(|layout| layout.pivots.iter().map(|pivot| (layout.id, pivot)))
+    }
+
+    pub fn pivot(&self, id: PivotId) -> Option<(SheetId, &PivotTable)> {
+        self.pivots().find(|(_, pivot)| pivot.id == id)
+    }
+
+    pub fn pivot_at(&self, key: ro_calc::CellKey) -> Option<&PivotTable> {
+        let layout = self.layout(key.sheet)?;
+        layout.pivots.iter().find(|own| own.contains(key.cell))
+    }
+
+    /// Сводная по имени. Имена разных листов могут совпадать, тогда нужен лист.
+    pub fn pivot_named(&self, name: &str, sheet: Option<SheetId>) -> Option<&PivotTable> {
+        let wanted = name.to_lowercase();
+        let mut found = self.pivots().filter(|(home, pivot)| {
+            sheet.is_none_or(|sheet| sheet == *home) && pivot.name.to_lowercase() == wanted
+        });
+        let (_, first) = found.next()?;
+        found.next().is_none().then_some(first)
+    }
+}

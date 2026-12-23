@@ -1,0 +1,17 @@
+[package]
+name = "ro-diagrams-view"
+description = "Отрисовка диаграмм, записанных текстом"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+ro-diagrams.workspace = true
+ro-diagrams-layout.workspace = true
+ro-view-kit.workspace = true
+
+[lints]
+workspace = true

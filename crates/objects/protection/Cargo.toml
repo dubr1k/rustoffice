@@ -1,0 +1,16 @@
+[package]
+name = "ro-protection"
+description = "Пароль ограничения правки: проверка и запись хеша документов и листов"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

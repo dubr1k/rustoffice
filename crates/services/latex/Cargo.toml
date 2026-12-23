@@ -1,0 +1,17 @@
+[package]
+name = "ro-latex-files"
+description = "Проект LaTeX на диске: чтение файлов рядом с главным и его поиск"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-codecs.workspace = true
+ro-latex.workspace = true
+ro-markdown-format.workspace = true
+ro-storage.workspace = true
+
+[lints]
+workspace = true

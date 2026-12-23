@@ -1,0 +1,322 @@
+//! Правка презентации в окне: кнопки, меню, миниатюры и буфер обмена.
+
+use egui::{Event, Key, Modifiers};
+use ro_documents::{DocumentKind, OpenDocument};
+use ro_slides::{Presentation, Selection};
+
+use crate::desk::{COMMAND, Desk, file, folder};
+
+fn deck(desk: &Desk) -> &Presentation {
+    let OpenDocument::Slides(opened) = desk.document() else {
+        panic!("активна не презентация");
+    };
+    opened.session.model()
+}
+
+fn selection(desk: &Desk) -> &Selection {
+    let OpenDocument::Slides(opened) = desk.document() else {
+        panic!("активна не презентация");
+    };
+    opened.session.selection()
+}
+
+#[test]
+fn slide_is_built_with_buttons_and_copied_to_another_file() {
+    let folder = folder("slides-building");
+    let files = ["a.pptx", "b.pptx"].map(|name| file(&folder, DocumentKind::Slides, name));
+    let mut desk = Desk::new(&folder.join("state"), files.to_vec());
+    desk.click_on("a.pptx");
+    let count = deck(&desk).slides.len();
+    desk.press(Key::M, COMMAND);
+    assert_eq!(deck(&desk).slides.len(), count + 1);
+    // Фигура из галереи, набор сразу после вставки.
+    desk.choose("Вставить фигуру");
+    desk.choose("Сердце");
+    desk.send(vec![Event::Text("Люблю".into())]);
+    let own = selection(&desk).clone();
+    let shape = deck(&desk).shape(own.slide, own.shape.unwrap()).unwrap();
+    assert_eq!(shape.geometry.name(), Some("heart"));
+    assert_eq!(shape.plain_text(), "Люблю");
+    desk.press(Key::Escape, Modifiers::NONE);
+    let text = desk.copy(Event::Copy);
+    assert_eq!(text, "Люблю");
+    // В другой презентации появляется фигура, а не надпись с её текстом.
+    desk.click_on("b.pptx");
+    desk.send(vec![Event::Paste(text)]);
+    let own = selection(&desk).clone();
+    let shape = deck(&desk).shape(own.slide, own.shape.unwrap()).unwrap();
+    assert_eq!(shape.geometry.name(), Some("heart"));
+    // Другой текст вставляется надписью.
+    desk.press(Key::Escape, Modifiers::NONE);
+    desk.send(vec![Event::Paste("просто текст".into())]);
+    let own = selection(&desk).clone();
+    let shape = deck(&desk).shape(own.slide, own.shape.unwrap()).unwrap();
+    assert!(shape.is_text_box);
+}
+
+#[test]
+fn slide_is_cut_and_pasted_from_the_strip() {
+    let folder = folder("slides-cutting");
+    let path = file(&folder, DocumentKind::Slides, "a.pptx");
+    let mut desk = Desk::new(&folder.join("state"), vec![path]);
+    desk.press(Key::M, COMMAND);
+    let before: Vec<_> = deck(&desk).slides.iter().map(|slide| slide.id).collect();
+    desk.choose("Слайд 2");
+    let text = desk.copy(Event::Cut);
+    assert_eq!(deck(&desk).slides.len(), before.len() - 1);
+    desk.send(vec![Event::Paste(text)]);
+    assert_eq!(deck(&desk).slides.len(), before.len());
+    desk.press(Key::A, COMMAND);
+    let slide = deck(&desk).slide(selection(&desk).slide).unwrap();
+    assert_eq!(selection(&desk).all().len(), slide.shapes.len());
+    assert!(slide.shapes.len() > 1);
+}
+
+#[test]
+fn slides_are_sorted_into_sections_in_the_window() {
+    let folder = folder("slides-sorting");
+    let path = file(&folder, DocumentKind::Slides, "a.pptx");
+    let mut desk = Desk::new(&folder.join("state"), vec![path.clone()]);
+    let start = deck(&desk).clone();
+    let last = start.slides[1].id;
+    desk.choose("Сортировщик слайдов");
+    // Те же миниатюры слева не повторяются.
+    let names = |desk: &mut Desk| -> Vec<String> {
+        desk.send(Vec::new());
+        let tree = desk.stage.accessibility().expect("нет дерева AccessKit");
+        let nodes = tree.nodes.iter();
+        nodes
+            .filter_map(|(_, node)| node.label().map(str::to_owned))
+            .collect()
+    };
+    let seen = names(&mut desk);
+    let slides = seen.iter().filter(|name| name.starts_with("Слайд 1."));
+    assert_eq!(slides.count(), 1, "{seen:?}");
+    desk.press(Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(selection(&desk).slide, last);
+    // Новая секция сразу получает название.
+    desk.open_commands();
+    desk.send(vec![Event::Text("новая секция".into())]);
+    desk.press(Key::Enter, Modifiers::NONE);
+    desk.send(vec![Event::Text("Итоги".into())]);
+    // Сохранение забирает набранное из поля.
+    desk.press(Key::S, COMMAND);
+    desk.wait("запись файла", |desk| {
+        !desk.document().is_dirty()
+    });
+    let show = |deck: &Presentation| -> Vec<(String, usize)> {
+        let all = deck.sections.iter();
+        all.map(|known| (known.name.clone(), known.count)).collect()
+    };
+    let expected = [("Секция по умолчанию".into(), 1), ("Итоги".into(), 1)];
+    assert_eq!(show(deck(&desk)), expected);
+    let bytes = std::fs::read(&path).unwrap();
+    let saved = OpenDocument::open(bytes.as_slice(), &crate::desk::options()).unwrap();
+    let OpenDocument::Slides(saved) = saved else {
+        panic!("записана не презентация");
+    };
+    assert_eq!(show(saved.session.model()), expected);
+    let seen = names(&mut desk);
+    let heading = "Секция 2. Итоги, слайдов: 1";
+    assert!(seen.iter().any(|name| name == heading), "{seen:?}");
+    // В свёрнутой секции остаётся заголовок, нажатие Delete не удаляет слайд.
+    desk.choose("Свернуть секцию «Итоги»");
+    let seen = names(&mut desk);
+    assert!(seen.iter().any(|name| name == heading));
+    assert!(!seen.iter().any(|name| name.starts_with("Слайд 2.")));
+    desk.press(Key::Delete, Modifiers::NONE);
+    desk.press(Key::Space, Modifiers::NONE);
+    assert!(
+        names(&mut desk)
+            .iter()
+            .any(|name| name.starts_with("Слайд 2."))
+    );
+    assert!(!desk.document().is_dirty());
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    // Escape закрывает меню секции, а не сортировщик.
+    let place = desk.stage.find("Итоги").expect("нет заголовка").center();
+    let button = |pressed| Event::PointerButton {
+        pos: place,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    desk.send(vec![
+        Event::PointerMoved(place),
+        button(true),
+        button(false),
+    ]);
+    assert!(desk.sees("Секция выше"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    assert!(!desk.sees("Секция выше") && desk.sees("Итоги"));
+    // После сохранения и меню клавиатура остаётся у сетки.
+    desk.press(Key::ArrowLeft, Modifiers::NONE);
+    assert_eq!(selection(&desk).slide, start.slides[0].id);
+    desk.press(Key::Delete, Modifiers::NONE);
+    assert_eq!(deck(&desk).slides.len(), 1);
+    for _ in 0..3 {
+        desk.press(Key::Z, COMMAND);
+    }
+    assert_eq!(deck(&desk), &start);
+    desk.press(Key::Enter, Modifiers::NONE);
+    assert!(
+        !names(&mut desk)
+            .iter()
+            .any(|name| name.starts_with("Сортировщик слайдов. "))
+    );
+}
+
+#[test]
+fn select_all_in_sorter_targets_slides_instead_of_shapes() {
+    let folder = folder("slides-multiple");
+    let path = file(&folder, DocumentKind::Slides, "a.pptx");
+    let mut desk = Desk::new(&folder.join("state"), vec![path]);
+    let start = deck(&desk).clone();
+    assert!(start.slides.len() > 1);
+    desk.choose("Сортировщик слайдов");
+    desk.press(Key::A, COMMAND);
+    assert!(selection(&desk).shape.is_none());
+    desk.press(Key::Delete, Modifiers::NONE);
+    assert!(deck(&desk).slides.is_empty());
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(deck(&desk), &start);
+}
+
+#[test]
+fn copy_and_cut_selected_slides_in_the_window() {
+    let folder = folder("slides-copy-group");
+    let path = file(&folder, DocumentKind::Slides, "a.pptx");
+    let mut desk = Desk::new(&folder.join("state"), vec![path.clone()]);
+    let start = deck(&desk).clone();
+    desk.choose("Сортировщик слайдов");
+    desk.press(Key::A, COMMAND);
+    let text = desk.copy(Event::Copy);
+    assert_eq!(deck(&desk), &start);
+    desk.send(vec![Event::Paste(text)]);
+    assert_eq!(deck(&desk).slides.len(), 2 * start.slides.len());
+    desk.press(Key::S, COMMAND);
+    desk.wait("запись файла", |desk| {
+        !desk.document().is_dirty()
+    });
+    let bytes = std::fs::read(path).unwrap();
+    let OpenDocument::Slides(saved) =
+        OpenDocument::open(bytes.as_slice(), &crate::desk::options()).unwrap()
+    else {
+        panic!("нет презентации")
+    };
+    assert_eq!(saved.session.model().slides.len(), 2 * start.slides.len());
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(deck(&desk), &start);
+    desk.press(Key::A, COMMAND);
+    let text = desk.copy(Event::Cut);
+    assert!(deck(&desk).slides.is_empty());
+    desk.send(vec![Event::Paste(text)]);
+    assert_eq!(deck(&desk).slides.len(), start.slides.len());
+    desk.press(Key::Z, COMMAND);
+    assert!(deck(&desk).slides.is_empty());
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(deck(&desk), &start);
+}
+
+#[test]
+fn copy_section_from_heading_to_another_presentation() {
+    let folder = folder("slides-copy-section");
+    let files = ["a.pptx", "b.pptx"].map(|name| file(&folder, DocumentKind::Slides, name));
+    let mut desk = Desk::new(&folder.join("state"), files.to_vec());
+    desk.click_on("a.pptx");
+    desk.choose("Сортировщик слайдов");
+    desk.open_commands();
+    desk.send(vec![Event::Text("новая секция".into())]);
+    desk.press(Key::Enter, Modifiers::NONE);
+    desk.send(vec![Event::Text("Обзор".into())]);
+    desk.press(Key::Enter, Modifiers::NONE);
+    let place = desk.stage.find("Обзор").unwrap().center();
+    let button = |pressed| Event::PointerButton {
+        pos: place,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    desk.send(vec![
+        Event::PointerMoved(place),
+        button(true),
+        button(false),
+    ]);
+    let pos = desk.stage.find("Копировать секцию").unwrap().center();
+    desk.stage
+        .frame(ro_stage::click(pos.x, pos.y), |ui| desk.app.show(ui));
+    let copied = desk.stage.copied().unwrap();
+    desk.send(Vec::new());
+    desk.click_on("b.pptx");
+    let before = deck(&desk).clone();
+    desk.send(vec![Event::Paste(copied)]);
+    let show = |d: &Presentation| {
+        d.sections
+            .iter()
+            .map(|s| (s.name.clone(), s.count))
+            .collect::<Vec<_>>()
+    };
+    let expected = [
+        ("Секция по умолчанию".into(), 1),
+        ("Обзор".into(), 2),
+        ("Секция по умолчанию".into(), 1),
+    ];
+    assert_eq!(show(deck(&desk)), expected);
+    desk.press(Key::S, COMMAND);
+    desk.wait("запись файла", |desk| {
+        !desk.document().is_dirty()
+    });
+    let bytes = std::fs::read(&files[1]).unwrap();
+    let OpenDocument::Slides(saved) =
+        OpenDocument::open(bytes.as_slice(), &crate::desk::options()).unwrap()
+    else {
+        panic!("нет презентации")
+    };
+    assert_eq!(show(saved.session.model()), expected);
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(deck(&desk), &before);
+}
+
+#[test]
+fn copy_chart_slide_to_another_presentation() {
+    let folder = folder("slides-copy-chart");
+    let source = folder.join("P01.pptx");
+    std::fs::write(
+        &source,
+        include_bytes!("../../../../fixtures/synthetic/P01.pptx"),
+    )
+    .unwrap();
+    let target = file(&folder, DocumentKind::Slides, "b.pptx");
+    let mut desk = Desk::new(&folder.join("state"), vec![source, target.clone()]);
+    desk.click_on("P01.pptx");
+    desk.choose("Сортировщик слайдов");
+    desk.press(Key::ArrowRight, Modifiers::NONE);
+    let chart = |deck: &Presentation| {
+        deck.slides[1]
+            .shapes
+            .iter()
+            .find_map(|shape| shape.chart_source.clone())
+            .unwrap()
+    };
+    let expected = chart(deck(&desk));
+    assert!(expected.workbook.is_some());
+    let text = desk.copy(Event::Copy);
+    desk.click_on("b.pptx");
+    let before = deck(&desk).clone();
+    desk.send(vec![Event::Paste(text)]);
+    assert_eq!(deck(&desk).slides.len(), before.slides.len() + 1);
+    assert_eq!(chart(deck(&desk)), expected);
+    desk.press(Key::S, COMMAND);
+    desk.wait("запись файла", |desk| {
+        !desk.document().is_dirty()
+    });
+    let bytes = std::fs::read(&target).unwrap();
+    let OpenDocument::Slides(saved) =
+        OpenDocument::open(bytes.as_slice(), &crate::desk::options()).unwrap()
+    else {
+        panic!("нет презентации")
+    };
+    assert_eq!(chart(saved.session.model()), expected);
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(deck(&desk), &before);
+}

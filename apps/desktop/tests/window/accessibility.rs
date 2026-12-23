@@ -1,0 +1,603 @@
+//! Семантика кадра egui до передачи системному адаптеру.
+
+use super::desk::{COMMAND, Desk, folder};
+use egui::accesskit::{Action, ActionRequest, Node, Role, Toggled, TreeUpdate};
+use egui::{Event, Key, Modifiers};
+use ro_stage::text;
+use std::{fs, path::Path};
+
+const FILES: [&str; 5] = [
+    "report.docx",
+    "book.xlsx",
+    "deck.pptx",
+    "plan.md",
+    "invoice.pdf",
+];
+
+fn open_report(name: &str) -> Desk {
+    report_at(name, 1280., 800.)
+}
+
+fn report_at(name: &str, width: f32, height: f32) -> Desk {
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/monthly-report/ru");
+    let root = folder(name);
+    let files = FILES.map(|name| {
+        let path = root.join(name);
+        fs::copy(source.join(name), &path).unwrap();
+        path
+    });
+    let mut desk = Desk::sized(width, height, &root.join("state"), files.into());
+    desk.stage.ctx.enable_accesskit();
+    desk.send(Vec::new());
+    desk
+}
+
+fn tree(desk: &Desk) -> &TreeUpdate {
+    desk.stage.accessibility().expect("нет дерева AccessKit")
+}
+
+fn focus(desk: &Desk) -> &Node {
+    let tree = tree(desk);
+    &tree
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == tree.focus)
+        .unwrap()
+        .1
+}
+
+fn act(desk: &mut Desk, role: Role, name: &str, action: Action) {
+    let tree = tree(desk);
+    let (id, node) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == role && n.label() == Some(name))
+        .unwrap_or_else(|| panic!("нет элемента {name}"));
+    assert!(node.supports_action(action));
+    let event = ActionRequest {
+        action,
+        target_tree: tree.tree_id,
+        target_node: *id,
+        data: None,
+    };
+    desk.send(vec![Event::AccessKitActionRequest(event)]);
+}
+
+#[test]
+fn tabs_activate_the_named_editor_and_preserve_the_document() {
+    let mut desk = open_report("accessible-tabs");
+    for (name, label) in FILES.into_iter().zip([
+        "Текст документа",
+        "Данные!A1",
+        "Слайд 1.",
+        "Исходник, строка 1",
+        "Страница 1 из 1",
+    ]) {
+        act(&mut desk, Role::Tab, name, Action::Click);
+        assert_eq!(desk.app.window().active().unwrap().name, name);
+        assert!(
+            focus(&desk).label().is_some_and(|s| s.starts_with(label)),
+            "{name}"
+        );
+        let mut tabs = 0;
+        for (_, node) in &tree(&desk).nodes {
+            if node.role() == Role::Tab {
+                tabs += 1;
+                // В egui 0.38 доступное значение выбранной вкладки задаётся через Toggled.
+                let on = node.label() == Some(name);
+                assert_eq!(
+                    node.toggled(),
+                    Some(if on { Toggled::True } else { Toggled::False })
+                );
+            }
+        }
+        assert_eq!(tabs, FILES.len());
+        assert!(!desk.document().is_dirty());
+    }
+}
+
+/// Orca и Экранный диктор называют окно и области по этим узлам. Раньше окно было
+/// безымянным, панели — пустыми контейнерами, а ручки ширины подписаны по-английски.
+#[test]
+fn window_regions_and_splitters_have_names() {
+    let mut desk = open_report("accessible-regions");
+    let has = |desk: &Desk, role: Role, label: &str| {
+        let nodes = &tree(desk).nodes;
+        nodes
+            .iter()
+            .any(|(_, node)| node.role() == role && node.label() == Some(label))
+    };
+    for (language, names) in [
+        (
+            "Русский",
+            [
+                "Вкладки",
+                "Панель инструментов",
+                "Строка состояния",
+                "Навигация по документу",
+                "Инспектор",
+                "Документ",
+                "Ширина левой панели",
+                "Ширина инспектора",
+            ],
+        ),
+        (
+            "English",
+            [
+                "Tabs",
+                "Toolbar",
+                "Status bar",
+                "Document navigation",
+                "Inspector",
+                "Document",
+                "Side panel width",
+                "Inspector width",
+            ],
+        ),
+    ] {
+        let roles = [
+            Role::TabList,
+            Role::Toolbar,
+            Role::Status,
+            Role::Navigation,
+            Role::Complementary,
+            Role::Main,
+            Role::Splitter,
+            Role::Splitter,
+        ];
+        for (role, name) in roles.into_iter().zip(names) {
+            assert!(has(&desk, role, name), "{language}: {role:?} «{name}»");
+        }
+        assert!(!has(&desk, Role::Splitter, "Resize panel"), "{language}");
+        let tab = desk.app.window().active().unwrap().name.clone();
+        let tree = tree(&desk);
+        let root = tree.tree.as_ref().unwrap().root;
+        let window = tree.nodes.iter().find(|(id, _)| *id == root).unwrap();
+        assert_eq!(
+            window.1.label(),
+            Some(format!("{tab} — RustOffice").as_str())
+        );
+        // Переключаем язык так же, как в проверке поиска.
+        desk.open_commands();
+        desk.send(text("english"));
+        desk.press(Key::Enter, Modifiers::NONE);
+    }
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn find_and_replace_keep_their_names_when_filled() {
+    let mut desk = open_report("accessible-search");
+    for (find, replace) in [("Найти", "Заменить на"), ("Find", "Replace with")] {
+        act(&mut desk, Role::Tab, FILES[0], Action::Click);
+        desk.press(Key::F, COMMAND);
+        assert_eq!(focus(&desk).label(), Some(find));
+        desk.send(text("Март"));
+        assert_eq!(focus(&desk).label(), Some(find));
+        act(&mut desk, Role::TextInput, replace, Action::Focus);
+        desk.send(text("Апрель"));
+        assert_eq!(focus(&desk).label(), Some(replace));
+        desk.press(Key::Escape, Modifiers::NONE);
+        assert!(!desk.document().is_dirty());
+        if find == "Найти" {
+            desk.open_commands();
+            desk.send(text("english"));
+            desk.press(Key::Enter, Modifiers::NONE);
+        }
+    }
+}
+
+#[test]
+fn command_query_has_a_name_while_typing() {
+    let mut desk = open_report("accessible-commands");
+    desk.open_commands();
+    desk.send(text("англ"));
+    assert_eq!(focus(&desk).label(), Some("Найти команду"));
+}
+
+#[test]
+fn focus_keeps_the_cell_address_during_a_change() {
+    let mut desk = open_report("accessible-cell");
+    act(&mut desk, Role::Tab, FILES[1], Action::Click);
+    desk.press(Key::F2, Modifiers::NONE);
+    assert_eq!(focus(&desk).label(), Some("Данные!A1"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn keyboard_changes_the_sidebar_in_all_editors() {
+    let mut desk = open_report("accessible-outline");
+    let name = "Размер текста левой панели, 16 пт";
+    act(&mut desk, Role::Button, name, Action::Focus);
+    assert_eq!(focus(&desk).label(), Some(name));
+    desk.press(Key::Enter, Modifiers::NONE);
+    assert!(desk.sees("Размер текста левой панели"));
+    for _ in 0..7 {
+        if focus(&desk).label() == Some("20 пт") {
+            break;
+        }
+        desk.press(Key::ArrowDown, Modifiers::NONE);
+    }
+    assert_eq!(focus(&desk).label(), Some("20 пт"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    assert!(!desk.sees("Размер текста левой панели"));
+    let entries = [
+        "Отчёт за март",
+        "Данные",
+        "1",
+        "План закрытия месяца",
+        "Страница 1",
+    ];
+    for (name, entry) in FILES.into_iter().zip(entries) {
+        act(&mut desk, Role::Tab, name, Action::Click);
+        let shape = desk
+            .stage
+            .text_shape(entry)
+            .unwrap_or_else(|| panic!("{name} · {entry}"));
+        assert!(shape.pos.x < 220.0, "{name}");
+        assert_eq!(
+            shape.galley.job.sections[0].format.font_id.size, 20.0,
+            "{name}"
+        );
+        assert!(tree(&desk).nodes.iter().any(|(_, n)| {
+            n.role() == Role::Button && n.label() == Some("Размер текста левой панели, 20 пт")
+        }));
+        assert!(!desk.document().is_dirty(), "{name}");
+    }
+}
+
+#[test]
+fn palette_results_are_named_actions() {
+    let mut desk = open_report("accessible-command-results");
+    desk.open_commands();
+    desk.send(text("светл"));
+    act(&mut desk, Role::Button, "Светлая тема", Action::Click);
+    assert_eq!(desk.app.window().theme, ro_shell::Theme::Light);
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn single_line_hint_and_value_share_the_vertical_center() {
+    for colors in [ro_view_kit::Colors::light(), ro_view_kit::Colors::dark()] {
+        let mut stage = ro_stage::Stage::new(420., 180.);
+        ro_view_kit::apply(&stage.ctx, &colors);
+        let hint = "все или 1-3, 5";
+        for height in [28., 40.] {
+            for value in ["", "1-3, 5"] {
+                let mut text = value.to_owned();
+                let mut rect = egui::Rect::NOTHING;
+                stage.frame(vec![], |ui| {
+                    let field = ro_view_kit::singleline(&mut text)
+                        .hint_text(hint)
+                        .min_size(egui::vec2(130., height));
+                    rect = ui.add(field).rect;
+                });
+                let shape = stage
+                    .text_shape(if value.is_empty() { hint } else { value })
+                    .unwrap();
+                let line = shape.galley.rect.translate(shape.pos.to_vec2());
+                assert!(
+                    (line.center().y - rect.center().y).abs() <= 1.,
+                    "{line:?} in {rect:?}"
+                );
+                assert!(line.left() - rect.left() < 12.);
+            }
+        }
+    }
+}
+
+#[test]
+fn editable_font_fields_preserve_selection_and_cancel() {
+    let mut desk = open_report("editable-font");
+    desk.click_on("report.docx");
+    desk.press(Key::A, COMMAND);
+    let original = desk.writer_text();
+    act(&mut desk, Role::TextInput, "Кегль", Action::Focus);
+    desk.send(text("17,5"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    assert_eq!(ro_shell::actions::state(desk.document()).size, Some(17.5));
+    assert_eq!(desk.writer_text(), original);
+    act(&mut desk, Role::TextInput, "Шрифт", Action::Focus);
+    desk.send(text("missing-xyz"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    assert_eq!(desk.writer_text(), original);
+    assert_eq!(ro_shell::actions::state(desk.document()).size, Some(17.5));
+}
+
+#[test]
+fn ribbon_font_fields_keep_room_for_typing() {
+    let mut desk = open_report("font-width");
+    desk.click_on("Компактный ▾");
+    desk.click_on("Вкладочный интерфейс");
+    for tab in ["report.docx", "book.xlsx", "deck.pptx"] {
+        desk.click_on(tab);
+        for (label, min) in [("Шрифт", 128.), ("Кегль", 46.)] {
+            let field = tree(&desk)
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::TextInput && n.label() == Some(label))
+                .unwrap_or_else(|| panic!("{tab} {label}"));
+            let rect = field.1.bounds().unwrap();
+            assert!(rect.x1 - rect.x0 >= min, "{tab} {label} {rect:?}");
+        }
+    }
+}
+
+#[test]
+fn screen_ruler_stays_in_its_tab_and_does_not_edit() {
+    let mut desk = open_report("screen-ruler");
+    for tab in ["book.xlsx", "deck.pptx", "plan.md", "invoice.pdf"] {
+        desk.click_on(tab);
+        assert!(!desk.stage.text().contains(" px"));
+        desk.click_on("Линейка");
+        assert!(desk.stage.text().contains(" px"), "{tab}");
+        assert!(!desk.document().is_dirty());
+    }
+    desk.click_on("book.xlsx");
+    assert!(desk.stage.text().contains(" px"));
+    desk.click_on("Линейка");
+    assert!(!desk.stage.text().contains(" px"));
+}
+
+#[test]
+fn typing_a_paragraph_style_preserves_document_text() {
+    let mut desk = open_report("typed-paragraph-style");
+    desk.click_on("report.docx");
+    desk.click_on("Компактный ▾");
+    desk.click_on("Вкладочный интерфейс");
+    let before = desk.writer_text();
+    act(&mut desk, Role::TextInput, "Стиль абзаца", Action::Focus);
+    desk.send(text("заголовок 2"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    assert_eq!(ro_shell::actions::state(desk.document()).heading, 2);
+    assert_eq!(desk.writer_text(), before);
+}
+
+#[test]
+fn narrow_toolbar_reaches_commands_and_restores_the_first_page() {
+    let root = folder("narrow-tools");
+    let file = super::desk::file(&root, ro_documents::DocumentKind::Writer, "short.docx");
+    let mut desk = Desk::sized(560., 520., &root.join("state"), vec![file]);
+    desk.stage.ctx.enable_accesskit();
+    desk.send(vec![]);
+    let left = |desk: &Desk| {
+        tree(desk)
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::TextInput && n.label() == Some("Шрифт"))
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap()
+            .x0
+    };
+    let before = left(&desk);
+    desk.choose("Следующие команды");
+    assert!(left(&desk) < before - 50.);
+    desk.choose("Предыдущие команды");
+    assert!((left(&desk) - before).abs() < 2.);
+    desk.click_on("Компактный ▾");
+    desk.click_on("Вкладочный интерфейс");
+    desk.choose("Следующие команды");
+    desk.choose("Предыдущие команды");
+    desk.choose("Следующие команды");
+    desk.choose("Отступы и интервалы");
+    assert!(desk.sees("Межстрочный"));
+    desk.choose("Значение");
+    assert!(desk.sees("1,5 ×"));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn narrow_window_keeps_search_and_zoom_inside_and_panels_can_close() {
+    let root = folder("narrow-search");
+    let file = super::desk::file(&root, ro_documents::DocumentKind::Writer, "short.docx");
+    let mut desk = Desk::sized(560., 560., &root.join("state"), vec![file]);
+    desk.stage.ctx.enable_accesskit();
+    desk.send(vec![]);
+    desk.choose("Закрыть инспектор");
+    desk.press(Key::F, COMMAND);
+    let bounds = |name: &str| {
+        let n = tree(&desk)
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label().is_some_and(|s| s.starts_with(name)))
+            .unwrap_or_else(|| panic!("{name}"));
+        let rect = n.1.bounds().unwrap();
+        assert!(
+            rect.x0 >= 0. && rect.x1 <= 560. && rect.y1 <= 560.,
+            "{name} {rect:?}"
+        );
+        rect
+    };
+    bounds("Закрыть поиск");
+    bounds("Заменить все");
+    bounds("100 %");
+    assert!(bounds("Заменить на").y0 > bounds("Найти").y0);
+    desk.choose("Закрыть поиск");
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn navigation_and_zoom_fit_five_editors_at_different_widths() {
+    for (width, height) in [(560., 400.), (900., 620.), (1440., 900.)] {
+        let mut desk = report_at(&format!("responsive-{width}"), width, height);
+        for (old, new) in [
+            ("Компактный ▾", "Стандартный интерфейс"),
+            ("Стандартный ▾", "Вкладочный интерфейс"),
+        ] {
+            desk.click_on(old);
+            desk.click_on(new);
+            for name in FILES {
+                act(&mut desk, Role::Tab, name, Action::Click);
+                let mut zoom = false;
+                for (_, node) in &tree(&desk).nodes {
+                    let Some(label) = node.label() else { continue };
+                    if !matches!(
+                        label,
+                        "Предыдущие команды"
+                            | "Следующие команды"
+                            | "100 %"
+                            | "Закрыть инспектор"
+                    ) {
+                        continue;
+                    }
+                    let b = node.bounds().unwrap();
+                    assert!(
+                        b.x0 >= 0.
+                            && b.x1 <= f64::from(width) + 1.
+                            && b.y1 <= f64::from(height) + 1.,
+                        "{width}, {new}, {name}, {label}, {b:?}"
+                    );
+                    zoom |= label == "100 %";
+                }
+                assert!(zoom, "{width} {name}");
+                assert!(!desk.document().is_dirty());
+            }
+        }
+    }
+}
+
+#[test]
+fn font_steps_follow_focus_and_scrub_is_one_edit() {
+    let mut desk = open_report("font-steps");
+    desk.click_on("report.docx");
+    desk.press(Key::A, COMMAND);
+    let original = desk.writer_text();
+    let size = |d: &Desk| ro_shell::actions::state(d.document()).size;
+    act(&mut desk, Role::TextInput, "Кегль", Action::Focus);
+    desk.send(text("17,5"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    act(&mut desk, Role::TextInput, "Кегль", Action::Focus);
+    for expected in [18.5, 19.5] {
+        desk.press(Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(size(&desk), Some(expected));
+    }
+    desk.press(Key::Escape, Modifiers::NONE);
+    act(&mut desk, Role::Button, "Уменьшить кегль", Action::Click);
+    assert_eq!(size(&desk), Some(18.5));
+    let rect = tree(&desk)
+        .nodes
+        .iter()
+        // Одноимённая кнопка инспектора расположена ниже и работает по щелчку.
+        .filter(|(_, n)| n.label() == Some("Увеличить кегль"))
+        .filter_map(|(_, n)| n.bounds())
+        .min_by(|a, b| a.y0.total_cmp(&b.y0))
+        .unwrap();
+    let origin = egui::pos2(
+        (rect.x0 + rect.x1) as f32 / 2.,
+        (rect.y0 + rect.y1) as f32 / 2.,
+    );
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        pressed,
+        button: egui::PointerButton::Primary,
+        modifiers: Modifiers::NONE,
+    };
+    desk.send(vec![Event::PointerMoved(origin), button(origin, true)]);
+    let at = |x| origin + egui::vec2(x, 0.);
+    desk.send(vec![Event::PointerMoved(at(13.))]);
+    assert_eq!(size(&desk), Some(20.5));
+    desk.send(vec![Event::PointerMoved(at(25.))]);
+    assert_eq!(size(&desk), Some(22.5));
+    desk.send(vec![button(at(25.), false)]);
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(size(&desk), Some(18.5));
+    assert_eq!(desk.writer_text(), original);
+}
+
+#[test]
+fn slide_font_step_retains_all_selected_shapes() {
+    let mut desk = open_report("slide-font-step");
+    desk.click_on("deck.pptx");
+    desk.click_on("Компактный ▾");
+    desk.click_on("Вкладочный интерфейс");
+    desk.press(Key::A, COMMAND);
+    let selected = |d: &Desk| {
+        let ro_documents::OpenDocument::Slides(doc) = d.document() else {
+            panic!()
+        };
+        let s = doc.session.selection();
+        s.all()
+            .into_iter()
+            .map(|id| {
+                let shape = doc.session.model().shape(s.slide, id).unwrap();
+                (id, shape.text.clone())
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = selected(&desk);
+    assert!(before.len() >= 2);
+    let initial = ro_shell::actions::state(desk.document()).size.unwrap();
+    for step in [1., 2.] {
+        act(&mut desk, Role::Button, "Увеличить кегль", Action::Click);
+        let after = selected(&desk);
+        assert_eq!(after.len(), before.len());
+        let mut count = 0;
+        for (_, text) in after {
+            for run in text
+                .into_iter()
+                .flatten()
+                .flat_map(|p| p.runs)
+                .filter(|r| !r.text.is_empty())
+            {
+                assert_eq!(
+                    run.style.centipoints,
+                    Some(((initial + step) * 100.).round() as u32)
+                );
+                count += 1;
+            }
+        }
+        assert!(count >= 2);
+    }
+    desk.press(Key::Z, COMMAND);
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(selected(&desk), before);
+}
+
+#[test]
+fn paragraph_controls_join_the_field_list_and_arrows() {
+    let mut desk = open_report("paragraph-controls");
+    desk.click_on("report.docx");
+    desk.click_on("Компактный ▾");
+    desk.click_on("Вкладочный интерфейс");
+    desk.choose("Отступы и интервалы");
+    let nodes = &tree(&desk).nodes;
+    // Проверяем отдельно всплывающую панель и инспектор с такими же подписями.
+    for inspector in [false, true] {
+        let button = |title: &str| {
+            let mut places: Vec<_> = nodes
+                .iter()
+                .filter(|(_, n)| n.role() == Role::Button && n.label() == Some(title))
+                .filter_map(|(_, n)| n.bounds())
+                .collect();
+            places.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            assert_eq!(places.len(), 2, "{title}");
+            places[usize::from(inspector)]
+        };
+        let mut right = None;
+        for label in [
+            "Интервал до",
+            "Интервал после",
+            "Отступ слева",
+            "Отступ справа",
+            "Первая строка",
+            "Значение",
+        ] {
+            let list = button(label);
+            let up = button(&format!("Увеличить · {label}"));
+            let down = button(&format!("Уменьшить · {label}"));
+            let field = nodes
+                .iter()
+                .filter(|(_, n)| n.role() == Role::SpinButton)
+                .filter_map(|(_, n)| n.bounds())
+                .find(|r| (r.y0 - list.y0).abs() < 1. && (r.x1 - list.x0).abs() < 1.);
+            assert!(field.is_some(), "{label} {list:?}");
+            assert!((list.x1 - up.x0).abs() < 1. && (list.y0 - up.y0).abs() < 1.);
+            assert!((up.y1 - down.y0).abs() < 1. && (list.y1 - down.y1).abs() < 1.);
+            assert!((up.x1 - *right.get_or_insert(up.x1)).abs() < 1.);
+        }
+    }
+}

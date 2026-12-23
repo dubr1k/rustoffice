@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=RustOffice by dubr1k
+GenericName=Office suite
+GenericName[ru]=Офисный пакет
+Comment=Documents, spreadsheets, presentations, Markdown and PDF in one window
+Comment[ru]=Документы, таблицы, презентации, Markdown и PDF в одном окне
+Exec=rustoffice-desktop %F
+TryExec=rustoffice-desktop
+Icon=rustoffice
+Terminal=false
+StartupNotify=true
+StartupWMClass=rustoffice
+Categories=Office;WordProcessor;Spreadsheet;Presentation;
+Keywords=docx;xlsx;pptx;pdf;markdown;office;
+Keywords[ru]=документ;таблица;презентация;pdf;markdown;офис;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;text/markdown;application/pdf;

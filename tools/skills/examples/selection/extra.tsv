@@ -1,0 +1,14 @@
+rustoffice-writer	Убери полужирное начертание у вступления в файле записка.docx.	Remove bold formatting from the opening paragraph in memo.docx.
+rustoffice-writer	Отклони последнее исправление в документе Word и проверь, что сноски сохранились.	Reject the last tracked change in the Word document and check that all footnotes remain.
+rustoffice-sheets	Переименуй вкладку расчётов в файле «Бюджет.xlsx». Ссылки между листами должны сохраниться.	Rename the calculations sheet in budget.xlsx and keep cross-sheet references.
+rustoffice-sheets	В таблице Excel вставь две пустые строки перед итоговым расчётом.	Insert two blank rows above the grand total in the Excel spreadsheet.
+rustoffice-slides	Увеличь высоту текстового блока с выводами в файле «Совет директоров.pptx».	Make the conclusions text box taller in the file Board.pptx.
+rustoffice-slides	В PowerPoint покажи скрытый слайд с приложениями.	Unhide the appendix slide in PowerPoint.
+rustoffice-markdown	В changelog.md замени абзац под заголовком выпуска, не меняй пробелы в других строках.	Replace the paragraph under the release heading in changelog.md, preserving whitespace elsewhere.
+rustoffice-markdown	В тексте Markdown отметь дело в чеклисте как выполненное.	Mark a completed item in a Markdown checklist.
+rustoffice-pdf	Наложи изображение штампа на последнюю страницу счёта в PDF.	Add an image of the stamp to the last page of the PDF bill.
+rustoffice-pdf	Распознай вторую страницу отсканированного договора и найди номер регистрационной записи.	Run OCR on the second page of the scanned contract and find the registration number.
+rustoffice-report	По итогам пересчёта сметы в Excel исправь бюджет в презентации и в пояснительной записке.	Recalculate the estimate in Excel, then update the budget in the presentation and explanatory memo.
+rustoffice-report	Повтори выручку из электронной таблицы в договоре и на обложке презентации. Проверь совпадение всех трёх сумм.	Transfer the spreadsheet revenue to the contract and the presentation cover and verify all three figures agree.
+none	Нарисуй картину осеннего леса.	Paint a picture of an autumn forest.
+none	Объясни, отчего океан солёный.	Explain why the ocean is salty.

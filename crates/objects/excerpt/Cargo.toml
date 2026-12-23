@@ -1,0 +1,11 @@
+[package]
+name = "ro-excerpt"
+description = "Фрагмент документа для обмена между редакторами и программами"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

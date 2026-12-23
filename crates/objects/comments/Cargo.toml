@@ -1,0 +1,15 @@
+[package]
+name = "ro-comments"
+description = "Обсуждения: примечание, ответы на него и отметка о решении"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-i18n.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true
