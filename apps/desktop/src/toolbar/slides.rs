@@ -173,48 +173,77 @@ impl Tools<'_> {
         } else {
             icon_button(ui, Icon::Table, title, enabled)
         };
-        Popup::menu(&button).show(|ui| {
-            ui.strong(title);
-            ui.add_space(4.0);
-            let side = 18.0;
-            let (rows, columns) = GRID;
-            let size = vec2(columns as f32, rows as f32) * side;
-            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-            let point = response.hover_pos().or(response.interact_pointer_pos());
-            let chosen = point.map(|point| {
-                let cell = (point - rect.min) / side;
-                let at = |value: f32, count: usize| (value.max(0.0) as usize).min(count - 1) + 1;
-                (at(cell.y, rows), at(cell.x, columns))
-            });
-            let visuals = ui.visuals();
-            let (line, fill) = (
-                visuals.widgets.noninteractive.bg_stroke,
-                visuals.selection.bg_fill,
-            );
-            for row in 0..rows {
-                for column in 0..columns {
-                    let corner = rect.min + vec2(column as f32, row as f32) * side;
-                    let cell = egui::Rect::from_min_size(corner, vec2(side, side)).shrink(1.5);
-                    let is_on = chosen.is_some_and(|(down, along)| row < down && column < along);
-                    if is_on {
-                        ui.painter().rect_filled(cell, 2.0, fill);
+        Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.strong(title);
+                ui.add_space(4.0);
+                let side = 18.0;
+                let (rows, columns) = GRID;
+                let size = vec2(columns as f32, rows as f32) * side;
+                let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+                let point = response.hover_pos().or(response.interact_pointer_pos());
+                let chosen = point.map(|point| {
+                    let cell = (point - rect.min) / side;
+                    let at =
+                        |value: f32, count: usize| (value.max(0.0) as usize).min(count - 1) + 1;
+                    (at(cell.y, rows), at(cell.x, columns))
+                });
+                let visuals = ui.visuals();
+                let (line, fill) = (
+                    egui::Stroke::new(1.0, visuals.weak_text_color()),
+                    visuals.selection.bg_fill,
+                );
+                for row in 0..rows {
+                    for column in 0..columns {
+                        let corner = rect.min + vec2(column as f32, row as f32) * side;
+                        let cell = egui::Rect::from_min_size(corner, vec2(side, side)).shrink(1.5);
+                        let is_on =
+                            chosen.is_some_and(|(down, along)| row < down && column < along);
+                        if is_on {
+                            ui.painter().rect_filled(cell, 2.0, fill);
+                        }
+                        ui.painter()
+                            .rect_stroke(cell, 2.0, line, egui::StrokeKind::Inside);
                     }
-                    ui.painter()
-                        .rect_stroke(cell, 2.0, line, egui::StrokeKind::Inside);
                 }
-            }
-            let (rows, columns) = chosen.unwrap_or((3, 3));
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, title)
+                let key = button.id.with("table size");
+                let mut size = ui
+                    .data(|d| d.get_temp::<(usize, usize)>(key))
+                    .unwrap_or((3, 3));
+                let (rows, columns) = chosen.unwrap_or(size);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, title)
+                });
+                ui.label(format!("{rows} × {columns}"));
+                ui.separator();
+                egui::Grid::new(key).show(ui, |ui| {
+                    for (value, label, max) in [
+                        (&mut size.0, language.pick("Строки", "Rows"), 500),
+                        (&mut size.1, language.pick("Столбцы", "Columns"), 63),
+                    ] {
+                        let label = ui.label(label);
+                        ui.add_sized([68., 28.], egui::DragValue::new(value).range(1..=max))
+                            .labelled_by(label.id);
+                        ui.end_row();
+                    }
+                });
+                ui.data_mut(|d| d.insert_temp(key, size));
+                let insert = ui
+                    .add_sized(
+                        [180., 30.],
+                        egui::Button::new(language.pick("Вставить", "Insert"))
+                            .fill(ui.visuals().selection.bg_fill),
+                    )
+                    .clicked();
+                let is_keyed =
+                    response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if response.clicked() || is_keyed || insert {
+                    let (rows, columns) = if insert { size } else { (rows, columns) };
+                    self.output.push(action(rows, columns).into());
+                    ui.close();
+                }
             });
-            ui.label(format!("{rows} × {columns}"));
-            let is_keyed =
-                response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            if response.clicked() || is_keyed {
-                self.output.push(action(rows, columns).into());
-                ui.close();
-            }
-        });
     }
 
     fn themed(&mut self, ui: &mut Ui, theme: &Theme, paint: Paint) {

@@ -26,6 +26,16 @@ pub(super) fn run(
         }
         Action::Bold => wrap(source, &selection, "**"),
         Action::Italic => wrap(source, &selection, "*"),
+        Action::Underline => wrap(source, &selection, "<u>"),
+        Action::Layout(ro_writer::LayoutEdit::InsertTable(rows, cols)) => {
+            ro_markdown::insert_table(
+                source,
+                selection.range().end,
+                *rows as usize,
+                *cols as usize,
+            )
+            .map_err(|error| error.localize(language))?
+        }
         Action::Strike => wrap(source, &selection, "~~"),
         Action::Heading(level) => heading(source, &selection, *level),
         Action::List(kind) => list(source, &selection, *kind),
@@ -58,6 +68,8 @@ pub(super) fn is_available(action: &Action) -> bool {
             | Action::Delete
             | Action::Bold
             | Action::Italic
+            | Action::Underline
+            | Action::Layout(ro_writer::LayoutEdit::InsertTable(..))
             | Action::Strike
             | Action::Heading(_)
             | Action::List(_)
@@ -76,9 +88,10 @@ fn wrap(source: &Source, selection: &Selection, mark: &str) -> MarkdownTransacti
         }
     }
     let size = mark.len();
+    let close = closing(mark);
     let label = Phrase::new("Разметка", "Markup");
     if is_wrapped(text, &range, mark) {
-        let outer = range.start - size..range.end + size;
+        let outer = range.start - size..range.end + close.len();
         let inner = text[range.clone()].to_owned();
         let operation = Operation {
             range: outer.clone(),
@@ -89,7 +102,7 @@ fn wrap(source: &Source, selection: &Selection, mark: &str) -> MarkdownTransacti
             head: outer.start + range.len(),
         });
     }
-    let with = format!("{mark}{}{mark}", &text[range.clone()]);
+    let with = format!("{mark}{}{close}", &text[range.clone()]);
     let inner = range.start + size..range.end + size;
     MarkdownTransaction::single(label, Operation { range, with }).select(Selection {
         anchor: inner.start,
@@ -97,12 +110,16 @@ fn wrap(source: &Source, selection: &Selection, mark: &str) -> MarkdownTransacti
     })
 }
 
+fn closing(mark: &str) -> &str {
+    if mark == "<u>" { "</u>" } else { mark }
+}
+
 fn is_wrapped(text: &str, range: &Range<usize>, mark: &str) -> bool {
     let (head, tail) = (&text[..range.start], &text[range.end..]);
     // Одиночная звёздочка внутри двойной означает полужирный, а не курсив.
     let is_longer =
         mark == "*" && head.ends_with("**") && !head.ends_with("***") && tail.starts_with("**");
-    head.ends_with(mark) && tail.starts_with(mark) && !is_longer
+    head.ends_with(mark) && tail.starts_with(closing(mark)) && !is_longer
 }
 
 /// Строки, которых касается выделение.
@@ -207,6 +224,7 @@ pub(super) fn state(session: &MarkdownSession) -> TextState {
     TextState {
         bold: is_wrapped(text, &range, "**"),
         italic: is_wrapped(text, &range, "*"),
+        underline: is_wrapped(text, &range, "<u>"),
         strike: is_wrapped(text, &range, "~~"),
         heading: if is_heading { marks as u8 } else { 0 },
         list: match marker(body) {
@@ -215,5 +233,29 @@ pub(super) fn state(session: &MarkdownSession) -> TextState {
             _ => ListKind::Bullets,
         },
         ..TextState::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn underline_keeps_selection_through_toggle_and_undo() {
+        let mut session = MarkdownSession::new(Source::new("До слово после"));
+        let start = "До ".len();
+        session.select(Selection {
+            anchor: start,
+            head: start + "слово".len(),
+        });
+        run(&mut session, &Action::Underline, Language::Russian).unwrap();
+        assert_eq!(session.model().text(), "До <u>слово</u> после");
+        assert!(state(&session).underline);
+        run(&mut session, &Action::Underline, Language::Russian).unwrap();
+        assert_eq!(session.model().text(), "До слово после");
+        assert!(session.undo());
+        assert_eq!(
+            &session.model().text()[session.selection().range()],
+            "слово"
+        );
     }
 }

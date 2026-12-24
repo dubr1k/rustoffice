@@ -109,6 +109,11 @@ pub(in crate::toolbar) fn show(
                     }
                 })
             });
+            if kind == Kind::Writer {
+                group(ui, l.pick("Вставка", "Insert"), |ui| {
+                    t.text_table(ui)
+                });
+            }
             if let OpenDocument::Writer(own) = &tab.document
                 && own
                     .session

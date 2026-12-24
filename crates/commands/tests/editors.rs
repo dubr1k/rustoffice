@@ -2213,3 +2213,14 @@ fn gfm_batch_preserves_bom_and_rolls_back_invalid_row() {
     assert!(run(&mut doc, bad, RU).is_err());
     assert_eq!(doc.write().unwrap(), expected.as_bytes());
 }
+
+#[test]
+fn gfm_create_then_edit() {
+    let mut doc = markdown_file("Итог");
+    run(&mut doc,json!([{"op":"insert_gfm_table","at":"1","rows":2,"columns":2},{"op":"set_gfm_cell","at":"3","row":2,"column":2,"text":"да"}]),RU).unwrap();
+    assert!(
+        String::from_utf8(doc.write().unwrap())
+            .unwrap()
+            .contains("да")
+    );
+}

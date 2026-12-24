@@ -62,6 +62,26 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         example: same(r#"{"op":"set_task","at":"t1","done":true}"#),
     },
     OperationInfo {
+        name: "insert_gfm_table",
+        kinds: &[Markdown],
+        about: Phrase::new(
+            "Вставляет таблицу GFM после строки исходника.",
+            "Inserts a GFM table after a source line.",
+        ),
+        fields: &[
+            AT,
+            field(
+                "rows",
+                FieldType::Integer,
+                true,
+                "строки с заголовком",
+                "rows including header",
+            ),
+            field("columns", FieldType::Integer, true, "столбцы", "columns"),
+        ],
+        example: same(r#"{"op":"insert_gfm_table","at":"1","rows":3,"columns":2}"#),
+    },
+    OperationInfo {
         name: "set_gfm_cell",
         kinds: &[Markdown],
         about: Phrase::new(

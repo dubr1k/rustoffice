@@ -44,6 +44,7 @@ Use `export` for a new PDF or PNG, `snapshot` for a `page` image, `folder` for b
 - `export` also accepts `.html` (one page, pictures inside) and `.docx`.
 - `{"op":"remove_hidden","what":["remarks"]}` deletes HTML comments. `hidden.remarks` in `inspect` is their number. Use it only when the user asked.
 - For rectangular top-level GFM tables use `set_gfm_cell` with single-line Markdown in `text`. RustOffice escapes pipes, including those in code. `at` is the header line as a string. Count `row` from 1 including the header and skipping the separator. Count `column` from 1.
+- Use `{"op":"insert_gfm_table","at":"1","rows":3,"columns":2}` to insert a table after source line 1. Rows include the header. Read back the source before addressing cells.
 - `insert_gfm_row` and `insert_gfm_column` insert after the given row or column. Set `before` to true to insert before it. `delete_gfm_row` and `delete_gfm_column` protect the header and the sole remaining column. `align_gfm_column` takes `alignment` of `none`, `left`, `center` or `right`. Recheck line numbers after structural changes. On invalid input inspect the exact source before retrying.
 - `read` returns lines without line endings. RustOffice keeps the CRLF or LF and the encoding of the file.
 

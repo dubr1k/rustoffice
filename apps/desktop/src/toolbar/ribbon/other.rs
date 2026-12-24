@@ -111,8 +111,13 @@ impl Tools<'_> {
             },
         );
         group(ui, l.pick("Шрифт", "Font"), |ui| {
-            self.letters(ui, false, md)
+            self.letters(ui, md, md)
         });
+        if md {
+            group(ui, l.pick("Вставка", "Insert"), |ui| {
+                self.text_table(ui)
+            });
+        }
         group(ui, l.pick("Абзац", "Paragraph"), |ui| {
             self.lists(ui);
             if md {

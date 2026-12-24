@@ -888,6 +888,11 @@ pub enum Edit {
         at: String,
         resolved: bool,
     },
+    InsertGfmTable {
+        at: String,
+        rows: usize,
+        columns: usize,
+    },
     SetGfmCell {
         at: String,
         row: usize,
@@ -1391,6 +1396,7 @@ impl Edit {
             Self::ReplyComment { .. } => "reply_comment",
             Self::ResolveComment { .. } => "resolve_comment",
             Self::SetGfmCell { .. } => "set_gfm_cell",
+            Self::InsertGfmTable { .. } => "insert_gfm_table",
             Self::InsertGfmRow { .. } => "insert_gfm_row",
             Self::DeleteGfmRow { .. } => "delete_gfm_row",
             Self::InsertGfmColumn { .. } => "insert_gfm_column",

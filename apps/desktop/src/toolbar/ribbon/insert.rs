@@ -116,6 +116,13 @@ impl Tools<'_> {
                     "Keep Text Only",
                 );
             });
+            if kind == K::Markdown
+                && !matches!(self.document, ro_documents::OpenDocument::Markdown(own) if matches!(own.session.model().syntax(), ro_markdown::Syntax::Code(_)))
+            {
+                group(ui, l.pick("Таблицы", "Tables"), |ui| {
+                    self.text_table(ui)
+                });
+            }
             group(ui, l.pick("Списки", "Lists"), |ui| {
                 self.lists(ui);
                 if kind == K::Markdown {

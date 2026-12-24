@@ -131,6 +131,12 @@ impl Tools<'_> {
         }
     }
 
+    fn text_table(&mut self, ui: &mut Ui) {
+        self.table(ui, |r, c| {
+            Action::Layout(LayoutEdit::InsertTable(r as u32, c as u32))
+        });
+    }
+
     fn letters(&mut self, ui: &mut Ui, with_underline: bool, with_strike: bool) {
         use egui::RichText;
         let name = |russian, english| RichText::new(self.language.pick(russian, english));
@@ -349,6 +355,10 @@ impl Tools<'_> {
         let enabled = actions::is_available(self.document, &Action::Heading(1));
         let name = |level: u8| match level {
             0 => language.pick("Обычный текст", "Normal text").to_owned(),
+            level if self.document.kind() == DocumentKind::Markdown => format!(
+                "H{level}  {} {level}",
+                language.pick("Заголовок", "Heading")
+            ),
             level => format!("{} {level}", language.pick("Заголовок", "Heading")),
         };
         let style = self.state.style.as_deref();
@@ -559,7 +569,8 @@ fn tools(
                 ui.separator();
             }
             tools.style(ui);
-            tools.letters(ui, false, true);
+            tools.letters(ui, true, true);
+            tools.text_table(ui);
             ui.separator();
             tools.lists(ui);
             tools.button(ui, Icon::Check, Command::Edit(Action::ToggleTask));
