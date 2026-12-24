@@ -119,6 +119,32 @@ impl App {
             let target = named(file.path(), format);
             let done = export(source, &order, &cancel, &|_, _| {});
             let done = done.map_err(|error| error.localize(language));
+            if format == Format::Ppt
+                && let Ok(outcome) = &done
+                && !outcome.notes.is_empty()
+            {
+                let details = outcome
+                    .notes
+                    .iter()
+                    .map(|note| note.get(language))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let question = language.pick(
+                    "Записать копию PPT с этими изменениями?",
+                    "Write a PPT copy with these changes?",
+                );
+                let dialog = rfd::AsyncMessageDialog::new()
+                    .set_title(question)
+                    .set_description(details)
+                    .set_level(rfd::MessageLevel::Warning)
+                    .set_buttons(rfd::MessageButtons::OkCancel);
+                if wait(dialog.show()) != rfd::MessageDialogResult::Ok {
+                    return Report::Picked(Vec::new());
+                }
+            }
+            if format == Format::Ppt && cancel.is_cancelled() {
+                return Report::Picked(Vec::new());
+            }
             Report::Exported(done.and_then(|outcome| {
                 let paths = ro_export::paths(&target, &outcome.files);
                 write(&paths, &outcome.files, origin.as_deref(), language)?;
