@@ -1,4 +1,5 @@
 use crate::Rect;
+mod sizing;
 mod spacing;
 
 /// Линия, по которой выровнялась фигура.
@@ -26,45 +27,81 @@ pub struct Snap {
 
 /// Притягивает края и середину фигуры к слайду и соседним фигурам.
 pub fn snap(moving: &Rect, others: &[Rect], slide: (f64, f64), tolerance: f64) -> Snap {
-    let page = Rect {
-        width: slide.0,
-        height: slide.1,
-        ..Rect::default()
-    };
-    let areas = || others.iter().chain([&page]);
-    let lines = |start: f64, size: f64| [start, start + size / 2.0, start + size];
-    let vertical = areas().flat_map(|area| lines(area.x, area.width));
-    let horizontal = areas().flat_map(|area| lines(area.y, area.height));
-    let x = nearest(&lines(moving.x, moving.width), vertical, tolerance);
-    let y = nearest(&lines(moving.y, moving.height), horizontal, tolerance);
-    let mut output = Snap::default();
-    for (vertical, alignment, offset) in [(false, x, &mut output.dx), (true, y, &mut output.dy)] {
-        let limit = alignment.map_or(tolerance, |(d, _)| d.abs());
-        let gap = spacing::find(moving, others, vertical, limit);
-        // Более точная привязка важнее. При совпадении показываем обе подсказки.
-        if let Some((delta, line)) = alignment
-            && gap.as_ref().is_none_or(|g| g.delta == delta)
-        {
-            *offset = delta;
-            output.guides.push(if vertical {
-                Guide::Horizontal(line)
-            } else {
-                Guide::Vertical(line)
-            });
-        }
-        if let Some(gap) = gap {
-            *offset = gap.delta;
-            output.guides.push(Guide::Spacing {
-                vertical,
-                across: gap.across,
-                gaps: gap.gaps,
-            });
-        }
+    Alignments {
+        others,
+        slide,
+        tolerance,
+        custom: &[],
     }
-    output
+    .moving(moving)
 }
 
-fn nearest(own: &[f64; 3], lines: impl Iterator<Item = f64>, tolerance: f64) -> Option<(f64, f64)> {
+pub struct Alignments<'a> {
+    pub others: &'a [Rect],
+    pub slide: (f64, f64),
+    pub tolerance: f64,
+    pub custom: &'a [Guide],
+}
+
+impl Alignments<'_> {
+    fn nearest(&self, own: &[f64], horizontal: bool) -> Option<(f64, f64)> {
+        let lines = |start: f64, size: f64| [start, start + size / 2., start + size];
+        let slide = self.slide;
+        let page = Rect {
+            width: slide.0,
+            height: slide.1,
+            ..Rect::default()
+        };
+        let custom = self.custom.iter().filter_map(|guide| match guide {
+            Guide::Vertical(x) if !horizontal => Some(*x),
+            Guide::Horizontal(y) if horizontal => Some(*y),
+            _ => None,
+        });
+        let axes = self.others.iter().chain([&page]).flat_map(|area| {
+            if horizontal {
+                lines(area.y, area.height)
+            } else {
+                lines(area.x, area.width)
+            }
+        });
+        nearest(own, custom.chain(axes), self.tolerance)
+    }
+
+    pub fn moving(&self, moving: &Rect) -> Snap {
+        let lines = |start: f64, size: f64| [start, start + size / 2., start + size];
+        let x = self.nearest(&lines(moving.x, moving.width), false);
+        let y = self.nearest(&lines(moving.y, moving.height), true);
+        let (others, tolerance) = (self.others, self.tolerance);
+        let mut output = Snap::default();
+        for (vertical, alignment, offset) in [(false, x, &mut output.dx), (true, y, &mut output.dy)]
+        {
+            let limit = alignment.map_or(tolerance, |(d, _)| d.abs());
+            let gap = spacing::find(moving, others, vertical, limit);
+            // Более точная привязка важнее. При совпадении показываем обе подсказки.
+            if let Some((delta, line)) = alignment
+                && gap.as_ref().is_none_or(|g| g.delta == delta)
+            {
+                *offset = delta;
+                output.guides.push(if vertical {
+                    Guide::Horizontal(line)
+                } else {
+                    Guide::Vertical(line)
+                });
+            }
+            if let Some(gap) = gap {
+                *offset = gap.delta;
+                output.guides.push(Guide::Spacing {
+                    vertical,
+                    across: gap.across,
+                    gaps: gap.gaps,
+                });
+            }
+        }
+        output
+    }
+}
+
+fn nearest(own: &[f64], lines: impl Iterator<Item = f64>, tolerance: f64) -> Option<(f64, f64)> {
     lines
         .flat_map(|line| own.iter().map(move |place| (line - place, line)))
         .filter(|(delta, _)| delta.abs() <= tolerance)

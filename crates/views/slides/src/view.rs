@@ -37,6 +37,7 @@ pub struct SlidesView {
     pub(crate) pictures: Pictures,
     pub(crate) vectors: Vectors,
     pub(crate) drag: Drag,
+    pub guides: crate::CustomGuides,
     /// Горизонталь, которую каретка держит при движении вверх и вниз.
     pub(crate) goal: Option<f32>,
     pub(crate) preedit: String,
@@ -418,6 +419,7 @@ impl SlidesView {
     ) {
         let focus = kit.colors.focus;
         let line = Stroke::new(1.5, focus);
+        self.guides.paint(ui, kit, place, slide_points(deck));
         crate::guides::paint(ui, kit, place, slide_points(deck), self.drag.guides());
         if let Drag::Area { from, to } = self.drag {
             let area = Rect::from_two_pos(from, to);

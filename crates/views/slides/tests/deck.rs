@@ -968,3 +968,27 @@ fn option_on_rotated_picture_crops_once_and_keeps_frame() {
     assert_eq!(desk.shape(BOX).crop.sides(), [0; 4]);
     assert!(!desk.session.undo());
 }
+
+#[test]
+fn custom_guides_snap_resize_and_move_without_editing_slide_settings() {
+    let mut desk = Desk::new();
+    let revision = desk.session.revision();
+    assert!(desk.view.guides.add(true, 340.25));
+    assert!(!desk.view.guides.add(true, 340.25));
+    assert!(!desk.view.guides.add(false, f64::NAN));
+    assert_eq!(desk.session.revision(), revision);
+    desk.click(250., 350.);
+    desk.pull((300., 330.), (337., 330.));
+    assert_eq!(
+        desk.shape(BOX).frame.width,
+        140 * EMU_PER_POINT + EMU_PER_POINT / 4
+    );
+    assert!(desk.session.undo());
+    desk.pull((250., 350.), (287., 350.));
+    assert_eq!(
+        desk.shape(BOX).frame.x,
+        240 * EMU_PER_POINT + EMU_PER_POINT / 4
+    );
+    desk.view.guides.remove(0);
+    assert_eq!(desk.view.guides.lines().count(), 0);
+}

@@ -29,6 +29,7 @@ mod turn;
 mod view;
 
 pub use film::{Film, Films, Still};
+pub use guides::CustomGuides;
 pub use pages::SlidePages;
 pub use presenter::spoken;
 pub use rehearsal::Take;

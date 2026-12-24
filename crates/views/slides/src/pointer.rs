@@ -4,7 +4,7 @@
 use crate::guides::Targets;
 use egui::{CursorIcon, PointerButton, Pos2, Rect, Response, Ui};
 use ro_i18n::Phrase;
-use ro_scene::{Guide, resize};
+use ro_scene::Guide;
 use ro_slides::{
     EMU_PER_POINT, EditError, Frame, Selection, Shape, ShapeId, ShapeKind, Slide, SlidesSession,
     TextSpan,
@@ -145,7 +145,7 @@ impl SlidesView {
         }
         if response.dragged_by(PointerButton::Primary)
             || (response.drag_stopped()
-                && matches!(&self.drag, Drag::Shape(d) if matches!(d.grip,Grip::Body|Grip::Crop(..))))
+                && matches!(&self.drag, Drag::Shape(d) if matches!(d.grip,Grip::Body|Grip::Crop(..)|Grip::Side(..))))
         {
             self.lead(ui, kit, session, place, point, keys);
         }
@@ -423,7 +423,7 @@ impl SlidesView {
                 let Some(slide) = current(session) else {
                     return;
                 };
-                drag.lead(slide, place, point, keys, (width, height));
+                drag.lead(slide, place, point, keys, (width, height), &self.guides);
             }
         }
     }
@@ -497,6 +497,7 @@ impl ShapeDrag {
         point: Pos2,
         keys: egui::Modifiers,
         (width, height): (f32, f32),
+        custom: &crate::CustomGuides,
     ) {
         let delta = point - self.from;
         let start = self.start.frame;
@@ -524,7 +525,7 @@ impl ShapeDrag {
                 });
                 let page = (f64::from(width), f64::from(height));
                 let reach = f64::from(REACH / place.scale);
-                let found = targets.adjust((dx, dy), page, reach, lock);
+                let found = targets.adjust((dx, dy), page, reach, lock, custom);
                 let points = |value: f64| (value * EMU_PER_POINT as f64).round() as i64;
                 self.now.frame = moved.offset(points(found.dx), points(found.dy));
                 self.guides = found.guides;
@@ -553,8 +554,16 @@ impl ShapeDrag {
                 let is_picture = self.start.kind == ShapeKind::Picture && x != 0 && y != 0;
                 let keeps = keys.shift != is_picture;
                 let (dx, dy) = (place.emu(local.x), place.emu(local.y));
-                let sized = resize(&start, (x, y), dx, dy, keeps);
-                self.now.frame = turned_resize(&start, sized, target.turn.angle);
+                let targets = self.targets.get_or_insert_with(|| {
+                    Box::new(Targets::new(slide, self.start.id, start, &[]))
+                });
+                let reach = if keys.alt {
+                    0.
+                } else {
+                    f64::from(REACH / place.scale)
+                };
+                let lines = targets.alignments(custom, (width.into(), height.into()), reach);
+                (self.now.frame, self.guides) = lines.sized(&start, (x, y), (dx, dy), keeps);
                 if let Some(table) = &mut self.now.table {
                     let source = self.start.table.as_ref();
                     if let Some(source) = source {
@@ -601,23 +610,6 @@ impl ShapeDrag {
                         .adjusted(index, to, f64::from(size.x), f64::from(size.y));
             }
         }
-    }
-}
-
-/// Противоположный край повёрнутой фигуры остаётся на месте.
-fn turned_resize(start: &Frame, sized: Frame, angle: f32) -> Frame {
-    let middle = |frame: &Frame| {
-        let x = frame.x as f64 + frame.width as f64 / 2.0;
-        (x, frame.y as f64 + frame.height as f64 / 2.0)
-    };
-    let ((x, y), (new_x, new_y)) = (middle(start), middle(&sized));
-    let (sin, cos) = f64::from(angle).sin_cos();
-    let (dx, dy) = (new_x - x, new_y - y);
-    let center = (x + dx * cos - dy * sin, y + dx * sin + dy * cos);
-    Frame {
-        x: (center.0 - sized.width as f64 / 2.0).round() as i64,
-        y: (center.1 - sized.height as f64 / 2.0).round() as i64,
-        ..sized
     }
 }
 
