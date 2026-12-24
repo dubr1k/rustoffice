@@ -5,8 +5,6 @@ use std::sync::Arc;
 use egui::{Align as Side, Layout, Popup, Ui, vec2};
 use ro_documents::{DocumentKind, OpenDocument};
 use ro_i18n::Language;
-use ro_latex_view::Mode as Paged;
-use ro_markdown_view::Mode;
 use ro_pdf::AnnotationKind;
 use ro_sheets::NumberFormat;
 use ro_shell::actions::{CellAction, PageAction};
@@ -17,6 +15,7 @@ use ro_writer::LayoutEdit;
 mod charts;
 mod fields;
 mod figures;
+mod modes;
 mod ocr;
 mod overflow;
 mod ribbon;
@@ -516,9 +515,7 @@ fn tools(
             match window.interface {
                 ro_shell::Interface::Ribbon => tools.writer_group(ui, window.formatting_marks),
                 ro_shell::Interface::Standard => {}
-                ro_shell::Interface::Compact => tools.table(ui, |rows, columns| {
-                    Action::Layout(LayoutEdit::InsertTable(rows as u32, columns as u32))
-                }),
+                ro_shell::Interface::Compact => tools.style_buttons(ui),
             }
             tools.figures(ui);
             tools.charts(ui);
@@ -557,15 +554,7 @@ fn tools(
                 return;
             }
             if let Some(View::Markdown(view)) = view {
-                let language = kit.language;
-                for (mode, name) in [
-                    (Mode::Source, language.pick("Исходник", "Source")),
-                    (Mode::Visual, language.pick("Визуально", "Visual")),
-                    (Mode::Split, language.pick("Рядом", "Split")),
-                    (Mode::Preview, language.pick("Просмотр", "Preview")),
-                ] {
-                    ui.selectable_value(&mut view.mode, mode, name);
-                }
+                modes::markdown(ui, kit.language, &mut view.mode, false);
                 ui.separator();
             }
             tools.style(ui);
@@ -577,14 +566,7 @@ fn tools(
         }
         DocumentKind::Latex => {
             if let Some(View::Latex(view, _)) = view {
-                let language = kit.language;
-                for (mode, name) in [
-                    (Paged::Source, language.pick("Исходник", "Source")),
-                    (Paged::Split, language.pick("Рядом", "Split")),
-                    (Paged::Pages, language.pick("Страницы", "Pages")),
-                ] {
-                    ui.selectable_value(&mut view.mode, mode, name);
-                }
+                modes::latex(ui, kit.language, &mut view.mode, false);
                 ui.separator();
             }
             tools.style(ui);

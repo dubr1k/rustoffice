@@ -1,6 +1,7 @@
-//! Быстрые команды Writer. Рисуем кисти в цветах текущей темы.
-use egui::{Align2, Button, Color32, Popup, Rect, Response, StrokeKind, Ui, vec2};
+//! Быстрый выбор и создание стилей абзаца в Writer.
+use egui::{Button, Popup, Rect, Response, Ui, vec2};
 use ro_shell::{Action, Command};
+use ro_view_kit::{Icon, paint_icon};
 use ro_writer::{LayoutEdit, StyleEdit};
 
 use super::{Tools, hint};
@@ -98,7 +99,13 @@ impl Tools<'_> {
             ui.separator();
         }
         let title = self.language.pick("Стили абзаца", "Paragraph styles");
-        let styles = brush(ui, title, false, true);
+        let styles = style_button(
+            ui,
+            title,
+            self.ribbon.then_some(self.language.pick("Стили", "Styles")),
+            Icon::ParagraphStyles,
+            true,
+        );
         Popup::menu(&styles).show(|ui| {
             self.style(ui);
             let commands = [
@@ -116,10 +123,11 @@ impl Tools<'_> {
             }
         });
         let title = hint(&Command::NewStyle, self.language, self.is_mac);
-        if brush(
+        if style_button(
             ui,
             &title,
-            true,
+            self.ribbon.then_some(self.language.pick("Новый", "New")),
+            Icon::NewStyle,
             Command::NewStyle.is_available(Some(self.document)),
         )
         .clicked()
@@ -136,55 +144,61 @@ impl Tools<'_> {
     }
 }
 
-fn brush(ui: &mut Ui, title: &str, square: bool, enabled: bool) -> Response {
-    let width = if square { 34.0 } else { 45.0 };
+fn style_button(
+    ui: &mut Ui,
+    title: &str,
+    label: Option<&str>,
+    icon: Icon,
+    enabled: bool,
+) -> Response {
+    let menu = matches!(icon, Icon::ParagraphStyles);
+    let font = ro_view_kit::control_font(ui, 12.);
+    let caption = label.map(|name| {
+        ui.painter()
+            .layout_no_wrap(name.to_owned(), font, egui::Color32::PLACEHOLDER)
+    });
+    let content =
+        18. + caption.as_ref().map_or(0., |text| text.size().x + 4.) + if menu { 14. } else { 0. };
+    let width = if label.is_some() {
+        (content + 10.).max(if menu { 79. } else { 70. })
+    } else {
+        content + 12.
+    };
     let button = Button::new("")
-        .min_size(vec2(width, 28.0))
-        .frame_when_inactive(false);
+        .min_size(vec2(width, 28.))
+        .frame_when_inactive(label.is_some());
     let response = ui.add_enabled(enabled, button);
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, enabled, title));
-    let painter = ui.painter();
     let ink = if enabled {
         ui.visuals().text_color()
     } else {
         ui.visuals().weak_text_color()
     };
-    let at = response.rect.left_center() + vec2(14.0, 0.0);
-    if square {
-        painter.rect_stroke(
-            Rect::from_center_size(at, vec2(17.0, 17.0)),
-            2.0,
-            (1.4, ink),
-            StrokeKind::Inside,
-        );
+    let start = response.rect.center() - vec2(content * 0.5, 0.);
+    let accent = if enabled && (response.hovered() || response.has_focus()) {
+        ui.visuals().hyperlink_color
     } else {
-        painter.text(
-            at,
-            Align2::CENTER_CENTER,
-            "A",
-            ro_view_kit::control_font(ui, 21.0),
-            ink,
-        );
-        painter.text(
-            at + vec2(22.0, 0.0),
-            Align2::CENTER_CENTER,
-            "▾",
-            ro_view_kit::control_font(ui, 13.0),
+        ink
+    };
+    paint_icon(
+        ui.painter(),
+        Rect::from_center_size(start + vec2(9., 0.), vec2(18., 18.)),
+        icon,
+        accent,
+    );
+    if let Some(text) = caption {
+        ui.painter()
+            .galley(start + vec2(22., -text.size().y * 0.5), text, ink);
+    }
+    if menu {
+        paint_icon(
+            ui.painter(),
+            Rect::from_center_size(start + vec2(content - 6., 0.), vec2(12., 12.)),
+            Icon::ChevronDown,
             ink,
         );
     }
-    let tip = at + vec2(5.0, 8.0);
-    painter.line_segment([tip, tip + vec2(10.0, -13.0)], (2.4, ink));
-    painter.circle_filled(
-        tip,
-        3.2,
-        if enabled {
-            Color32::from_rgb(44, 158, 237)
-        } else {
-            ink
-        },
-    );
     response.on_hover_text(title)
 }
 

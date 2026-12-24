@@ -6,8 +6,6 @@ use super::{
 use crate::views::View;
 use egui::Ui;
 use ro_documents::DocumentKind;
-use ro_latex_view::Mode as Paged;
-use ro_markdown_view::Mode;
 use ro_pdf::AnnotationKind as Mark;
 use ro_shell::{Action, Command, Tab, actions::PageAction};
 use ro_view_kit::Icon;
@@ -84,32 +82,11 @@ impl Tools<'_> {
             return;
         }
         let md = tab.document.kind() == DocumentKind::Markdown;
-        group(
-            ui,
-            l.pick("Режимы просмотра", "Views"),
-            |ui| match view {
-                Some(View::Markdown(v)) => {
-                    for (mode, name) in [
-                        (Mode::Source, l.pick("Исходник", "Source")),
-                        (Mode::Visual, l.pick("Визуально", "Visual")),
-                        (Mode::Split, l.pick("Рядом", "Split")),
-                        (Mode::Preview, l.pick("Просмотр", "Preview")),
-                    ] {
-                        ui.selectable_value(&mut v.mode, mode, name);
-                    }
-                }
-                Some(View::Latex(v, _)) => {
-                    for (mode, name) in [
-                        (Paged::Source, l.pick("Исходник", "Source")),
-                        (Paged::Split, l.pick("Рядом", "Split")),
-                        (Paged::Pages, l.pick("Страницы", "Pages")),
-                    ] {
-                        ui.selectable_value(&mut v.mode, mode, name);
-                    }
-                }
-                _ => {}
-            },
-        );
+        group(ui, l.pick("Режимы", "Views"), |ui| match view {
+            Some(View::Markdown(v)) => crate::toolbar::modes::markdown(ui, l, &mut v.mode, true),
+            Some(View::Latex(v, _)) => crate::toolbar::modes::latex(ui, l, &mut v.mode, true),
+            _ => {}
+        });
         group(ui, l.pick("Шрифт", "Font"), |ui| {
             self.letters(ui, md, md)
         });

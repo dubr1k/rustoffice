@@ -49,6 +49,11 @@ pub enum Icon {
     /// Цвет букв.
     Letter,
     Hidden,
+    SourceCode,
+    SplitView,
+    Preview,
+    ParagraphStyles,
+    NewStyle,
     Text,
     Table,
     Slide,
@@ -415,6 +420,56 @@ impl Icon {
                 ]),
                 Line(&[(3.0, 13.5), (13.0, 2.5)]),
             ],
+            Self::SourceCode => &[
+                Line(&[(4.5, 4.5), (1., 8.), (4.5, 11.5)]),
+                Line(&[(9.5, 2.5), (6.5, 13.5)]),
+                Line(&[(11.5, 4.5), (15., 8.), (11.5, 11.5)]),
+            ],
+            Self::SplitView => &[
+                Box(1.25, 2.5, 14.75, 13.5, 1.5),
+                Line(&[(8., 2.5), (8., 13.5)]),
+                Line(&[(3.5, 6.), (5.75, 6.)]),
+                Line(&[(3.5, 9.), (5., 9.)]),
+                Line(&[(10.25, 6.), (12.5, 6.)]),
+                Line(&[(10.25, 9.), (12.5, 9.)]),
+            ],
+            Self::Preview => &[
+                Line(&[
+                    (1., 8.),
+                    (2.5, 5.9),
+                    (4.25, 4.4),
+                    (6., 3.6),
+                    (8., 3.3),
+                    (10., 3.6),
+                    (11.75, 4.4),
+                    (13.5, 5.9),
+                    (15., 8.),
+                    (13.5, 10.1),
+                    (11.75, 11.6),
+                    (10., 12.4),
+                    (8., 12.7),
+                    (6., 12.4),
+                    (4.25, 11.6),
+                    (2.5, 10.1),
+                    (1., 8.),
+                ]),
+                Circle(8., 8., 2.25),
+            ],
+            Self::ParagraphStyles => &[
+                Line(&[(1.25, 10.), (4.5, 2.), (7.75, 10.)]),
+                Line(&[(2.4, 7.3), (6.6, 7.3)]),
+                Line(&[(9.5, 3.5), (14.75, 3.5)]),
+                Line(&[(9.5, 6.75), (14.75, 6.75)]),
+                Line(&[(10.5, 10.), (14.75, 10.)]),
+                Line(&[(1.25, 13.5), (12., 13.5)]),
+            ],
+            Self::NewStyle => &[
+                Line(&[(7., 14.5), (2., 14.5), (2., 1.5), (12., 1.5), (12., 7.)]),
+                Line(&[(4.75, 4.5), (9.25, 4.5)]),
+                Line(&[(4.75, 7.5), (7.25, 7.5)]),
+                Line(&[(9., 11.75), (14.5, 11.75)]),
+                Line(&[(11.75, 9.), (11.75, 14.5)]),
+            ],
             Self::Text => &[
                 Box(3.0, 1.5, 13.0, 14.5, 1.5),
                 Line(&[(5.5, 5.5), (10.5, 5.5)]),
@@ -549,12 +604,17 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
 
 /// Кнопка со значком. Название видно в подсказке и доступно программам чтения.
 pub fn icon_button(ui: &mut Ui, icon: Icon, title: &str, enabled: bool) -> Response {
-    button(ui, icon, title, enabled, None)
+    button(ui, icon, title, enabled, None).on_hover_text(title)
 }
 
 /// Кнопка с состоянием «включено».
 pub fn toggle_button(ui: &mut Ui, icon: Icon, title: &str, on: bool) -> Response {
-    button(ui, icon, title, true, Some(on))
+    toggle_with_hint(ui, icon, title, on, title)
+}
+
+/// Краткое имя переключателя для чтения с экрана и подробная подсказка.
+pub fn toggle_with_hint(ui: &mut Ui, icon: Icon, title: &str, on: bool, tip: &str) -> Response {
+    button(ui, icon, title, true, Some(on)).on_hover_text(tip)
 }
 
 fn button(ui: &mut Ui, icon: Icon, title: &str, enabled: bool, on: Option<bool>) -> Response {
@@ -586,7 +646,7 @@ fn button(ui: &mut Ui, icon: Icon, title: &str, enabled: bool, on: Option<bool>)
         };
         paint_icon(ui.painter(), rect.shrink(6.0), icon, color);
     }
-    response.on_hover_text(title)
+    response
 }
 
 #[cfg(test)]
@@ -606,6 +666,12 @@ mod tests {
                 Icon::Recognize,
                 Icon::Search,
                 Icon::Paint,
+                Icon::SourceCode,
+                Icon::Rewrite,
+                Icon::SplitView,
+                Icon::Preview,
+                Icon::ParagraphStyles,
+                Icon::NewStyle,
             ] {
                 let mut frame = ctx.run_ui(Default::default(), |ui| {
                     paint_icon(ui.painter(), target, icon, Color32::WHITE);

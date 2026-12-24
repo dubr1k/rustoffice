@@ -33,7 +33,7 @@ pub use figure_field::{FieldEnd, FieldPlace, FigureField};
 pub use fonts::{Face, Fonts};
 pub use gallery::{shape_gallery, shape_name};
 pub use gap::{GAP, gap};
-pub use icon::{Icon, icon_button, paint_icon, toggle_button};
+pub use icon::{Icon, icon_button, paint_icon, toggle_button, toggle_with_hint};
 pub use local::{LocalPicture, LocalPictures};
 pub use people::{People, Person, people_dots, person_color};
 pub use picture::{Picture, Pictures};

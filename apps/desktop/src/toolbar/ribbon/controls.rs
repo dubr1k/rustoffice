@@ -79,21 +79,45 @@ pub(in crate::toolbar) fn tile(
     label: &str,
     enabled: bool,
 ) -> egui::Response {
+    labeled_tile(ui, icon, label, enabled, None)
+}
+
+pub(in crate::toolbar) fn mode_tile(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    active: bool,
+) -> egui::Response {
+    labeled_tile(ui, icon, label, true, Some(active))
+}
+
+fn labeled_tile(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    active: Option<bool>,
+) -> egui::Response {
     let font = ro_view_kit::control_font(ui, 12.);
     let caption = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
     let width = caption.size().x;
-    let response = ui.add_enabled(
-        enabled,
-        Button::new("")
-            .min_size(vec2((width + 14.).max(56.), 60.))
-            .frame_when_inactive(false),
-    );
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, enabled, label));
+    let mut button = Button::new("")
+        .min_size(vec2((width + 14.).max(56.), 60.))
+        .frame_when_inactive(false);
+    if let Some(on) = active {
+        button = button.selected(on);
+    }
+    let response = ui.add_enabled(enabled, button);
+    response.widget_info(|| match active {
+        Some(on) => egui::WidgetInfo::selected(egui::accesskit::Role::Button, enabled, on, label),
+        None => egui::WidgetInfo::labeled(egui::accesskit::Role::Button, enabled, label),
+    });
     let rect = response.rect;
-    let color = if enabled {
+    let color = if active == Some(true) {
+        ui.visuals().hyperlink_color
+    } else if enabled {
         ui.visuals().text_color()
     } else {
         ui.visuals().weak_text_color()

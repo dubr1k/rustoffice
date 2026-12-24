@@ -863,3 +863,45 @@ fn focus_hides_editor_chrome_and_restores_inspector_choice() {
         assert!(desk.app.window().panels.inspector);
     }
 }
+
+#[test]
+fn markdown_modes_are_named_and_show_the_active_view_in_each_interface() {
+    let mut desk = open_report("markdown-modes");
+    act(&mut desk, Role::Tab, "plan.md", Action::Click);
+    for switch in [
+        None,
+        Some(("Компактный", "Стандартный")),
+        Some(("Стандартный", "Вкладочный")),
+    ] {
+        if let Some((old, new)) = switch {
+            desk.click_on(&format!("{old} ▾"));
+            desk.click_on(&format!("{new} интерфейс"));
+        }
+        let modes = ["Правка", "Просмотр", "Рядом", "Исходник"];
+        for mode in modes {
+            act(&mut desk, Role::Button, mode, Action::Click);
+            desk.send(vec![]);
+            for name in modes {
+                assert!(
+                    tree(&desk).nodes.iter().any(|(_, n)| {
+                        n.role() == Role::Button
+                            && n.label() == Some(name)
+                            && n.toggled()
+                                == Some(if mode == name {
+                                    Toggled::True
+                                } else {
+                                    Toggled::False
+                                })
+                    }),
+                    "{mode} / {name}"
+                );
+            }
+            let editor = tree(&desk)
+                .nodes
+                .iter()
+                .any(|(_, n)| n.label() == Some("Документ, строка 1"));
+            assert_eq!(editor, mode == "Правка");
+            assert!(!desk.document().is_dirty());
+        }
+    }
+}
