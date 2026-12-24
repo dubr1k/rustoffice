@@ -480,6 +480,12 @@ pub enum Edit {
         at: String,
         results: Vec<String>,
     },
+    /// Преобразует весь диапазон и записывает значения на отдельный лист.
+    TransformRange {
+        at: String,
+        name: String,
+        plan: Box<ro_sheets::Transform>,
+    },
     /// Вставляет диапазон другой книги. Файл читает тот, кто принимает запрос.
     ImportCells {
         at: String,
@@ -1284,6 +1290,7 @@ impl Edit {
             Self::ShowScenario { .. } => "show_scenario",
             Self::RemoveScenario { .. } => "remove_scenario",
             Self::ScenarioReport { .. } => "scenario_report",
+            Self::TransformRange { .. } => "transform_range",
             Self::ProtectSheet { .. } => "protect_sheet",
             Self::UnprotectSheet { .. } => "unprotect_sheet",
             Self::ProtectStructure { .. } => "protect_structure",

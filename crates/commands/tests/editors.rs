@@ -2020,3 +2020,61 @@ fn slides_crop_by_address_rejects_mixed_edits() {
         Default::default()
     );
 }
+
+#[test]
+fn transformation_preview_and_xlsx_copy_share_the_typed_result() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let source = overview(&document, language).outline[0].text.clone();
+        let data = json!([{"op":"set_cells","at":format!("{source}!B2"),"values":[
+            ["Region","Year","Price"],["East",2024,5],["West",2024,8],
+            ["East",2023,90],["East",2024,"=D3*2"]
+        ]}]);
+        run(&mut document, data, language).unwrap();
+        let report = json!([{"op":"transform_range","at":format!("{source}!B2:D6"),
+        "name":"Result","plan":{
+            "filters":[{"column":2,"kind":"number","test":"equal","value":"2024"}],
+            "group_by":[1],"totals":[{"column":3,"function":"sum"}],
+            "order_by":3,"descending":true
+        }}]);
+        run(&mut document, report.clone(), language).unwrap();
+        for (cell, value) in [
+            ("A2", json!("East")),
+            ("B2", json!(2.0)),
+            ("C2", json!(15.0)),
+            ("C3", json!(8.0)),
+        ] {
+            let at = format!("Result!{cell}");
+            let cell = &items(&document, Some(&at), language).unwrap()[0];
+            assert_eq!(cell.details["value"], value);
+            assert!(!cell.details.contains_key("formula"));
+        }
+        // Повторный запрос с тем же именем не добавит ещё один лист.
+        assert!(plan(&document, &edits(report), LABEL, language).is_err());
+    }
+}
+
+#[test]
+fn split_and_convert_survive_a_copy_and_refuse_inconsistent_input() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        run(
+            &mut document,
+            json!([{"op":"set_cells","at":"A1","values":[["Data"],["A|2"],["B|5"]]}]),
+            language,
+        )
+        .unwrap();
+        let report = json!([{"op":"transform_range","at":"A1:A3","name":"Parts","plan":{
+            "split":{"column":1,"parts":2,"delimiter":"|"},
+            "convert":[{"column":2,"kind":"number"}]
+        }}]);
+        let mut bad = report.clone();
+        bad[0]["plan"]["split"]["parts"] = json!(3);
+        assert!(plan(&document, &edits(bad), LABEL, language).is_err());
+        run(&mut document, report, language).unwrap();
+        assert_eq!(
+            items(&document, Some("Parts!B3"), language).unwrap()[0].details["value"],
+            json!(5.0)
+        );
+    }
+}

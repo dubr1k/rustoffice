@@ -94,6 +94,8 @@ pub enum Request {
     SeekGoal(ro_sheets::Goal),
     /// Собрать лист с результатами всех сценариев.
     ReportScenarios(ro_calc::SheetId, Vec<ro_calc::CellKey>),
+    PreviewRange(Box<crate::inspector::cells::transform::Query>),
+    ApplyRange(ro_shell::Target, Box<ro_sheets::SheetsTransaction>),
     /// Взять данные из другой книги или убрать связь с ней.
     UseBook(crate::linked_books::BookRequest),
     /// Прочитать таблицу в тексте с другой кодировкой или разделителем.

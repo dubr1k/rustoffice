@@ -59,6 +59,7 @@ pub enum Report {
     Sought(Target, ro_sheets::Goal, Result<ro_sheets::Found, String>),
     /// Готовая правка книги: отчёт по сценариям или данные другой книги.
     SheetEdit(Target, Result<Box<ro_sheets::SheetsTransaction>, String>),
+    RangeReady(Box<crate::inspector::cells::transform::Ready>),
     /// Макрос закончил работу: правки, `None` без правок или причина остановки.
     Ran(Box<Result<ro_automation::Outcome, crate::macros::Failed>>),
     /// Код записанных действий. `None` — повторить их не удалось.

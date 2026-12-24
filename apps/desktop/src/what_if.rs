@@ -70,6 +70,12 @@ impl App {
             (_, Err(Lost::Closed)) => return,
             (Err(reason), _) => Err(reason),
             (Ok(_), Err(Lost::Outdated)) => Err(OUTDATED.get(language).to_owned()),
+            (Ok(_), Ok(tab)) if tab.document.read_only().is_some() => Err(language
+                .pick(
+                    "Книга доступна только для чтения.",
+                    "The workbook is read-only.",
+                )
+                .to_owned()),
             (Ok(edit), Ok(tab)) => match &mut tab.document {
                 OpenDocument::Sheets(opened) => {
                     let done = opened.session.commit(*edit);

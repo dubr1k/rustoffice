@@ -160,6 +160,14 @@ impl Inspector {
         self.cells.external_data();
     }
 
+    pub(crate) fn range_ready(&mut self, ready: cells::transform::Ready) {
+        self.cells.transform.receive(ready);
+    }
+
+    pub(crate) fn range_job_failed(&mut self, title: ro_i18n::Phrase) {
+        self.cells.transform.job_failed(title);
+    }
+
     /// Ставит курсор в раздел защиты листа.
     pub fn protect_sheet(&mut self) {
         self.cells.protect_sheet();

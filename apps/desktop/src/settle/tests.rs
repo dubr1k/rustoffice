@@ -106,6 +106,40 @@ impl Desk {
 const ENTER: (Key, Modifiers) = (Key::Enter, Modifiers::NONE);
 
 #[test]
+fn applying_a_preview_after_typing_keeps_the_edit_and_drops_the_report() {
+    let mut desk = Desk::new();
+    let id = desk.book();
+    let tab = desk.app.window.tab(id).unwrap();
+    let target = tab.target();
+    let OpenDocument::Sheets(opened) = &tab.document else {
+        panic!("не Sheets");
+    };
+    let model = opened.session.model();
+    let sheets = model.layouts.len();
+    let area = ro_calc::Area::new(
+        opened.session.selection().sheet,
+        ro_calc::Range::parse("A1:A2").unwrap(),
+    );
+    let report = model
+        .clone()
+        .transform_range(area, "Итог", &ro_sheets::Transform::default(), &|| {
+            false
+        })
+        .unwrap();
+    desk.send(text("42"));
+    desk.send(key(ENTER.0, ENTER.1));
+    desk.app.perform(
+        &desk.stage.ctx,
+        crate::request::Request::ApplyRange(target, Box::new(report.edit)),
+    );
+    assert_eq!(desk.cell(id), Value::Number(42.0));
+    let OpenDocument::Sheets(opened) = &desk.app.window.tab(id).unwrap().document else {
+        panic!("не Sheets");
+    };
+    assert_eq!(opened.session.model().layouts.len(), sheets);
+}
+
+#[test]
 fn files_being_opened_do_not_interrupt_typing() {
     let mut desk = Desk::new();
     let id = desk.book();

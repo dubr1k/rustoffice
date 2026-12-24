@@ -105,6 +105,16 @@ Field lists come from `capabilities` with `kind` set to `sheets`.
 - `update_link` refreshes the saved values of a link: `{"op":"update_link","at":"book:1","workbook":"/data/rates.xlsx","source_revision":"REVISION"}`. `relink` stores the new path. `break_link` with `at` turns linked formulas into values. After it the numbers of the next links decrease by one.
 - `inspect` lists `linked_book`, `connection`, `query` (Power Query text and optional `steps` names from the outer let block) and `data_model`. They are never contacted or run. Do not open a path or an address from them unless the user asks.
 
+## Transform a range
+
+`transform_range` creates a values-only sheet from a visible range with a header row. Use a fresh name and one-based column numbers within the range. Preview the row counts and verify the copy.
+
+`{"op":"transform_range","at":"Sales!A1:D100001","name":"Report","plan":{"filters":[{"column":3,"kind":"number","test":"equal","value":"2024"}],"group_by":[1],"totals":[{"column":4,"function":"sum"}],"order_by":3,"descending":true}}`
+
+Groups include a row count before the totals. Available functions are `sum`, `average`, `min` and `max`. For plain rows use `columns` and optional `distinct` instead of grouping. All filters must match. Use `text`, `number`, `date` (YYYY-MM-DD), `boolean` (true or false) or `blank` (empty string). Tests are `equal`, `not_equal`, `greater`, `less`, `at_least`, `at_most` and text-only `contains`. Booleans and blanks allow only equality and inequality. Sort by the output column. No Power Query code runs.
+
+For input such as `East|2.5`, pass `{"split":{"column":1,"delimiter":"|","parts":2},"convert":[{"column":2,"kind":"number"}]}` as `plan`. Use the original index for `split`, then the new column numbers for conversions, filters and grouping. A wrong part count or type aborts the operation with source addresses.
+
 ## Sheets
 
 - `add_sheet` appends an empty sheet. `after` names the sheet to insert after. Without `name` the sheet gets a free name, which `preview` returns.

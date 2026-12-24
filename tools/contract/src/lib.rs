@@ -116,7 +116,7 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
         }
         if matches!(
             other.arguments["key"].as_str(),
-            Some("группа" | "импорт" | "диаграмма")
+            Some("группа" | "импорт" | "диаграмма" | "преобразование")
         ) {
             assert!(wanted.get("error").is_none(), "{wanted}");
         }
@@ -196,6 +196,13 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         "path": book, "revision": revision(&book), "output": new_book, "key": "расчёт",
         "before": ["C2=37.5"], "expect": ["C2=50"],
         "edits": [{"op": "set_cells", "at": "A2", "values": [[4]]}],
+    });
+    let transform = json!({
+        "path":book, "revision":revision(&book), "output":copy("Результат.xlsx"),
+        "key":"преобразование", "expect":["Итоги!A2=3","Итоги!B2=1","Итоги!C2=37.5"],
+        "edits":[{"op":"transform_range","at":"A1:C2","name":"Итоги","plan":{
+            "convert":[{"column":1,"kind":"number"}],"group_by":[1],"totals":[{"column":3,"function":"sum"}]
+        }}]
     });
     let filter = json!({
         "path": book, "revision": revision(&book), "output": copy("Отбор.xlsx"), "key":"фильтр",
@@ -336,6 +343,9 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         edit("preview", group.clone()),
         edit("apply", group.clone()),
         edit("apply", group),
+        edit("preview", transform.clone()),
+        edit("apply", transform.clone()),
+        edit("apply", transform),
         edit("preview", calculation.clone()),
         edit("apply", calculation.clone()),
         // Повтор отвечает по журналу и не пишет второй раз.

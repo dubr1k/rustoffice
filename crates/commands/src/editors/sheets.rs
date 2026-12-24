@@ -434,6 +434,26 @@ impl Surface for Workbook {
             | Edit::ShowScenario { .. }
             | Edit::RemoveScenario { .. }
             | Edit::ScenarioReport { .. } => sheet_what_if::apply(scratch, edit, language),
+            Edit::TransformRange { at, name, plan } => {
+                let (sheet, range) = resolve(scratch.model(), at)?;
+                let area = ro_calc::Area::new(sheet, range);
+                let result = scratch
+                    .model()
+                    .clone()
+                    .transform_range(area, name, plan, &|| false)
+                    .map_err(|error| message(&error))?;
+                let (matched, rows) = (result.matched, result.rows);
+                scratch.commit(result.edit)?;
+                Ok(vec![Change {
+                    at: ro_calc::syntax::quote_sheet(name.trim()),
+                    after: ro_i18n::tr!(
+                        language,
+                        "Отобрано строк: {matched}. В результате: {rows}",
+                        "Matching rows: {matched}. Output rows: {rows}"
+                    ),
+                    ..Change::default()
+                }])
+            }
             Edit::ImportCells { .. } | Edit::UpdateLink { .. } | Edit::BreakLink { .. } => {
                 sheet_sources::apply(scratch, edit)
             }

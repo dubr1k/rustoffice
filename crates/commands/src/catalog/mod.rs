@@ -14,6 +14,7 @@ mod slicers;
 mod slides;
 mod sources;
 mod tables;
+mod transform;
 mod what_if;
 mod writer;
 
@@ -46,6 +47,7 @@ pub enum FieldType {
     Names,
     /// Итоги сводной таблицы.
     PivotValues,
+    Transform,
     /// Номера страниц PDF с единицы.
     Pages,
     /// Ширина и высота в пунктах.
@@ -74,6 +76,7 @@ impl FieldType {
             Self::Number => json!({"type": "number"}),
             Self::Integer => json!({"type": "integer", "minimum": 1}),
             Self::Flag => json!({"type": "boolean"}),
+            Self::Transform => transform::schema(),
             Self::Rect => json!({
                 "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
             }),
@@ -336,6 +339,7 @@ static OPERATIONS: LazyLock<Vec<OperationInfo>> = LazyLock::new(|| {
         slicers::OPERATIONS,
         protection::OPERATIONS,
         what_if::OPERATIONS,
+        transform::OPERATIONS,
         sources::OPERATIONS,
         charts::OPERATIONS,
         figures::OPERATIONS,

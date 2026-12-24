@@ -20,6 +20,8 @@ pub struct Plan {
     drafted: Option<Drafted>,
     /// С тех пор документ изменился, и правки уже перенесены.
     is_moved: bool,
+    /// Расчёт по снимку нельзя переносить через изменения входных данных.
+    needs_snapshot: bool,
 }
 
 enum Drafted {
@@ -116,6 +118,9 @@ pub fn plan(
         prepared,
         drafted: None,
         is_moved: false,
+        needs_snapshot: edits
+            .iter()
+            .any(|edit| matches!(edit, Edit::TransformRange { .. })),
     })
 }
 
@@ -133,6 +138,7 @@ impl Plan {
             prepared,
             drafted: None,
             is_moved: false,
+            needs_snapshot: false,
         }
     }
 
@@ -166,7 +172,7 @@ impl Plan {
         if self.fits(document) {
             return true;
         }
-        if self.document != document.id() {
+        if self.needs_snapshot || self.document != document.id() {
             return false;
         }
         let result = match (&mut self.drafted, document) {
