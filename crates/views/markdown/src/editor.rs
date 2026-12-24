@@ -14,7 +14,7 @@ use ro_session::Revision;
 use ro_view_kit::{Colors, KindColor, Kit, caret};
 
 use crate::figure::Figures;
-use crate::grammar::{Grammar, Ink, within};
+use crate::grammar::{Grammar, Ink};
 use crate::highlight::{Tone, spans};
 use crate::lines::Lines;
 use crate::preview::Parsed;
@@ -211,14 +211,14 @@ impl Editor {
         if self.lines.grammar.is_some() {
             let font = FontId::monospace(metrics.font);
             let mut builder = Builder::default();
-            for (own, ink) in within(&self.lines.inks, range) {
+            for (own, ink) in self.lines.colors(line) {
                 let format = TextFormat::simple(font.clone(), tint(ink, &kit.colors));
                 builder.source(content, own, format);
             }
             let empty = TextFormat::simple(font, kit.colors.text);
             return builder.finish(ui, 0.0, metrics.width, empty);
         }
-        let fence = self.lines.fences.get(line).copied().unwrap_or_default();
+        let fence = self.lines.fence(line);
         let font = FontId::monospace(metrics.font);
         let mut builder = Builder::default();
         for (range, tone) in spans(content, fence) {
@@ -274,7 +274,9 @@ impl Editor {
                 let mut height = 0.0;
                 if line == first {
                     let ends = (first, last);
-                    let shown = self.paint_piece(ui, kit, figures, &piece, ends, at, metrics);
+                    let shown =
+                        self.paint_piece(ui, kit, figures, &piece, ends, at, metrics, editable);
+                    self.pressed.cell = self.pressed.cell.or(shown.cell);
                     height = shown.height;
                     picked = picked.or(shown.picked);
                     if shown.link.is_some() {

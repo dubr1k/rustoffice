@@ -1,12 +1,13 @@
 //! Строки исходника. После правки пересчитываются только изменённые.
 
+mod cache;
+
 use std::ops::Range;
 
 use crate::grammar::{Grammar, Ink};
-use crate::highlight::{Fence, fences};
 use crate::stack::Stack;
 
-/// Текст длиннее этого не раскрашивается: набор в нём отставал бы.
+/// Ограничение для внешней грамматики LaTeX с разбором целого файла.
 const MAX_INKS: usize = 4 << 20;
 
 #[derive(Default)]
@@ -15,8 +16,9 @@ pub(crate) struct Lines {
     starts: Vec<usize>,
     /// Прежний текст: по нему видно, какие строки изменились.
     text: String,
-    /// Строка внутри блока кода или на его границе.
-    pub fences: Vec<Fence>,
+    cache: std::cell::RefCell<cache::Cache>,
+    pub language: Option<ro_markdown::CodeLanguage>,
+    previous_language: Option<ro_markdown::CodeLanguage>,
     /// Язык исходника. `None` — Markdown.
     pub grammar: Option<&'static Grammar>,
     /// Раскраска всего текста на другом языке.
@@ -27,57 +29,61 @@ pub(crate) struct Lines {
 impl Lines {
     /// `columns` — сколько знаков помещается в ширину, `row` — высота строки.
     pub fn update(&mut self, text: &str, columns: usize, row: f32, is_restyled: bool) {
-        let is_first = self.starts.is_empty();
-        if !is_first && !is_restyled && self.text == text {
+        let first = self.starts.is_empty();
+        let changed_language = self.previous_language != self.language;
+        if changed_language {
+            self.previous_language = self.language;
+            self.cache = Default::default();
+        }
+        let estimate =
+            |line: &str| line.chars().count().div_ceil(columns.max(1)).max(1) as f32 * row;
+        if first || is_restyled {
+            self.stack
+                .splice(0..self.stack.len(), text.split('\n').map(estimate));
+        }
+        if first {
+            self.starts.push(0);
+            self.starts
+                .extend(text.match_indices('\n').map(|(i, _)| i + 1));
+            text.clone_into(&mut self.text);
+        } else if self.text != text {
+            let (prefix, suffix) = difference(&self.text, text);
+            let first_line = self.line_of(prefix);
+            let last = self.line_of(self.text.len() - suffix);
+            let from = self.starts[first_line];
+            let end = self.starts.get(last + 1).map_or(self.text.len(), |i| i - 1);
+            let new_end = text.len() - (self.text.len() - end);
+            let changed = &text[from..new_end];
+            let added = changed.matches('\n').count() + 1;
+            if !is_restyled {
+                self.stack
+                    .splice(first_line..last + 1, changed.split('\n').map(estimate));
+            }
+            self.cache
+                .get_mut()
+                .splice(first_line, last + 1 - first_line, added);
+            self.starts.splice(
+                first_line + 1..last + 1,
+                changed.match_indices('\n').map(|(at, _)| from + at + 1),
+            );
+            if end != new_end {
+                for start in &mut self.starts[first_line + added..] {
+                    *start = *start - end + new_end;
+                }
+            }
+            self.text.replace_range(from..end, changed);
+        } else if !changed_language {
             return;
         }
-        let estimate = |line: &str| {
-            let rows = line.chars().count().div_ceil(columns.max(1)).max(1);
-            rows as f32 * row
-        };
-        let count = |text: &str| text.bytes().filter(|byte| *byte == b'\n').count();
-        if is_first || is_restyled {
-            let all = 0..self.stack.len();
-            self.stack.splice(all, text.split('\n').map(estimate));
-        } else {
-            let same = |(a, b): &(u8, u8)| a == b;
-            let pairs = self.text.bytes().zip(text.bytes());
-            let start = pairs.take_while(same).count();
-            let rest = self.text.len().min(text.len()) - start;
-            let pairs = self.text.bytes().rev().zip(text.bytes().rev());
-            let end = pairs.take(rest).take_while(same).count();
-            let line_start = |text: &str| {
-                let head = &text.as_bytes()[..start];
-                head.iter()
-                    .rposition(|byte| *byte == b'\n')
-                    .map_or(0, |at| at + 1)
-            };
-            let line_end = |text: &str| {
-                let tail = &text.as_bytes()[text.len() - end..];
-                let found = tail.iter().position(|byte| *byte == b'\n');
-                found.map_or(text.len(), |at| text.len() - end + at)
-            };
-            // Границы стоят у переводов строк, символы не разрываются.
-            let (from, old_end, new_end) = (line_start(text), line_end(&self.text), line_end(text));
-            let first = count(&text[..from]);
-            let removed = count(&self.text[from..old_end]) + 1;
-            let added = text[from..new_end].split('\n').map(estimate);
-            self.stack.splice(first..first + removed, added);
+        if self.language.is_none()
+            && let Some(grammar) = self.grammar
+        {
+            if text.len() <= MAX_INKS {
+                self.inks = (grammar.inks)(text);
+            } else {
+                self.inks.clear();
+            }
         }
-        self.starts.clear();
-        self.starts.push(0);
-        let breaks = text.bytes().enumerate();
-        self.starts.extend(
-            breaks
-                .filter(|(_, byte)| *byte == b'\n')
-                .map(|(at, _)| at + 1),
-        );
-        match self.grammar {
-            Some(grammar) if text.len() <= MAX_INKS => self.inks = (grammar.inks)(text),
-            Some(_) => self.inks.clear(),
-            None => self.fences = fences(text),
-        }
-        text.clone_into(&mut self.text);
     }
 
     pub fn len(&self) -> usize {
@@ -103,8 +109,35 @@ impl Lines {
     }
 }
 
+/// Равные префикс и суффикс ищем блоками. Границы байтов могут попасть
+/// внутрь UTF-8, для срезов выше берём только целые строки.
+fn difference(old: &str, new: &str) -> (usize, usize) {
+    let (a, b) = (old.as_bytes(), new.as_bytes());
+    let mut head = 0;
+    let limit = a.len().min(b.len());
+    while head + 128 <= limit && a[head..head + 128] == b[head..head + 128] {
+        head += 128;
+    }
+    while head < limit && a[head] == b[head] {
+        head += 1;
+    }
+    let mut tail = 0;
+    while head + tail + 128 <= limit
+        && a[a.len() - tail - 128..a.len() - tail] == b[b.len() - tail - 128..b.len() - tail]
+    {
+        tail += 128;
+    }
+    while head + tail < limit && a[a.len() - tail - 1] == b[b.len() - tail - 1] {
+        tail += 1;
+    }
+    (head, tail)
+}
+
 #[cfg(test)]
-mod tests {
+mod tests;
+
+#[cfg(test)]
+mod height_tests {
     use super::*;
 
     #[test]

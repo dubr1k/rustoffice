@@ -57,14 +57,19 @@ fn keyword(word: &str, language: Lang) -> bool {
     words.split_ascii_whitespace().any(|w| w == word)
 }
 
-fn string_len(rest: &str, quote: char, language: Lang) -> usize {
-    let multi = matches!(
-        language,
-        Lang::Python | Lang::Swift | Lang::Kotlin | Lang::Toml
-    ) && (rest.starts_with("\"\"\"") || rest.starts_with("'''"));
-    let size = if multi { 3 } else { 1 };
+/// Состояние перед первым байтом строки. Одиночные кавычки переносятся
+/// через перевод строки только при экранировании.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
+pub(crate) enum State {
+    #[default]
+    Plain,
+    Block(usize),
+    String(&'static str),
+}
+
+fn quoted(rest: &str, skip: usize, delimiter: &'static str, state: &mut State) -> usize {
     let mut escaped = false;
-    for (i, c) in rest.char_indices().skip(size) {
+    for (i, c) in rest.char_indices().skip(skip) {
         if escaped {
             escaped = false;
             continue;
@@ -73,40 +78,91 @@ fn string_len(rest: &str, quote: char, language: Lang) -> usize {
             escaped = true;
             continue;
         }
-        if c == '\n' && !multi && quote != '`' {
-            return i;
-        }
-        if c == quote && rest[i..].starts_with(&rest[..size]) {
-            return i + size;
+        if rest[i..].starts_with(delimiter) {
+            *state = State::Plain;
+            return i + delimiter.len();
         }
     }
+    *state = if escaped || delimiter.len() == 3 || delimiter == "`" {
+        State::String(delimiter)
+    } else {
+        State::Plain
+    };
+    rest.len()
+}
+
+fn comment(rest: &str, from: usize, mut depth: usize, nested: bool, state: &mut State) -> usize {
+    let bytes = rest.as_bytes();
+    let mut pos = from;
+    while pos + 1 < bytes.len() {
+        match &bytes[pos..pos + 2] {
+            b"*/" => {
+                depth -= 1;
+                pos += 2;
+                if depth == 0 {
+                    *state = State::Plain;
+                    return pos;
+                }
+            }
+            b"/*" if nested => {
+                depth += 1;
+                pos += 2;
+            }
+            _ => pos += 1,
+        }
+    }
+    *state = State::Block(depth);
     rest.len()
 }
 
 fn highlight(text: &str, language: Lang) -> Inks {
     let mut out = Inks::new();
+    let mut state = State::default();
+    let mut at = 0;
+    for raw in text.split_inclusive('\n') {
+        let from = out.len();
+        scan(
+            raw.trim_end_matches(['\n', '\r']),
+            language,
+            &mut state,
+            Some(&mut out),
+        );
+        for (span, _) in &mut out[from..] {
+            span.start += at;
+            span.end += at;
+        }
+        at += raw.len();
+    }
+    out
+}
+
+/// Без приёмника нужен только переход между состояниями. Не ищем ключевые
+/// слова и не создаём участки для невидимых строк.
+pub(crate) fn scan(text: &str, language: Lang, state: &mut State, mut output: Option<&mut Inks>) {
     if language == Lang::Plain {
-        return out;
+        return;
     }
     let hash = matches!(
         language,
         Lang::Python | Lang::Shell | Lang::Toml | Lang::Yaml
     );
     let slash = !hash && !matches!(language, Lang::Sql | Lang::Json);
+    let nested = matches!(language, Lang::Rust | Lang::Swift | Lang::Kotlin);
     let mut pos = 0;
-    while pos < text.len() && out.len() < 200_000 {
+    while pos < text.len() {
         let rest = &text[pos..];
         let Some(c) = rest.chars().next() else { break };
-        let (size, ink) = if (hash && c == '#')
+        let (size, ink) = if let State::Block(depth) = *state {
+            (comment(rest, 0, depth, nested, state), Ink::Comment)
+        } else if let State::String(delimiter) = *state {
+            (quoted(rest, 0, delimiter, state), Ink::Formula)
+        } else if (hash && c == '#')
             || (slash && rest.starts_with("//"))
             || (language == Lang::Sql && rest.starts_with("--"))
         {
-            (rest.find('\n').unwrap_or(rest.len()), Ink::Comment)
+            (rest.len(), Ink::Comment)
         } else if (slash || language == Lang::Sql) && rest.starts_with("/*") {
-            (
-                rest[2..].find("*/").map_or(rest.len(), |n| n + 4),
-                Ink::Comment,
-            )
+            (comment(rest, 2, 1, nested, state), Ink::Comment)
         } else if language == Lang::Rust
             && c == '\''
             && rest[1..].starts_with(|ch: char| ch.is_alphabetic() || ch == '_')
@@ -115,8 +171,22 @@ fn highlight(text: &str, language: Lang) -> Inks {
             pos += 1;
             continue;
         } else if matches!(c, '\'' | '"' | '`') {
-            (string_len(rest, c, language), Ink::Formula)
-        } else if c.is_alphanumeric() || c == '_' {
+            let multi = matches!(
+                language,
+                Lang::Python | Lang::Swift | Lang::Kotlin | Lang::Toml
+            );
+            let delimiter = match c {
+                '\'' if multi && rest.starts_with("'''") => "'''",
+                '"' if multi && rest.starts_with("\"\"\"") => "\"\"\"",
+                '\'' => "'",
+                '"' => "\"",
+                _ => "`",
+            };
+            (
+                quoted(rest, delimiter.len(), delimiter, state),
+                Ink::Formula,
+            )
+        } else if output.is_some() && (c.is_alphanumeric() || c == '_') {
             let size = rest
                 .find(|ch: char| !ch.is_alphanumeric() && ch != '_')
                 .unwrap_or(rest.len());
@@ -139,10 +209,13 @@ fn highlight(text: &str, language: Lang) -> Inks {
             pos += c.len_utf8();
             continue;
         };
-        out.push((pos..pos + size, ink));
+        if let Some(out) = &mut output
+            && out.len() < 200_000
+        {
+            out.push((pos..pos + size, ink));
+        }
         pos += size;
     }
-    out
 }
 
 #[cfg(test)]

@@ -24,46 +24,51 @@ pub(crate) enum Tone {
     Html,
 }
 
-/// Состояние каждой строки относительно блоков кода и метаданных.
-pub(crate) fn fences(text: &str) -> Vec<Fence> {
-    let mut open: Option<(char, usize)> = None;
-    let lines = text.split('\n').enumerate();
-    let output = lines.map(|(number, line)| {
-        let line = line.trim_end_matches('\r');
-        let body = line.trim_start_matches(' ');
-        if number == 0 && line == "---" {
-            open = Some(('-', 3));
-            return Fence::Edge;
-        }
-        let symbol = body
-            .chars()
-            .next()
-            .filter(|symbol| matches!(symbol, '`' | '~' | '-'));
-        let length = symbol.map_or(0, |symbol| {
-            body.len() - body.trim_start_matches(symbol).len()
-        });
-        match (open, symbol) {
-            (Some((mark, size)), Some(symbol)) if mark == symbol => {
-                let is_end = length >= size && body[length..].trim().is_empty();
-                if is_end && (mark != '-' || line == "---") {
-                    open = None;
-                    return Fence::Edge;
-                }
-                Fence::Inside
-            }
-            (Some(_), _) => Fence::Inside,
-            (None, Some(symbol @ ('`' | '~'))) if length >= 3 && line.len() - body.len() < 4 => {
-                // В строке с обратными апострофами это код внутри текста.
-                if symbol == '`' && body[length..].contains('`') {
-                    return Fence::Outside;
-                }
-                open = Some((symbol, length));
-                Fence::Edge
-            }
-            _ => Fence::Outside,
-        }
+pub(crate) type BlockState = Option<(char, usize)>;
+
+#[cfg(test)]
+fn fences(text: &str) -> Vec<Fence> {
+    let mut state = None;
+    text.split('\n')
+        .enumerate()
+        .map(|(number, line)| fence(line, number, &mut state))
+        .collect()
+}
+
+pub(crate) fn fence(line: &str, number: usize, open: &mut BlockState) -> Fence {
+    let line = line.trim_end_matches('\r');
+    let body = line.trim_start_matches(' ');
+    if number == 0 && line == "---" {
+        *open = Some(('-', 3));
+        return Fence::Edge;
+    }
+    let symbol = body
+        .chars()
+        .next()
+        .filter(|symbol| matches!(symbol, '`' | '~' | '-'));
+    let length = symbol.map_or(0, |symbol| {
+        body.len() - body.trim_start_matches(symbol).len()
     });
-    output.collect()
+    match (*open, symbol) {
+        (Some((mark, size)), Some(symbol)) if mark == symbol => {
+            let is_end = length >= size && body[length..].trim().is_empty();
+            if is_end && (mark != '-' || line == "---") {
+                *open = None;
+                return Fence::Edge;
+            }
+            Fence::Inside
+        }
+        (Some(_), _) => Fence::Inside,
+        (None, Some(symbol @ ('`' | '~'))) if length >= 3 && line.len() - body.len() < 4 => {
+            // В строке с обратными апострофами это код внутри текста.
+            if symbol == '`' && body[length..].contains('`') {
+                return Fence::Outside;
+            }
+            *open = Some((symbol, length));
+            Fence::Edge
+        }
+        _ => Fence::Outside,
+    }
 }
 
 /// Непересекающиеся участки строки по порядку.
