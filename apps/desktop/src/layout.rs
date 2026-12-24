@@ -289,7 +289,15 @@ impl App {
                         let connection = self.shared.settings.assistant.as_ref();
                         // Предложение агента важнее: оно ждёт решения.
                         let kit = &self.shared.kit;
-                        if !crate::agents::show(ui, kit, &self.agents, id, output) {
+                        if !crate::agents::show(
+                            ui,
+                            kit,
+                            &mut self.agents,
+                            id,
+                            output,
+                            &mut self.shared.settings.harness,
+                            self.folder.as_deref(),
+                        ) {
                             self.assistant.show(ui, kit, tab, view, connection, output);
                         }
                     }

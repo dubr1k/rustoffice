@@ -1,6 +1,7 @@
 //! Сведения о компьютере и пользователе, которых нет в стандартной библиотеке.
 
 mod folders;
+pub mod harness;
 mod link;
 
 use std::env;

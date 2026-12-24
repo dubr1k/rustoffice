@@ -51,6 +51,7 @@ pub struct Settings {
     pub author: String,
     /// Служба помощника. Без неё помощник ничего не отправляет.
     pub assistant: Option<Connection>,
+    pub harness: Option<String>,
 }
 
 impl Default for Settings {
@@ -69,6 +70,7 @@ impl Default for Settings {
             ocr: ro_ocr::DEFAULT_LANGUAGES.to_owned(),
             author: String::new(),
             assistant: None,
+            harness: None,
         }
     }
 }

@@ -17,13 +17,30 @@ const MAX_CHANGES: usize = 200;
 pub(crate) fn show(
     ui: &mut Ui,
     kit: &Kit,
-    agents: &Agents,
+    agents: &mut Agents,
     tab: TabId,
     output: &mut Vec<Request>,
+    selected: &mut Option<String>,
+    folder: Option<&std::path::Path>,
 ) -> bool {
     let language = kit.language;
     ui.add_space(8.0);
+    let offer = agents.offer(tab).is_some();
     let mut is_open = agents.is_open(tab);
+    if !offer {
+        ui.horizontal(|ui| {
+            ui.selectable_value(
+                &mut agents.chooser.shown,
+                false,
+                language.pick("Модели", "Models"),
+            );
+            ui.selectable_value(
+                &mut agents.chooser.shown,
+                true,
+                language.pick("Агенты", "Agents"),
+            );
+        });
+    }
     let title = language.pick("Доступ агента к этой вкладке", "Agent access to this tab");
     let about = language.pick(
         "Программы с MCP и командная строка на этом компьютере прочитают документ вместе с несохранёнными правками. Изменить его они могут только с вашего согласия. Доступ действует, пока вкладка открыта.",
@@ -36,7 +53,31 @@ pub(crate) fn show(
     {
         output.push(Command::ShareWithAgents.into());
     }
-    if is_open && agents.offer(tab).is_none() {
+    if !offer && agents.chooser.shown {
+        ui.separator();
+        let activity = agents.activity.entry(tab).or_default();
+        ScrollArea::vertical()
+            .id_salt("harness")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                agents.chooser.show(
+                    ui,
+                    kit,
+                    selected,
+                    super::run::Connection::new(folder, tab.value()),
+                    if agents.open.contains(&tab) {
+                        Some(activity)
+                    } else {
+                        None
+                    },
+                );
+            });
+        return true;
+    }
+    if let Some(activity) = agents.activity.get(&tab) {
+        activity.show(ui, language);
+    }
+    if is_open && !offer {
         let text = language.pick(
             "Агент прочитает документ с несохранёнными правками. Его предложения появятся здесь.",
             "The agent can read the document with unsaved changes. Its suggestions appear here.",

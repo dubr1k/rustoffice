@@ -4,8 +4,11 @@
 //! читает документ вместе с несохранёнными правками и предлагает свои. Окно
 //! показывает предложение целиком: применить его или отказать решает человек.
 
+mod activity;
+mod chooser;
 mod link;
 mod review;
+mod run;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -59,12 +62,15 @@ pub struct Arrival {
 pub(crate) struct Agents {
     open: HashSet<TabId>,
     offers: HashMap<TabId, Offer>,
+    activity: HashMap<TabId, activity::Activity>,
+    chooser: chooser::Chooser,
 }
 
 /// Доступ и предложение, которые переезжают вместе с вкладкой.
 pub(crate) struct Passage {
     is_open: bool,
     offer: Option<Offer>,
+    activity: Option<activity::Activity>,
 }
 
 impl Agents {
@@ -82,23 +88,29 @@ impl Agents {
 
     /// Забывает закрытую вкладку.
     pub fn forget(&mut self, id: TabId) {
+        self.activity.remove(&id);
         self.open.remove(&id);
         self.offers.remove(&id);
     }
 
     pub fn close_all(&mut self) {
+        self.activity.clear();
         self.open.clear();
         self.offers.clear();
     }
 
     pub fn release(&mut self, id: TabId) -> Passage {
         Passage {
+            activity: self.activity.remove(&id),
             is_open: self.open.remove(&id),
             offer: self.offers.remove(&id),
         }
     }
 
     pub fn accept(&mut self, id: TabId, passage: Passage) {
+        if let Some(activity) = passage.activity {
+            self.activity.insert(id, activity);
+        }
         if passage.is_open {
             self.open.insert(id);
         }
@@ -155,6 +167,7 @@ impl App {
             Order::Propose(_) => self.window.language,
             order => order.language().unwrap_or(self.window.language),
         };
+        let receipt = self.agents.activity.entry(id).or_default().request(&order);
         let engine = Engine::for_tab(open, &ask.folder, language);
         let cancel = Cancel::new();
         let title = Phrase::new("Запрос агента", "Agent request");
@@ -164,11 +177,14 @@ impl App {
                 report: &|_| {},
             };
             let Order::Propose(request) = &order else {
-                caller.answer(engine.run(&order, &call));
+                let response = engine.run(&order, &call);
+                receipt.finish(response.is_ok());
+                caller.answer(response);
                 return Report::Served;
             };
             match engine.draft(request, &call) {
                 Ok(draft) => {
+                    receipt.finish(true);
                     let offer = Offer {
                         draft,
                         key: request.key.clone(),
@@ -177,6 +193,7 @@ impl App {
                     Report::Offered(id, Box::new(Arrival { offer, caller }))
                 }
                 Err(failure) => {
+                    receipt.finish(false);
                     caller.answer(Err(failure));
                     Report::Served
                 }
@@ -215,6 +232,11 @@ impl App {
         let key = offer.key.clone();
         self.shared.link.remember(id, key, offer.mark, result);
         self.agents.offers.insert(id, offer);
+        self.agents
+            .activity
+            .entry(id)
+            .or_default()
+            .record("Передано на проверку", "Submitted for review");
         let text = tr!(
             self.window.language,
             "Агент предлагает правки в «{name}». Они ждут в панели помощника.",
@@ -265,6 +287,11 @@ impl App {
             .act_as(Author::Agent, |document| plan.apply(document));
         match done {
             Ok(()) => {
+                self.agents
+                    .activity
+                    .entry(id)
+                    .or_default()
+                    .record("Изменения применены", "Changes applied");
                 self.macros.overlook(id);
                 let text = language.pick(
                     "Правки агента применены. Их можно отменить одним шагом.",
@@ -273,6 +300,11 @@ impl App {
                 self.say(ctx, text.to_owned());
             }
             Err(error) => {
+                self.agents
+                    .activity
+                    .entry(id)
+                    .or_default()
+                    .record("Правки не применены", "Edits not applied");
                 self.shared.link.decide(id, &offer.key, Decision::Outdated);
                 self.complain(&ro_i18n::Localize::localize(&error, language));
             }
@@ -281,6 +313,21 @@ impl App {
 
     fn settle_offer(&mut self, id: TabId, decision: Decision) -> Option<Offer> {
         let offer = self.agents.offers.remove(&id)?;
+        match decision {
+            Decision::Rejected => self
+                .agents
+                .activity
+                .entry(id)
+                .or_default()
+                .record("Отклонено", "Rejected"),
+            Decision::Outdated => self
+                .agents
+                .activity
+                .entry(id)
+                .or_default()
+                .record("Предложение устарело", "Proposal expired"),
+            _ => {}
+        }
         self.shared.link.decide(id, &offer.key, decision);
         Some(offer)
     }
@@ -299,6 +346,7 @@ impl App {
         }
         if self.agents.open.remove(&id) {
             self.settle_offer(id, Decision::Rejected);
+            self.agents.activity.remove(&id);
             let is_shared = self.coediting.has(id);
             if let Some(tab) = self.window.tab_mut(id).filter(|_| !is_shared) {
                 tab.document.leave();
