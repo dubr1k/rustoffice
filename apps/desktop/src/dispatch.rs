@@ -49,6 +49,15 @@ impl App {
             Request::MoveTab(id, to) => self.ask_to_move(id, to),
             Request::Move(id, place) => self.window.reorder(id, place),
             Request::Zoom(zoom) => self.zoom(|_| zoom),
+            Request::WriterPage(at) => {
+                if let Some(tab) = self.window.active_mut()
+                    && let OpenDocument::Writer(opened) = &mut tab.document
+                {
+                    let at = opened.session.model().clamp(at);
+                    opened.session.select(ro_writer::Selection::caret(at));
+                    self.wants_focus = true;
+                }
+            }
             Request::Jump(place) => {
                 if let Some(tab) = self.window.active_mut() {
                     jump(&mut tab.document, place);
@@ -280,7 +289,7 @@ impl App {
             Command::ZoomIn => self.zoom(|zoom| zoom_step(zoom, true)),
             Command::ZoomOut => self.zoom(|zoom| zoom_step(zoom, false)),
             Command::ZoomReset => self.zoom(|_| 1.0),
-            Command::Toggle(panel) => self.toggle(panel),
+            Command::Toggle(panel) => self.toggle(ctx, panel),
             Command::ShareWithAgents => self.share_with_agents(ctx),
             Command::RecordMacro => self.record_macro(ctx),
             Command::Focus => {
@@ -543,8 +552,20 @@ impl App {
     }
 
     /// Выделение и фокус документа при показе панели не меняются.
-    fn toggle(&mut self, panel: Panel) {
-        self.window.panels.toggle(panel);
+    fn toggle(&mut self, ctx: &egui::Context, panel: Panel) {
+        let panels = &mut self.window.panels;
+        // На узком экране явный вызов навигации должен раскрывать её с первого нажатия.
+        if panel == Panel::Outline && !crate::side::visible(*panels, ctx.content_rect().width()) {
+            if crate::side::narrow(ctx.content_rect().width()) {
+                panels.inspector = false;
+                panels.assistant = false;
+                panels.versions = false;
+            }
+            panels.focus = false;
+            panels.outline = true;
+        } else {
+            panels.toggle(panel);
+        }
         self.wants_focus = true;
     }
 

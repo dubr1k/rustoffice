@@ -1,4 +1,4 @@
-//! Кнопка PDF остаётся доступной при прокрутке ленты и смене раздела.
+//! Распознавание PDF в строке состояния независимо от вида ленты.
 use crate::{bar::hint, request::Request};
 use egui::{Button, Popup, Rect, Ui, pos2, vec2};
 use ro_i18n::Language;
@@ -11,7 +11,11 @@ pub(super) fn show(ui: &mut Ui, tab: &Tab, language: Language, output: &mut Vec<
     let label = ui
         .painter()
         .layout_no_wrap("OCR".into(), control_font(ui, 13.), color);
-    let r = ui.add(Button::new("").min_size(vec2(label.size().x + 54., 28.)));
+    let r = ui.add(
+        Button::new("")
+            .frame_when_inactive(false)
+            .min_size(vec2(label.size().x + 54., 28.)),
+    );
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     let center = r.rect.center();
     let scan = pos2(r.rect.left() + 17., center.y);

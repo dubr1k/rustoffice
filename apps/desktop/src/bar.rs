@@ -60,7 +60,7 @@ pub fn show(
         }
         let expanded = ui.available_width() >= 820.0;
         let buttons = if window.active_id().is_some() {
-            112.0
+            148.0
         } else {
             0.0
         } + 3.0 * 32.0
@@ -121,7 +121,14 @@ pub fn show(
                 ro_shell::Interface::Standard => language.pick("Стандартный", "Standard"),
                 ro_shell::Interface::Ribbon => language.pick("Вкладочный", "Ribbon"),
             };
-            ui.menu_button(format!("{mode} ▾"), |ui| {
+            let mode = ui
+                .add(
+                    egui::Button::new(format!("{mode} ▾"))
+                        .frame_when_inactive(false)
+                        .min_size(vec2(0., 28.)),
+                )
+                .on_hover_text(language.pick("Выбор интерфейса", "Choose interface"));
+            Popup::menu(&mode).show(|ui| {
                 ui.spacing_mut().button_padding = vec2(12.0, 7.0);
                 ui.spacing_mut().item_spacing.y = 4.0;
                 ui.set_width(194.0);
@@ -143,9 +150,7 @@ pub fn show(
                     }
                 }
                 ui.add_space(3.0);
-            })
-            .response
-            .on_hover_text(language.pick("Выбор интерфейса", "Choose interface"));
+            });
             if window.active_id().is_some() {
                 let shown = window.panels.shows(Panel::Inspector);
                 let name = if shown {
@@ -155,6 +160,15 @@ pub fn show(
                 };
                 if ro_view_kit::toggle_button(ui, Icon::Inspector, name, shown).clicked() {
                     output.push(Command::Toggle(Panel::Inspector).into());
+                }
+                let shown = crate::side::visible(window.panels, ui.ctx().content_rect().width());
+                let name = if shown {
+                    language.pick("Скрыть левую панель", "Hide sidebar")
+                } else {
+                    language.pick("Показать левую панель", "Show sidebar")
+                };
+                if ro_view_kit::toggle_button(ui, Icon::Outline, name, shown).clicked() {
+                    output.push(Command::Toggle(Panel::Outline).into());
                 }
                 let versions = language.pick("История версий", "Version history");
                 if ro_view_kit::toggle_button(ui, Icon::History, versions, window.panels.versions)
@@ -169,7 +183,11 @@ pub fn show(
             }
             let title = hint(&Command::Palette, language, ui.ctx().os().is_mac());
             let palette = if expanded {
-                ui.add(egui::Button::new(&title).min_size(vec2(0.0, 28.0)))
+                ui.add(
+                    egui::Button::new(&title)
+                        .frame_when_inactive(false)
+                        .min_size(vec2(0.0, 28.0)),
+                )
             } else {
                 icon_button(ui, Icon::Search, &title, true)
             };

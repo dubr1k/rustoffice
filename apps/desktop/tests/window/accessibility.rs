@@ -352,7 +352,7 @@ fn pdf_ocr_is_visible_in_each_interface_and_outside_home() {
         }
         let ocr = desk.stage.find("OCR").unwrap_or_else(|| panic!("{mode}"));
         assert!(ocr.left() >= 0. && ocr.right() <= 560., "{mode} {ocr:?}");
-        if matches!(mode, "Компактный" | "Стандартный") {
+        {
             let center = |label: &str| {
                 let b = tree(&desk)
                     .nodes
@@ -365,7 +365,8 @@ fn pdf_ocr_is_visible_in_each_interface_and_outside_home() {
                 (b.y0 + b.y1) * 0.5
             };
             let ocr_y = center("OCR — распознавание текста");
-            let mark_y = center("Выделить цветом");
+            let mark_y = center("Линейка");
+            assert!(ocr_y > 500., "{mode} {ocr_y}");
             assert!((ocr_y - mark_y).abs() <= 0.5, "{mode}: {ocr_y} / {mark_y}");
         }
         desk.click_on("OCR");
@@ -715,6 +716,8 @@ fn headers_tabs_and_zoom_are_centered_in_all_editors() {
 fn navigation_controls_have_even_vertical_gaps() {
     let mut desk = open_report("navigation-centering");
     act(&mut desk, Role::Tab, "invoice.pdf", Action::Click);
+    // В кратком списке надпись занимает всю строку, в миниатюрах она под страницей.
+    act(&mut desk, Role::Button, "Кратко", Action::Click);
     let size = bounds(&desk, "Размер текста левой панели, 16 пт");
     let tabs = bounds(&desk, "Страницы");
     let page = bounds(&desk, "Страница 1");
@@ -948,4 +951,142 @@ fn history_follows_the_active_tab_and_preserves_the_inspector_choice() {
     desk.choose("История версий");
     desk.choose("Закрыть историю версий");
     assert!(!desk.app.window().panels.inspector);
+}
+
+#[test]
+fn navigation_can_switch_hide_and_reopen_in_every_editor() {
+    let mut desk = open_report("nav-all-modes");
+    let selected = |d: &Desk, label: &str| {
+        tree(d)
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some(label) && node.toggled() == Some(Toggled::True))
+    };
+    for name in FILES {
+        act(&mut desk, Role::Tab, name, Action::Click);
+        let thumbnails = matches!(name, "deck.pptx" | "invoice.pdf");
+        let (initial, next) = if thumbnails {
+            ("Миниатюры", "Кратко")
+        } else {
+            ("Кратко", "Миниатюры")
+        };
+        assert!(selected(&desk, initial), "{name}");
+        act(&mut desk, Role::Button, next, Action::Click);
+        assert!(selected(&desk, next), "{name}");
+        act(
+            &mut desk,
+            Role::Button,
+            "Скрыть левую панель",
+            Action::Click,
+        );
+        assert!(!selected(&desk, next), "{name}");
+        act(
+            &mut desk,
+            Role::Button,
+            "Показать левую панель",
+            Action::Click,
+        );
+        assert!(selected(&desk, next), "{name}");
+        assert!(!desk.document().is_dirty());
+    }
+    act(&mut desk, Role::Tab, "report.docx", Action::Click);
+    assert!(selected(&desk, "Миниатюры"));
+    assert!(desk.sees("Страница 1"));
+}
+
+#[test]
+fn navigation_opens_from_a_narrow_window_and_resizes_in_both_directions() {
+    let mut desk = report_at("nav-narrow", 750., 660.);
+    act(&mut desk, Role::Tab, "invoice.pdf", Action::Click);
+    act(
+        &mut desk,
+        Role::Button,
+        "Показать левую панель",
+        Action::Click,
+    );
+    let edge = |d: &Desk| {
+        let handle = bounds(d, "Ширина левой панели");
+        ((handle.x0 + handle.x1) * 0.5) as f32
+    };
+    for to in [342., 180.] {
+        let from = edge(&desk) - 1.;
+        desk.send(ro_stage::press(from, 340.));
+        desk.send(ro_stage::drag(to, 340.));
+        desk.send(ro_stage::release(to, 340.));
+        assert!(
+            (edge(&desk) - to).abs() < 4.,
+            "from={from} to={to} actual={}",
+            edge(&desk)
+        );
+    }
+    assert!(desk.sees("Страница 1"));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn pdf_thumbnail_has_its_own_texture_and_remembers_the_sidebar() {
+    let root = folder("nav-preview");
+    let file = root.join("sample.pdf");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/F01.pdf"),
+        &file,
+    )
+    .unwrap();
+    let mut desk = Desk::new(&root, vec![file.clone()]);
+    desk.stage.ctx.enable_accesskit();
+    desk.wait("миниатюра и страница", |d| {
+        let images = d.stage.pictures();
+        images.iter().any(|(id, rect)| {
+            rect.right() < 220.
+                && rect.width() > 90.
+                && images
+                    .iter()
+                    .any(|(full, b)| id != full && b.width() > 400.)
+        })
+    });
+    let zoom = desk.app.window().active().unwrap().zoom();
+    desk.click_on("Закладки");
+    act(&mut desk, Role::Button, "Миниатюры", Action::Click);
+    assert!(desk.sees("Страница 1"));
+    act(&mut desk, Role::Button, "Кратко", Action::Click);
+    assert!(
+        !desk
+            .stage
+            .pictures()
+            .iter()
+            .any(|(_, r)| r.right() < 220. && r.width() > 90.)
+    );
+    desk.send(ro_stage::press(219., 340.));
+    desk.send(ro_stage::drag(320., 340.));
+    desk.send(ro_stage::release(320., 340.));
+    assert_eq!(desk.app.window().active().unwrap().zoom(), zoom);
+    desk.wait("настройки навигации", |_| {
+        let bytes = fs::read(root.join("settings.json")).unwrap_or_default();
+        let data = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or_default();
+        data["thumbnails"]["pdf"] == false && data["outline_width"].as_u64().unwrap_or(0) > 300
+    });
+    drop(desk);
+    let mut desk = Desk::new(&root, vec![file]);
+    desk.stage.ctx.enable_accesskit();
+    desk.send(vec![]);
+    let row = bounds(&desk, "Страница 1");
+    assert!(row.x1 > 290. && row.y1 - row.y0 < 50., "{row:?}");
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn sidebar_width_menu_does_not_require_dragging() {
+    let mut desk = open_report("nav-width-menu");
+    for (name, width) in [
+        ("Шире", 268.),
+        ("Уже", 220.),
+        ("Уже", 172.),
+        ("Обычная", 220.),
+    ] {
+        desk.click_on("Aa");
+        desk.click_on(name);
+        let b = bounds(&desk, "Ширина левой панели");
+        assert!(((b.x1 + b.x0) / 2. - width).abs() < 2., "{name} {b:?}");
+        assert!(!desk.document().is_dirty());
+    }
 }

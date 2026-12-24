@@ -217,3 +217,52 @@ fn failed_settings_are_written_again() {
     });
     assert!(!desk.document().is_dirty());
 }
+
+#[test]
+fn thumbnails_jump_to_source_lines_without_headings() {
+    let root = folder("nav-plain");
+    let file = root.join("lines.md");
+    let source = (1..=35)
+        .map(|n| format!("Раздел номер {n}\n"))
+        .collect::<String>();
+    fs::write(&file, &source).unwrap();
+    let mut desk = Desk::new(&root, vec![file]);
+    desk.choose("Миниатюры");
+    desk.click_on("Строка 13");
+    let ro_documents::OpenDocument::Markdown(own) = desk.document() else {
+        panic!()
+    };
+    assert_eq!(
+        own.session.selection().head,
+        source.find("Раздел номер 13").unwrap()
+    );
+    assert!(!desk.document().is_dirty());
+    desk.choose("Кратко");
+    assert!(desk.stage.find("Строка 13").is_none());
+    assert!(desk.sees("Здесь появятся заголовки"));
+}
+
+#[test]
+fn pdf_thumbnail_click_targets_the_page_without_changing_zoom() {
+    let root = folder("nav-pdf-jump");
+    let file = root.join("pages.pdf");
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/F01.pdf"),
+        &file,
+    )
+    .unwrap();
+    let mut desk = Desk::new(&root, vec![file]);
+    let zoom = desk.app.window().active().unwrap().zoom();
+    let second = desk.stage.find("Страница 2").unwrap();
+    desk.tap(105., second.center().y - 90.);
+    desk.wait("прокрутка ко второй странице", |d| d.sees("Страница 2 из"));
+    for _ in 0..15 {
+        desk.send(vec![]);
+    }
+    let ro_documents::OpenDocument::Pdf(own) = desk.document() else {
+        panic!()
+    };
+    assert_eq!(own.session.selection().page, 1);
+    assert_eq!(desk.app.window().active().unwrap().zoom(), zoom);
+    assert!(!desk.document().is_dirty());
+}

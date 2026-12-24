@@ -17,7 +17,16 @@ pub fn choice(ui: &mut Ui, language: Language, is_whole: &mut bool) -> bool {
             (false, language.pick("Файл", "File")),
         ];
         for (value, name) in choices {
-            ui.selectable_value(is_whole, value, name);
+            if ui
+                .add(
+                    egui::Button::new(name)
+                        .frame_when_inactive(false)
+                        .selected(*is_whole == value),
+                )
+                .clicked()
+            {
+                *is_whole = value;
+            }
         }
     });
     *is_whole

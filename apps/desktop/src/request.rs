@@ -27,6 +27,7 @@ pub enum Request {
     Move(TabId, usize),
     Zoom(f32),
     Jump(Jump),
+    WriterPage(ro_writer::Position),
     /// Показать место в файле проекта LaTeX.
     ShowPaper(usize, usize),
     /// Перейти от имени в этом месте LaTeX к тому, что оно называет.

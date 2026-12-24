@@ -153,9 +153,6 @@ pub(super) fn header(
                 current = section;
             }
         }
-        if kind == DocumentKind::Pdf {
-            super::ocr::show(ui, tab, language, tools.output);
-        }
     });
     if !matches!(current, Section::Object(_)) {
         ui.data_mut(|data| data.insert_temp(regular, current));

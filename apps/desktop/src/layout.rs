@@ -248,29 +248,71 @@ impl App {
         let versions = panels.versions && !panels.focus;
         let has_right =
             versions || panels.shows(Panel::Inspector) || panels.shows(Panel::Assistant);
-        let has_left = !has_right || width > 860.;
+        let has_left = crate::side::visible(panels, width);
         let reserve = if has_right { 660. } else { 350. };
         // Сортировщик показывает те же миниатюры.
         let is_sorting = self.views.get(&id).is_some_and(View::is_sorting);
-        if panels.shows(Panel::Outline) && has_left && !is_sorting {
-            let left = Side::left("outline")
+        if has_left && !is_sorting {
+            let limit = (width - reserve).clamp(140., 520.);
+            let mut left = Side::left("outline")
                 .resizable(true)
-                .default_size(220.0)
-                .size_range(140.0..=(width - reserve).clamp(140., 420.));
-            left.frame(frame).show(ui, |ui| {
+                .default_size(f32::from(
+                    self.shared.settings.outline_width.clamp(140, 520),
+                ))
+                .size_range(140.0..=limit);
+            let step = self.side.width_step.take();
+            if let Some(delta) = step {
+                let current = self.side.last_width.unwrap_or(220);
+                let next = if delta == 0 {
+                    220
+                } else {
+                    current.saturating_add_signed(delta)
+                };
+                left = left.exact_size(f32::from(next).clamp(140., limit));
+            }
+            let radius = ui.style().interaction.resize_grab_radius_side;
+            ui.style_mut().interaction.resize_grab_radius_side = radius.max(7.);
+            let shown = left.frame(frame).show(ui, |ui| {
                 Region::OUTLINE.mark(ui, language);
                 steady(ui, "outline", id, |ui| {
                     let view = self.views.get_mut(&id);
                     if let Some(tab) = self.window.active_mut() {
                         let jobs = &mut self.jobs;
-                        let size = &mut self.shared.settings.outline_size;
+                        let settings = &mut self.shared.settings;
                         self.side.paper = self.papers.tree(id).cloned();
-                        crate::side::heading(ui, self.shared.kit.language, &tab.document, size);
+                        self.side
+                            .heading(ui, language, &tab.document, settings, output);
                         self.side
                             .show(ui, &mut self.shared.kit, tab, view, jobs, output);
                     }
                 });
             });
+            ui.style_mut().interaction.resize_grab_radius_side = radius;
+            let edge = shown.response.rect.right_center();
+            let handle = ui.scope_id().with("outline").with("__resize");
+            let grip_response = ui.ctx().read_response(handle);
+            let dragging = grip_response.as_ref().is_some_and(|r| r.dragged());
+            let actual = shown.response.rect.width().round() as u16;
+            // Записываем установленную ширину после отпускания мыши. Не сохраняем
+            // временное ограничение, когда окно стало уже.
+            let resized = self
+                .side
+                .last_width
+                .replace(actual)
+                .is_some_and(|old| old != actual);
+            if step.is_some()
+                || grip_response.is_some_and(|r| r.drag_stopped())
+                || (!dragging && resized && f32::from(actual) < limit)
+            {
+                self.shared.settings.outline_width = actual;
+            }
+            let color = if dragging {
+                self.shared.kit.colors.focus
+            } else {
+                self.shared.kit.colors.weak
+            };
+            let grip = egui::Rect::from_center_size(edge - egui::vec2(2., 0.), egui::vec2(3., 34.));
+            ui.painter().rect_filled(grip, 2., color);
             landmarks::splitter(ui, "outline", landmarks::OUTLINE_WIDTH, language);
         }
         if versions {

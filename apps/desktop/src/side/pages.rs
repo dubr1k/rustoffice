@@ -15,7 +15,7 @@ use crate::request::Request;
 #[derive(Default)]
 pub struct Pages {
     anchor: usize,
-    current: Option<(ro_session::DocumentId, usize)>,
+    current: Option<(ro_session::DocumentId, usize, u32)>,
 }
 
 impl Pages {
@@ -24,6 +24,7 @@ impl Pages {
         ui: &mut Ui,
         kit: &Kit,
         session: &PdfSession,
+        mut preview: Option<&mut ro_pdf_view::PdfView>,
         menu: &mut dyn FnMut(&mut Ui),
         output: &mut Vec<Request>,
     ) {
@@ -32,11 +33,16 @@ impl Pages {
         if selection.extent == 0 {
             self.anchor = selection.page;
         }
-        let height = (ui.text_style_height(&TextStyle::Body) + 10.0)
-            .ceil()
-            .max(26.0);
+        let height = if preview.is_some() {
+            super::cards::height(ui, false)
+        } else {
+            (ui.text_style_height(&TextStyle::Body) + 10.0)
+                .ceil()
+                .max(26.0)
+        };
+        let key = |page| Some((session.id(), page, height.to_bits()));
         let mut area = ScrollArea::vertical().auto_shrink([false, false]);
-        let current = Some((session.id(), selection.page));
+        let current = key(selection.page);
         if self.current != current {
             let top = (selection.page as f32 + 0.5) * height - ui.available_height() / 2.0;
             area = area.vertical_scroll_offset(top.max(0.0));
@@ -48,17 +54,25 @@ impl Pages {
             let first = ui.next_widget_position().y - rows.start as f32 * height;
             for index in rows {
                 let is_on = pages.contains(&index);
-                let response = row(ui, kit, session, index, is_on, height);
+                let response = row(
+                    ui,
+                    kit,
+                    session,
+                    index,
+                    is_on,
+                    height,
+                    preview.as_deref_mut(),
+                );
                 let shift = ui.input(|input| input.modifiers.shift);
                 if response.clicked() {
                     let range = match shift {
                         true => self.anchor.min(index)..self.anchor.max(index) + 1,
                         false => index..index + 1,
                     };
-                    self.current = Some((session.id(), range.start));
+                    self.current = key(range.start);
                     output.push(Request::ShowPages(range));
                 } else if (response.secondary_clicked() || response.drag_started()) && !is_on {
-                    self.current = Some((session.id(), index));
+                    self.current = key(index);
                     output.push(Request::ShowPages(index..index + 1));
                 }
                 if editable && (response.dragged() || response.drag_stopped()) {
@@ -102,6 +116,7 @@ fn row(
     index: usize,
     is_on: bool,
     height: f32,
+    preview: Option<&mut ro_pdf_view::PdfView>,
 ) -> Response {
     let language = kit.language;
     let number = index + 1;
@@ -109,6 +124,16 @@ fn row(
     let notes = session.model().pages[index].annotations.len();
     if notes > 0 {
         text += &tr!(language, " · пометок: {notes}", " · notes: {notes}");
+    }
+    if let Some(view) = preview {
+        let page = &session.model().pages[index];
+        let size = vec2(page.width, page.height);
+        let (response, area) =
+            super::cards::card(ui, kit, &text, is_on, height, size, Sense::click_and_drag());
+        if ui.is_rect_visible(area) {
+            view.thumbnail(ui, page, area);
+        }
+        return response;
     }
     let size = vec2(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());

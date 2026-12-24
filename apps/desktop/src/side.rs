@@ -16,10 +16,24 @@ use crate::request::Request;
 use crate::views::View;
 
 mod bookmarks;
+mod cards;
 mod heading;
 mod pages;
 mod project;
-pub use heading::heading;
+mod samples;
+
+pub(crate) fn narrow(width: f32) -> bool {
+    width <= 860.
+}
+
+pub(crate) fn visible(panels: ro_shell::Panels, width: f32) -> bool {
+    use ro_shell::Panel;
+    panels.shows(Panel::Outline)
+        && (!narrow(width)
+            || !(panels.versions
+                || panels.shows(Panel::Inspector)
+                || panels.shows(Panel::Assistant)))
+}
 
 /// Дольше этого структура собирается в фоне.
 const FAST: Duration = Duration::from_millis(4);
@@ -40,6 +54,10 @@ pub struct Side {
     /// Когда документ изменился в последний раз.
     changed: Option<(Key, Instant)>,
     is_asked: bool,
+    thumbnails: bool,
+    /// Однократная установка ширины через меню «Aa».
+    pub width_step: Option<i16>,
+    pub last_width: Option<u16>,
     pages: pages::Pages,
     bookmarks: bookmarks::Bookmarks,
     /// В PDF вместо страниц показаны закладки.
@@ -66,7 +84,17 @@ impl Side {
         let language = kit.language;
         let trail = view.as_deref().and_then(View::pdf);
         let can_return = trail.is_some_and(ro_pdf_view::PdfView::can_return);
-        if let (Some(View::Slides(view)), OpenDocument::Slides(opened)) = (view, &tab.document) {
+        let mut view = view;
+        if self.thumbnails
+            && let Some(view @ View::Writer(_)) = view.as_deref_mut()
+        {
+            cards::writer(ui, kit, tab, view, output);
+            return;
+        }
+        if self.thumbnails
+            && let (Some(View::Slides(view)), OpenDocument::Slides(opened)) =
+                (view.as_deref_mut(), &tab.document)
+        {
             let file = std::sync::Arc::clone(&opened.file);
             let resource = |name: &str| file.resource(name);
             // Свойства прежней фигуры ещё не нарисованы и не отдали набранное,
@@ -101,14 +129,28 @@ impl Side {
                     (true, language.pick("Закладки", "Bookmarks")),
                 ];
                 for (value, name) in choices {
-                    ui.selectable_value(&mut self.has_bookmarks, value, name);
+                    if ui
+                        .add(
+                            egui::Button::new(name)
+                                .frame_when_inactive(false)
+                                .selected(self.has_bookmarks == value),
+                        )
+                        .clicked()
+                    {
+                        self.has_bookmarks = value;
+                    }
                 }
                 let back = language.pick("Назад", "Back");
                 let hint = language.pick(
                     "Вернуться туда, откуда перешли",
                     "Return to where you jumped from",
                 );
-                if can_return && ui.button(back).on_hover_text(hint).clicked() {
+                if can_return
+                    && ui
+                        .add(egui::Button::new(back).frame_when_inactive(false))
+                        .on_hover_text(hint)
+                        .clicked()
+                {
                     output.push(Request::GoBack);
                 }
             });
@@ -119,7 +161,9 @@ impl Side {
             let mut asked = Vec::new();
             let document = &tab.document;
             let mut menu = |ui: &mut Ui| crate::menu::page(ui, language, document, &mut asked);
-            self.pages.show(ui, kit, &opened.session, &mut menu, output);
+            let preview = view.and_then(View::pdf_mut).filter(|_| self.thumbnails);
+            self.pages
+                .show(ui, kit, &opened.session, preview, &mut menu, output);
             output.append(&mut asked);
             return;
         }
@@ -135,6 +179,9 @@ impl Side {
             }
         }
         self.update(ui.ctx(), tab, language, jobs);
+        if self.thumbnails && samples::show(ui, kit, tab, &self.items, output) {
+            return;
+        }
         if self.items.is_empty() {
             let text = match &tab.document {
                 OpenDocument::Markdown(own)
@@ -177,7 +224,16 @@ impl Side {
 
     fn update(&mut self, ctx: &egui::Context, tab: &Tab, language: Language, jobs: &mut Jobs) {
         // Текущий пункт зависит от выделения, поэтому оно входит в ключ.
-        let key = (tab.target(), place(tab), language);
+        let thumbs = self.thumbnails;
+        let key = (tab.target(), format!("{}:{thumbs}", place(tab)), language);
+        let collect = move |doc: &OpenDocument| {
+            let items = outline(doc, language);
+            if thumbs && items.is_empty() {
+                samples::sections(doc, language)
+            } else {
+                items
+            }
+        };
         if self.key.as_ref() == Some(&key) {
             return;
         }
@@ -189,7 +245,7 @@ impl Side {
         }
         if !is_same_document || self.cost < FAST {
             let started = Instant::now();
-            self.items = outline(&tab.document, language);
+            self.items = collect(&tab.document);
             self.cost = started.elapsed();
             self.key = Some(key);
             return;
@@ -214,7 +270,7 @@ impl Side {
             None,
             move || {
                 let started = Instant::now();
-                let items = outline(&document, language);
+                let items = collect(&document);
                 Report::Outline(key, items, started.elapsed())
             },
         );

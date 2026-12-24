@@ -1,6 +1,7 @@
 //! Строка состояния: выделение, сохранность, фоновая работа и масштаб.
 
 pub(crate) mod measure;
+mod ocr;
 
 use egui::{Align, Layout, Popup, RichText, Spinner, Ui};
 use ro_i18n::{Language, tr};
@@ -63,10 +64,11 @@ pub fn show(
         ui.set_height(28.);
         let width = ui.available_width();
         let small = width < 790.;
+        let pdf = tab.is_some_and(|t| matches!(t.document, ro_documents::OpenDocument::Pdf(_)));
         let reserve = if tab.is_none() {
             0.
         } else if small {
-            230.
+            if pdf { 309. } else { 230. }
         } else {
             350.
         };
@@ -123,7 +125,12 @@ pub fn show(
             if icon_button(ui, Icon::Minus, &title(Command::ZoomOut), true).clicked() {
                 output.push(Command::ZoomOut.into());
             }
-            measure::toggle(ui, tab, language);
+            if !pdf || width >= 390. {
+                measure::toggle(ui, tab, language);
+            }
+            if pdf {
+                ocr::show(ui, tab, language, output);
+            }
             if !small {
                 ui.label(
                     crate::bar::source_language(tab)

@@ -36,6 +36,9 @@ pub struct Settings {
     pub interface: String,
     pub formatting_marks: bool,
     pub outline: bool,
+    pub outline_width: u16,
+    /// Явный выбор режима для каждого редактора.
+    pub thumbnails: std::collections::BTreeMap<String, bool>,
     /// Размер текста левой панели в логических точках.
     #[serde(deserialize_with = "outline_size")]
     pub outline_size: u8,
@@ -63,6 +66,8 @@ impl Default for Settings {
             interface: ro_shell::Interface::default().id().to_owned(),
             formatting_marks: false,
             outline: panels.outline,
+            outline_width: 220,
+            thumbnails: Default::default(),
             outline_size: DEFAULT_OUTLINE_SIZE,
             inspector: panels.inspector,
             marks_mistakes: true,
