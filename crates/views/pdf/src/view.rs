@@ -415,6 +415,7 @@ impl PdfView {
         visible: std::ops::Range<usize>,
     ) {
         let dense = place.scale * ui.ctx().pixels_per_point();
+        let max_side = ui.input(|input| input.max_texture_side.min(8192)) as f32;
         let mut jobs = Vec::new();
         let mut details = Vec::new();
         let mut drawn = 0;
@@ -422,7 +423,7 @@ impl PdfView {
         let before = visible.start.saturating_sub(1)..visible.start;
         for page in visible.clone().chain(near).chain(before) {
             let sheet = &model.pages[page];
-            let scale = Raster::page_scale(sheet.width, sheet.height, dense);
+            let scale = Raster::page_scale(sheet.width, sheet.height, dense, max_side);
             let raster = self.raster.as_mut();
             let Some(key) = raster.and_then(|raster| raster.key(sheet)) else {
                 continue;
@@ -463,7 +464,7 @@ impl PdfView {
             };
             details.push(Job {
                 page: key,
-                scale: dense.min(8192.0 / region.width.max(region.height)),
+                scale: dense.min(max_side / region.width.max(region.height)),
                 region: Some(region),
             });
         }
@@ -481,9 +482,15 @@ impl PdfView {
         painter.rect_filled(area, 0.0, Color32::WHITE);
         let key = self.raster.as_mut().and_then(|raster| raster.key(sheet));
         if let (Some(raster), Some(key)) = (&mut self.raster, key) {
+            let pixels = ui.ctx().pixels_per_point();
             let whole = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
             if let Some(picture) = raster.page(key) {
-                painter.image(picture.texture.id(), area, whole, Color32::WHITE);
+                painter.image(
+                    picture.texture.id(),
+                    raster_rect(area, pixels),
+                    whole,
+                    Color32::WHITE,
+                );
             } else if let Some(error) = raster.failure(key) {
                 let text = error.localize(kit.language);
                 let font = FontId::proportional(14.0);
@@ -493,10 +500,14 @@ impl PdfView {
             let detail = raster.detail(key);
             if let Some((picture, region)) =
                 detail.and_then(|picture| Some((picture, picture.job.region?)))
-                && picture.job.scale > place.scale * ui.ctx().pixels_per_point() * 0.6
             {
                 let part = on_screen(area, place.scale, &region);
-                painter.image(picture.texture.id(), part, whole, Color32::WHITE);
+                painter.image(
+                    picture.texture.id(),
+                    raster_rect(part, pixels),
+                    whole,
+                    Color32::WHITE,
+                );
             }
         }
         let border = Stroke::new(1.0, kit.colors.border);
@@ -1022,6 +1033,14 @@ fn straight(page: &Page, rect: &Rect) -> [i32; 4] {
     let back = (4 - page.turns % 4) % 4;
     let rect = rect.turned_by(back, (page.width, page.height));
     [rect.x, rect.y, rect.width, rect.height].map(|side| (side * 100.0).round() as i32)
+}
+
+/// Растеризатор округляет размер, поэтому и на экране округляем размер
+/// независимо от начала. Иначе дробный сдвиг смешивает соседние пиксели.
+fn raster_rect(area: egui::Rect, pixels: f32) -> egui::Rect {
+    let origin = (area.min.to_vec2() * pixels).round() / pixels;
+    let size = (area.size() * pixels).round() / pixels;
+    egui::Rect::from_min_size(origin.to_pos2(), size)
 }
 
 fn on_screen(area: egui::Rect, scale: f32, rect: &Rect) -> egui::Rect {

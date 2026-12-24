@@ -109,6 +109,75 @@ impl Desk {
 }
 
 #[test]
+fn fractional_zoom_returns_to_a_pixel_aligned_page() {
+    let mut desk = Desk::new();
+    let manager = desk.stage.ctx.tex_manager();
+    for zoom in [1., 1.375, 2., 0.875, 0.67, 1.] {
+        let expected = (egui::vec2(300., 400.) * (zoom * ro_view_kit::SCREEN_PER_POINT)).round();
+        let start = Instant::now();
+        loop {
+            desk.stage.frame(Vec::new(), |ui| {
+                desk.view
+                    .show(ui, &desk.kit, &mut desk.session, zoom, &desk.source);
+            });
+            let pictures = desk.stage.pictures();
+            if let Some((id, rect)) = pictures.first()
+                && let Some(meta) = manager.read().meta(*id)
+                && meta.resolution == [expected.x as usize, expected.y as usize]
+            {
+                assert_eq!(rect.size(), expected, "zoom {zoom}");
+                assert_eq!(rect.min.to_vec2(), rect.min.to_vec2().round());
+                break;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "{zoom} {pictures:?}"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+#[test]
+fn zooming_out_discards_the_high_resolution_crop() {
+    let mut desk = Desk::new();
+    desk.stage.ctx.set_pixels_per_point(2.);
+    let pages = |stage: &Stage| {
+        stage
+            .pictures()
+            .into_iter()
+            .filter(|(id, _)| *id != egui::TextureId::default())
+            .map(|(_, rect)| rect)
+            .collect::<Vec<_>>()
+    };
+    let start = Instant::now();
+    loop {
+        desk.stage.frame(Vec::new(), |ui| {
+            desk.view
+                .show(ui, &desk.kit, &mut desk.session, 4., &desk.source);
+        });
+        // Видна только первая страница. Вторая текстура — подробный фрагмент.
+        if pages(&desk.stage).len() == 2 {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            pages(&desk.stage)
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    desk.send(Vec::new());
+    // В окне может быть видно и начало второй страницы.
+    let visible = pages(&desk.stage);
+    assert!(!visible.is_empty());
+    assert!(
+        visible.iter().all(|rect| rect.width() == 400.0),
+        "{visible:?}"
+    );
+}
+
+#[test]
 fn pages_are_drawn_and_followed() {
     let mut desk = Desk::new();
     desk.wait(0);

@@ -191,10 +191,11 @@ impl Raster {
     }
 
     /// Масштаб изображения целой страницы.
-    pub fn page_scale(width: f32, height: f32, scale: f32) -> f32 {
+    pub fn page_scale(width: f32, height: f32, scale: f32, max_side: f32) -> f32 {
         let limit = (PAGE_PIXELS / (width * height).max(1.0)).sqrt();
-        // Округление не даёт перерисовывать страницу из-за долей точки.
-        (scale.min(limit) * 64.0).round().max(1.0) / 64.0
+        // Округляем только конечные размеры растра в Renderer. Округление
+        // масштаба до 1/64 заставляло повторно растягивать даже страницу A4.
+        scale.min(limit).min(max_side / width.max(height))
     }
 
     pub fn page(&mut self, page: ImageKey) -> Option<&Picture> {
@@ -214,6 +215,15 @@ impl Raster {
 
     /// Оставляет в очереди только то, чего ещё нет.
     pub fn request(&mut self, wanted: Vec<Job>) {
+        // После отдаления старая увеличенная область не должна перекрывать
+        // страницу, в том числе если поток только что закончил её рисовать.
+        if self
+            .detail
+            .as_ref()
+            .is_some_and(|p| p.epoch != self.epoch || !wanted.contains(&p.job))
+        {
+            self.detail = None;
+        }
         let is_current = |picture: &Picture| picture.epoch == self.epoch;
         let is_missing = |job: &Job| match job.region {
             Some(_) => self
@@ -342,10 +352,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_page_that_fits_is_rasterized_at_the_display_resolution() {
+        for zoom in [0.67, 0.875, 1., 1.1, 1.25, 1.5, 2., 1.] {
+            let dense = zoom * ro_view_kit::SCREEN_PER_POINT;
+            let actual = Raster::page_scale(595., 842., dense, 4096.);
+            assert_eq!(actual, dense, "zoom {zoom}");
+        }
+    }
+
+    #[test]
     fn large_pages_are_drawn_within_the_limit() {
-        assert_eq!(Raster::page_scale(600.0, 800.0, 1.5), 1.5);
-        let scale = Raster::page_scale(600.0, 800.0, 20.0);
+        assert_eq!(Raster::page_scale(600.0, 800.0, 1.5, 2048.), 1.5);
+        assert_eq!(Raster::page_scale(300., 400., 10., 2048.) * 400., 2048.);
+        let scale = Raster::page_scale(600.0, 800.0, 20.0, 8192.);
         assert!(scale < 4.0 && 600.0 * 800.0 * scale * scale <= PAGE_PIXELS * 1.02);
-        assert!(Raster::page_scale(50_000.0, 50_000.0, 1.0) > 0.0);
+        assert!(Raster::page_scale(50_000.0, 50_000.0, 1.0, 8192.) > 0.0);
     }
 }
