@@ -307,6 +307,32 @@ fn editable_font_fields_preserve_selection_and_cancel() {
 }
 
 #[test]
+fn ribbon_centers_short_rows_and_keeps_group_titles_level() {
+    let mut desk = report_at("ribbon-alignment", 1920., 1080.);
+    desk.click_on("Компактный ▾");
+    desk.click_on("Вкладочный интерфейс");
+    for tab in FILES {
+        act(&mut desk, Role::Tab, tab, Action::Click);
+        let title = desk.stage.find("Редактирование").unwrap();
+        let clipboard = desk.stage.find("Буфер обмена").unwrap();
+        let find = desk.stage.find("Найти").unwrap();
+        assert!(
+            (title.center().y - clipboard.center().y).abs() <= 1.,
+            "{tab}"
+        );
+        if tab != "book.xlsx" {
+            assert!(
+                (title.center().x - find.center().x).abs() <= 1.,
+                "{tab}: {title:?} {find:?}"
+            );
+        }
+        let paste = desk.stage.find("Вставить").unwrap();
+        assert!((paste.center().y - find.center().y).abs() <= 1., "{tab}");
+        assert!(!desk.document().is_dirty());
+    }
+}
+
+#[test]
 fn ribbon_font_fields_keep_room_for_typing() {
     let mut desk = open_report("font-width");
     desk.click_on("Компактный ▾");

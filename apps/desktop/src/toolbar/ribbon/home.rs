@@ -1,6 +1,6 @@
 //! Главная. Две строки форматирования и крупные кнопки основных команд.
 use super::super::{Tools, View};
-use super::controls::{group, stack};
+use super::controls::{field, group, stack};
 use crate::request::Request;
 use egui::Ui;
 use ro_documents::{DocumentKind as Kind, OpenDocument};
@@ -168,7 +168,9 @@ pub(in crate::toolbar) fn show(
                     })
                 }),
                 Kind::Sheets => {
-                    group(ui, l.pick("Число", "Number"), |ui| t.number_format(ui));
+                    group(ui, l.pick("Число", "Number"), |ui| {
+                        field(ui, |ui| t.number_format(ui))
+                    });
                     group(ui, l.pick("Стили", "Styles"), |ui| {
                         t.tile(
                             ui,

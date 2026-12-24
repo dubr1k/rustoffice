@@ -1,7 +1,7 @@
 //! Для PDF и текстовых файлов сохраняем общие группы и добавляем их собственные инструменты.
 use super::{
     Tools,
-    controls::{group, stack},
+    controls::{field, group, stack},
 };
 use crate::views::View;
 use egui::Ui;
@@ -132,6 +132,8 @@ impl Tools<'_> {
                 );
             }
         });
-        group(ui, l.pick("Стили", "Styles"), |ui| self.style(ui));
+        group(ui, l.pick("Стили", "Styles"), |ui| {
+            field(ui, |ui| self.style(ui))
+        });
     }
 }

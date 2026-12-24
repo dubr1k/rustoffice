@@ -280,7 +280,7 @@ impl Tools<'_> {
     }
 }
 fn band(ui: &mut Ui, key: egui::Id, l: Language, body: impl FnOnce(&mut Ui)) {
-    super::overflow::row(ui, key, l, ui.available_width(), 84., |ui| {
+    super::overflow::row(ui, key, l, ui.available_width(), controls::HEIGHT, |ui| {
         ui.spacing_mut().item_spacing.x = 6.;
         body(ui);
     });

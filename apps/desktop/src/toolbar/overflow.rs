@@ -19,7 +19,11 @@ pub(super) fn row(
 ) {
     let saved = ui.data(|d| d.get_temp::<Position>(key)).unwrap_or_default();
     let arrows = saved.width > width + 1.;
-    ui.horizontal(|ui| {
+    // У обычной horizontal начальная высота равна высоте кнопки (28).
+    // Задаём высоту полосы сразу, чтобы прокрутка и закреплённые команды
+    // получили одну ось и стрелки не сдвигались при появлении.
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(vec2(width, height), layout, |ui| {
         let gap = ui.spacing().item_spacing.x;
         ui.spacing_mut().item_spacing.x = 2.;
         let room = if arrows { width - 60. } else { width };

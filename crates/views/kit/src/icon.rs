@@ -107,8 +107,8 @@ impl Icon {
                 Line(&[(4., 11.), (2., 11.), (2., 2.), (10., 2.), (10., 3.)]),
             ],
             Self::Crop => &[
-                Line(&[(4., 1.), (4., 16.), (19., 16.)]),
-                Line(&[(1., 4.), (16., 4.), (16., 19.)]),
+                Line(&[(3.5, 1.), (3.5, 12.5), (15., 12.5)]),
+                Line(&[(1., 3.5), (12.5, 3.5), (12.5, 15.)]),
             ],
             Self::Cut => &[
                 Circle(4., 12., 2.),
@@ -498,12 +498,37 @@ impl Icon {
     }
 }
 
+// Поля исходной сетки у разных рисунков неодинаковы. Учитываем и
+// окружности, чтобы точка, например у лупы или заливки, не сместила центр.
+fn bounds(parts: &[Part]) -> Rect {
+    let mut rect = Rect::NOTHING;
+    for part in parts {
+        match *part {
+            Line(points) => {
+                for &(x, y) in points {
+                    rect.extend_with(Pos2::new(x, y));
+                }
+            }
+            Box(x, y, right, bottom, _) => {
+                rect.extend_with(Pos2::new(x, y));
+                rect.extend_with(Pos2::new(right, bottom));
+            }
+            Circle(x, y, r) | Dot(x, y, r) => {
+                rect.extend_with(Pos2::new(x - r, y - r));
+                rect.extend_with(Pos2::new(x + r, y + r));
+            }
+        }
+    }
+    rect
+}
+
 pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let scale = rect.width().min(rect.height()) / 16.0;
-    let origin = rect.center() - vec2(8.0, 8.0) * scale;
+    let parts = icon.parts();
+    let origin = rect.center() - bounds(parts).center().to_vec2() * scale;
     let at = |x: f32, y: f32| -> Pos2 { origin + vec2(x, y) * scale };
     let stroke = Stroke::new(1.35 * scale.max(0.8), color);
-    for part in icon.parts() {
+    for part in parts {
         match part {
             Line(points) => {
                 painter.line(points.iter().map(|(x, y)| at(*x, *y)).collect(), stroke);
@@ -562,4 +587,39 @@ fn button(ui: &mut Ui, icon: Icon, title: &str, enabled: bool, on: Option<bool>)
         paint_icon(ui.painter(), rect.shrink(6.0), icon, color);
     }
     response.on_hover_text(title)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn painted_icons_stay_centered_in_small_and_large_buttons() {
+        let ctx = egui::Context::default();
+        for side in [16., 26.] {
+            let target = Rect::from_center_size(Pos2::new(50., 50.), vec2(side, side));
+            for icon in [
+                Icon::Crop,
+                Icon::Paste,
+                Icon::Play,
+                Icon::Wrap,
+                Icon::Recognize,
+                Icon::Search,
+                Icon::Paint,
+            ] {
+                let mut frame = ctx.run_ui(Default::default(), |ui| {
+                    paint_icon(ui.painter(), target, icon, Color32::WHITE);
+                });
+                frame.textures_delta.clear();
+                let ink = frame.shapes.iter().fold(Rect::NOTHING, |area, s| {
+                    area.union(s.shape.visual_bounding_rect())
+                });
+                assert!(target.expand(0.5).contains_rect(ink), "{icon:?} {ink:?}");
+                assert!(
+                    ink.center().distance(target.center()) <= 0.6,
+                    "{icon:?} {ink:?}"
+                );
+            }
+        }
+    }
 }

@@ -74,10 +74,11 @@ impl Tools<'_> {
 
     pub(super) fn marks(&mut self, ui: &mut Ui, on: bool) {
         let title = hint(&Command::FormattingMarks, self.language, self.is_mac);
-        let button = Button::new(egui::RichText::new("¶").size(21.0))
-            .frame_when_inactive(false)
-            .selected(on)
-            .min_size(vec2(29.0, 28.0));
+        let button =
+            Button::new(egui::RichText::new("¶").size(if self.ribbon { 17. } else { 21. }))
+                .frame_when_inactive(false)
+                .selected(on)
+                .min_size(vec2(29.0, 28.0));
         let response = ui.add(button);
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, on, &title)
@@ -93,7 +94,9 @@ impl Tools<'_> {
     }
 
     pub(super) fn style_buttons(&mut self, ui: &mut Ui) {
-        ui.separator();
+        if !self.ribbon {
+            ui.separator();
+        }
         let title = self.language.pick("Стили абзаца", "Paragraph styles");
         let styles = brush(ui, title, false, true);
         Popup::menu(&styles).show(|ui| {
@@ -123,10 +126,10 @@ impl Tools<'_> {
         {
             self.output.push(Command::NewStyle.into());
         }
-        ui.separator();
         if self.ribbon {
             return;
         }
+        ui.separator();
         self.table(ui, |rows, columns| {
             Action::Layout(LayoutEdit::InsertTable(rows as u32, columns as u32))
         });

@@ -1,45 +1,74 @@
 //! Общая геометрия команд. Размер кнопки зависит от ширины подписи.
 use super::{Tools, hint};
-use egui::{Align, Align2, Button, Layout, Popup, Rect, Ui, vec2};
+use egui::{Align, Button, Layout, Popup, Rect, Ui, vec2};
 use ro_shell::Command;
 use ro_view_kit::{Icon, paint_icon};
 
+const ROW: f32 = 30.;
+const GAP: f32 = 2.;
+const BODY: f32 = 2. * ROW + GAP;
+const CAPTION: f32 = 16.;
+pub(super) const HEIGHT: f32 = BODY + CAPTION + 3. * GAP;
+
+// Действия выполняем только один раз. Для отступов используем замер
+// предыдущего прохода, включая смену языка, шрифта и набора команд.
+fn row(ui: &mut Ui, height: f32, inset: f32, body: impl FnOnce(&mut Ui)) -> f32 {
+    ui.allocate_ui_with_layout(
+        vec2(0., height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_height(height);
+            ui.add_space(inset);
+            let left = ui.cursor().left();
+            body(ui);
+            (ui.min_rect().right() - left).max(0.)
+        },
+    )
+    .inner
+}
+
 pub(super) fn group(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
     ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4., 2.);
-        let row =
-            ui.allocate_ui_with_layout(vec2(0., 62.), Layout::left_to_right(Align::Center), body);
+        ui.spacing_mut().item_spacing = vec2(4., GAP);
+        ui.add_space(GAP);
         let font = ro_view_kit::control_font(ui, 11.);
-        let width = ui
-            .painter()
-            .layout_no_wrap(
-                title.to_owned(),
-                font.clone(),
-                ui.visuals().weak_text_color(),
-            )
-            .size()
-            .x;
-        let (rect, _) = ui.allocate_exact_size(
-            vec2(row.response.rect.width().max(width), 16.),
-            egui::Sense::hover(),
-        );
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            title,
-            font,
+        let caption =
+            ui.painter()
+                .layout_no_wrap(title.to_owned(), font, ui.visuals().weak_text_color());
+        let width = caption.size().x;
+        let id = ui.unique_id().with(("inset", title));
+        let inset = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or_default();
+        let content = row(ui, BODY, inset, body);
+        let next = ((width - content) * 0.5).max(0.);
+        if (next - inset).abs() > 0.25 {
+            ui.data_mut(|d| d.insert_temp(id, next));
+            ui.ctx().request_discard("ribbon group width");
+        }
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(content.max(width), CAPTION), egui::Sense::hover());
+        ui.painter().galley(
+            rect.center() - caption.size() * 0.5,
+            caption,
             ui.visuals().weak_text_color(),
         );
     });
     ui.separator();
 }
 
+pub(super) fn field(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+    row(ui, 28., 0., body);
+}
+
 pub(super) fn stack(ui: &mut Ui, mut body: impl FnMut(&mut Ui, bool)) {
     ui.vertical(|ui| {
-        for top in [true, false] {
-            ui.allocate_ui_with_layout(vec2(0., 29.), Layout::left_to_right(Align::Center), |ui| {
-                body(ui, top)
-            });
+        let id = ui.unique_id().with("row offset");
+        let offset = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or_default();
+        let top = row(ui, ROW, offset.max(0.), |ui| body(ui, true));
+        let bottom = row(ui, ROW, (-offset).max(0.), |ui| body(ui, false));
+        let next = (bottom - top) * 0.5;
+        if (next - offset).abs() > 0.25 {
+            ui.data_mut(|d| d.insert_temp(id, next));
+            ui.ctx().request_discard("ribbon row width");
         }
     });
 }
@@ -51,11 +80,10 @@ pub(in crate::toolbar) fn tile(
     enabled: bool,
 ) -> egui::Response {
     let font = ro_view_kit::control_font(ui, 12.);
-    let width = ui
+    let caption = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), font.clone(), ui.visuals().text_color())
-        .size()
-        .x;
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
+    let width = caption.size().x;
     let response = ui.add_enabled(
         enabled,
         Button::new("")
@@ -85,17 +113,19 @@ pub(in crate::toolbar) fn tile(
     } else {
         color
     };
+    let side = 26.;
+    let gap = 4.;
+    let top = rect.center().y - (side + gap + caption.size().y) * 0.5;
+    let center = egui::pos2(rect.center().x, top + side * 0.5);
     paint_icon(
         ui.painter(),
-        Rect::from_center_size(rect.center_top() + vec2(0., 18.), vec2(25., 25.)),
+        Rect::from_center_size(center, vec2(side, side)),
         icon,
         ink,
     );
-    ui.painter().text(
-        rect.center_bottom() - vec2(0., 4.),
-        Align2::CENTER_BOTTOM,
-        label,
-        font,
+    ui.painter().galley(
+        egui::pos2(center.x - width * 0.5, top + side + gap),
+        caption,
         color,
     );
     response
