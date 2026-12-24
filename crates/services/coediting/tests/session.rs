@@ -112,3 +112,29 @@ fn guest_cannot_send_edits_before_it_is_admitted() {
     let gone = arrived.recv_timeout(LIMIT).unwrap();
     assert!(matches!(gone, Arrived::Gone(own) if own == peer));
 }
+
+#[test]
+fn local_session_always_advertises_the_loopback_socket() {
+    let (host, _) = host();
+    assert_eq!(host.local_addr().ip(), std::net::Ipv4Addr::LOCALHOST);
+    assert_ne!(host.port(), 0);
+    for right in [Right::Read, Right::Edit] {
+        let code = host.invite("192.0.2.1", right).code();
+        let decoded = Invite::read(&code).unwrap();
+        assert_eq!(decoded.host, "127.0.0.1");
+        assert_eq!(decoded.port, host.local_addr().port());
+    }
+}
+
+#[test]
+fn host_refuses_wildcard_multicast_and_broadcast() {
+    use std::net::Ipv4Addr;
+    for address in [
+        Ipv4Addr::UNSPECIFIED,
+        Ipv4Addr::BROADCAST,
+        Ipv4Addr::new(224, 0, 0, 1),
+    ] {
+        let result = Host::open_on(address, 0, |_| {});
+        assert!(matches!(result,Err(error) if error.kind()==std::io::ErrorKind::InvalidInput));
+    }
+}

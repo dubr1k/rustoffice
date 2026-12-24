@@ -83,10 +83,23 @@ pub struct Host {
 const RIGHTS: [Right; 2] = [Right::Read, Right::Edit];
 
 impl Host {
-    /// Начинает приём. Порт 0 — любой свободный. `notify` вызывается в потоке
+    /// Начинает приём только на этом компьютере. Порт 0 — любой свободный. `notify` вызывается в потоке
     /// соединения.
     pub fn open(port: u16, notify: impl Fn(Arrived) + Send + Sync + 'static) -> io::Result<Self> {
-        let socket = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
+        Self::open_on(Ipv4Addr::LOCALHOST, port, notify)
+    }
+
+    /// Привязывает сеанс к выбранному локальному адресу. При ошибке другой
+    /// адрес не подставляется.
+    pub fn open_on(
+        ip: Ipv4Addr,
+        port: u16,
+        notify: impl Fn(Arrived) + Send + Sync + 'static,
+    ) -> io::Result<Self> {
+        if ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast() {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+        let socket = TcpListener::bind((ip, port))?;
         let address = socket.local_addr()?;
         let pass = || -> io::Result<Pass> {
             Ok(Pass {
@@ -120,6 +133,10 @@ impl Host {
         })
     }
 
+    pub fn local_addr(&self) -> SocketAddr {
+        self.address
+    }
+
     pub fn port(&self) -> u16 {
         self.address.port()
     }
@@ -129,7 +146,11 @@ impl Host {
         let index = usize::from(right == Right::Edit);
         let pass = &self.passes[index];
         Invite {
-            host: host.to_owned(),
+            host: if self.address.ip().is_loopback() {
+                self.address.ip().to_string()
+            } else {
+                host.trim().to_owned()
+            },
             port: self.port(),
             id: pass.id,
             secret: pass.secret,
@@ -173,8 +194,7 @@ impl Drop for Host {
         self.is_closed.store(true, Ordering::SeqCst);
         lock(&self.peers).clear();
         // Поток ждёт соединения. Пустое его разбудит.
-        let address = (Ipv4Addr::LOCALHOST, self.port()).into();
-        let _ = TcpStream::connect_timeout(&address, Duration::from_millis(200));
+        let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(200));
     }
 }
 
