@@ -116,7 +116,7 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
         }
         if matches!(
             other.arguments["key"].as_str(),
-            Some("группа" | "импорт" | "диаграмма" | "преобразование")
+            Some("группа" | "импорт" | "диаграмма" | "преобразование" | "замена рисунка")
         ) {
             assert!(wanted.get("error").is_none(), "{wanted}");
         }
@@ -273,6 +273,11 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         "edits":[{"op":"insert_picture","at":"p1","image":source("печать.png"),"text":"Печать"},
             {"op":"format","at":"p1","layout":"image_wrap","layout_value":"right"}]
     });
+    let replacement = json!({
+        "path": report, "revision":revision(&report),"output":copy("Замена.docx"),"key":"замена рисунка",
+        "edits":[{"op":"insert_picture","at":"p1","image":source("печать.png"),"text":"Печать"},
+            {"op":"replace_picture","at":"p1","image":source("печать.png"),"fit":"fit"}]
+    });
     let invoice = source("invoice.pdf");
     let stamp = |image: &str| {
         json!({
@@ -370,6 +375,9 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         edit("apply", equation(r"\frac{a_1^2}{b+c}", 1)),
         edit("preview", picture.clone()),
         edit("apply", picture),
+        edit("preview", replacement.clone()),
+        edit("apply", replacement.clone()),
+        edit("apply", replacement),
         edit("preview", stamp(&source("печать.png"))),
         edit("apply", stamp(&source("печать.png"))),
         edit("apply", stamp("/etc/hostname")),

@@ -28,7 +28,8 @@ pub fn operation_example(info: &OperationInfo, kind: DocumentKind, language: Lan
             (DocumentKind::Sheets, "set_hidden") => {
                 Phrase::new("Итоги!B:C", "Totals!B:C").get(language)
             }
-            (DocumentKind::Writer, "insert_picture") => "p1",
+            (DocumentKind::Slides, "replace_picture") => "s256/o3",
+            (DocumentKind::Writer, "replace_picture" | "insert_picture") => "p1",
             (DocumentKind::Sheets, "add_comment" | "insert_picture") => {
                 Phrase::new("Итоги!B2", "Totals!B2").get(language)
             }
@@ -42,6 +43,12 @@ pub fn operation_example(info: &OperationInfo, kind: DocumentKind, language: Lan
             _ => address(kind).get(language),
         }
         .into();
+        if kind == DocumentKind::Slides
+            && info.name == "replace_picture"
+            && let Some(fields) = example.as_object_mut()
+        {
+            fields.remove("occurrence");
+        }
         if kind == DocumentKind::Sheets
             && info.name == "set_link"
             && let Some(fields) = example.as_object_mut()

@@ -47,6 +47,7 @@ pub enum FieldType {
     Names,
     /// Итоги сводной таблицы.
     PivotValues,
+    PictureFit,
     Transform,
     /// Номера страниц PDF с единицы.
     Pages,
@@ -76,6 +77,7 @@ impl FieldType {
             Self::Number => json!({"type": "number"}),
             Self::Integer => json!({"type": "integer", "minimum": 1}),
             Self::Flag => json!({"type": "boolean"}),
+            Self::PictureFit => json!({"type":"string","enum":["keep","fit","fill"]}),
             Self::Transform => transform::schema(),
             Self::Rect => json!({
                 "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,

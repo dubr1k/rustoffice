@@ -34,13 +34,13 @@ On `conflict` start again from step 1. If unsure whether a write finished, repea
 
 ## Addresses and operations
 
-- Crop a picture with `{"op":"format","at":"s256/o222","layout":"image_crop","layout_value":"12 5 10 5"}`. Use the actual shape address. Percentages run left, top, right, bottom in the original image. Use `none` to reset. Send text changes separately.
+- Crop a picture with `{"op":"format","at":"s256/o222","layout":"image_crop","layout_value":"12 5 10 5"}`. Use original left/top/right/bottom percentages or `none`. For `replace_picture`, see reference.
 
 - Slide `s256` or `#2` by position, shape `s256/o3`, title `s256/title` or `#2/title`.
 - `set_text` replaces all text of a shape, each line becomes a paragraph. `format` changes its look. `replace_text` keeps the formatting.
 - `set_frame` uses points from the top left corner, `rotation` is in degrees clockwise. The slide size is in `counts.size` from `inspect`.
-- New slides: `add_slide` with a `layout` from the outline, `duplicate`, `move_slide`, `delete`. New objects: `add_shape`, `add_table`, `add_image`, `add_media` for audio and video. The address of a new object comes back in `changes`.
-- Groups of slides (`transfer_slides`, `import_slides`), sections (`add_section`, `rename_section`, `move_section`, `delete_section`), custom shows (`add_custom_show`, `change_custom_show`, `delete_custom_show`, `set_show_options`) and masters (`add_layout`, `rename_layout`, `add_placeholder`): read [references/operations.md](references/operations.md) first. To restyle every slide, edit `layout3` or `master1` instead of each slide.
+- `add_slide` with `layout`, `duplicate`, `move_slide`, `delete`. `add_shape`, `add_table`, `add_image`, `add_media` for audio and video. Find addresses in `changes`.
+- Groups of slides (`transfer_slides`, `import_slides`), sections (`add_section`, `rename_section`, `move_section`, `delete_section`), custom shows (`add_custom_show`, `change_custom_show`, `delete_custom_show`, `set_show_options`) and masters (`add_layout`, `rename_layout`, `add_placeholder`): see [reference](references/operations.md). Edit `layout3` or `master1` for shared styles.
 - Look: `set_look` for fill, outline, shadow and shape, `set_shape_effects` for glow, reflection, soft edges, bevel and 3-D, `set_layer` for the order, `set_theme`, `set_layout`, `set_background`. Theme colors such as `accent1` follow the theme, `#RRGGBB` does not.
 - Table cell `s256/o4/r2c3`, row `s256/o4/r2`, column `s256/o4/c2`. `merge_cells` joins a rectangle of cells from `at` to `to`, `split_cell` undoes it. `set_notes` replaces the speaker notes.
 - Comments: `read` of a slide lists `comments` with addresses like `s256/c1`. `add_comment` (slide or shape), `reply_comment`, `resolve_comment`, also `set_text` and `delete`: see the operations file.

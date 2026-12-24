@@ -452,6 +452,42 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     },
     OperationInfo {
+        name: "replace_picture",
+        kinds: &[Writer, Slides],
+        about: Phrase::new(
+            "Заменяет встроенный рисунок, сохраняя рамку и описание.",
+            "Replaces an embedded picture, keeping the frame and description.",
+        ),
+        fields: &[
+            AT,
+            field(
+                "image",
+                FieldType::Text,
+                true,
+                "путь к PNG или JPEG в разрешённой папке",
+                "path to PNG or JPEG in an allowed folder",
+            ),
+            field(
+                "occurrence",
+                FieldType::Integer,
+                false,
+                "номер рисунка в абзаце от 1, только Writer",
+                "one-based picture index in the paragraph, Writer only",
+            ),
+            field(
+                "fit",
+                FieldType::PictureFit,
+                false,
+                "keep сохраняет обрезку, fit вписывает, fill заполняет рамку",
+                "keep retains crop, fit adds padding, fill crops to the frame",
+            ),
+        ],
+        example: Phrase::new(
+            r#"{"op":"replace_picture","at":"p1","occurrence":2,"image":"отчёт.png","fit":"fit"}"#,
+            r#"{"op":"replace_picture","at":"p1","occurrence":2,"image":"report.png","fit":"fit"}"#,
+        ),
+    },
+    OperationInfo {
         name: "insert_picture",
         kinds: &[Writer, Sheets],
         about: Phrase::new(

@@ -87,7 +87,9 @@ impl Engine {
                 continue;
             }
             let path = match edit {
-                Edit::InsertPicture { image, .. } | Edit::AddImage { image, .. } => image.clone(),
+                Edit::ReplacePicture { image, .. }
+                | Edit::InsertPicture { image, .. }
+                | Edit::AddImage { image, .. } => image.clone(),
                 Edit::SetAnnotation {
                     image: Some(image), ..
                 }
@@ -103,7 +105,8 @@ impl Engine {
                 let bytes = read(&path, self.settings.limits.max_file_bytes)?;
                 let revision = Fingerprint::of(&bytes);
                 match edit {
-                    Edit::InsertPicture { picture, .. }
+                    Edit::ReplacePicture { picture, .. }
+                    | Edit::InsertPicture { picture, .. }
                     | Edit::AddImage { picture, .. }
                     | Edit::SetAnnotation { picture, .. }
                     | Edit::SetContent { picture, .. } => *picture = Some(read_picture(bytes)?),

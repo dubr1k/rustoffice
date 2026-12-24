@@ -36,20 +36,20 @@ On `conflict` start again from step 1. If unsure whether a write finished, repea
 
 - Paragraphs `p5`, `p5:p9` include cells (`cell` in `read`). Recheck addresses after `insert_after` or `delete`.
 - `replace_text` keeps the formatting around it, `set_text` replaces it all. Several matches need `occurrence`.
-- `add_table` inserts `values` after paragraph `at`, in a cell as a nested table. `delete` removes `t1` and renumbers later tables.
+- `add_table` inserts `values` after `at`. `delete` on `t1` renumbers later tables.
 - Use `align_table_cells` with `at` set to `t1` or `t1/r1c1`, optional opposite cell `to`, `horizontal` and `vertical`.
-- `set_header_rows` repeats the first `rows` of `t1` on each page. `set_table_borders`: see the reference.
+- `set_header_rows` repeats the first `rows` of `t1` on each page. `set_table_borders`: see reference.
 - `insert_rows`, `delete_rows` (`t1/r2`, `t1/r2:r3`), `insert_columns`, `delete_columns` (`t1/c2`) insert before or remove lines. Append at last + 1. Take new addresses from `preview`.
 - `merge_cells` moves text from `at` to `to` (`t1/r1c1`, `t1/r2c2`) into the first cell. `split_cell` reverses it. Tables with nested tables or tracked structure are protected.
-- `format` with `layout` and `layout_value` sets page size, margins, columns, sections, spacing, tabs, simple headers, column and picture sizes. Pagination flags are `keep_next`, `keep_lines`, `page_break_before`, `widow_control`. See [operations.md](references/operations.md).
+- `format` with `layout` and `layout_value` sets page and object sizes, spacing, tabs and margins. Flags include `keep_next`, `keep_lines`, `page_break_before`, `widow_control`. See [operations.md](references/operations.md).
 - `format` changes characters (`bold`, `italic`, `underline`, `strike`, `size`, `font`, `color`), with `find` only that part. `align` and `list` change whole paragraphs. `set_list` sets the list kind, level and numbering.
-- `insert_picture` adds a PNG or JPEG `image` with `text`.
-- `insert_equation` adds `latex` after `find` or at the end of `at`. `set_equation` replaces a formula from `equations` in `read`, with `number` if there are several. Skip `read_only`.
-- `insert_chart`, `set_chart`, `insert_shape`, `set_shape`, `set_shape_effects`, `insert_control`, `set_control`, `fill_field`, `edit_band` (headers), `add_page_number`, `add_footnote`, `set_footnote`, `add_comment`, `reply_comment`, `resolve_comment`: see the reference.
-- `insert_contents`, `insert_caption`, `insert_reference`, `mark_index_entry`, `insert_index`, `set_source`, `insert_citation`, `insert_bibliography`, `insert_field`, `set_anchor`: see the reference. End with `update_fields`.
-- `merge` (a file per XLSX row), `compare` (two DOCX): see the reference.
+- `insert_picture` and `replace_picture` take a PNG or JPEG `image`. Set `text` on insert.
+- `insert_equation` uses `latex`, `find`, `at`. For `set_equation` check `equations` in `read`, `number` and `read_only`.
+- `insert_chart`, `set_chart`, `insert_shape`, `set_shape`, `set_shape_effects`, `insert_control`, `set_control`, `fill_field`, `edit_band` (headers), `add_page_number`, `add_footnote`, `set_footnote`, `add_comment`, `reply_comment`, `resolve_comment`: see reference.
+- `insert_contents`, `insert_caption`, `insert_reference`, `mark_index_entry`, `insert_index`, `set_source`, `insert_citation`, `insert_bibliography`, `insert_field`, `set_anchor`: see reference. End with `update_fields`.
+- `merge` (a file per XLSX row), `compare` (two DOCX): see reference.
 - `set_link` with `url` (https, http, mailto or `#bookmark`) links `find` or all of `at`. No `url` removes it.
-- `set_style` takes a style name. `add_style`, `edit_style`, `delete_style`, `number_headings`, `track_changes`, `resolve_revision`, `protect`, `unprotect`, `set_properties`, `remove_hidden`, `set_macro`, `rename_macro`, `delete_macro`: see the reference.
+- `set_style` takes a style name. `add_style`, `edit_style`, `delete_style`, `number_headings`, `track_changes`, `resolve_revision`, `protect`, `unprotect`, `set_properties`, `remove_hidden`, `set_macro`, `rename_macro`, `delete_macro`: see reference.
 
 ## Example
 

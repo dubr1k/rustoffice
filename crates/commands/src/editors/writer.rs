@@ -312,6 +312,7 @@ impl Surface for Document {
             return is_inside(self, scope, super::writer_shape::paragraph(at));
         }
         let (Edit::SetText { at, .. }
+        | Edit::ReplacePicture {at,..}
         | Edit::InsertPicture { at, .. }
         | Edit::InsertAfter { at, .. }
         | Edit::AddTable { at, .. }
@@ -424,6 +425,53 @@ impl Surface for Document {
                     let edit = document.replace_range(id, range, with);
                     edit.map_err(|e| message(&e))
                 })
+            }
+            Edit::ReplacePicture {
+                at,
+                image,
+                occurrence,
+                fit,
+                picture,
+            } => {
+                let id = single(scratch.model(), at)?;
+                let p = picture
+                    .as_ref()
+                    .ok_or_else(|| message(&EditError::UnsupportedPicture))?;
+                let doc = scratch.model();
+                let para = doc.paragraph(id).map_err(|e| message(&e))?;
+                let objects = para.content.objects();
+                let mut pictures = para
+                    .text()
+                    .match_indices(ro_writer::OBJECT)
+                    .zip(objects)
+                    .filter(|(_, o)| o.kind == ro_writer::ObjectKind::Image);
+                let found = match occurrence {
+                    Some(n) => n.checked_sub(1).and_then(|i| pictures.nth(i)),
+                    None => pictures.next().filter(|_| pictures.next().is_none()),
+                };
+                let ((offset, mark), obj) = found.ok_or_else(|| {
+                    CommandError::invalid(&Phrase::new(
+                        "Укажите номер рисунка в абзаце от единицы",
+                        "Specify the one-based picture index within the paragraph",
+                    ))
+                })?;
+                let selected = Selection::within(id, offset..offset + mark.len());
+                let before = obj.label.clone();
+                let edit = doc
+                    .replace_picture(
+                        &selected,
+                        p.data.clone(),
+                        ro_documents::stored_pixels(p),
+                        *fit,
+                    )
+                    .map_err(|e| message(&e))?;
+                scratch.commit(edit)?;
+                Ok(vec![Change {
+                    at: at.clone(),
+                    before,
+                    after: image.clone(),
+                    ..Change::default()
+                }])
             }
             Edit::InsertPicture {
                 at, picture, text, ..

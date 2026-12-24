@@ -118,9 +118,12 @@ pub fn plan(
         prepared,
         drafted: None,
         is_moved: false,
-        needs_snapshot: edits
-            .iter()
-            .any(|edit| matches!(edit, Edit::TransformRange { .. })),
+        needs_snapshot: edits.iter().any(|edit| {
+            matches!(
+                edit,
+                Edit::TransformRange { .. } | Edit::ReplacePicture { .. }
+            )
+        }),
     })
 }
 

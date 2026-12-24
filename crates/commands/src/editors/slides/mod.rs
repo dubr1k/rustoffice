@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use ro_documents::DocumentKind;
-use ro_i18n::Language;
+use ro_i18n::{Language, Phrase};
 use ro_slides::figures::FigureChange;
 use ro_slides::{
     Align, Bullet, Frame, Placeholder, Presentation, Shape, ShapeKind, Slide, TextPlace, TextSpan,
@@ -283,6 +283,7 @@ impl Surface for Presentation {
         match edit {
             Edit::SetText { at, .. }
             | Edit::Format(Formatting { at, .. })
+            | Edit::ReplacePicture { at, .. }
             | Edit::SetFrame { at, .. }
             | Edit::SetLook { at, .. }
             | Edit::SetShapeEffects(ShapeEffects { at, .. })
@@ -359,6 +360,47 @@ impl Surface for Presentation {
                 })
             }
             Edit::Format(formatting) => format(scratch, formatting, language),
+            Edit::ReplacePicture {
+                at,
+                image,
+                fit,
+                occurrence,
+                picture,
+            } => {
+                if occurrence.is_some() {
+                    return Err(CommandError::invalid(&Phrase::new(
+                        "На слайде укажите адрес фигуры без occurrence",
+                        "Use a shape address without occurrence on slides",
+                    )));
+                }
+                let p = picture.as_ref().ok_or_else(|| {
+                    CommandError::invalid(&Phrase::new("Рисунок не прочитан", "Picture not loaded"))
+                })?;
+                let (slide, id) = shape(scratch.model(), at)?;
+                let before = scratch
+                    .model()
+                    .shape(slide, id)
+                    .map_err(|e| message(&e))?
+                    .name
+                    .clone();
+                let edit = scratch
+                    .model()
+                    .replace_picture(
+                        slide,
+                        id,
+                        p.data.clone(),
+                        ro_documents::stored_pixels(p),
+                        *fit,
+                    )
+                    .map_err(|e| message(&e))?;
+                scratch.commit(edit)?;
+                Ok(vec![Change {
+                    at: at.clone(),
+                    before,
+                    after: image.clone(),
+                    ..Change::default()
+                }])
+            }
             Edit::SetFrame {
                 at,
                 x,

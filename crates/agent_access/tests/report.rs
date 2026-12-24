@@ -647,6 +647,29 @@ fn writer_picture_respects_access_and_request_key() {
 }
 
 #[test]
+fn picture_replacement_requires_access_and_an_unambiguous_target() {
+    let kit = Kit::new("picture-replacement");
+    let path = kit.path("in/chart.png");
+    fs::write(&path, ro_fixtures::PICTURE).unwrap();
+    let mut request = json!({
+        "path":kit.path("in/Отчёт.docx"),"revision":revision(&kit,"in/Отчёт.docx"),
+        "output":kit.path("out/Замена.docx"),"key":"замена",
+        "edits":[{"op":"insert_picture","at":"p2","image":path,"text":"A"},
+            {"op":"insert_picture","at":"p2","image":path,"text":"B"},
+            {"op":"replace_picture","at":"p2","image":"../state/no.png","fit":"fill"}]});
+    assert_eq!(
+        kit.run("preview", request.clone()).unwrap_err().code,
+        ErrorCode::AccessDenied
+    );
+    request["edits"][2]["image"] = json!(path);
+    assert!(kit.run("preview", request.clone()).is_err());
+    request["edits"][2]["occurrence"] = json!(2);
+    kit.run("preview", request.clone()).unwrap();
+    assert!(snapshot(&kit, "out").is_empty());
+    assert_eq!(kit.run("apply", request).unwrap()["repeated"], false);
+}
+
+#[test]
 fn mail_merge_makes_a_document_per_row() {
     let kit = Kit::new("merge");
     let create = |kind: &str, file: &str, edits: Value| {

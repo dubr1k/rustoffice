@@ -1073,6 +1073,17 @@ pub enum Edit {
         #[serde(skip)]
         picture: Option<ro_pdf::Picture>,
     },
+    /// Меняет файл внутри существующей рамки, сохраняя описание рисунка.
+    ReplacePicture {
+        at: String,
+        image: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        occurrence: Option<usize>,
+        #[serde(default)]
+        fit: ro_writer::shapes::PictureFit,
+        #[serde(skip)]
+        picture: Option<ro_pdf::Picture>,
+    },
     /// Переносит рисунок листа, меняет его размер и описание.
     SetPicture {
         at: String,
@@ -1370,6 +1381,7 @@ impl Edit {
             Self::AddBookmark { .. } => "add_bookmark",
             Self::SetBookmark { .. } => "set_bookmark",
             Self::MoveBookmark { .. } => "move_bookmark",
+            Self::ReplacePicture { .. } => "replace_picture",
             Self::InsertPicture { .. } => "insert_picture",
             Self::SetPicture { .. } => "set_picture",
             Self::InsertShape(_) => "insert_shape",

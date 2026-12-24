@@ -114,3 +114,7 @@ Details for `format`. Field lists come from `capabilities` with `kind` set to `w
 - `folder` does one job for every document of a folder: `match` picks names such as `*.docx`, `edits` or an export format say what to do, `output` is the folder for the new files. Without them it only lists the files.
 - `new` also takes a template name from `templates` in `capabilities`, such as `writer/report`.
 - `tabs` lists documents the user has opened to you in the RustOffice window, unsaved changes included. Use their `path`, such as `tab:7`, in `inspect`, `read`, `search`, `snapshot` and `preview`. Edit them with `propose`: `path`, `revision`, `edits`, `key` and a short `note` for the user, who decides. On `waiting` repeat the same request, on `outdated` start from `inspect`, on `rejected` ask the user what to change.
+
+## Replace a picture
+
+Use `{"op":"replace_picture","at":"p1","occurrence":2,"image":"report.png","fit":"fit"}` with an allowed PNG or JPEG. Specify one-based occurrence when a paragraph has several pictures. Choose `keep` for the previous crop, `fit` for the entire picture or `fill` for a centered crop. Preview and check the copy.
