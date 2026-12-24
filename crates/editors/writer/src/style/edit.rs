@@ -630,6 +630,8 @@ fn absorbed(paragraph: &Paragraph, look: &StyleLook) -> Result<Vec<Operation>, E
         alignment: rest(own.alignment, known.alignment),
         space_before: rest(own.space_before, known.space_before),
         space_after: rest(own.space_after, known.space_after),
+        auto_before: rest(own.auto_before, known.auto_before),
+        auto_after: rest(own.auto_after, known.auto_after),
         indent_start: rest(own.indent_start, known.indent_start),
         tabs: match own.tabs == known.tabs {
             true => Vec::new(),

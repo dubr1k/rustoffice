@@ -1288,3 +1288,32 @@ fn picture_correction_roundtrip_and_reset_keep_png() {
         };
     }
 }
+
+#[test]
+fn automatic_spacing_is_independent_on_each_side_and_can_be_reset() {
+    use ro_writer::LayoutEdit as E;
+    let mut file = open(
+        r#"<w:p><w:pPr><w:spacing w:before="300" w:beforeAutospacing="on" w:after="40" w:afterAutospacing="off" w:line="240" x:extra="ok"/></w:pPr><w:r><w:t>Один</w:t></w:r></w:p>"#,
+    );
+    let s = file.select("Один");
+    let own = &file.session.model().paragraphs()[0].format;
+    assert_eq!((own.auto_before, own.auto_after), (Some(true), Some(false)));
+    file.commit(|d| d.layout_edit(&s, &E::Before(0)));
+    let (xml, doc) = file.save();
+    assert!(xml.contains(r#"w:beforeAutospacing="0""#));
+    assert!(xml.contains(r#"w:afterAutospacing="off""#));
+    let own = &doc.paragraphs()[0].format;
+    assert_eq!((own.space_before, own.auto_before), (Some(0), Some(false)));
+    assert!(file.session.undo());
+    assert_eq!(file.save().0, file.source());
+    assert!(file.session.redo());
+    file.commit(|d| d.layout_edit(&s, &E::AutoAfter));
+    file.commit(|d| d.layout_edit(&s, &E::InheritBefore));
+    let (xml, doc) = file.save();
+    assert!(!xml.contains("w:before"));
+    assert!(xml.contains(r#"w:line="240""#));
+    assert!(xml.contains(r#"x:extra="ok""#));
+    let own = &doc.paragraphs()[0].format;
+    assert_eq!((own.auto_before, own.space_before), (None, None));
+    assert_eq!((own.auto_after, own.space_after), (Some(true), None));
+}

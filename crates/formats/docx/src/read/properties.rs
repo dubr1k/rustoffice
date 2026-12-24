@@ -229,6 +229,11 @@ pub(crate) fn paragraph_format(tree: &XmlTree, node: Option<NodeId>) -> Paragrap
     let spacing = tree.child(node, ns::WORD, "spacing");
     let indent = tree.child(node, ns::WORD, "ind");
     let of = |element: Option<NodeId>, name| element.and_then(|node| length(tree, node, name));
+    let auto = |name| match attribute(tree, spacing?, name)?.as_str() {
+        "on" | "1" | "true" => Some(true),
+        "off" | "0" | "false" => Some(false),
+        _ => None,
+    };
     let line = of(spacing, "line");
     let rule = spacing.and_then(|node| attribute(tree, node, "lineRule"));
     ParagraphFormat {
@@ -237,6 +242,8 @@ pub(crate) fn paragraph_format(tree: &XmlTree, node: Option<NodeId>) -> Paragrap
         custom_tabs,
         space_before: of(spacing, "before"),
         space_after: of(spacing, "after"),
+        auto_before: auto("beforeAutospacing"),
+        auto_after: auto("afterAutospacing"),
         indent_start: of(indent, "start").or_else(|| of(indent, "left")),
         indent_end: of(indent, "end").or_else(|| of(indent, "right")),
         indent_first: of(indent, "hanging")

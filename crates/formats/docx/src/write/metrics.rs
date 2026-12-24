@@ -62,10 +62,12 @@ impl Properties<'_> {
     ) {
         let child = |name| node.and_then(|n| tree.child(n, ns::WORD, name));
         let mut spacing = Vec::new();
-        for (old, new, key, lines, auto) in [
+        for (old, new, was_auto, is_auto, key, lines, auto) in [
             (
                 a.space_before,
                 b.space_before,
+                a.auto_before,
+                b.auto_before,
                 "before",
                 "beforeLines",
                 "beforeAutospacing",
@@ -73,16 +75,18 @@ impl Properties<'_> {
             (
                 a.space_after,
                 b.space_after,
+                a.auto_after,
+                b.auto_after,
                 "after",
                 "afterLines",
                 "afterAutospacing",
             ),
         ] {
-            if old != new {
+            if old != new || was_auto != is_auto {
                 spacing.extend([
                     (key, new.map(|n| n.to_string())),
                     (lines, None),
-                    (auto, None),
+                    (auto, is_auto.map(|flag| u8::from(flag).to_string())),
                 ]);
             }
         }

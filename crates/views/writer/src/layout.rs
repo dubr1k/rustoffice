@@ -282,21 +282,48 @@ pub(crate) fn row_heights(galley: &Galley) -> Vec<f32> {
 
 /// Интервалы до и после абзаца. Между соседями одного стиля их может не быть.
 pub(crate) fn gaps(shaper: &Shaper<'_>, index: usize) -> (f32, f32) {
-    let paragraphs = shaper.document.paragraphs();
+    let (before, after) = paragraph_gaps(shaper.document, index);
+    (twips(before, shaper.scale), twips(after, shaper.scale))
+}
+
+fn paragraph_gaps(document: &ro_writer::Document, index: usize) -> (i32, i32) {
+    // Исходная оценка для обычного текста та же, что у manuscript-docx.
+    // Реальные координаты ещё предстоит сверить с Word на одинаковых шрифтах.
+    const AUTO: i32 = 280;
+    let paragraphs = document.paragraphs();
     let own = &paragraphs[index];
-    let format = shaper.document.paragraph_format(own);
-    let is_tight = |other: Option<usize>| {
-        let other = other.and_then(|other| paragraphs.get(other));
-        format.contextual == Some(true)
-            && other.is_some_and(|other| other.style == own.style && other.place == own.place)
-    };
-    let space = |value: Option<i32>, is_tight| match is_tight {
-        true => 0.0,
-        false => twips(value.unwrap_or(0).max(0), shaper.scale),
+    let format = document.paragraph_format(own);
+    let space = |value: Option<i32>, auto: Option<bool>, neighbor: Option<usize>| {
+        let other = neighbor
+            .and_then(|n| paragraphs.get(n))
+            .filter(|other| other.place == own.place);
+        if format.contextual == Some(true) && other.is_some_and(|p| p.style == own.style) {
+            return 0;
+        }
+        if auto != Some(true) {
+            return value.unwrap_or(0).max(0);
+        }
+        // Снаружи ячейки остаются её собственные поля. Внутри одного
+        // списка убираем только автоматическую сторону промежутка.
+        if (other.is_none() && matches!(own.place, Place::Cell { .. }))
+            || own
+                .list
+                .as_ref()
+                .zip(other.and_then(|p| p.list.as_ref()))
+                .is_some_and(|(a, b)| a.list == b.list)
+        {
+            0
+        } else {
+            AUTO
+        }
     };
     (
-        space(format.space_before, is_tight(index.checked_sub(1))),
-        space(format.space_after, is_tight(Some(index + 1))),
+        space(
+            format.space_before,
+            format.auto_before,
+            index.checked_sub(1),
+        ),
+        space(format.space_after, format.auto_after, Some(index + 1)),
     )
 }
 
@@ -791,6 +818,78 @@ mod tests {
                 (2, 0..6, 15.0)
             ]
         );
+    }
+
+    #[test]
+    fn auto_gaps_collapse_across_rows_and_stay_inside_the_cell_and_list() {
+        let mut a = Paragraph::new(ParagraphId(1), "А\nБ");
+        let mut b = Paragraph::new(ParagraphId(2), "В");
+        for p in [&mut a, &mut b] {
+            p.format.auto_before = Some(true);
+            p.format.auto_after = Some(true);
+            p.format.space_after = Some(900);
+            p.format.line = Some(LineSpacing::Exact(360));
+        }
+        let doc = Document::from_paragraphs(vec![a.clone(), b.clone()]);
+        let mut stage = ro_stage::Stage::new(800.0, 600.0);
+        let mut kit = ro_view_kit::Kit::new(ro_i18n::Language::Russian);
+        let mut layout = Layout::default();
+        stage.frame(vec![], |ui| {
+            layout.update(&mut Shaper {
+                ctx: ui.ctx(),
+                fonts: &mut kit.fonts,
+                document: &doc,
+                scale: 1.0,
+            })
+        });
+        let first = &layout.placed[0].pieces[0];
+        let second = &layout.placed[1].pieces[0];
+        assert_eq!(first.rows, 0..2);
+        assert_eq!(second.y - first.y, 36.0 + 14.0);
+        b.format.page_break_before = Some(true);
+        let broken = Document::from_paragraphs(vec![a.clone(), b.clone()]);
+        let mut pages = Layout::default();
+        stage.frame(vec![], |ui| {
+            pages.update(&mut Shaper {
+                ctx: ui.ctx(),
+                fonts: &mut kit.fonts,
+                document: &broken,
+                scale: 1.0,
+            })
+        });
+        assert_eq!(pages.placed[1].pieces[0].page, 1);
+        b.format.page_break_before = None;
+        for p in [&mut a, &mut b] {
+            p.place = Place::Cell {
+                table: 0,
+                row: 0,
+                column: 0,
+            };
+        }
+        let cell = Document::from_paragraphs(vec![a.clone(), b.clone()]);
+        assert_eq!(paragraph_gaps(&cell, 0), (0, 280));
+        assert_eq!(paragraph_gaps(&cell, 1), (280, 0));
+        for p in [&mut a, &mut b] {
+            p.list = Some(ro_writer::ListMark {
+                list: "4".into(),
+                level: 0,
+                label: String::new(),
+                number: 1,
+            });
+        }
+        let list = Document::from_paragraphs(vec![a.clone(), b.clone()]);
+        assert_eq!(paragraph_gaps(&list, 0), (0, 0));
+        assert_eq!(paragraph_gaps(&list, 1), (0, 0));
+        b.place = Place::Cell {
+            table: 0,
+            row: 0,
+            column: 1,
+        };
+        b.format.auto_before = Some(false);
+        b.format.space_before = Some(80);
+        let separate = Document::from_paragraphs(vec![a, b]);
+        assert_eq!(paragraph_gaps(&separate, 0), (0, 0));
+        assert_eq!(paragraph_gaps(&separate, 1), (80, 0));
     }
 
     #[test]

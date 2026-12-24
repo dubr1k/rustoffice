@@ -49,6 +49,8 @@ impl Document {
             if vertical == CellAlign::Center
                 && p.format.space_before.is_none()
                 && p.format.space_after.is_none()
+                && p.format.auto_before.is_none()
+                && p.format.auto_after.is_none()
                 && (i == 0 || paragraphs[i - 1].place != p.place)
                 && paragraphs
                     .get(i + 1)
@@ -57,7 +59,9 @@ impl Document {
                 let inherited = self.paragraph_format(p);
                 let before = inherited.space_before.unwrap_or(0);
                 let after = inherited.space_after.unwrap_or(0);
-                if before != after
+                if inherited.auto_before != Some(true)
+                    && inherited.auto_after != Some(true)
+                    && before != after
                     && before >= 0
                     && after >= 0
                     && let Some(total) = before.checked_add(after)

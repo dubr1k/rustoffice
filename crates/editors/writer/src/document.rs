@@ -297,18 +297,33 @@ impl Document {
                 base.alignment,
                 look.alignment,
             ]);
-            format.space_before = pick([
-                direct.space_before,
-                format.space_before,
-                base.space_before,
-                look.space_before,
-            ]);
-            format.space_after = pick([
-                direct.space_after,
-                format.space_after,
-                base.space_after,
-                look.space_after,
-            ]);
+            // Число и режим выбираем вместе. Например, нулевой интервал
+            // в ячейке перекрывает «авто» из общих умолчаний документа.
+            let spacing = |direct: (Option<i32>, Option<bool>),
+                           own: (Option<i32>, Option<bool>),
+                           base: (Option<i32>, Option<bool>),
+                           cell: (Option<i32>, Option<bool>)| {
+                if direct == (None, None)
+                    && (own == base || own == (None, None))
+                    && cell != (None, None)
+                {
+                    (cell.0.or(base.0), cell.1.or(cell.0.map(|_| false)))
+                } else {
+                    own
+                }
+            };
+            (format.space_before, format.auto_before) = spacing(
+                (direct.space_before, direct.auto_before),
+                (format.space_before, format.auto_before),
+                (base.space_before, base.auto_before),
+                (look.space_before, look.auto_before),
+            );
+            (format.space_after, format.auto_after) = spacing(
+                (direct.space_after, direct.auto_after),
+                (format.space_after, format.auto_after),
+                (base.space_after, base.auto_after),
+                (look.space_after, look.auto_after),
+            );
             format.line = pick([direct.line, format.line, base.line, look.line]);
         }
         format

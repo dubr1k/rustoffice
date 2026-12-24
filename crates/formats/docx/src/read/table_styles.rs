@@ -140,6 +140,8 @@ fn letters(tree: &XmlTree, node: NodeId) -> CellLook {
         alignment: paragraph.alignment,
         space_before: paragraph.space_before,
         space_after: paragraph.space_after,
+        auto_before: paragraph.auto_before,
+        auto_after: paragraph.auto_after,
         line: paragraph.line,
     }
 }

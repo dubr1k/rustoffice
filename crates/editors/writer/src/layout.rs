@@ -33,6 +33,10 @@ pub enum LayoutEdit {
     TurnImage(i32),
     Before(i32),
     After(i32),
+    AutoBefore,
+    AutoAfter,
+    InheritBefore,
+    InheritAfter,
     Left(i32),
     Right(i32),
     First(i32),
@@ -99,6 +103,16 @@ impl crate::ParagraphFormat {
     pub(crate) fn space(&mut self, change: &LayoutEdit) -> Result<bool, EditError> {
         use LayoutEdit::{After, Before, First, Left, Line, Right};
         let (value, least, slot) = match *change {
+            LayoutEdit::AutoBefore | LayoutEdit::InheritBefore => {
+                self.auto_before = matches!(change, LayoutEdit::AutoBefore).then_some(true);
+                self.space_before = None;
+                return Ok(true);
+            }
+            LayoutEdit::AutoAfter | LayoutEdit::InheritAfter => {
+                self.auto_after = matches!(change, LayoutEdit::AutoAfter).then_some(true);
+                self.space_after = None;
+                return Ok(true);
+            }
             Before(n) => (n, 0, &mut self.space_before),
             After(n) => (n, 0, &mut self.space_after),
             Left(n) => (n, -31680, &mut self.indent_start),
@@ -119,6 +133,11 @@ impl crate::ParagraphFormat {
             return Err(invalid());
         }
         *slot = Some(value);
+        match change {
+            Before(_) => self.auto_before = Some(false),
+            After(_) => self.auto_after = Some(false),
+            _ => {}
+        }
         Ok(true)
     }
 }

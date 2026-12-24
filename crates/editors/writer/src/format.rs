@@ -150,6 +150,12 @@ pub struct ParagraphFormat {
     pub alignment: Option<Alignment>,
     pub space_before: Option<i32>,
     pub space_after: Option<i32>,
+    /// Без флага и числа сторона наследуется. Явное число, включая ноль,
+    /// отключает «авто». DOCX может содержать и флаг, и запасное число.
+    #[serde(default)]
+    pub auto_before: Option<bool>,
+    #[serde(default)]
+    pub auto_after: Option<bool>,
     pub indent_start: Option<i32>,
     /// Собственные позиции табуляции, в том числе отмены позиций стиля.
     pub tabs: Vec<crate::TabStop>,
@@ -176,6 +182,14 @@ impl ParagraphFormat {
             alignment: self.alignment.or(base.alignment),
             space_before: self.space_before.or(base.space_before),
             space_after: self.space_after.or(base.space_after),
+            auto_before: self
+                .auto_before
+                .or(self.space_before.map(|_| false))
+                .or(base.auto_before),
+            auto_after: self
+                .auto_after
+                .or(self.space_after.map(|_| false))
+                .or(base.auto_after),
             indent_start: self.indent_start.or(base.indent_start),
             tabs: crate::tabs::merge(&self.tabs, &base.tabs),
             custom_tabs: self.custom_tabs || base.custom_tabs,
@@ -191,4 +205,30 @@ impl ParagraphFormat {
             contextual: self.contextual.or(base.contextual),
         }
     }
+}
+
+#[test]
+fn spacing_overrides_each_side_independently() {
+    let base = ParagraphFormat {
+        auto_before: Some(true),
+        auto_after: Some(true),
+        space_after: Some(90),
+        ..Default::default()
+    };
+    let child = ParagraphFormat {
+        space_before: Some(0),
+        ..Default::default()
+    };
+    let look = child.over(&base);
+    assert_eq!(
+        (look.space_before, look.auto_before),
+        (Some(0), Some(false))
+    );
+    assert_eq!(look.auto_after, Some(true));
+    let own = ParagraphFormat {
+        auto_after: Some(false),
+        ..Default::default()
+    };
+    let look = own.over(&look);
+    assert_eq!((look.space_after, look.auto_after), (Some(90), Some(false)));
 }

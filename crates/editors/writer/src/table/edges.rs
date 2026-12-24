@@ -62,6 +62,12 @@ pub struct CellLook {
     pub alignment: Option<Alignment>,
     pub space_before: Option<i32>,
     pub space_after: Option<i32>,
+    /// Без флага и числа сторона наследуется. Явное число, включая ноль,
+    /// отключает «авто». DOCX может содержать и флаг, и запасное число.
+    #[serde(default)]
+    pub auto_before: Option<bool>,
+    #[serde(default)]
+    pub auto_after: Option<bool>,
     pub line: Option<LineSpacing>,
 }
 
@@ -75,6 +81,14 @@ impl CellLook {
             alignment: self.alignment.or(base.alignment),
             space_before: self.space_before.or(base.space_before),
             space_after: self.space_after.or(base.space_after),
+            auto_before: self
+                .auto_before
+                .or(self.space_before.map(|_| false))
+                .or(base.auto_before),
+            auto_after: self
+                .auto_after
+                .or(self.space_after.map(|_| false))
+                .or(base.auto_after),
             line: self.line.or(base.line),
         }
     }
