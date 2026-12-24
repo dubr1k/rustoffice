@@ -1,4 +1,4 @@
-//! Фирменный знак Ink. Каждую версию распаковываем один раз на контекст окна.
+//! Встроенные логотипы RustOffice и агентов. Каждую версию распаковываем один раз на контекст окна.
 use egui::{ColorImage, Id, Image, TextureHandle, TextureOptions, Ui};
 
 fn artwork(full: bool, dark: bool) -> &'static [u8] {
@@ -10,23 +10,21 @@ fn artwork(full: bool, dark: bool) -> &'static [u8] {
     }
 }
 
-fn texture(ui: &Ui, full: bool, dark: bool) -> Option<TextureHandle> {
-    let key = Id::unique(("rustoffice-ink", full, dark));
+pub(crate) fn texture(ui: &Ui, key: Id, name: &str, bytes: &[u8]) -> Option<TextureHandle> {
     if let Some(texture) = ui.data(|data| data.get_temp::<TextureHandle>(key)) {
         return Some(texture);
     }
-    let png = eframe::icon_data::from_png_bytes(artwork(full, dark)).ok()?;
+    let png = eframe::icon_data::from_png_bytes(bytes).ok()?;
     let pixels =
         ColorImage::from_rgba_unmultiplied([png.width as usize, png.height as usize], &png.rgba);
-    let texture = ui
-        .ctx()
-        .load_texture("RustOffice Ink", pixels, TextureOptions::LINEAR);
+    let texture = ui.ctx().load_texture(name, pixels, TextureOptions::LINEAR);
     ui.data_mut(|data| data.insert_temp(key, texture.clone()));
     Some(texture)
 }
 
 pub fn show(ui: &mut Ui, full: bool, dark: bool) {
-    let Some(texture) = texture(ui, full, dark) else {
+    let key = Id::unique(("rustoffice-ink", full, dark));
+    let Some(texture) = texture(ui, key, "RustOffice Ink", artwork(full, dark)) else {
         if full {
             ui.heading("RustOffice");
         }

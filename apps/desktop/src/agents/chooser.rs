@@ -1,6 +1,6 @@
 //! Выбор установленного агента и явный запуск для одной вкладки.
 use super::{activity::Activity, run::Connection};
-use egui::{Align2, Color32, FontId, Popup, Response, RichText, Sense, Ui, vec2};
+use egui::{Align2, FontId, Popup, Response, RichText, Sense, Ui, vec2};
 use ro_host::harness::{self, Harness};
 use ro_view_kit::{Icon, Kit};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -110,8 +110,8 @@ impl Chooser {
         );
         let Some(activity) = activity else {
             ui.label(l.pick(
-                "Для запуска откройте агенту доступ к этой вкладке.",
-                "Share this tab to launch an agent.",
+                "Доступ выключен. Можно выбрать агента и скопировать настройки MCP. Для запуска разрешите доступ к вкладке.",
+                "Access is off. You can select an agent and copy MCP settings. Share this tab to launch an agent.",
             ));
             return;
         };
@@ -203,7 +203,7 @@ impl Chooser {
     }
 }
 
-/// Цветной знак различим и без цвета, в том числе в списке выбора.
+/// Выбранный агент и пункты меню используют одну разметку.
 fn row(ui: &mut Ui, agent: &Harness, menu: bool, selected: bool) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::click());
     r.widget_info(|| {
@@ -220,39 +220,7 @@ fn row(ui: &mut Ui, agent: &Harness, menu: bool, selected: bool) -> Response {
             egui::StrokeKind::Inside,
         );
     }
-    let (glyph, rgb) = match agent.id {
-        "codex" => (">_", 0x186c64),
-        "claude" => ("", 0xb54b23),
-        "pi" => ("π", 0x6340b2),
-        "omp" => ("Ω", 0x2559b1),
-        "hermes" => ("H", 0x98601c),
-        "openclaw" => ("OC", 0xc13e46),
-        "opencode" => ("[]", 0x344356),
-        "mimo" => ("Mi", 0x116caa),
-        "pi-bolt" => ("π+", 0x9b491d),
-        "agy" => ("Λ", 0x435bdd),
-        "dsh" => ("DS", 0x1d63bb),
-        _ => (&agent.name[..1], 0x526479),
-    };
-    let center = rect.left_center() + vec2(20., 0.);
-    p.rect_filled(
-        egui::Rect::from_center_size(center, vec2(27., 27.)),
-        7.,
-        Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8),
-    );
-    if agent.id == "claude" {
-        for i in 0..12 {
-            let v = egui::Vec2::angled(i as f32 * std::f32::consts::TAU / 12.);
-            p.line_segment([center + v * 1.5, center + v * 9.5], (2., Color32::WHITE));
-        }
-    }
-    p.text(
-        center,
-        Align2::CENTER_CENTER,
-        glyph,
-        FontId::proportional(if glyph.chars().count() > 1 { 13. } else { 17. }),
-        Color32::WHITE,
-    );
+    super::icons::paint(ui, agent.id, rect.left_center() + vec2(20., 0.));
     p.text(
         rect.left_center() + vec2(42., 0.),
         Align2::LEFT_CENTER,

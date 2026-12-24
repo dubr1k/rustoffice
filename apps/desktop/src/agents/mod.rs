@@ -6,6 +6,7 @@
 
 mod activity;
 mod chooser;
+mod icons;
 mod link;
 mod review;
 mod run;
