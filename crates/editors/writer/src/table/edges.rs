@@ -130,7 +130,7 @@ pub struct StyleParts {
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TableEdges {
     /// Изменения в координатах текущей сетки, независимо от исходного образца.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default)]
     pub vertical: BTreeMap<u32, BTreeMap<u32, CellAlign>>,
     /// Прямые границы таблицы, в том числе неполный набор.
     pub own: Edges,

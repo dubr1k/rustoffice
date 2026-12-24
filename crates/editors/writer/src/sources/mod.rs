@@ -160,7 +160,7 @@ impl SourceStyle {
 pub struct Sources {
     /// `None` — в файле стиль не назван, решает язык документа.
     pub style: Option<SourceStyle>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default)]
     pub cited_only: bool,
     pub items: Vec<Source>,
 }

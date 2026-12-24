@@ -150,12 +150,6 @@ pub struct ParagraphFormat {
     pub alignment: Option<Alignment>,
     pub space_before: Option<i32>,
     pub space_after: Option<i32>,
-    /// Без флага и числа сторона наследуется. Явное число, включая ноль,
-    /// отключает «авто». DOCX может содержать и флаг, и запасное число.
-    #[serde(default)]
-    pub auto_before: Option<bool>,
-    #[serde(default)]
-    pub auto_after: Option<bool>,
     pub indent_start: Option<i32>,
     /// Собственные позиции табуляции, в том числе отмены позиций стиля.
     pub tabs: Vec<crate::TabStop>,
@@ -172,6 +166,12 @@ pub struct ParagraphFormat {
     pub edges: Option<ParagraphEdges>,
     /// Между соседними абзацами одного стиля интервалов нет.
     pub contextual: Option<bool>,
+    /// Без флага и числа сторона наследуется. Явное число, включая ноль,
+    /// отключает «авто». DOCX может содержать и флаг, и запасное число.
+    #[serde(default)]
+    pub auto_before: Option<bool>,
+    #[serde(default)]
+    pub auto_after: Option<bool>,
 }
 
 impl ParagraphFormat {

@@ -248,12 +248,12 @@ pub struct TextRun {
     pub locked: bool,
     /// Поле с номером слайда. Обновляется при перестановке.
     pub is_number: bool,
+    /// Переход по щелчку во время показа.
+    pub link: Option<Link>,
     /// Обновляемая дата или время PowerPoint, индекс от 0 до 12.
     /// Обычная надпись с датой остаётся текстом.
     #[serde(default)]
     pub date_format: Option<u8>,
-    /// Переход по щелчку во время показа.
-    pub link: Option<Link>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]

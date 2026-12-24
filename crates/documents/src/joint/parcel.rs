@@ -65,3 +65,37 @@ pub(super) fn unpack<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
     input.set_max_depth(MAX_DEPTH);
     T::deserialize(&mut input).ok()
 }
+
+#[test]
+fn writer_citation_and_empty_optional_fields_roundtrip() {
+    use ro_writer::{Note, NoteKind, ParagraphFormat, Sources, TableEdges};
+    for citation in [None, Some("CITATION ref".to_owned())] {
+        let note = Note {
+            id: "1".into(),
+            kind: NoteKind::Footnote,
+            text: "2026".into(),
+            citation,
+            citation_frame: None,
+            protected_citations: Vec::new(),
+            is_protected: true,
+        };
+        assert_eq!(unpack::<Note>(&pack(&note).unwrap()), Some(note));
+    }
+    for cited_only in [false, true] {
+        let sources = Sources {
+            cited_only,
+            ..Default::default()
+        };
+        assert_eq!(unpack::<Sources>(&pack(&sources).unwrap()), Some(sources));
+    }
+    let format = ParagraphFormat {
+        auto_after: Some(true),
+        ..Default::default()
+    };
+    assert_eq!(
+        unpack::<ParagraphFormat>(&pack(&format).unwrap()),
+        Some(format)
+    );
+    let edges = TableEdges::default();
+    assert_eq!(unpack::<TableEdges>(&pack(&edges).unwrap()), Some(edges));
+}
