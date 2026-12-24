@@ -81,7 +81,7 @@ impl Palette {
             .find_map(|child| self.color(tree, child))
     }
 
-    fn color(&self, tree: &XmlTree, node: NodeId) -> Option<[u8; 3]> {
+    pub(crate) fn color(&self, tree: &XmlTree, node: NodeId) -> Option<[u8; 3]> {
         let value = tree.attribute(node, "val");
         let base = match tree.local_name(node) {
             "srgbClr" => parse_hex(&value?)?,
@@ -90,11 +90,19 @@ impl Palette {
             "prstClr" => preset(&value?)?,
             _ => return None,
         };
-        Some(tree.elements(node).fold(base, |color, change| {
+        Some(Self::adjust(tree, node, base))
+    }
+
+    pub(crate) fn adjust(tree: &XmlTree, node: NodeId, base: [u8; 3]) -> [u8; 3] {
+        tree.elements(node).fold(base, |color, change| {
             let amount = tree
                 .attribute(change, "val")
-                .and_then(|value| value.trim_end_matches('%').parse::<f64>().ok())
-                .map_or(1.0, |value| value / 100_000.0);
+                .and_then(|value| match value.strip_suffix('%') {
+                    Some(v) => v.parse::<f64>().ok().map(|n| n / 100.),
+                    None => value.parse::<f64>().ok().map(|n| n / 100000.),
+                })
+                .filter(|n| n.is_finite())
+                .unwrap_or(1.0);
             match tree.local_name(change) {
                 "lumMod" => with_light(color, |light| light * amount),
                 "lumOff" => with_light(color, |light| light + amount),
@@ -104,7 +112,7 @@ impl Palette {
                 }
                 _ => color,
             }
-        }))
+        })
     }
 }
 

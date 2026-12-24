@@ -165,6 +165,8 @@ impl Workbook {
                 let known = std::mem::take(&mut own.chart.series);
                 let mut series = self.chart_series(*sheet, *range, *by, own.chart.kind)?;
                 for (new, old) in series.iter_mut().zip(known) {
+                    // Номер цвета в исходном файле не обязан совпадать с порядком ряда.
+                    new.accent = old.accent;
                     new.color = old.color;
                     new.colors = old.colors;
                     new.labels = old.labels;

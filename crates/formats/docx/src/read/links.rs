@@ -28,8 +28,11 @@ impl Links {
             // Нечитаемая диаграмма остаётся защищённым объектом.
             let look = package.xml(&known.target).ok();
             let look = look.and_then(|tree| chart::read(&tree, &palette));
-            if let Some(look) = look {
+            if let Some(mut look) = look {
                 let source = sources.get(&known.target);
+                if let Some(source) = source.as_deref() {
+                    chart::apply_appearance(&mut look, source, &palette, package.limits());
+                }
                 charts.insert(known.id.clone(), EmbeddedChart { look, source });
             }
         }

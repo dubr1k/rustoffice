@@ -136,11 +136,25 @@ pub(crate) fn read(package: &Package, main: &str) -> Result<Opened, PptxError> {
 
 /// Данные диаграмм слайдов, а за ними — макетов и образцов.
 fn attach_charts(package: &Package, deck: &mut Presentation) {
+    // Получаем карту цветов до изменения макетов и образцов.
+    let themes: Vec<_> = deck
+        .slides
+        .iter()
+        .chain(deck.layouts.iter().map(|layout| &layout.page))
+        .chain(deck.masters.iter().map(|master| &master.page))
+        .map(|page| {
+            let theme = deck.theme(page);
+            (theme.colors, theme.map)
+        })
+        .collect();
     let layouts = Arc::make_mut(&mut deck.layouts);
     let mut masters: Vec<_> = deck.masters.iter_mut().map(Arc::make_mut).collect();
     let pages = layouts.iter_mut().map(|layout| &mut layout.page);
     let own = masters.iter_mut().map(|master| &mut master.page);
-    crate::chart::attach(package, deck.slides.iter_mut().chain(pages).chain(own));
+    crate::chart::attach(
+        package,
+        deck.slides.iter_mut().chain(pages).chain(own).zip(themes),
+    );
     layouts.iter_mut().for_each(|layout| layout.settle());
     masters.iter_mut().for_each(|master| master.settle());
 }

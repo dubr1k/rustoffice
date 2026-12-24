@@ -128,3 +128,44 @@ mod tests {
         assert_eq!(rows.series[1].values.points, [Some(7.), Some(42.)]);
     }
 }
+
+#[cfg(test)]
+#[test]
+fn adding_a_workbook_keeps_color_relationship_and_appearance() {
+    use ro_charts::{ChartAppearance, ChartChange, ChartSource, DataCell::*};
+    use ro_drawing::{Palette, chart};
+    use ro_shapes::Theme;
+    let theme = Theme::default();
+    let change = ChartChange::default();
+    let table = vec![
+        vec![Blank, Text("A".into())],
+        vec![Text("B".into()), Number(12.)],
+    ];
+    let (mut original, _) = crate::create(&table, None, &change, &theme, 1100).unwrap();
+    original.series[0].color = None;
+    original.series[0].accent = Some(1);
+    let source=ChartSource{
+        content:chart::create(&original,None,None).into_bytes().into(),
+        workbook:None,style:None,
+        colors:Some(ChartAppearance{
+            relation:"http://schemas.microsoft.com/office/2011/relationships/chartColorStyle".into(),
+            id:"rId1".into(),
+            content:br#"<cs:colorStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" meth="cycle"><a:srgbClr val="FF0000"/><a:srgbClr val="123456"/></cs:colorStyle>"#.as_slice().into()
+        })
+    };
+    chart::apply_appearance(
+        &mut original,
+        &source,
+        &Palette::of(&theme),
+        &Limits::default(),
+    );
+    let mut next = table;
+    next[1][1] = Number(42.);
+    let (shown, saved) =
+        crate::edit((&original, &source), &change, Some((&next, None)), &theme).unwrap();
+    assert_eq!(shown.table(), next);
+    assert_eq!(shown.series[0].accent, Some(1));
+    assert_eq!(shown.series_color(0), [18, 52, 86]);
+    assert_eq!(saved.colors, source.colors);
+    assert_eq!(saved.workbook.as_ref().unwrap().0, "rId2");
+}

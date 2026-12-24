@@ -122,10 +122,22 @@ pub fn edit(
         source.workbook = Some(workbook);
     }
     let palette = Palette::of(theme);
+    // Значения по умолчанию из отдельных частей не превращаем
+    // при редактировании в явные свойства самой диаграммы.
+    if source.style.is_some() || source.colors.is_some() {
+        let plain = chart::parse(&content, &palette, &limits).ok_or(ChartBookError::Broken)?;
+        chart.background = plain.background;
+        chart.field = plain.field;
+        chart.ink = plain.ink;
+        if change.scheme.is_none() {
+            chart.scheme = plain.scheme;
+        }
+    }
     let content =
         chart::update(&content, &palette, &chart, &limits).map_err(ChartBookError::Chart)?;
     // Показ берётся из записи: так окно видит то же, что увидит Office.
-    let shown = chart::parse(&content, &palette, &limits).ok_or(ChartBookError::Broken)?;
+    let mut shown = chart::parse(&content, &palette, &limits).ok_or(ChartBookError::Broken)?;
+    chart::apply_appearance(&mut shown, &source, &palette, &limits);
     if table.is_some() {
         let (_, bytes) = source.workbook.as_ref().ok_or(ChartBookError::Broken)?;
         verify::written(&chart, &shown, bytes.clone())?;

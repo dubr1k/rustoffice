@@ -236,3 +236,31 @@ fn single_appearance_part_without_embedded_data() {
         assert!(!saved.contains(BOOK));
     }
 }
+
+#[test]
+fn copied_chart_uses_palette_background_and_text() {
+    let input = with_part(&styled(201), COLORS, |xml| {
+        xml.replace("/>",r#" meth="cycle" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:srgbClr val="204060"/><cs:variation/><cs:variation><a:shade val="50%"/></cs:variation></cs:colorStyle>"#)
+    });
+    let input = with_part(&input, STYLE, |xml| {
+        xml.replace("/>",r#" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><cs:chartArea><cs:spPr><a:solidFill><a:srgbClr val="102030"/></a:solidFill></cs:spPr></cs:chartArea><cs:plotArea><cs:spPr><a:solidFill><a:srgbClr val="345678"/></a:solidFill></cs:spPr></cs:plotArea><cs:categoryAxis><cs:defRPr><a:solidFill><a:srgbClr val="FEFEFE"/></a:solidFill></cs:defRPr></cs:categoryAxis></cs:chartStyle>"#)
+    });
+    let check = |slide: &ro_slides::Slide| {
+        let chart = slide.shapes.iter().find_map(|s| s.chart.as_ref()).unwrap();
+        assert_eq!(chart.series_color(0), [32, 64, 96]);
+        assert_eq!(chart.accents[1], [16, 32, 48]);
+        assert_eq!(chart.background, Some([16, 32, 48]));
+        assert_eq!(chart.field, Some([52, 86, 120]));
+        assert_eq!(chart.ink, Some([254; 3]));
+        assert_eq!(chart.series[0].categories.points, ["Май", "Июнь"]);
+    };
+    let from = Desk::new(&input);
+    check(&from.deck().slides[1]);
+    let clip = from.deck().clip_slides([1], &|_| None).unwrap();
+    let mut target = Desk::new(&sample("P01.pptx"));
+    let copy = target.run(|d| d.paste_clip(None, &clip, false)).slide;
+    let bytes = target.save();
+    check_links(&bytes);
+    let (_, deck) = open(&bytes);
+    check(deck.slide(copy).unwrap());
+}
