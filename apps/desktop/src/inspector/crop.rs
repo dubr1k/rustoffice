@@ -6,7 +6,10 @@ use ro_writer::shapes::Correction;
 pub(crate) fn show(ui: &mut Ui, l: Language, known: [i32; 4], extend: bool) -> Option<[i32; 4]> {
     let mut change = None;
     ui.horizontal_wrapped(|ui| {
-        ui.label(l.pick("Обрезка", "Crop"));
+        ui.label(l.pick("Обрезка", "Crop")).on_hover_text(l.pick(
+            "Удерживайте Option (Alt) и потяните маркер выбранного рисунка на холсте.",
+            "Hold Option (Alt) and drag a handle of the selected picture on the canvas.",
+        ));
         if ui
             .add_enabled(
                 known != [0; 4],
