@@ -304,3 +304,25 @@ fn closed_input_stops_the_server() {
     client.finish();
     assert!(start.elapsed() < Duration::from_secs(10));
 }
+
+#[test]
+fn single_tab_server_rejects_files_and_other_tabs() {
+    let folder = Folder::new("tab-only");
+    let mut client = Client::spawn(&mut folder.command(&["--tab", "tab:4"]));
+    let found = client.ask("tools/list", modern(json!({})));
+    let tools = found["result"]["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|v| v["name"] == "office_propose"));
+    assert!(!tools.iter().any(|v| v["name"] == "office_apply"));
+    for path in ["tab:5", "in/a.md"] {
+        let reply = client.call("office_read", json!({"path":path}), modern);
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+    }
+    assert!(
+        !folder
+            .command(&["--tab", "tab:4", "--read", "in"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}

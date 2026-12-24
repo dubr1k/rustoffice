@@ -140,3 +140,21 @@ fn without_a_window_the_list_explains_itself() {
     let error = kit.run("inspect", json!({"path": "tab:7"})).unwrap_err();
     assert_eq!(error.code, ErrorCode::NotFound);
 }
+
+#[test]
+fn bound_client_does_not_follow_reused_tab_numbers() {
+    let mut first = Kit::new("bound");
+    first.engine.bind_window();
+    let request = json!({"path":"tab:7"});
+    first.run("inspect", request.clone()).unwrap();
+    let second = Kit::new("another");
+    second
+        ._door
+        .record()
+        .replace(&first.folder.join(RECORD))
+        .unwrap();
+    assert_eq!(
+        first.run("inspect", request).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+}

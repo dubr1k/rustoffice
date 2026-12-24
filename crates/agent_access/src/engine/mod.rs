@@ -75,6 +75,9 @@ pub struct Engine {
     cache: Cache,
     /// Вкладка, если движок работает в окне.
     tab: Option<OpenTab>,
+    /// Сервер отдельной вкладки привязан к запустившему его окну.
+    /// При перезапуске номер вкладки может повториться.
+    pub(crate) bound_window: Option<ro_channel::Record>,
 }
 
 /// Настройки одного запроса.
@@ -94,6 +97,7 @@ impl Engine {
             cache: Cache::default(),
             settings,
             tab: None,
+            bound_window: None,
         })
     }
 
@@ -112,6 +116,7 @@ impl Engine {
             ledger: None,
             cache: Cache::default(),
             tab: Some(tab),
+            bound_window: None,
         }
     }
 
@@ -121,6 +126,18 @@ impl Engine {
             (_, None) => Ok(None),
             (Some(tab), Some(_)) if tab.address == path => Ok(Some(tab)),
             _ => Err(crate::window::needs_file()),
+        }
+    }
+
+    /// Не подключаться к следующему экземпляру приложения после его перезапуска.
+    pub fn bind_window(&mut self) {
+        self.bound_window = self
+            .settings()
+            .window
+            .as_ref()
+            .and_then(|folder| ro_channel::Record::read(&folder.join(crate::window::RECORD)));
+        if self.bound_window.is_none() {
+            self.settings.window = None;
         }
     }
 

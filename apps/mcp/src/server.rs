@@ -19,6 +19,21 @@ use crate::transport::{Sender, next_line};
 use crate::versions::{Era, cacheable, complete, era, negotiate, server_info, supported};
 use crate::{tools, versions};
 
+fn tab_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "office_tabs"
+            | "office_capabilities"
+            | "office_inspect"
+            | "office_read"
+            | "office_search"
+            | "office_spelling"
+            | "office_preview"
+            | "office_propose"
+            | "office_snapshot"
+    )
+}
+
 /// Сколько документов разбирать одновременно. Остальные вызовы ждут.
 const WORKERS: usize = 4;
 /// Сколько вызовов держать в очереди.
@@ -26,6 +41,7 @@ const MAX_CALLS: usize = 64;
 
 pub struct Server<W> {
     engine: Engine,
+    tab: Option<String>,
     sender: Sender<W>,
     /// Вызовы, которые ещё можно отменить.
     calls: Mutex<HashMap<String, Cancel>>,
@@ -44,9 +60,10 @@ struct Work {
 }
 
 impl<W: Write + Send> Server<W> {
-    pub fn new(engine: Engine, output: W) -> Self {
+    pub fn new(engine: Engine, output: W, tab: Option<String>) -> Self {
         Self {
             engine,
+            tab,
             sender: Sender::new(output),
             calls: Mutex::default(),
             places: Mutex::new(WORKERS),
@@ -124,7 +141,13 @@ impl<W: Write + Send> Server<W> {
             ))),
             "ping" => Ok(Reply::Now(complete(era, json!({})))),
             "tools/list" => {
-                let list = json!({"tools": tools::list(language)});
+                let mut tools = tools::list(language);
+                if self.tab.is_some()
+                    && let Some(entries) = tools.as_array_mut()
+                {
+                    entries.retain(|t| t["name"].as_str().is_some_and(tab_tool));
+                }
+                let list = json!({"tools": tools});
                 Ok(Reply::Now(cacheable(era, list)))
             }
             "tools/call" => self.call(id, params, era),
@@ -159,6 +182,19 @@ impl<W: Write + Send> Server<W> {
                 )));
             }
         };
+        if let Some(tab) = &self.tab
+            && (!tab_tool(name)
+                || (!matches!(request, Request::Tabs(_) | Request::Capabilities(_))
+                    && request.path() != Some(tab.as_str())))
+        {
+            return Ok(Reply::Now(complete(
+                era,
+                tools::outcome(
+                    Err(ro_agent_access::window::closed_tab()),
+                    asked.unwrap_or(self.engine.settings().language),
+                ),
+            )));
+        }
         let cancel = Cancel::new();
         let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
         if calls.contains_key(&id.to_string()) {
@@ -205,7 +241,16 @@ impl<W: Write + Send> Server<W> {
         let language = work.request.language().unwrap_or(settings.language);
         // Сбой на одном документе не должен оставить клиента без ответа и
         // остановить остальные вызовы.
-        let outcome = catch_unwind(AssertUnwindSafe(|| self.engine.run(&work.request, &call)));
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let mut answer = self.engine.run(&work.request, &call)?;
+            if let (Some(tab), ro_agent_access::Response::Tabs(result)) = (&self.tab, &mut answer) {
+                result.tabs.retain(|info| &info.path == tab);
+                for info in &mut result.tabs {
+                    info.file = None;
+                }
+            }
+            Ok::<_, ro_agent_access::Failure>(answer)
+        }));
         self.free_place();
         let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
         calls.remove(&work.id.to_string());

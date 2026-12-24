@@ -83,6 +83,13 @@ impl Engine {
         let missing = || Failure::new(ErrorCode::NotFound, &NO_WINDOW);
         let folder = self.settings().window.as_ref().ok_or_else(missing)?;
         let record = Record::read(&folder.join(RECORD)).ok_or_else(missing)?;
+        if self
+            .bound_window
+            .as_ref()
+            .is_some_and(|known| known != &record)
+        {
+            return Err(missing());
+        }
         let window = call(&record, GREETING, MEETING);
         let mut window = window.ok().flatten().ok_or_else(missing)?;
         let mut talk = || -> io::Result<Vec<u8>> {

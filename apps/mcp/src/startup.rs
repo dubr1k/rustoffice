@@ -32,6 +32,22 @@ const FLAGS: &[Flag] = &[
         ),
     ),
     Flag::with(
+        "tab",
+        Phrase::new("tab:N", "tab:N"),
+        Phrase::new(
+            "только эта открытая вкладка, без папок",
+            "this shared tab only, no folders",
+        ),
+    ),
+    Flag::with(
+        "window",
+        FOLDER,
+        Phrase::new(
+            "папка канала окна для --tab",
+            "window endpoint directory for --tab",
+        ),
+    ),
+    Flag::with(
         "passwords",
         Phrase::new("файл", "file"),
         Phrase::new(
@@ -101,18 +117,51 @@ fn start(arguments: &Arguments, language: &mut Language) -> Result<(), Failure> 
     };
     let state = arguments.one("state").map_err(misuse)?.map(PathBuf::from);
     let passwords = arguments.one("passwords").map_err(misuse)?;
+    let tab = arguments.one("tab").map_err(misuse)?;
+    let endpoint = arguments.one("window").map_err(misuse)?.map(PathBuf::from);
+    let invalid = || {
+        Failure::new(
+            ErrorCode::InvalidRequest,
+            &Phrase::new(
+                "Для --tab нужен адрес tab:N без прав на папки. --window требует --tab.",
+                "Use --tab tab:N without folder permissions. --window requires --tab.",
+            ),
+        )
+    };
+    let access = if let Some(address) = &tab {
+        if ro_agent_access::window::tab_of(address).is_none()
+            || passwords.is_some()
+            || !folders("read").is_empty()
+            || !folders("write").is_empty()
+            || state.is_some()
+        {
+            return Err(invalid());
+        }
+        Access::no_files(&std::env::temp_dir())
+    } else {
+        if endpoint.is_some() {
+            return Err(invalid());
+        }
+        Access::limited(&folders("read"), &folders("write"))?
+    };
     let passwords = passwords.map(|path| read_passwords(path.as_ref()));
     let passwords = passwords.transpose()?.unwrap_or_default();
-    let engine = Engine::new(Settings {
-        // Без папок сервер не запускается: доступ выдаёт только человек.
-        access: Access::limited(&folders("read"), &folders("write"))?,
-        state: state.or_else(ro_host::state_folder),
+    let mut engine = Engine::new(Settings {
+        access,
+        state: if tab.is_some() {
+            None
+        } else {
+            state.or_else(ro_host::state_folder)
+        },
         language,
         limits: Limits::default(),
         passwords,
-        window: ro_host::state_folder(),
+        window: endpoint.or_else(ro_host::state_folder),
     })?;
-    Server::new(engine, stdout()).run(stdin().lock());
+    if tab.is_some() {
+        engine.bind_window();
+    }
+    Server::new(engine, stdout(), tab).run(stdin().lock());
     Ok(())
 }
 
@@ -125,8 +174,8 @@ fn help(language: Language) -> String {
     ro_i18n::tr!(
         language,
         "RustOffice by dubr1k. Сервер MCP для документов, обмен через stdin и stdout.\n\n\
-         Вызов: rustoffice-mcp --read <папка> --write <папка>\n\nКлючи:\n{flags}",
+         Вызов: rustoffice-mcp --read <папка> --write <папка> или rustoffice-mcp --tab tab:7\n\nКлючи:\n{flags}",
         "RustOffice by dubr1k. MCP server for documents, talks over stdin and stdout.\n\n\
-         Usage: rustoffice-mcp --read <folder> --write <folder>\n\nOptions:\n{flags}"
+         Usage: rustoffice-mcp --read <folder> --write <folder> or rustoffice-mcp --tab tab:7\n\nOptions:\n{flags}"
     )
 }
