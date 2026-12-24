@@ -783,7 +783,9 @@ fn pdf_annotations_and_text_layer() {
     run(&mut document, json!([{"op": "delete", "at": mark}]), RU).unwrap();
     assert_eq!(overview(&document, RU).counts["annotations"], 0);
 
-    // Ошибка распознавания исправляется по адресу слова.
+    // После закрытия и нового открытия тот же адрес доступен без Tesseract.
+    let mut document = OpenDocument::open(document.write().unwrap(), &options(RU)).unwrap();
+    assert_eq!(texts(&document, Some("1/w1"))[0].1, "Счёт");
     let list = json!([{"op": "set_text", "at": "1/w1", "text": "Счет"}]);
     let changes = run(&mut document, list, RU).unwrap();
     assert_eq!(changes, [change("1/w1", "Счёт", "Счет")]);

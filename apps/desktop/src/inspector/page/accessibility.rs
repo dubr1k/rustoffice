@@ -86,3 +86,36 @@ fn ocr_review_identifies_each_word_even_when_the_values_match() {
         ["Recognized word 1 of 2", "Recognized word 2 of 2"]
     );
 }
+
+#[test]
+fn selected_words_can_be_corrected_after_confirmation() {
+    let mut stage = Stage::new(380.0, 480.0);
+    stage.ctx.enable_accesskit();
+    let mut page = ro_pdf::Page::blank(200., 100.);
+    let rect = Rect::new(15., 10., 35., 12.);
+    page.ocr.push(OcrLayer {
+        region: rect,
+        words: vec![OcrWord {
+            text: "105".into(),
+            rect,
+            confidence: 99.,
+            corrected: true,
+            line: 0,
+        }],
+        ..Default::default()
+    });
+    let mut session = ro_pdf::PdfSession::new(ro_pdf::Document {
+        pages: vec![page],
+        ..Default::default()
+    });
+    session.select(ro_pdf::Selection {
+        region: Some(rect),
+        ..Default::default()
+    });
+    let mut words = super::words::Words::default();
+    let kit = Kit::new(Language::English);
+    stage.frame(Vec::new(), |ui| {
+        words.show(ui, &kit, &session, &mut Vec::new());
+    });
+    assert_eq!(fields(&stage), ["Recognized word 1 “105”"]);
+}

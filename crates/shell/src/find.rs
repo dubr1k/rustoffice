@@ -114,15 +114,58 @@ pub fn find(document: &OpenDocument, needle: &str, language: Language) -> Vec<Ma
             for (index, page) in pages {
                 let parts = page.text.iter().filter(|part| !part.is_blank());
                 let parts = parts.map(|part| (&part.text, part.rect));
-                let words = page.ocr.iter().flat_map(|layer| &layer.words);
-                let parts = parts.chain(words.map(|word| (&word.text, word.rect)));
                 let found = parts.filter(|(text, _)| ro_text::find(text, needle, 0).is_some());
                 output.extend(found.map(|(_, rect)| Match::Page(index, rect)));
+                for layer in &page.ocr {
+                    for row in layer.words.chunk_by(|a, b| a.line == b.line) {
+                        if output.len() >= LIMIT {
+                            break;
+                        }
+                        find_words(row, needle, index, &mut output);
+                    }
+                }
+                if output.len() >= LIMIT {
+                    break;
+                }
             }
         }
     }
     output.truncate(LIMIT);
     output
+}
+
+/// У фразы общая рамка, у одного слова остаётся его собственная область.
+fn find_words(row: &[ro_pdf::OcrWord], needle: &str, page: usize, output: &mut Vec<Match>) {
+    if !needle.contains(char::is_whitespace) {
+        let found = row
+            .iter()
+            .filter(|word| ro_text::find(&word.text, needle, 0).is_some());
+        output.extend(found.map(|word| Match::Page(page, word.rect)));
+        return;
+    }
+    let mut line = String::new();
+    let mut spans = Vec::with_capacity(row.len());
+    for word in row {
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        let start = line.len();
+        line.push_str(&word.text);
+        spans.push(start..line.len());
+    }
+    for hit in all(&line, needle) {
+        let from = spans.partition_point(|span| span.end <= hit.start);
+        let to = spans.partition_point(|span| span.start < hit.end);
+        if from < to {
+            let rect = row[from..to]
+                .iter()
+                .map(|word| word.rect)
+                .reduce(|a, b| a.union(&b));
+            if let Some(rect) = rect {
+                output.push(Match::Page(page, rect));
+            }
+        }
+    }
 }
 
 /// Выделяет совпадение. Вид сам прокрутит к нему документ.
@@ -280,4 +323,29 @@ where
 {
     let result = edit.and_then(|edit| session.commit_merging(edit, step));
     result.map_err(|error| error.localize(language))
+}
+
+#[cfg(test)]
+mod ocr_tests {
+    use super::*;
+
+    #[test]
+    fn search_for_a_corrected_number_and_a_phrase_returns_each_once() {
+        let word = |x, text: &str| ro_pdf::OcrWord {
+            text: text.into(),
+            rect: Rect::new(x, 15., 30., 10.),
+            line: 1,
+            corrected: true,
+            confidence: 90.,
+        };
+        let row = [word(10., "Итого"), word(50., "106")];
+        let mut found = Vec::new();
+        find_words(&row, "Итого 106", 0, &mut found);
+        assert_eq!(found, [Match::Page(0, Rect::new(10., 15., 70., 10.))]);
+        found.clear();
+        find_words(&row, "105", 0, &mut found);
+        assert!(found.is_empty());
+        find_words(&row, "106", 0, &mut found);
+        assert_eq!(found, [Match::Page(0, row[1].rect)]);
+    }
 }

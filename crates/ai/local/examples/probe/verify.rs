@@ -40,13 +40,10 @@ pub(super) fn cycle(
     // Адреса и источник расчёта могут измениться при записи нового файла.
     let actual = content(&reopened)?;
     if let OpenDocument::Pdf(pdf) = document {
-        // В синтетическом PDF одна строка. После записи слова OCR становятся
-        // одной доступной для поиска строкой встроенного текстового слоя.
         let expected = pdf.session.model().pages[0].ocr[0].text();
-        if let [line] = actual.as_slice()
-            && line.kind == "text"
-            && line.details["page"] == 1
-            && line.text == expected
+        if let OpenDocument::Pdf(copy) = &reopened
+            && actual == after
+            && copy.session.model().pages[0].plain_text() == expected
         {
             return Ok(());
         }

@@ -34,7 +34,7 @@ On `conflict` start again from step 1. If unsure whether a write finished, repea
 
 ## Addresses and operations
 
-- Page `2`, pages `1:3`, text line `2/5`, page image `2/i1`, annotation `a1`, bookmark `b1`, link `2/l1`, form field `f1`. A word recognized in the same request: `2/w1`.
+- Page `2`, pages `1:3`, text line `2/5`, page image `2/i1`, annotation `a1`, bookmark `b1`, link `2/l1`, form field `f1`. A recognized word in the request or in a saved RustOffice layer has an address such as `2/w1`.
 - `rect` is `[x, y, width, height]` in points from the top left corner of the page. `read` returns `rect` for every line, `inspect` lists the pictures of a page in `images`.
 - `set_text` and `delete` change text of the page itself (`2/5`), `set_content` its place, size, color or image.
 - `annotate` adds a `highlight`, `underline`, `strikeout`, `rectangle`, `note`, `text` or `redaction` mark. `draw` draws lines, `set_annotation` changes the look.
@@ -47,9 +47,11 @@ On `conflict` start again from step 1. If unsure whether a write finished, repea
 
 ## Scans
 
-1. `capabilities` shows whether OCR is available and its languages. Without it say that the scan cannot be read, do not guess.
+1. `capabilities` shows whether OCR is available and its languages. Without Tesseract read existing text only and never guess missing words.
 2. `preview` with `recognize` writes nothing and returns the text line by line. Each line carries its `rect` and the address of its first word: if `1/w10` is `Quantity: 4`, the number is `1/w11`. `warnings` lists the words Tesseract is unsure about. Compare them and every number with the user's data.
-3. Correct a wrong word in the same request: add `set_text` with the word address after `recognize`. To highlight a recognized line, add `annotate` with its `rect` to that request too: one `apply` writes everything. In the saved copy recognized words are ordinary text and can no longer be changed.
+3. Correct a wrong word in the same request: add `set_text` with the word address after `recognize`. To highlight a recognized line, add `annotate` with its `rect` to that request too: one `apply` writes everything.
+4. To correct a saved scan, use `read` on the current page. For an item of kind `recognized`, preview a change such as `{"op":"set_text","at":"1/w2","text":"106"}` with the current revision. Check the image, the original digits and `changes[].doubts`. Apply to a new copy and read that word again. This works without Tesseract. Get the new address after a page move.
+5. If only ordinary lines are available, report the warning. Older, foreign or ambiguous layers are read-only. Never overlay a second layer. Corrections leave the image visible and invalidate the signature on a rebuilt copy. Use `redact` for permanent removal only when requested.
 
 ## Example
 

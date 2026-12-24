@@ -587,7 +587,7 @@ impl Surface for Document {
 }
 
 /// Строки слоя с адресом первого слова и местом на странице. По адресу
-/// исправляют ошибку, по месту выделяют строку, и то и другое до записи файла.
+/// исправляют ошибку, по месту выделяют строку. Свой слой читается и после записи.
 fn lines(page: usize, layer: &OcrLayer, known: usize) -> Vec<Change> {
     let mut output = Vec::new();
     let mut first = known + 1;
