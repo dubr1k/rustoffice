@@ -17,6 +17,7 @@ use ro_writer::LayoutEdit;
 mod charts;
 mod fields;
 mod figures;
+mod ocr;
 mod overflow;
 mod ribbon;
 mod slides;
@@ -58,6 +59,13 @@ pub fn show(
     ui.horizontal(|ui| {
         ui.set_height(38.0);
         ui.spacing_mut().item_spacing.x = 4.0;
+        if let Some(tab) = window
+            .active()
+            .filter(|tab| tab.document.kind() == DocumentKind::Pdf)
+        {
+            ocr::show(ui, tab, language, output);
+            ui.separator();
+        }
         let room = (ui.available_width() - if system_bar { 0.0 } else { 72.0 }).max(100.0);
         let key = ui
             .scope_id()
@@ -615,7 +623,6 @@ fn tools(
             if toggle_button(ui, Icon::Rewrite, &title, is_editing).clicked() {
                 tools.output.push(Command::EditPage.into());
             }
-            tools.button(ui, Icon::Recognize, Command::Recognize);
             ui.separator();
             tools.button(ui, Icon::Turn, PageAction::Turn(1).into());
             tools.button(ui, Icon::Page, Command::InsertPages);

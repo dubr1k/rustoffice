@@ -333,6 +333,55 @@ fn ribbon_centers_short_rows_and_keeps_group_titles_level() {
 }
 
 #[test]
+fn pdf_ocr_is_visible_in_each_interface_and_outside_home() {
+    let mut desk = report_at("pdf-ocr-modes", 560., 540.);
+    act(&mut desk, Role::Tab, "invoice.pdf", Action::Click);
+    for mode in ["Компактный", "Стандартный", "Вкладочный", "Вид"]
+    {
+        match mode {
+            "Компактный" => (),
+            "Вид" => desk.click_on("Вид"),
+            _ => {
+                desk.click_on(if mode == "Стандартный" {
+                    "Компактный ▾"
+                } else {
+                    "Стандартный ▾"
+                });
+                desk.click_on(&format!("{mode} интерфейс"));
+            }
+        }
+        let ocr = desk.stage.find("OCR").unwrap_or_else(|| panic!("{mode}"));
+        assert!(ocr.left() >= 0. && ocr.right() <= 560., "{mode} {ocr:?}");
+        if matches!(mode, "Компактный" | "Стандартный") {
+            let center = |label: &str| {
+                let b = tree(&desk)
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.label() == Some(label))
+                    .unwrap()
+                    .1
+                    .bounds()
+                    .unwrap();
+                (b.y0 + b.y1) * 0.5
+            };
+            let ocr_y = center("OCR — распознавание текста");
+            let mark_y = center("Выделить цветом");
+            assert!((ocr_y - mark_y).abs() <= 0.5, "{mode}: {ocr_y} / {mark_y}");
+        }
+        desk.click_on("OCR");
+        assert!(desk.sees("Распознать область"), "{mode}");
+        assert!(desk.sees("Распознать весь документ"), "{mode}");
+        desk.press(Key::Escape, Modifiers::NONE);
+        assert!(!desk.sees("Распознать область"));
+        assert!(!desk.document().is_dirty());
+    }
+    for tab in &FILES[..4] {
+        act(&mut desk, Role::Tab, tab, Action::Click);
+        assert!(desk.stage.find("OCR").is_none(), "{tab}");
+    }
+}
+
+#[test]
 fn ribbon_font_fields_keep_room_for_typing() {
     let mut desk = open_report("font-width");
     desk.click_on("Компактный ▾");

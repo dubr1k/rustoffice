@@ -11,8 +11,17 @@ use std::{fs, path::Path};
 /// не ждёт распознавания.
 #[test]
 fn text_under_the_region_is_reported_before_recognition() {
+    check_region("recognize-text-area", false);
+}
+
+#[test]
+fn ocr_toolbar_dispatches_the_selected_region() {
+    check_region("recognize-toolbar-area", true);
+}
+
+fn check_region(name: &str, toolbar: bool) {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/F01.pdf");
-    let root = folder("recognize-text-area");
+    let root = folder(name);
     let path = root.join("F01.pdf");
     fs::copy(&source, &path).unwrap();
     let mut desk = Desk::new(&root.join("state"), vec![path.clone()]);
@@ -47,7 +56,12 @@ fn text_under_the_region_is_reported_before_recognition() {
     };
     assert_eq!(opened.session.selection().region, Some(line));
 
-    desk.click_on("Распознать текст");
+    if toolbar {
+        desk.click_on("OCR");
+        desk.click_on("Распознать область");
+    } else {
+        desk.click_on("Распознать текст");
+    }
     assert!(desk.sees("уже есть текст"), "{}", desk.stage.text());
     assert!(!desk.sees("Распознавание текста"), "{}", desk.stage.text());
     assert!(!desk.document().is_dirty());

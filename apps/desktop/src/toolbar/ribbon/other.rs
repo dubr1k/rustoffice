@@ -51,13 +51,6 @@ impl Tools<'_> {
                 );
                 self.tile(
                     ui,
-                    Icon::Recognize,
-                    Command::Recognize,
-                    "Распознать текст",
-                    "Recognize Text",
-                );
-                self.tile(
-                    ui,
                     Icon::Turn,
                     PageAction::Turn(1).into(),
                     "Повернуть",

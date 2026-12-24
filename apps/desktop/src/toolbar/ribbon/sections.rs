@@ -295,8 +295,8 @@ impl Tools<'_> {
                             ui,
                             Icon::Recognize,
                             Recognize,
-                            "Распознать страницу",
-                            "Recognize Page",
+                            "Распознать область",
+                            "Recognize Region",
                         );
                         self.tile(
                             ui,
