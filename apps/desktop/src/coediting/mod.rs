@@ -326,7 +326,7 @@ impl App {
         }
     }
 
-    fn start_leading(&mut self, ctx: &Context, id: TabId, address: String, port: u16) {
+    fn start_leading(&mut self, ctx: &Context, id: TabId, address: std::net::Ipv4Addr, port: u16) {
         let language = self.window.language;
         // Начатая ячейка входит в документ до его записи.
         if !self.settle(id) {
@@ -335,20 +335,20 @@ impl App {
         let Some(tab) = self.window.tab(id) else {
             return;
         };
-        let door = match Door::open(ctx, port, tab.document.kind()) {
+        let door = match Door::open(ctx, address, port, tab.document.kind()) {
             Ok(door) => door,
             Err(error) => {
                 let text = tr!(
                     language,
-                    "порт {port} не открылся: {error}",
-                    "port {port} could not be opened: {error}"
+                    "не удалось открыть сеанс на {address} (порт {port}) — {error}",
+                    "could not start a session on {address} (port {port}) — {error}"
                 );
                 return self.complain(&text);
             }
         };
         let opening = Opening {
             door,
-            address,
+            address: address.to_string(),
             tries: 0,
         };
         self.coediting.opening.insert(id, opening);

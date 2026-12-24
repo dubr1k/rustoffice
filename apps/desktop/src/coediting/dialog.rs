@@ -1,5 +1,7 @@
 //! Окно совместной работы: приглашения, участники и вход в чужой документ.
 
+use std::net::Ipv4Addr;
+
 use egui::{
     Button, ComboBox, Context, Grid, Id, Key, Label, Modal, Modifiers, RichText, ScrollArea,
     Spinner, TextEdit, Ui,
@@ -21,6 +23,7 @@ pub(super) enum Dialog {
     /// Адрес и порт до начала работы.
     Start {
         tab: TabId,
+        network: bool,
         address: String,
         port: String,
     },
@@ -35,7 +38,7 @@ pub(super) enum Dialog {
 
 /// Чего хочет пользователь.
 pub(super) enum Wish {
-    Start(TabId, String, u16),
+    Start(TabId, Ipv4Addr, u16),
     Finish(TabId),
     Admit(TabId, usize, Right),
     Remove(TabId, usize),
@@ -82,10 +85,10 @@ fn weak(ui: &mut Ui, kit: &Kit, text: &str) {
 
 impl Dialog {
     pub fn start(tab: TabId) -> Self {
-        let address = own_address().map(|own| own.to_string());
         Self::Start {
             tab,
-            address: address.unwrap_or_default(),
+            network: false,
+            address: String::new(),
             port: String::new(),
         }
     }
@@ -115,9 +118,14 @@ impl Dialog {
             ui.label(RichText::new(title).size(17.0).strong());
             ui.add_space(8.0);
             wish = match self {
-                Self::Start { tab, address, port } => {
+                Self::Start {
+                    tab,
+                    network,
+                    address,
+                    port,
+                } => {
                     let is_busy = all.opening.contains_key(tab);
-                    start(ui, kit, (*tab, address, port), is_busy)
+                    start(ui, kit, (*tab, network, address, port), is_busy)
                 }
                 Self::Manage(tab) => match all.roles.get(tab) {
                     Some(Role::Lead(lead)) => manage(ui, kit, *tab, lead),
@@ -147,10 +155,19 @@ impl Dialog {
     }
 }
 
+fn bind_address(network: bool, address: &str) -> Option<Ipv4Addr> {
+    if !network {
+        return Some(Ipv4Addr::LOCALHOST);
+    }
+    let ip = address.trim().parse::<Ipv4Addr>().ok()?;
+    (!ip.is_unspecified() && !ip.is_multicast() && !ip.is_broadcast() && !ip.is_loopback())
+        .then_some(ip)
+}
+
 fn start(
     ui: &mut Ui,
     kit: &Kit,
-    (tab, address, port): (TabId, &mut String, &mut String),
+    (tab, network, address, port): (TabId, &mut bool, &mut String, &mut String),
     is_busy: bool,
 ) -> Option<Wish> {
     let language = kit.language;
@@ -159,30 +176,55 @@ fn start(
         "Participants connect straight to this computer: the document does not go to any server. The session lasts while the tab is open. You admit every participant.",
     ));
     ui.add_space(8.0);
-    Grid::new("coediting-start").num_columns(2).show(ui, |ui| {
-        let label = ui.label(language.pick("Адрес компьютера", "Computer address"));
-        let field = ro_view_kit::singleline(address)
-            .char_limit(253)
-            .desired_width(260.0);
-        ui.add(field).labelled_by(label.id);
-        ui.end_row();
-        let label = ui.label(language.pick("Порт", "Port"));
-        let hint = language.pick("любой свободный", "any free port");
-        let field = ro_view_kit::singleline(port)
-            .char_limit(5)
-            .hint_text(hint)
-            .desired_width(130.0);
-        ui.add(field).labelled_by(label.id);
-        ui.end_row();
+    ui.add_enabled_ui(!is_busy, |ui| {
+        let local = if cfg!(target_os = "macos") {
+            language.pick("Только на этом Mac", "Only on this Mac")
+        } else {
+            language.pick("Только на этом компьютере", "Only on this computer")
+        };
+        ui.radio_value(network, false, local);
+        if ui
+            .radio_value(network, true, language.pick("По сети", "Over the network"))
+            .changed()
+            && address.is_empty()
+        {
+            *address = own_address().map(|own| own.to_string()).unwrap_or_default();
+        }
+        Grid::new("coediting-start").num_columns(2).show(ui, |ui| {
+            if *network {
+                let label =
+                    ui.label(language.pick("IPv4 сетевого интерфейса", "Interface IPv4 address"));
+                let field = ro_view_kit::singleline(address)
+                    .char_limit(15)
+                    .desired_width(200.0);
+                ui.add(field).labelled_by(label.id);
+                ui.end_row();
+            }
+            let label = ui.label(language.pick("Порт", "Port"));
+            let hint = language.pick("любой свободный", "any free port");
+            let field = ro_view_kit::singleline(port)
+                .char_limit(5)
+                .hint_text(hint)
+                .desired_width(130.0);
+            ui.add(field).labelled_by(label.id);
+            ui.end_row();
+        });
     });
-    weak(
-        ui,
-        kit,
+    let ip = bind_address(*network, address);
+    let hint = if !*network {
         language.pick(
-            "Адрес должен быть виден участникам: общая сеть, VPN или порт, проброшенный на роутере. Брандмауэр может спросить разрешение.",
-            "Participants must be able to reach the address: a shared network, a VPN or a port forwarded on the router. The firewall may ask for permission.",
-        ),
-    );
+            "Приглашения действуют на этом компьютере (127.0.0.1).",
+            "Invitations work on this computer only (127.0.0.1).",
+        )
+    } else if ip.is_none() {
+        language.pick(
+            "Введите один IPv4-адрес этого компьютера в сети.",
+            "Enter one local network IPv4 address.",
+        )
+    } else {
+        language.pick("Порт откроется только на указанном адресе. Участникам нужен доступ к нему через сеть или VPN.", "The port opens only on this address. Participants need access over a network or VPN.")
+    };
+    weak(ui, kit, hint);
     weak(
         ui,
         kit,
@@ -198,11 +240,10 @@ fn start(
     };
     let mut wish = None;
     ui.horizontal(|ui| {
-        let is_ready = !is_busy && !address.trim().is_empty() && number.is_some();
+        let is_ready = !is_busy && ip.is_some() && number.is_some();
         let button = Button::new(language.pick("Начать", "Start"));
         if ui.add_enabled(is_ready, button).clicked() {
-            let address = address.trim().to_owned();
-            wish = number.map(|port| Wish::Start(tab, address, port));
+            wish = ip.zip(number).map(|(ip, port)| Wish::Start(tab, ip, port));
         }
         if ui.button(language.pick("Закрыть", "Close")).clicked() {
             wish = Some(Wish::Close);
@@ -217,18 +258,24 @@ fn start(
 fn manage(ui: &mut Ui, kit: &Kit, tab: TabId, lead: &Lead) -> Option<Wish> {
     let language = kit.language;
     let mut wish = None;
-    ui.horizontal(|ui| {
-        let label = ui.label(language.pick("Адрес", "Address"));
-        let mut address = lead.address.clone();
-        let field = ro_view_kit::singleline(&mut address)
-            .char_limit(253)
-            .desired_width(240.0);
-        if ui.add(field).labelled_by(label.id).changed() {
-            wish = Some(Wish::Address(tab, address));
-        }
-        let port = lead.port();
-        ui.label(tr!(language, "порт {port}", "port {port}"));
-    });
+    let bound = lead.local_addr();
+    ui.label(tr!(
+        language,
+        "Сеанс открыт на {bound}",
+        "Listening on {bound}"
+    ));
+    if !bound.ip().is_loopback() {
+        ui.horizontal_wrapped(|ui| {
+            let label = ui.label(language.pick("Адрес для приглашения", "Invitation address"));
+            let mut address = lead.address.clone();
+            let field = ro_view_kit::singleline(&mut address)
+                .char_limit(253)
+                .desired_width(240.0);
+            if ui.add(field).labelled_by(label.id).changed() {
+                wish = Some(Wish::Address(tab, address));
+            }
+        });
+    }
     ui.add_space(6.0);
     ui.label(language.pick(
         "Скопируйте приглашение и передайте его так же осторожно, как пароль: кто его получил, может попроситься в документ.",
@@ -484,4 +531,27 @@ fn waits(ui: &mut Ui, language: Language, follow: &Follow) -> Option<Wish> {
         }
     });
     wish
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn switching_back_to_local_ignores_the_previous_network_address() {
+        assert_eq!(bind_address(false, "192.0.2.3"), Some(Ipv4Addr::LOCALHOST));
+        assert_eq!(
+            bind_address(true, "192.0.2.3"),
+            Some(Ipv4Addr::new(192, 0, 2, 3))
+        );
+        for invalid in [
+            "",
+            "localhost",
+            "0.0.0.0",
+            "127.0.0.1",
+            "224.0.0.1",
+            "255.255.255.255",
+        ] {
+            assert_eq!(bind_address(true, invalid), None);
+        }
+    }
 }

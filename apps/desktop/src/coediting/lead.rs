@@ -94,12 +94,13 @@ pub struct Door {
 impl Door {
     pub fn open(
         ctx: &Context,
+        address: std::net::Ipv4Addr,
         port: u16,
         kind: ro_documents::DocumentKind,
     ) -> std::io::Result<Self> {
         let (sender, heard) = channel();
         let ctx = ctx.clone();
-        let host = Host::open(port, move |arrived| {
+        let host = Host::open_on(address, port, move |arrived| {
             let message = match arrived {
                 Arrived::Message(peer, right, FromGuest::Hello(hello)) => {
                     Heard::Hello(peer, right, hello)
@@ -151,8 +152,8 @@ impl Lead {
         }
     }
 
-    pub fn port(&self) -> u16 {
-        self.host.port()
+    pub fn local_addr(&self) -> std::net::SocketAddr {
+        self.host.local_addr()
     }
 
     pub fn code(&self, right: Right) -> String {
