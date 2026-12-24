@@ -363,7 +363,11 @@ impl Surface for Document {
             let text: String = page.plain_text().chars().take(80).collect();
             Item::new((index + 1).to_string(), "page", text)
                 .with("size", json!([page.width, page.height]))
-                .with("has_text", page.text.iter().any(|line| !line.is_blank()))
+                .with(
+                    "has_text",
+                    page.text.iter().any(|line| !line.is_blank())
+                        || page.ocr.iter().any(|layer| !layer.words.is_empty()),
+                )
                 .with(
                     "images",
                     page.shown_images()

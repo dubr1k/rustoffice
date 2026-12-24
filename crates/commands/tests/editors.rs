@@ -28,7 +28,10 @@ fn markdown_file(text: &str) -> OpenDocument {
 
 /// Одностраничный PDF со строкой текста.
 fn pdf() -> OpenDocument {
-    let content = "BT /F 20 Tf 30 300 Td (Total: 50) Tj ET";
+    pdf_with_content("BT /F 20 Tf 30 300 Td (Total: 50) Tj ET")
+}
+
+fn pdf_with_content(content: &str) -> OpenDocument {
     let objects = [
         "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
         "<</Type/Pages/Count 1/Kids[3 0 R]>>".into(),
@@ -765,6 +768,15 @@ fn markdown() {
 }
 
 #[test]
+fn reopened_ocr_counts_as_text_on_an_otherwise_blank_page() {
+    let mut doc = pdf_with_content("q Q");
+    assert_eq!(overview(&doc, RU).outline[0].details["has_text"], false);
+    run(&mut doc,json!([{"op":"add_text_layer","page":1,"rect":[10,200,100,20],"words":[{"text":"106","rect":[12,202,30,14],"confidence":90}]}]),RU).unwrap();
+    let doc = OpenDocument::open(doc.write().unwrap(), &options(RU)).unwrap();
+    assert_eq!(overview(&doc, RU).outline[0].details["has_text"], true);
+}
+
+#[test]
 fn pdf_annotations_and_text_layer() {
     let mut document = pdf();
     let line = &items(&document, Some("1/1"), RU).unwrap()[0];
@@ -838,13 +850,13 @@ fn recognized_lines_give_word_addresses() {
         doubts,
         ["сверьте со сканом распознанные слова: 1 (1/w2 №7)"]
     );
-    // В файле слова остаются строками с пробелами.
+    // После чтения слова остаются адресуемыми, как и до записи.
     let saved = OpenDocument::open(document.write().unwrap(), &options(RU)).unwrap();
     let saved: Vec<String> = texts(&saved, Some("1"))
         .into_iter()
         .map(|(_, text)| text)
         .collect();
-    assert_eq!(saved, ["Total: 50", "Счёт №7", "март"]);
+    assert_eq!(saved, ["Total: 50", "Счёт", "№7", "март"]);
 }
 
 #[test]
