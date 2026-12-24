@@ -150,6 +150,11 @@ fn a_header_alone_protects_the_source_and_updates_after_edit() {
                 .is_err()
         );
     }
+    assert!(session.model().open_band().is_none());
+    assert!(session.undo());
+    assert!(session.model().open_band().is_none());
+    assert!(session.redo());
+    assert!(session.model().open_band().is_none());
     let (_, doc) = DocxFile::open(file.write(session.model()).unwrap(), Limits::default()).unwrap();
     let band = doc.last_section.bands[0].as_ref().unwrap();
     assert!(

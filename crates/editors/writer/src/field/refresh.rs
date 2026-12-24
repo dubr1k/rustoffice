@@ -107,6 +107,12 @@ pub(super) fn recalculate(model: &mut Document) -> Result<Vec<Operation>, EditEr
             }
         }
     }
+    if !output.is_empty() {
+        // Within оставляет открытым последний колонтитул. На обратном
+        // пути тоже возвращаемся в текст перед пересчётом списка.
+        output.insert(0, Operation::Open(None));
+        output.push(Operation::Open(None));
+    }
     for note in &model.notes {
         if let Some(raw) = &note.citation
             && let Some(text) = super::bibliography::citation(model, &super::Code::parse(raw))
