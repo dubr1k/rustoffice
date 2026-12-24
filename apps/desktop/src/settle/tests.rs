@@ -175,7 +175,7 @@ fn files_being_opened_do_not_interrupt_typing() {
 fn opened_file_waits_for_a_field_left_in_focus() {
     let mut desk = Desk::new();
     let id = desk.deck();
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     desk.app.enqueue(vec![report("plan.md")]);
     while desk.app.window.tabs().len() == 1 {
@@ -191,7 +191,7 @@ fn failed_save_does_not_move_a_number_to_another_document() {
     let mut desk = Desk::new();
     let first = desk.deck();
     let second = desk.deck();
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     desk.report(Report::Saved(first, Err("диск переполнен".to_owned())));
     desk.send(Vec::new());
@@ -220,7 +220,7 @@ fn late_search_does_not_move_the_selection_under_a_field() {
     let target = desk.app.window.tab(id).unwrap().target();
     desk.app.finder = Some(crate::finder::Finder::default());
     desk.send(Vec::new());
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     let document = &desk.app.window.tab(id).unwrap().document;
     let places = ro_shell::find::find(document, "Март", Language::Russian);

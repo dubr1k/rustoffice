@@ -181,7 +181,7 @@ fn title(desk: &Desk) -> (i64, i64, String) {
 fn size_being_typed_survives_a_hidden_panel() {
     let mut desk = deck("size-toggle");
     let (_, top, words) = title(&desk);
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     // Панель свойств исчезает вместе с полем.
     let inspector = ro_shell::Command::Toggle(ro_shell::Panel::Inspector);
@@ -200,7 +200,7 @@ fn size_being_typed_survives_a_hidden_panel() {
 fn tab_key_moves_between_size_fields() {
     let mut desk = deck("size-tab");
     let (_, _, words) = title(&desk);
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     desk.press(Key::Tab, Modifiers::NONE);
     desk.send(text("7"));
@@ -212,7 +212,7 @@ fn tab_key_moves_between_size_fields() {
 fn size_being_typed_survives_a_tap_on_another_slide() {
     let mut desk = deck("size-strip");
     let (_, top, words) = title(&desk);
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     desk.click_on("Что сделано");
     let OpenDocument::Slides(opened) = desk.document() else {
@@ -358,7 +358,7 @@ fn question_above_a_broken_formula_takes_the_keys() {
 fn size_field_takes_a_number() {
     let mut desk = deck("size-control");
     let (_, top, words) = title(&desk);
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     desk.press(Key::Enter, Modifiers::NONE);
     assert_eq!(title(&desk), (500, top, words));
@@ -369,7 +369,7 @@ fn size_field_takes_a_number() {
 fn save_keys_leave_a_size_field_active() {
     let mut desk = deck("size-save");
     let (_, top, words) = title(&desk);
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     desk.press(Key::S, COMMAND);
     desk.wait("запись", |desk| !desk.document().is_dirty());
@@ -454,7 +454,7 @@ fn keyboard_returns_after_a_closed_list_of_commands() {
 #[test]
 fn closing_during_a_slideshow_is_remembered() {
     let mut desk = deck("closing-show");
-    desk.click_on("4,23");
+    desk.click_on("4,233333");
     desk.send(text("5"));
     desk.press(Key::Enter, Modifiers::NONE);
     desk.press(Key::F5, Modifiers::NONE);
