@@ -8,6 +8,7 @@ pub mod effects;
 pub mod figure;
 mod fill;
 pub mod look;
+pub mod picture;
 pub mod solid;
 mod styles;
 mod theme;

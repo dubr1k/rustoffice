@@ -9,6 +9,7 @@ mod color;
 mod effects;
 mod geometry;
 mod look;
+mod picture;
 mod solid;
 
 pub use change::LookChange;
@@ -21,4 +22,5 @@ pub use geometry::{
 pub use look::{
     Arrow, ArrowKind, Backdrop, Crop, Dash, Fill, Gradient, GradientKind, Line, Look, Stop, Tone,
 };
+pub use picture::{PictureFit, picture_extension, raster_resource};
 pub use solid::{Bevel, CAMERAS, Camera, Light, Solid, View};

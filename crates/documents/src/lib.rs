@@ -33,7 +33,7 @@ pub use joint::{Arrival, BatchParcel, Cursor, RecordParcel};
 pub use kind::DocumentKind;
 pub use pages::read_pages;
 pub use parts::{PartChanges, part_changes};
-pub use picture::read_picture;
+pub use picture::{read_picture, stored_pixels};
 pub use recording::read_recording;
 pub use ro_codecs::charset::Charset;
 pub use ro_delimited::{DELIMITERS, Options as TableOptions};
