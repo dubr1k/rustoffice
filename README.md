@@ -49,6 +49,9 @@ Cargo builds and opens the desktop app. For a first test, copy the [month-end sa
 
 - Press **Ctrl+Shift+P** (**⇧⌘P** on Mac) to find a command. Type part of its name, use the arrow keys and press Enter. In a narrow window, use the magnifying glass next to the toolbar selector.
 - Switch between the compact toolbar, the two-row toolbar and the tabbed ribbon. In Writer, Sheets and Slides, click a font size arrow or drag it horizontally. Undo the whole drag in one step. The **Aa** button in the left pane changes its text size (12–24 pt), not the document.
+- In Markdown, choose **Edit** to type in formatted text. **Preview** shows the result without a text cursor in the body. Tasks and table cells remain interactive.
+- Open **File → Version history** and choose a date to compare text and formulas. Before a major change, enter a name such as “Before review” and click **Save version**. Open a copy to check it. Restoring keeps your current work in history and only changes the file when you save. [History is local](docs/decisions/0061-versions.md) and tied to the file path.
+- When an agent proposes edits to an open tab, compare **Before** and **Proposed** in the assistant panel. Choose **Accept all** or **Reject**. Undo the whole proposal with **Ctrl+Z** (**⌘Z** on Mac).
 - In Writer’s ribbon, choose **References → Sources and citations… → New source…**. Save the source, select it and insert a citation in the text, a footnote or an endnote. In an empty paragraph, select **Only cited sources** and click **Bibliography**. After editing, use **Update fields**. See [DOCX limitations](docs/decisions/0068-bibliography.md).
 
 ### Packaging
