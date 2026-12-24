@@ -2,7 +2,7 @@ use super::{Change, CommandError, Edit, Scratch, Source, message};
 use ro_i18n::Phrase;
 use ro_markdown::{CellAlignment, GfmEdit, GfmTable};
 
-pub(super) fn accepts(edit: &Edit) -> bool {
+pub(crate) fn accepts(edit: &Edit) -> bool {
     matches!(
         edit,
         Edit::SetGfmCell { .. }

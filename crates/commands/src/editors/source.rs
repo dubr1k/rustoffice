@@ -10,6 +10,7 @@ use ro_source::{Source, Syntax};
 use serde_json::Map;
 
 mod table;
+pub(crate) use table::accepts as is_table_edit;
 
 use super::{choose, latex, message, occurrences, on_off, parse_span, unsuitable};
 use crate::scratch::Scratch;

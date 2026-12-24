@@ -28,6 +28,7 @@ mod sheets;
 mod slides;
 mod sort;
 mod source;
+pub(crate) use source::is_table_edit;
 mod structure;
 mod validation;
 mod writer;

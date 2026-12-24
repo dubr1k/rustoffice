@@ -118,13 +118,26 @@ pub fn plan(
         prepared,
         drafted: None,
         is_moved: false,
-        needs_snapshot: edits.iter().any(|edit| {
-            matches!(
-                edit,
-                Edit::TransformRange { .. } | Edit::ReplacePicture { .. }
-            )
-        }),
+        needs_snapshot: needs_snapshot(edits),
     })
+}
+
+// Перенос замен отдельных строк не перепроверяет размер и прямоугольность
+// таблицы. Вложенная замена рисунка тоже требует прежней ревизии.
+fn needs_snapshot(edits: &[Edit]) -> bool {
+    edits.iter().any(|edit| match edit {
+        Edit::TransformRange { .. } | Edit::ReplacePicture { .. } => true,
+        Edit::EditBand { edits, .. } => needs_snapshot(edits),
+        _ => crate::editors::is_table_edit(edit),
+    })
+}
+
+#[test]
+fn structural_edit_checks_all_rows_even_if_a_new_one_was_appended() {
+    assert!(needs_snapshot(&[Edit::DeleteGfmColumn {
+        at: "1".into(),
+        column: 2
+    }]));
 }
 
 impl Plan {
