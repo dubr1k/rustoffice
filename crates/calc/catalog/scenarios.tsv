@@ -1,0 +1,17 @@
+group	case	formula_en	formula_ru	a1	expected	new_a1	recalculated
+lookup	blank	=INDEX(A1:A2,1)+0	=ИНДЕКС(A1:A2;1)+0	blank	0	9	9
+lookup	type	=INDEX(B1:B2,A1)	=ИНДЕКС(B1:B2;A1)	x	#VALUE!	1	12
+lookup	bounds	=INDEX(B1:B2,A1)	=ИНДЕКС(B1:B2;A1)	3	#REF!	2	24
+lookup	change	=MATCH(A1,B1:B2,0)	=ПОИСКПОЗ(A1;B1:B2;0)	12	1	24	2
+conditional	blank	=COUNTIF(A1:A2,"")	=СЧЁТЕСЛИ(A1:A2;"")	blank	2	1	1
+conditional	type	=SUMIF(B1:B2,12,A1:A2)	=СУММЕСЛИ(B1:B2;12;A1:A2)	x	0	9	9
+conditional	bounds	=COUNTIFS(A1:A3,">0",B1:B2,">0")	=СЧЁТЕСЛИМН(A1:A3;">0";B1:B2;">0")	1	#VALUE!	2	#VALUE!
+conditional	change	=SUMIFS(B1:B2,B1:B2,">"&A1)	=СУММЕСЛИМН(B1:B2;B1:B2;">"&A1)	0	36	12	24
+date	blank	=DATE(2024,1,A1)	=ДАТА(2024;1;A1)	blank	45291	1	45292
+date	type	=YEAR(A1)	=ГОД(A1)	x	#VALUE!	45292	2024
+date	bounds	=DATE(A1,1,1)	=ДАТА(A1;1;1)	10000	#NUM!	2024	45292
+date	change	=DAY(DATE(A1,3,0))	=ДЕНЬ(ДАТА(A1;3;0))	2024	29	2025	28
+errors	blank	=IFERROR(12/A1,"empty")	=ЕСЛИОШИБКА(12/A1;"empty")	blank	text:empty	2	6
+errors	type	=IFERROR(A1+1,0)	=ЕСЛИОШИБКА(A1+1;0)	x	0	1	2
+errors	bounds	=IFNA(INDEX(B1:B2,A1),0)	=ЕСНД(ИНДЕКС(B1:B2;A1);0)	3	#REF!	2	24
+errors	change	=IFNA(MATCH(A1,B1:B2,0),0.5)	=ЕСНД(ПОИСКПОЗ(A1;B1:B2;0);0,5)	5	0.5	12	1
