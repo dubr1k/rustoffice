@@ -4,7 +4,7 @@
 
 .DESCRIPTION
 Копирует программы в %LOCALAPPDATA%\Programs\RustOffice, создаёт ярлык в меню
-«Пуск», добавляет RustOffice в «Открыть с помощью» для DOCX, XLSX, PPTX,
+«Пуск», добавляет RustOffice в «Открыть с помощью» для офисных файлов,
 Markdown и PDF и записывает удаление в «Параметры → Приложения». Программы по
 умолчанию не меняются. Права администратора не нужны.
 
@@ -26,10 +26,23 @@ $name = 'RustOffice by dubr1k'
 $folder = Join-Path $env:LOCALAPPDATA 'Programs\RustOffice'
 $marker = Join-Path $folder 'installed-by-rustoffice.txt'
 $files = @('rustoffice-desktop.exe', 'rustoffice.exe', 'rustoffice-mcp.exe', 'rustoffice.ico', 'install.ps1')
-$extensions = @('.docx', '.xlsx', '.pptx', '.md', '.markdown', '.pdf')
-$progId = 'RustOffice.Document'
+$files += 'SPACE-GROTESK-LICENSE.txt'
+# Общий идентификатор прежней версии остаётся доступен для старых
+# назначений и Markdown. Выбранный пользователем обработчик не меняем.
+$legacyId = 'RustOffice.Document'
+$types = [ordered]@{ '.md' = $legacyId; '.markdown' = $legacyId }
+$icons = [ordered]@{ $legacyId = 'rustoffice.ico' }
+foreach ($ext in ('@FORMATS@' -split ' ')) {
+    $id = "RustOffice.Document.$ext"
+    $types[".$ext"] = $id
+    $icons[$id] = "rustoffice-$ext.ico"
+    $files += $icons[$id]
+}
 $classes = 'HKCU:\Software\Classes'
 $application = "$classes\Applications\rustoffice-desktop.exe"
+$registered = 'HKCU:\Software\RegisteredApplications'
+$capabilities = 'Software\RustOffice\Capabilities'
+$capKey = "HKCU:\$capabilities"
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\RustOffice'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
 
@@ -59,10 +72,10 @@ function Assert-NotRunning {
 }
 
 function Remove-Registration {
-    foreach ($extension in $extensions) {
+    foreach ($extension in $types.Keys) {
         $key = "$classes\$extension\OpenWithProgids"
         if (Test-Path -LiteralPath $key) {
-            Remove-ItemProperty -LiteralPath $key -Name $progId -ErrorAction SilentlyContinue
+            Remove-ItemProperty -LiteralPath $key -Name $types[$extension] -ErrorAction SilentlyContinue
             # Пустой ключ без значений и подключей больше ничего не значит.
             $item = Get-Item -LiteralPath $key
             if ($item.ValueCount -eq 0 -and $item.SubKeyCount -eq 0) {
@@ -70,7 +83,15 @@ function Remove-Registration {
             }
         }
     }
-    foreach ($key in @("$classes\$progId", $application, $uninstallKey)) {
+    foreach ($id in $icons.Keys) {
+        $key = "$classes\$id"
+        if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }
+    }
+    if ((Test-Path -LiteralPath $registered) -and
+        ((Get-Item -LiteralPath $registered).GetValue($name) -eq $capabilities)) {
+        Remove-ItemProperty -LiteralPath $registered -Name $name
+    }
+    foreach ($key in @($capKey, $application, $uninstallKey)) {
         if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }
     }
     if (Test-Path -LiteralPath $shortcut) { Remove-Item -LiteralPath $shortcut -Force }
@@ -117,11 +138,21 @@ $program = Join-Path $folder 'rustoffice-desktop.exe'
 $icon = Join-Path $folder 'rustoffice.ico'
 $open = "`"$program`" `"%1`""
 
-Ensure-Key "$classes\$progId\DefaultIcon"
-Ensure-Key "$classes\$progId\shell\open\command"
-Set-ItemProperty -Path "$classes\$progId" -Name '(default)' -Value "Документ $name"
-Set-ItemProperty -Path "$classes\$progId\DefaultIcon" -Name '(default)' -Value "`"$icon`",0"
-Set-ItemProperty -Path "$classes\$progId\shell\open\command" -Name '(default)' -Value $open
+foreach ($id in $icons.Keys) {
+    $key = "$classes\$id"
+    $path = Join-Path $folder $icons[$id]
+    $label = if ($id -eq $legacyId) { 'Документ' } else { $id.Split('.')[-1].ToUpperInvariant() }
+    Ensure-Key "$key\DefaultIcon"
+    Ensure-Key "$key\shell\open\command"
+    Set-ItemProperty -Path $key -Name '(default)' -Value "$label — $name"
+    Set-ItemProperty -Path "$key\DefaultIcon" -Name '(default)' -Value "`"$path`",0"
+    Set-ItemProperty -Path "$key\shell\open\command" -Name '(default)' -Value $open
+}
+
+Ensure-Key "$capKey\FileAssociations"
+Set-ItemProperty -Path $capKey -Name ApplicationName -Value $name
+Set-ItemProperty -Path $capKey -Name ApplicationDescription -Value 'Документы, таблицы, презентации, Markdown и PDF'
+Set-ItemProperty -Path $capKey -Name ApplicationIcon -Value "`"$icon`",0"
 
 Ensure-Key "$application\shell\open\command"
 Ensure-Key "$application\SupportedTypes"
@@ -129,11 +160,18 @@ Ensure-Key "$application\DefaultIcon"
 Set-ItemProperty -Path $application -Name 'FriendlyAppName' -Value $name
 Set-ItemProperty -Path "$application\shell\open\command" -Name '(default)' -Value $open
 Set-ItemProperty -Path "$application\DefaultIcon" -Name '(default)' -Value "`"$icon`",0"
-foreach ($extension in $extensions) {
+foreach ($extension in $types.Keys) {
+    $progId = $types[$extension]
+    Set-ItemProperty -Path "$capKey\FileAssociations" -Name $extension -Value $progId
     New-ItemProperty -Path "$application\SupportedTypes" -Name $extension -Value '' -PropertyType String -Force | Out-Null
     Ensure-Key "$classes\$extension\OpenWithProgids"
     New-ItemProperty -Path "$classes\$extension\OpenWithProgids" -Name $progId -PropertyType None -Value ([byte[]]@()) -Force | Out-Null
+    if ($progId -ne $legacyId) {
+        Remove-ItemProperty -LiteralPath "$classes\$extension\OpenWithProgids" -Name $legacyId -ErrorAction SilentlyContinue
+    }
 }
+Ensure-Key $registered
+Set-ItemProperty -Path $registered -Name $name -Value $capabilities
 
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($shortcut)

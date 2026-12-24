@@ -31,6 +31,14 @@ share="$prefix/share"
 manifest="$share/rustoffice/installed.txt"
 
 refresh() {
+    if [ -d "$share/mime/packages" ]; then
+        if command -v update-mime-database > /dev/null; then
+            update-mime-database "$share/mime" ||
+                printf 'Не удалось обновить кэш MIME — %s\n' "$share/mime" >&2
+        else
+            printf 'Для обновления значков документов нужна update-mime-database (shared-mime-info).\n' >&2
+        fi
+    fi
     command -v update-desktop-database > /dev/null &&
         update-desktop-database -q "$share/applications" 2> /dev/null || true
     command -v gtk-update-icon-cache > /dev/null &&
@@ -73,7 +81,7 @@ known=''
 files=$(cd "$here" && find bin share -type f | sort)
 for file in $files; do
     dest="$prefix/$file"
-    if [ -e "$dest" ] && ! printf '%s\n' "$known" | grep -Fqx "$dest"; then
+    if [ -L "$dest" ] || { [ -e "$dest" ] && ! printf '%s\n' "$known" | grep -Fqx "$dest"; }; then
         fail "Файл уже есть и установлен не этим скриптом — $dest"
     fi
 done

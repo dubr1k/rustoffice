@@ -66,12 +66,8 @@ for exe in rustoffice-desktop rustoffice rustoffice-mcp; do
     install -m 644 "$release/$exe.exe" "$dest/$exe.exe"
 done
 install -m 644 "$here/rustoffice.ico" "$dest/rustoffice.ico"
-# Windows PowerShell 5.1 читает сценарий без BOM в кодировке ANSI.
-{
-    printf '\357\273\277'
-    sed "s/@VERSION@/$version/g" "$here/install.ps1"
-} > "$dest/install.ps1"
-grep -q "@VERSION@" "$dest/install.ps1" && fail 'Версия не подставлена в install.ps1.'
+sh "$here/../document-icons.sh" windows "$dest" "$version"
+grep -Eq '@(VERSION|FORMATS)@' "$dest/install.ps1" && fail 'Не заполнен шаблон install.ps1.'
 (cd "$stage" && python3 -m zipfile -c "$name.zip" "$name")
 
 # Только после проверки занимаем новое имя. Чужой каталог не заменяем.

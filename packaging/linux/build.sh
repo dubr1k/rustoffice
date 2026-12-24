@@ -39,6 +39,7 @@ for icon in "$here"/icons/*.png; do
     mkdir -p "$dest"
     install -m 644 "$icon" "$dest/rustoffice.png"
 done
+sh "$here/../document-icons.sh" linux "$root"
 install -m 755 "$here/install.sh" "$root/install.sh"
 if command -v desktop-file-validate > /dev/null; then
     desktop-file-validate "$root/share/applications/rustoffice.desktop"

@@ -15,4 +15,4 @@ StartupWMClass=rustoffice
 Categories=Office;WordProcessor;Spreadsheet;Presentation;
 Keywords=docx;xlsx;pptx;pdf;markdown;office;
 Keywords[ru]=документ;таблица;презентация;pdf;markdown;офис;
-MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;text/markdown;application/pdf;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;application/vnd.oasis.opendocument.text;application/rtf;text/plain;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.ms-powerpoint;application/vnd.oasis.opendocument.presentation;application/pdf;text/markdown;
