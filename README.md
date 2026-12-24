@@ -7,11 +7,23 @@
 
 # RustOffice
 
+[Editors](#five-editors) · [Run from source](#run-from-source) · [Project map](#project-map) · [Contributing](#contributing)
+
 RustOffice is a desktop office suite written in Rust for macOS, Windows and Linux. Keep a report, its spreadsheet, a slide deck, your Markdown notes and a PDF open in the same window. Each tab keeps its own selection, zoom level and undo history. The interface is available in English and Russian.
 
 **Development build.** Testing for 1.0 is still in progress. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
 
 ## Five editors
+
+These macOS screenshots show five documents from a fictional City Gardens project open in tabs. Click a screenshot to see it at full size.
+
+[![Slides in dark mode with the City Gardens title slide and slide thumbnails](docs/screenshots/macos/en/slides.png)](docs/screenshots/macos/en/slides.png)
+
+| Writer · DOCX | Sheets · XLSX |
+|:---:|:---:|
+| [![Writer with a document outline and a garden attendance report](docs/screenshots/macos/en/writer.png)](docs/screenshots/macos/en/writer.png) | [![Sheets with monthly visitor counts and a column chart](docs/screenshots/macos/en/sheets.png)](docs/screenshots/macos/en/sheets.png) |
+| **Markdown · MD** | **PDF** |
+| [![Markdown with the plan and its preview side by side](docs/screenshots/macos/en/markdown.png)](docs/screenshots/macos/en/markdown.png) | [![PDF showing a tour schedule and the OCR button on the ribbon](docs/screenshots/macos/en/pdf.png)](docs/screenshots/macos/en/pdf.png) |
 
 | Editor | Try it with | What you can do |
 |---|---|---|
@@ -61,6 +73,49 @@ cargo run --locked --release -p ro-cli -- capabilities --json
 
 The command prints JSON. The [agent guide](skills/README.md) explains how to set up the CLI, MCP server and six skills, and how to restrict access to specific folders. The built-in assistant can use a local model. External providers require explicit configuration. Review suggested edits before applying them.
 
+## Project map
+
+The desktop app, CLI and MCP server share the same [commands](crates/commands/). If a cell shows the wrong number, trace it from the file through calculation to the screen.
+
+| What to check | Where to look |
+|---|---|
+| Value read from the XLSX file | [XLSX parser](crates/formats/xlsx/) |
+| Result of a formula | [Calculation engine](crates/calc/) |
+| How the cell appears on screen | [Sheets grid](crates/views/sheets/) |
+| Where to change a ribbon button | [Ribbon](apps/desktop/src/toolbar/ribbon/) and [shared controls](crates/views/kit/) |
+
+```text
+rustoffice/
+├── apps/                  Entry points
+│   ├── desktop/           App window, ribbon and inspector
+│   ├── cli/               Command-line interface
+│   └── mcp/               MCP server
+├── crates/                Shared Rust libraries
+│   ├── shell/             Tabs, focus and drafts
+│   ├── agent_access/      File access for CLI and MCP
+│   ├── commands/          Document operations
+│   ├── documents/         File detection and opening
+│   ├── session/           Edit history and revisions
+│   ├── editors/           Models and operations for each editor
+│   ├── formats/           File readers and writers
+│   ├── calc/              Formulas and recalculation
+│   ├── objects/           Shapes, charts and comments
+│   ├── layout/            Page, text and grid layout
+│   ├── views/             Editor work areas
+│   ├── render/            PDF rendering
+│   ├── platform/          OS integration and printing
+│   ├── services/          OCR, storage and collaboration
+│   ├── ai/                Models, context and suggested edits
+│   └── i18n/              English and Russian interfaces
+├── fixtures/synthetic/    Samples with fictional data
+├── tools/                 Checks, benchmarks and sample generators
+├── packaging/             Build scripts for each OS
+├── skills/                Instructions for external agents
+└── docs/                  Architecture, decisions and test reports
+```
+
+This tree shows the main folders. See [Cargo.toml](Cargo.toml) for the full package list and the [workspace map](docs/architecture.md#карта-cargo-workspace) for details in Russian.
+
 ## Compatibility and development
 
 Support varies by operation. For example, Sheets can preserve a formula and its last saved value without recalculating it if the function requires an external service. Editing an existing iWork file does not imply that RustOffice can create one from scratch.
@@ -71,7 +126,40 @@ The following documents are in Russian:
 - [CLI and MCP contract](docs/agent-interfaces.md) · [Excel formula coverage](docs/excel-formulas.md) · [Excel comparisons](docs/compatibility-results/2026-12-20-excel.md)
 - Test reports for specific builds: [macOS](docs/compatibility-results/2026-12-20-macos.md), [Linux](docs/compatibility-results/2026-12-20-linux.md), [Windows 11](docs/compatibility-results/2026-12-21-windows.md), [CachyOS](docs/compatibility-results/2026-12-21-cachyos.md) and [slide guides](docs/compatibility-results/2026-12-23-guides.md).
 
-Development takes place on [GitHub](https://github.com/dubr1k/rustoffice) in `main`. When [reporting a problem](https://github.com/dubr1k/rustoffice/issues), include your OS, commit, steps to reproduce and expected result. Use synthetic examples instead of private documents.
+## Contributing
+
+The `main` branch is protected. We accept contributions through pull requests (PRs).
+
+1. [Fork the repository](https://github.com/dubr1k/rustoffice/fork) on GitHub. Clone your fork and create a branch from an up-to-date `main`.
+2. Keep each PR focused on one task. Add a test for any behavior change. Check formatting and run tests for the affected packages.
+3. Push the branch to your fork and [open a PR](https://github.com/dubr1k/rustoffice/compare) against `dubr1k/rustoffice:main`. Explain what changed, why and how you tested it. For UI changes, include your OS and a screenshot.
+
+<details>
+<summary>Writer example using a new fork</summary>
+
+Replace `YOUR-LOGIN` with your GitHub username. For another editor, use the package name from its `Cargo.toml`.
+
+```sh
+git clone https://github.com/YOUR-LOGIN/rustoffice.git
+cd rustoffice
+git switch -c fix/writer-selection
+```
+
+Make your changes. Use `git add -p` to select individual changes. Stage new files by name with `git add` before committing.
+
+```sh
+cargo fmt --all -- --check
+cargo test --locked -p ro-writer
+git add -p
+git commit
+git push -u origin fix/writer-selection
+```
+
+On GitHub’s comparison page, select **compare across forks**. Choose `dubr1k/rustoffice` and `main` on the left, then your fork and `fix/writer-selection` on the right.
+
+</details>
+
+When [reporting a problem](https://github.com/dubr1k/rustoffice/issues), include your OS, commit, steps to reproduce and expected result. Use synthetic examples instead of private documents.
 
 ## License
 
