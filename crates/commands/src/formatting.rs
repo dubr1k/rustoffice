@@ -260,11 +260,23 @@ pub(crate) fn parse_color(text: &str) -> Result<[u8; 3], CommandError> {
 
 /// Проценты по краям в порядке DrawingML.
 pub(crate) fn image_crop(value: &str) -> Option<[i32; 4]> {
+    percentages(value)
+}
+
+pub(crate) fn image_correction(value: &str) -> Option<ro_writer::shapes::Correction> {
+    let [brightness, contrast] = percentages(value)?;
+    Some(ro_writer::shapes::Correction {
+        brightness,
+        contrast,
+    })
+}
+
+fn percentages<const N: usize>(value: &str) -> Option<[i32; N]> {
     if value == "none" {
-        return Some([0; 4]);
+        return Some([0; N]);
     }
     let mut parts = value.split_whitespace();
-    let mut sides = [0; 4];
+    let mut sides = [0; N];
     for side in &mut sides {
         let percent = parts.next()?.replace(',', ".").parse::<f64>().ok()?;
         if !(-100.0..=100.0).contains(&percent) {

@@ -118,3 +118,5 @@ Details for `format`. Field lists come from `capabilities` with `kind` set to `w
 ## Replace a picture
 
 Use `{"op":"replace_picture","at":"p1","occurrence":2,"image":"report.png","fit":"fit"}` with an allowed PNG or JPEG. Specify one-based occurrence when a paragraph has several pictures. Choose `keep` for the previous crop, `fit` for the entire picture or `fill` for a centered crop. Preview and check the copy.
+
+Set brightness and contrast separately with `{"op":"format","at":"p1","layout":"image_correction","layout_value":"10 -15"}`. Both percentages must be between -100 and 100. Set layout_value to "none" to reset both.

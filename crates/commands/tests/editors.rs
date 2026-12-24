@@ -1063,6 +1063,10 @@ fn writer_crops_and_turns_a_picture_by_paragraph() {
         ("image_crop", "60 0 60 0"),
         ("image_crop", "NaN 0 0 0"),
         ("image_rotation", "45"),
+        ("image_correction", "1"),
+        ("image_correction", "1 2 3"),
+        ("image_correction", "-100.001 0"),
+        ("image_correction", "0 NaN"),
     ] {
         assert!(run(&mut doc, json!([edit(key, value)]), RU).is_err());
     }
@@ -1072,6 +1076,7 @@ fn writer_crops_and_turns_a_picture_by_paragraph() {
             edit("image_height", "60"),
             edit("image_rotation", "90"),
             edit("image_crop", "0 25 0 0"),
+            edit("image_correction", "10,5 -15"),
         ]),
         RU,
     )
@@ -1084,6 +1089,7 @@ fn writer_crops_and_turns_a_picture_by_paragraph() {
     let object = &copy.session.model().paragraphs()[2].content.objects()[0];
     // Верх повёрнутого рисунка — левый край изображения.
     assert_eq!(object.look.crop, [25_000, 0, 0, 0]);
+    assert_eq!(object.look.correction.percent(), [10.5, -15.]);
     assert_eq!(object.look.rotation, 5_400_000);
     assert_eq!(object.size, Some((90., 60.)));
 }
@@ -2004,14 +2010,30 @@ fn slides_crop_by_address_rejects_mixed_edits() {
     for edit in [mixed, crop("100 0 0 0"), crop("0 NaN 0 0"), crop("5 10 5")] {
         assert!(run(&mut doc, json!([edit]), RU).is_err());
     }
-    run(&mut doc, json!([crop("10 5,5 0 0")]), RU).unwrap();
+    let adjust = |value: &str| json!({"op":"format","at":at,"layout":"image_correction","layout_value":value});
+    let mut mixed = adjust("1 0");
+    mixed["bold"] = json!(true);
+    for edit in [mixed, adjust("0 101"), adjust("1 2 3 4")] {
+        assert!(run(&mut doc, json!([edit]), RU).is_err());
+    }
+    run(&mut doc, json!([crop("10 5,5 0 0"), adjust("-5 25")]), RU).unwrap();
     let mut copy = OpenDocument::open(doc.write().unwrap(), &options(RU)).unwrap();
     let OpenDocument::Slides(own) = &copy else {
         unreachable!()
     };
     let c = own.session.model().shape(slide, shape).unwrap().crop;
     assert_eq!([c.left, c.top, c.right, c.bottom], [10000, 5500, 0, 0]);
-    run(&mut copy, json!([crop("none")]), RU).unwrap();
+    assert_eq!(
+        own.session
+            .model()
+            .shape(slide, shape)
+            .unwrap()
+            .tone
+            .correction
+            .percent(),
+        [-5., 25.]
+    );
+    run(&mut copy, json!([crop("none"), adjust("none")]), RU).unwrap();
     let OpenDocument::Slides(own) = &copy else {
         unreachable!()
     };

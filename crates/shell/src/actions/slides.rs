@@ -62,6 +62,7 @@ pub enum SlideAction {
     Table(usize, usize),
     Order(Order),
     CropPicture([i32; 4]),
+    CorrectPicture(ro_slides::shapes::Correction),
     Align(Edge),
     /// Равные промежутки по горизонтали или по вертикали.
     Distribute(bool),
@@ -500,6 +501,12 @@ fn slide_action(session: &SlidesSession, action: &SlideAction, language: Languag
             let style = &deck.table_style;
             add(Shape::new_table(&title, *rows, *columns, place, style))
         }
+        SlideAction::CorrectPicture(value) => {
+            if !selection.others.is_empty() {
+                return None;
+            }
+            Some(deck.correct_picture(slide, shape?, *value))
+        }
         SlideAction::CropPicture(sides) => {
             if !selection.others.is_empty() {
                 return None;
@@ -734,7 +741,7 @@ fn is_slide_action(
         | SlideAction::Trigger(..)
         | SlideAction::MoveEffect(..)
         | SlideAction::Transition(..) => index.is_some(),
-        SlideAction::CropPicture(_) => {
+        SlideAction::CorrectPicture(_) | SlideAction::CropPicture(_) => {
             selection.others.is_empty()
                 && shape.is_some_and(|s| s.kind == ShapeKind::Picture && s.track.is_none())
         }

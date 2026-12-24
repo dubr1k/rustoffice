@@ -52,6 +52,9 @@ pub(crate) fn show(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut 
         if let Some(sides) = super::super::crop::show(ui, l, look.shown_crop(), true) {
             send(out, E::CropImage(sides));
         }
+        if let Some(value) = super::super::crop::correction(ui, l, look.correction) {
+            send(out, E::CorrectImage(value));
+        }
     }
     if let Some(current) = doc.image_wrap(s) {
         ui.label(l.pick("Положение", "Position"));

@@ -276,7 +276,8 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
     let replacement = json!({
         "path": report, "revision":revision(&report),"output":copy("Замена.docx"),"key":"замена рисунка",
         "edits":[{"op":"insert_picture","at":"p1","image":source("печать.png"),"text":"Печать"},
-            {"op":"replace_picture","at":"p1","image":source("печать.png"),"fit":"fit"}]
+            {"op":"replace_picture","at":"p1","image":source("печать.png"),"fit":"fit"},
+            {"op":"format","at":"p1","layout":"image_correction","layout_value":"10 -15"}]
     });
     let invoice = source("invoice.pdf");
     let stamp = |image: &str| {

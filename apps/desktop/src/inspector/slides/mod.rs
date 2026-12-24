@@ -340,6 +340,9 @@ fn chart(ui: &mut Ui, kit: &Kit, slide: SlideId, shape: &Shape, output: &mut Vec
 }
 
 pub(crate) fn crop(ui: &mut Ui, language: Language, shape: &Shape, output: &mut Vec<Request>) {
+    if let Some(value) = super::crop::correction(ui, language, shape.tone.correction) {
+        output.push(Request::Commit(SlideAction::CorrectPicture(value).into()));
+    }
     let c = shape.crop;
     if let Some(sides) = super::crop::show(ui, language, [c.left, c.top, c.right, c.bottom], false)
     {

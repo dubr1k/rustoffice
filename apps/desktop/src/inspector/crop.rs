@@ -1,5 +1,6 @@
 use egui::{DragValue, Ui};
 use ro_i18n::Language;
+use ro_writer::shapes::Correction;
 
 /// Обрезка каждой стороны в процентах.
 pub(crate) fn show(ui: &mut Ui, l: Language, known: [i32; 4], extend: bool) -> Option<[i32; 4]> {
@@ -37,52 +38,13 @@ pub(crate) fn show(ui: &mut Ui, l: Language, known: [i32; 4], extend: bool) -> O
     ];
     super::grid(ui, "picture-crop", |ui| {
         for (side, label) in labels.into_iter().enumerate() {
-            let name = ui.label(label);
-            let draft = name.id.with("crop-drag");
-            let mut percent = ui
-                .data(|d| d.get_temp::<f64>(draft))
-                .unwrap_or_else(|| f64::from(known[side]) / 1000.);
             let opposite = f64::from(known[(side + 2) % 4]) / 1000.;
             let range = if extend {
                 -100.0..=(95. - opposite).clamp(-100., 95.)
             } else {
                 0.0..=(99.999 - opposite).clamp(0., 99.999)
             };
-            let response = ui
-                .add(
-                    DragValue::new(&mut percent)
-                        .range(range)
-                        .custom_parser(|v| {
-                            v.trim()
-                                .trim_end_matches('%')
-                                .trim()
-                                .replace(',', ".")
-                                .parse()
-                                .ok()
-                        })
-                        .clamp_existing_to_range(false)
-                        .speed(0.5)
-                        .max_decimals(3)
-                        .suffix(" %")
-                        .update_while_editing(false),
-                )
-                .labelled_by(name.id);
-            ui.end_row();
-            // До отпускания мыши меняем лишь поле, чтобы один жест отменялся одним шагом.
-            ui.data_mut(|d| {
-                if response.dragged() {
-                    d.insert_temp(draft, percent);
-                } else {
-                    d.remove::<f64>(draft);
-                }
-            });
-            let value = (percent * 1000.0).round() as i32;
-            // Округление при показе не считается правкой.
-            let is_new = value != known[side];
-            let is_done = response.drag_stopped()
-                || response.lost_focus()
-                || (response.changed() && !response.dragged());
-            if is_new && is_done && (response.changed() || response.drag_stopped()) {
+            if let Some(value) = field(ui, label, known[side], range) {
                 let mut crop = known;
                 crop[side] = value;
                 change = Some(crop);
@@ -90,6 +52,90 @@ pub(crate) fn show(ui: &mut Ui, l: Language, known: [i32; 4], extend: bool) -> O
         }
     });
     change
+}
+
+fn field(
+    ui: &mut Ui,
+    label: &str,
+    known: i32,
+    range: std::ops::RangeInclusive<f64>,
+) -> Option<i32> {
+    let name = ui.label(label);
+    let draft = name.id.with("crop-drag");
+    let mut percent = ui
+        .data(|d| d.get_temp::<f64>(draft))
+        .unwrap_or_else(|| f64::from(known) / 1000.);
+    let response = ui
+        .add(
+            DragValue::new(&mut percent)
+                .range(range)
+                .custom_parser(|v| {
+                    v.trim()
+                        .trim_end_matches('%')
+                        .trim()
+                        .replace(',', ".")
+                        .parse()
+                        .ok()
+                })
+                .clamp_existing_to_range(false)
+                .speed(0.5)
+                .max_decimals(3)
+                .suffix(" %")
+                .update_while_editing(false),
+        )
+        .labelled_by(name.id);
+    ui.end_row();
+    // До отпускания мыши меняем лишь поле, чтобы один жест отменялся одним шагом.
+    ui.data_mut(|d| {
+        if response.dragged() {
+            d.insert_temp(draft, percent);
+        } else {
+            d.remove::<f64>(draft);
+        }
+    });
+    let value = (percent * 1000.0).round() as i32;
+    // Округление при показе не считается правкой.
+    let is_new = value != known;
+    let is_done = response.drag_stopped()
+        || response.lost_focus()
+        || (response.changed() && !response.dragged());
+    if is_new && is_done && (response.changed() || response.drag_stopped()) {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn correction(ui: &mut Ui, l: Language, known: Correction) -> Option<Correction> {
+    let mut next = known;
+    super::grid(ui, "picture-correction", |ui| {
+        if let Some(value) = field(
+            ui,
+            l.pick("Яркость", "Brightness"),
+            known.brightness,
+            -100.0..=100.0,
+        ) {
+            next.brightness = value;
+        }
+        if let Some(value) = field(
+            ui,
+            l.pick("Контраст", "Contrast"),
+            known.contrast,
+            -100.0..=100.0,
+        ) {
+            next.contrast = value;
+        }
+    });
+    if ui
+        .add_enabled(
+            known != Correction::default(),
+            egui::Button::new(l.pick("Сбросить коррекцию", "Reset adjustments")),
+        )
+        .clicked()
+    {
+        next = Correction::default();
+    }
+    (known != next).then_some(next)
 }
 
 pub(crate) fn replace(ui: &mut Ui, l: Language, out: &mut Vec<crate::request::Request>) {

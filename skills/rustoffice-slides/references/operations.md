@@ -83,3 +83,5 @@ Field lists come from `capabilities` with `kind` set to `slides`.
 ## Replace a picture
 
 Use `{"op":"replace_picture","at":"s256/o3","image":"report.png","fit":"fit"}` with an allowed PNG or JPEG. Use the actual shape address from `read` and omit occurrence. Choose `keep` for the previous crop, `fit` for the entire picture or `fill` for a centered crop. Preview and check the copy.
+
+Set brightness and contrast separately with `{"op":"format","at":"s256/o3","layout":"image_correction","layout_value":"10 -15"}`. Both percentages must be between -100 and 100. Set layout_value to "none" to reset both.

@@ -76,6 +76,9 @@ pub(super) fn parse(f: &Formatting, mut page: PageSetup) -> Result<E, CommandErr
         "column_width" => E::ColumnWidth(n()?),
         "image_wrap" => E::WrapImage(super::writer_shape::wrap(v, None).ok_or_else(invalid)?),
         // Проценты слева, сверху, справа и снизу или `none`.
+        "image_correction" => {
+            E::CorrectImage(crate::formatting::image_correction(v).ok_or_else(invalid)?)
+        }
         "image_crop" => E::CropImage(crate::formatting::image_crop(v).ok_or_else(invalid)?),
         "image_rotation" => E::TurnImage(v.parse().map_err(|_| invalid())?),
         "image_width" => E::ImageWidth(n()?),

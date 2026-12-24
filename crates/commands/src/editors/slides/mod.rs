@@ -111,6 +111,10 @@ fn describe_shape(slide: &Slide, shape: &Shape) -> Item {
         "image_crop",
         (shape.crop != Default::default()).then(|| crop_percent(shape)),
     )
+    .maybe(
+        "image_correction",
+        (shape.tone.correction != Default::default()).then(|| shape.tone.correction.percent()),
+    )
     .maybe("table", table)
     .maybe("series", chart)
     .maybe(
@@ -552,19 +556,49 @@ fn format(
     if formatting.layout.is_some() || formatting.layout_value.is_some() {
         let invalid = || {
             CommandError::invalid(&ro_i18n::Phrase::new(
-                "Для рисунка укажите только image_crop и четыре процента или none",
-                "Use only image_crop with four percentages or none for a picture",
+                "Укажите только image_crop (4 процента) или image_correction (яркость и контраст от −100 до 100) либо сбросьте значение через none",
+                "Use image_crop (4 percentages) or image_correction (brightness and contrast from -100 to 100) alone, or none to reset",
             ))
         };
         let at = &formatting.at;
         let allowed = Formatting {
             at: at.clone(),
-            layout: Some("image_crop".into()),
+            layout: formatting.layout.clone(),
             layout_value: formatting.layout_value.clone(),
             ..Formatting::default()
         };
-        if *formatting != allowed {
+        if *formatting != allowed
+            || !matches!(
+                formatting.layout.as_deref(),
+                Some("image_crop" | "image_correction")
+            )
+        {
             return Err(invalid());
+        }
+        if formatting.layout.as_deref() == Some("image_correction") {
+            let value = formatting
+                .layout_value
+                .as_deref()
+                .and_then(crate::formatting::image_correction)
+                .ok_or_else(invalid)?;
+            let (slide, id) = shape(scratch.model(), at)?;
+            let deck = scratch.model();
+            let known = deck
+                .shape(slide, id)
+                .map_err(|e| message(&e))?
+                .tone
+                .correction;
+            let edit = deck
+                .correct_picture(slide, id, value)
+                .map_err(|e| message(&e))?;
+            scratch.commit(edit)?;
+            let show = |v: [f64; 2]| v.map(|n| n.to_string()).join(" ");
+            return Ok(vec![Change {
+                at: at.clone(),
+                before: show(known.percent()),
+                after: show(value.percent()),
+                ..Change::default()
+            }]);
         }
         let sides = formatting
             .layout_value

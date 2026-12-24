@@ -167,6 +167,10 @@ fn describe(document: &Document, paragraph: &Paragraph, language: Language) -> I
             "shapes",
             super::writer_shape::describe(document, paragraph.id),
         )
+        .maybe(
+            "image_correction",
+            (look.correction != Default::default()).then(|| look.correction.percent()),
+        )
         .maybe("image_crop", (crop != [0.0; 4]).then_some(crop))
         .maybe(
             "image_rotation",
