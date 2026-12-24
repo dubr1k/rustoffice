@@ -39,6 +39,7 @@ const CATALOG: &[Spec] = &[
     ),
     spec("Claude Code", &["claude"], &[".claude", ".claude/local"]),
     spec("Pi", &["pi"], &[".pi", ".pi/agent"]),
+    spec("Pi Bolt", &["pi-bolt"], &[".pi-bolt"]),
     spec("OMP", &["omp"], &[".omp", ".omp/agent"]),
     spec(
         "Hermes",
@@ -56,7 +57,6 @@ const CATALOG: &[Spec] = &[
         &["mimo", "mimocode", "mimo-code"],
         &[".mimocode", ".mimo"],
     ),
-    spec("Pi Bolt", &["pi-bolt"], &[".pi-bolt"]),
     spec(
         "Antigravity",
         &["agy", "antigravity"],
@@ -283,6 +283,28 @@ mod tests {
         stub(home.join("Antigravity.app/Contents/MacOS/Antigravity"));
         stub(home.join("Antigravity.app/Contents/Info.plist"));
         assert_eq!(r.scan()[1].id, "agy");
+        // Обёртка Pi Bolt не означает, что установлен самостоятельный Pi.
+        stub(bin.join("pi-bolt"));
+        let agents = r.scan();
+        assert!(!agents.iter().any(|a| a.id == "pi"));
+        assert!(agents.iter().any(|a| a.id == "pi-bolt"));
+        stub(bin.join("pi"));
+        stub(bin.join("omp"));
+        let agents = r.scan();
+        let pairs = agents
+            .windows(2)
+            .filter(|pair| pair[0].id == "pi" && pair[1].id == "pi-bolt");
+        assert_eq!(pairs.count(), 1);
+        assert!(
+            agents
+                .iter()
+                .any(|a| a.name == "Pi" && a.path == bin.join("pi"))
+        );
+        assert!(
+            agents
+                .iter()
+                .any(|a| a.name == "Pi Bolt" && a.path == bin.join("pi-bolt"))
+        );
         std::fs::remove_dir_all(home).unwrap();
     }
 }
