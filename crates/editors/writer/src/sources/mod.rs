@@ -81,6 +81,9 @@ pub enum SourceField {
     Publisher,
     Volume,
     Issue,
+    Edition,
+    Doi,
+    Isbn,
     Pages,
     Url,
     /// Дата обращения: `2026-12-22`.
@@ -88,7 +91,7 @@ pub enum SourceField {
 }
 
 impl SourceField {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Title,
         Self::Container,
         Self::Year,
@@ -96,6 +99,9 @@ impl SourceField {
         Self::Publisher,
         Self::Volume,
         Self::Issue,
+        Self::Edition,
+        Self::Doi,
+        Self::Isbn,
         Self::Pages,
         Self::Url,
         Self::Accessed,
@@ -109,6 +115,9 @@ impl SourceField {
             Self::City => Phrase::new("Город", "City"),
             Self::Publisher => Phrase::new("Издательство", "Publisher"),
             Self::Volume => Phrase::new("Том", "Volume"),
+            Self::Edition => Phrase::new("Номер издания", "Edition"),
+            Self::Doi => Phrase::new("DOI", "DOI"),
+            Self::Isbn => Phrase::new("ISBN или стандартный номер", "ISBN or standard number"),
             Self::Issue => Phrase::new("Номер", "Issue"),
             Self::Pages => Phrase::new("Страницы", "Pages"),
             Self::Url => Phrase::new("Адрес", "URL"),
@@ -374,7 +383,32 @@ pub(crate) fn list(sources: &Sources, language: Language) -> Option<Vec<Entry>> 
     let mut entries: Vec<Entry> = sources
         .items
         .iter()
-        .map(|source| write(source, language))
+        .map(|source| {
+            let mut entry = write(source, language);
+            for (field, label) in [
+                (SourceField::Edition, language.pick("Изд.", "Ed.")),
+                (SourceField::Isbn, "ISBN"),
+                (SourceField::Doi, "DOI"),
+            ] {
+                let value = source.get(field);
+                if !value.is_empty() {
+                    let label = if field == SourceField::Isbn {
+                        let compact = value.replace([' ', '-'], "");
+                        if matches!(compact.len(), 10 | 13)
+                            && compact.chars().all(|c| c.is_ascii_digit() || c == 'X')
+                        {
+                            label
+                        } else {
+                            ""
+                        }
+                    } else {
+                        label
+                    };
+                    entry.add(". ", &format!("{label} {value}"), false);
+                }
+            }
+            entry
+        })
         .collect();
     entries.sort_by_cached_key(|entry| {
         let text = entry.text().to_lowercase().replace('ё', "е");

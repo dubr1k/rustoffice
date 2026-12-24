@@ -191,6 +191,9 @@ fn sources_are_written_to_their_own_part() {
     };
     source.set(SourceField::Title, "Склад & сбыт");
     source.set(SourceField::Container, "Логистика");
+    source.set(SourceField::Edition, "3");
+    source.set(SourceField::Doi, "10.1234/AB");
+    source.set(SourceField::Isbn, "978-0-306-40615-7");
     source.set(SourceField::Accessed, "7.5.2026");
     let edits = [
         SourceEdit::Put(Box::new(source)),
@@ -206,6 +209,15 @@ fn sources_are_written_to_their_own_part() {
     let edit = session.model().insert_citation(&start, "Ива20", "5");
     session.commit(edit.unwrap()).unwrap();
     let bytes = file.write(session.model()).unwrap();
+    let body = session
+        .model()
+        .paragraphs()
+        .iter()
+        .map(|p| p.text())
+        .collect::<String>();
+    for value in ["10.1234/AB", "978-0-306-40615-7"] {
+        assert!(body.contains(value));
+    }
     // Правка прочитанного источника меняет только его поле.
     let (file, document) = DocxFile::open(bytes, Limits::default()).unwrap();
     let mut session = WriterSession::new(document);
@@ -219,6 +231,9 @@ fn sources_are_written_to_their_own_part() {
     let xml = package.part("customXml/item1.xml").unwrap().to_vec();
     let xml = String::from_utf8(xml).unwrap();
     assert!(xml.contains("<b:Year>2020</b:Year>") && xml.contains("Склад &amp; сбыт"));
+    assert!(xml.contains("<b:Edition>3</b:Edition>"));
+    assert!(xml.contains("<b:DOI>10.1234/AB</b:DOI>"));
+    assert!(xml.contains("<b:StandardNumber>978-0-306-40615-7</b:StandardNumber>"));
     assert!(xml.contains("<b:DayAccessed>07</b:DayAccessed>"));
 }
 
