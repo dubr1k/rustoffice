@@ -95,4 +95,24 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[1].jump, Jump::Offset(text.find("    async").unwrap()));
     }
+
+    #[test]
+    #[ignore = "большие исходники в release"]
+    fn declaration_jump_after_large_comment_and_long_line() {
+        for mib in [1, 4, 20] {
+            let tail = "\r\n*/\r\nfn target() {}";
+            let size = mib * 1024 * 1024;
+            let mut text = format!("/*\r\n{}\r\n", "я".repeat(65536));
+            let part = " * Многострочный комментарий\r\n";
+            text.push_str(&part.repeat((size - text.len() - tail.len()) / part.len()));
+            text.push_str(&" ".repeat(size - text.len() - tail.len()));
+            text.push_str(tail);
+            for prefix in ["", "// имя\r\n"] {
+                text.insert_str(0, prefix);
+                let items = declarations(&text, Lang::Rust);
+                assert_eq!(items.len(), 1);
+                assert_eq!(items[0].jump, Jump::Offset(text.find("fn target").unwrap()));
+            }
+        }
+    }
 }

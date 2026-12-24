@@ -2177,3 +2177,25 @@ fn writer_style_auto_spacing_survives_an_explicit_zero_and_reset() {
     run(&mut doc, json!([edit("inherit")]), RU).unwrap();
     assert_eq!(read(&doc).auto_before, Some(true));
 }
+
+#[test]
+fn gfm_batch_preserves_bom_and_rolls_back_invalid_row() {
+    let input = "\u{feff}# Итог\r\n\r\n| А | Б |\r\n|---|---|\r\n| 3 | 4 |";
+    let mut doc = markdown_file(input);
+    let list = json!([
+        {"op":"insert_gfm_row","at":"3","row":1},
+        {"op":"set_gfm_cell","at":"3","row":2,"column":1,"text":"`да|нет`"},
+        {"op":"insert_gfm_column","at":"3","column":1,"before":true},
+        {"op":"delete_gfm_column","at":"3","column":1},
+        {"op":"align_gfm_column","at":"3","column":2,"alignment":"right"},
+        {"op":"delete_gfm_row","at":"3","row":3}
+    ]);
+    run(&mut doc, list, RU).unwrap();
+    let expected = input
+        .replace("|---|---|", "|---|---:|")
+        .replace("| 3 | 4 |", "|  `да\\|нет` |   |");
+    assert_eq!(doc.write().unwrap(), expected.as_bytes());
+    let bad = json!([{"op":"delete_gfm_column","at":"3","column":1},{"op":"delete_gfm_row","at":"3","row":1}]);
+    assert!(run(&mut doc, bad, RU).is_err());
+    assert_eq!(doc.write().unwrap(), expected.as_bytes());
+}

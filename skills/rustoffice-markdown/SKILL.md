@@ -46,7 +46,8 @@ On `conflict` start again from step 1. If unsure whether a write finished, repea
 - `set_task` with `done` checks or unchecks a task. `set_text` on `h2` changes the heading text and keeps its level.
 - `export` also accepts `.html` (one page, pictures inside) and `.docx`.
 - `{"op":"remove_hidden","what":["remarks"]}` deletes HTML comments. `hidden.remarks` in `inspect` is their number. Use it only when the user asked.
-- `replace_text` is the safest way to change a table cell or a word.
+- For rectangular top-level GFM tables use `set_gfm_cell` with single-line Markdown in `text`. RustOffice escapes pipes, including those in code. `at` is the header line as a string. Count `row` from 1 including the header and skipping the separator. Count `column` from 1.
+- `insert_gfm_row` and `insert_gfm_column` insert after the given row or column. Set `before` to true to insert before it. `delete_gfm_row` and `delete_gfm_column` protect the header and the sole remaining column. `align_gfm_column` takes `alignment` of `none`, `left`, `center` or `right`. Recheck line numbers after structural changes. On invalid input inspect the exact source before retrying.
 - `read` returns lines without line endings. RustOffice keeps the CRLF or LF and the encoding of the file.
 
 ## LaTeX files
@@ -64,7 +65,7 @@ The check is done, the table needs the new total.
 {"path": "plan.md", "revision": "REVISION", "language": "en",
  "edits": [
    {"op": "set_task", "at": "t2", "done": true},
-   {"op": "replace_text", "find": "37.5", "with": "50"}],
+   {"op": "set_gfm_cell", "at": "7", "row": 2, "column": 2, "text": "50"}],
  "expect": ["4=- [x] Check the report", "9=| Monthly total | 50 |"],
  "output": "out/plan.md", "key": "example-en-markdown-plan"}
 ```

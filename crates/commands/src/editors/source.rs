@@ -9,6 +9,8 @@ use ro_markdown::BlockKind;
 use ro_source::{Source, Syntax};
 use serde_json::Map;
 
+mod table;
+
 use super::{choose, latex, message, occurrences, on_off, parse_span, unsuitable};
 use crate::scratch::Scratch;
 use crate::surface::Surface;
@@ -253,6 +255,9 @@ impl Surface for Source {
                     }
                 }
                 replace(scratch, range, "")
+            }
+            edit if self::table::accepts(edit) && source.syntax() == Syntax::Markdown => {
+                table::apply(scratch, edit)
             }
             Edit::SetTask { at, done } if source.syntax() == Syntax::Markdown => {
                 let index = numbered(at, 't').ok_or_else(|| CommandError::unknown_address(at))?;

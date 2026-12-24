@@ -888,6 +888,37 @@ pub enum Edit {
         at: String,
         resolved: bool,
     },
+    SetGfmCell {
+        at: String,
+        row: usize,
+        column: usize,
+        text: String,
+    },
+    InsertGfmRow {
+        at: String,
+        row: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<bool>,
+    },
+    DeleteGfmRow {
+        at: String,
+        row: usize,
+    },
+    InsertGfmColumn {
+        at: String,
+        column: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<bool>,
+    },
+    DeleteGfmColumn {
+        at: String,
+        column: usize,
+    },
+    AlignGfmColumn {
+        at: String,
+        column: usize,
+        alignment: String,
+    },
     SetTask {
         at: String,
         done: bool,
@@ -1359,6 +1390,12 @@ impl Edit {
             Self::AddComment { .. } => "add_comment",
             Self::ReplyComment { .. } => "reply_comment",
             Self::ResolveComment { .. } => "resolve_comment",
+            Self::SetGfmCell { .. } => "set_gfm_cell",
+            Self::InsertGfmRow { .. } => "insert_gfm_row",
+            Self::DeleteGfmRow { .. } => "delete_gfm_row",
+            Self::InsertGfmColumn { .. } => "insert_gfm_column",
+            Self::DeleteGfmColumn { .. } => "delete_gfm_column",
+            Self::AlignGfmColumn { .. } => "align_gfm_column",
             Self::SetTask { .. } => "set_task",
             Self::SetProperties(_) => "set_properties",
             Self::SetMacro { .. } => "set_macro",
