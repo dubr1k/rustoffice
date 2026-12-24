@@ -20,10 +20,18 @@ artifacts/macos/bin/rustoffice capabilities --json
 
 Выберите файл в Finder и укажите RustOffice в меню «Открыть в программе». Пакет объявляет [типы документов](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundledocumenttypes) с приоритетом `Alternate`. Сборка не назначает RustOffice программой по умолчанию. Список и порядок программ определяет macOS.
 
-- Для редактирования: DOCX, XLSX, PPTX, их шаблоны и варианты с макросами, PPSX, PPSM, Markdown, `.tex` и PDF. При открытии макросы не запускаются.
+- Для редактирования: DOCX, XLSX, PPTX, их шаблоны и варианты с макросами, PPSX, PPSM, Markdown, TXT, `.tex` и PDF. При открытии макросы не запускаются.
 - Для импорта в новый документ: DOC, DOT, XLS, XLT, XLSB, PPT, POT, PPS, документы и шаблоны OpenDocument (ODT, OTT, ODS, OTS, ODP, OTP), RTF, CSV и TSV. Исходный файл при импорте не меняется.
 
+Чтобы изменить приложение по умолчанию для одного формата, выделите файл в Finder, нажмите ⌘I, выберите RustOffice в разделе открытия файла и примените выбор ко всем документам этого типа.
+
 Если в системе несколько сборок, передайте путь к нужной: `open -a "artifacts/macos/RustOffice.app" "/путь/к/файлу.docx"`. Для `.ltx` используйте диалог открытия в приложении или эту же команду. До проверки сохранности сложного документа работайте с копией.
+
+### Значки документов
+
+В [Info.plist](Info.plist) каждому из 13 форматов DOCX, DOC, ODT, RTF, TXT, XLSX, XLS, ODS, CSV, PPTX, PPT, ODP и PDF соответствует собственный `CFBundleTypeIconFile`. Сборка проверяет размеры и устанавливает [значки](DocumentIcons) и [лицензию шрифта](DocumentIcons/SPACE-GROTESK-LICENSE.txt) в `Contents/Resources`. Шаблоны и варианты с макросами сохраняют отдельные типы без подписи чужого расширения.
+
+Значки собраны командой `iconutil -c icns` из PNG набора RustOffice File Icons. Для каждого формата в каталоге `.iconset` нужны файлы `icon_NxN.png` и `icon_NxN@2x.png` при N = 16, 32, 128, 256 и 512. Для @2x используйте исходный PNG удвоенного размера. При обновлении проверяйте и список Finder с размером 16, и крупные значки. На macOS 27.3 готовые ICNS из архива давали искажённые изображения в списке. Если в Finder включён показ миниатюр, вместо значка может отображаться содержимое документа.
 
 ## Локальный OCR
 

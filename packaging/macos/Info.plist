@@ -34,6 +34,162 @@
     <array>
         <dict>
             <key>CFBundleTypeName</key>
+            <string>CSV</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>csv.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.comma-separated-values-text</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>DOC</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>doc.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>com.microsoft.word.doc</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>DOCX</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>docx.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>org.openxmlformats.wordprocessingml.document</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>ODP</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>odp.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>org.oasis-open.opendocument.presentation</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>ODS</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>ods.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>org.oasis-open.opendocument.spreadsheet</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>ODT</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>odt.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>org.oasis-open.opendocument.text</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>PDF</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>pdf.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>com.adobe.pdf</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>PPT</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>ppt.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>com.microsoft.powerpoint.ppt</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>PPTX</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>pptx.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>org.openxmlformats.presentationml.presentation</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>RTF</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>rtf.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.rtf</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>TXT</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>txt.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>public.plain-text</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>XLS</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>xls.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>com.microsoft.excel.xls</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>XLSX</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>xlsx.icns</string>
+            <key>LSItemContentTypes</key>
+            <array><string>org.openxmlformats.spreadsheetml.sheet</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
             <string>RustOffice document</string>
             <key>CFBundleTypeRole</key>
             <string>Editor</string>
@@ -41,24 +197,19 @@
             <string>Alternate</string>
             <key>LSItemContentTypes</key>
             <array>
-                <string>org.openxmlformats.wordprocessingml.document</string>
                 <string>org.openxmlformats.wordprocessingml.document.macroenabled</string>
                 <string>org.openxmlformats.wordprocessingml.template</string>
                 <string>org.openxmlformats.wordprocessingml.template.macroenabled</string>
-                <string>org.openxmlformats.spreadsheetml.sheet</string>
                 <string>org.openxmlformats.spreadsheetml.sheet.macroenabled</string>
                 <string>org.openxmlformats.spreadsheetml.template</string>
                 <string>org.openxmlformats.spreadsheetml.template.macroenabled</string>
-                <string>org.openxmlformats.presentationml.presentation</string>
                 <string>org.openxmlformats.presentationml.presentation.macroenabled</string>
                 <string>org.openxmlformats.presentationml.template</string>
                 <string>org.openxmlformats.presentationml.template.macroenabled</string>
                 <string>org.openxmlformats.presentationml.slideshow</string>
                 <string>org.openxmlformats.presentationml.slideshow.macroenabled</string>
                 <string>net.daringfireball.markdown</string>
-                <string>public.plain-text</string>
                 <string>public.source-code</string>
-                <string>com.adobe.pdf</string>
             </array>
         </dict>
         <dict>
@@ -82,22 +233,14 @@
             <string>Alternate</string>
             <key>LSItemContentTypes</key>
             <array>
-                <string>com.microsoft.word.doc</string>
                 <string>com.microsoft.word.dot</string>
-                <string>com.microsoft.excel.xls</string>
                 <string>com.microsoft.excel.xlt</string>
                 <string>com.microsoft.excel.sheet.binary.macroenabled</string>
-                <string>com.microsoft.powerpoint.ppt</string>
                 <string>com.microsoft.powerpoint.pot</string>
                 <string>com.microsoft.powerpoint.pps</string>
-                <string>org.oasis-open.opendocument.text</string>
                 <string>org.oasis-open.opendocument.text-template</string>
-                <string>org.oasis-open.opendocument.spreadsheet</string>
                 <string>org.oasis-open.opendocument.spreadsheet-template</string>
-                <string>org.oasis-open.opendocument.presentation</string>
                 <string>org.oasis-open.opendocument.presentation-template</string>
-                <string>public.rtf</string>
-                <string>public.comma-separated-values-text</string>
                 <string>public.tab-separated-values-text</string>
             </array>
         </dict>

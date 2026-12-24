@@ -51,16 +51,29 @@ plutil -insert CFBundleVersion -string "$version" "$info"
 plutil -insert CFBundleShortVersionString -string "$version" "$info"
 plutil -lint "$info"
 
-icons="$stage/RustOffice.iconset"
-# Проверяем все размеры Ink, сохраняя исходные байты пакета.
-iconutil -c iconset "$here/RustOffice.icns" -o "$icons"
-for points in 16 32 128 256 512; do
-    for suffix in '' '@2x'; do
-        [ -s "$icons/icon_${points}x${points}$suffix.png" ] || fail "Нет значка $points$suffix"
+# Проверяем обычные и Retina-размеры. В пакет кладём исходный ICNS.
+install_icon() {
+    icons="$stage/$(basename "$1" .icns).iconset"
+    iconutil -c iconset "$1" -o "$icons"
+    for points in 16 32 128 256 512; do
+        for suffix in '' '@2x'; do
+            [ -s "$icons/icon_${points}x${points}$suffix.png" ] || fail "В $1 нет значка $points$suffix"
+        done
     done
+    cp "$1" "$assets/"
+}
+install_icon "$here/RustOffice.icns"
+cmp "$stage/RustOffice.iconset/icon_256x256.png" "$here/Dock.png" || fail 'Значок Dock отличается от RustOffice.icns'
+count=$(plutil -extract CFBundleDocumentTypes raw -o - "$info")
+i=0
+while [ "$i" -lt "$count" ]; do
+    key="CFBundleDocumentTypes.$i.CFBundleTypeIconFile"
+    if icon=$(plutil -extract "$key" raw -o - "$info" 2>/dev/null); then
+        install_icon "$here/DocumentIcons/$icon"
+    fi
+    i=$((i + 1))
 done
-cmp "$icons/icon_256x256.png" "$here/Dock.png" || fail 'Значок Dock отличается от RustOffice.icns'
-cp "$here/RustOffice.icns" "$assets/RustOffice.icns"
+cp "$here/DocumentIcons/SPACE-GROTESK-LICENSE.txt" "$assets/"
 
 if [ -n "$data" ]; then
     dest="$assets/tessdata"
