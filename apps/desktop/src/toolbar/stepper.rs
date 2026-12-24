@@ -31,27 +31,58 @@ pub(crate) const FIELD_WIDTH: f32 = 72.;
 pub(crate) const CONTROL_WIDTH: f32 = FIELD_WIDTH + LIST_WIDTH + ARROW_WIDTH;
 
 fn compound<T>(ui: &mut Ui, arrows: bool, content: impl FnOnce(&mut Ui) -> T) -> T {
+    // Высота строки панели может быть 28–38 пт. Рамку измеряем по
+    // содержимому отдельного ряда, в том числе внутри вертикального меню.
     let background = ui.painter().add(egui::Shape::Noop);
-    let inactive = ui.visuals().widgets.inactive;
+    let row = ui.allocate_ui_with_layout(
+        vec2(0., 28.),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.;
+            let visuals = ui.visuals_mut();
+            visuals.text_edit_bg_color = Some(egui::Color32::TRANSPARENT);
+            // У TextEdit в фокусе отдельная обводка. Цвет нужен выделенному тексту.
+            visuals.selection.stroke.width = 0.;
+            let widgets = &mut visuals.widgets;
+            widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+            for state in [
+                &mut widgets.inactive,
+                &mut widgets.hovered,
+                &mut widgets.active,
+                &mut widgets.open,
+            ] {
+                state.bg_stroke = egui::Stroke::NONE;
+                state.expansion = 0.;
+            }
+            content(ui)
+        },
+    );
+    let rect = row.response.rect;
+    let widgets = &ui.visuals().widgets;
+    let inactive = widgets.inactive;
     let border = if inactive.bg_stroke.is_empty() {
-        ui.visuals().widgets.noninteractive.bg_stroke
+        widgets.noninteractive.bg_stroke
     } else {
         inactive.bg_stroke
     };
-    ui.spacing_mut().item_spacing.x = 0.;
-    let visuals = ui.visuals_mut();
-    visuals.text_edit_bg_color = Some(egui::Color32::TRANSPARENT);
-    let widgets = &mut visuals.widgets;
-    widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-    widgets.inactive.bg_stroke = egui::Stroke::NONE;
-    let result = content(ui);
-    let rect = ui.min_rect();
+    let focused = ui
+        .memory(|m| m.focused())
+        .and_then(|id| ui.ctx().read_response(id))
+        .is_some_and(|r| {
+            r.layer_id == ui.layer_id() && rect.contains(r.rect.center()) && r.has_focus()
+        });
+    let outline = if focused {
+        ui.visuals().selection.stroke
+    } else if ui.is_enabled() && ui.rect_contains_pointer(rect) {
+        widgets.hovered.bg_stroke
+    } else {
+        border
+    };
     let painter = ui.painter();
     painter.set(
         background,
         egui::Shape::rect_filled(rect, 6., inactive.weak_bg_fill),
     );
-    painter.rect_stroke(rect, 6., border, egui::StrokeKind::Inside);
     let divider = rect.right() - if arrows { ARROW_WIDTH } else { 0. };
     let height = rect.top() + 1.0..=rect.bottom() - 1.0;
     painter.vline(divider - LIST_WIDTH, height.clone(), border);
@@ -59,7 +90,9 @@ fn compound<T>(ui: &mut Ui, arrows: bool, content: impl FnOnce(&mut Ui) -> T) ->
         painter.vline(divider, height, border);
         painter.hline(divider..=rect.right() - 1., rect.center().y, border);
     }
-    result
+    // Внешний контур закрывает концы разделителей и края подсветки.
+    painter.rect_stroke(rect, 6., outline, egui::StrokeKind::Inside);
+    row.inner
 }
 
 fn arrows(ui: &mut Ui, labels: [&str; 2], hint: &str) -> (egui::Rect, Option<i32>) {
@@ -77,8 +110,13 @@ fn arrows(ui: &mut Ui, labels: [&str; 2], hint: &str) -> (egui::Rect, Option<i32
         let r = ui.interact(half, ui.next_auto_id().with(i), sense);
         r.widget_info(|| WidgetInfo::labeled(Role::Button, r.enabled(), title));
         let style = ui.style().interact(&r);
+        let corners = egui::CornerRadius {
+            ne: if i == 0 { 6 } else { 0 },
+            se: if i == 1 { 6 } else { 0 },
+            ..Default::default()
+        };
         ui.painter()
-            .rect_filled(half.shrink(0.5), 3., style.weak_bg_fill);
+            .rect_filled(half.shrink(0.5), corners, style.weak_bg_fill);
         let y = sign as f32 * 1.8;
         for x in [-3.6, 3.6] {
             ui.painter().line_segment(
@@ -154,3 +192,6 @@ pub(super) fn adjust(
         gesture: None,
     })
 }
+
+#[cfg(test)]
+mod tests;

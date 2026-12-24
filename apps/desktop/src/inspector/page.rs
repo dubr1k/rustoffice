@@ -295,9 +295,8 @@ fn links(ui: &mut Ui, kit: &Kit, model: &Document, page: &Sheet, output: &mut Ve
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         if response.has_focus() {
             let ring = egui::Stroke::new(1.5, kit.colors.focus);
-            let area = response.rect.expand(2.0);
             ui.painter()
-                .rect_stroke(area, 2.0, ring, egui::StrokeKind::Outside);
+                .rect_stroke(response.rect, 2.0, ring, egui::StrokeKind::Inside);
         }
         if response.clicked() {
             output.push(Request::GoTo(target.clone()));
@@ -426,11 +425,11 @@ fn review(ui: &mut Ui, kit: &Kit, view: &mut PdfView, output: &mut Vec<Request>)
                 // Слово выбрали щелчком на странице.
                 field.scroll_to_me(None);
             }
-            if is_chosen {
+            if is_chosen && !field.has_focus() {
                 let stroke = egui::Stroke::new(1.5, kit.colors.focus);
-                let rect = field.rect.expand(1.0);
+                let corners = ui.visuals().widgets.inactive.corner_radius;
                 ui.painter()
-                    .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Outside);
+                    .rect_stroke(field.rect, corners, stroke, egui::StrokeKind::Inside);
             }
             let confidence = match word.corrected {
                 true => language.pick("исправлено", "corrected").to_owned(),

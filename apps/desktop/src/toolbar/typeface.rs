@@ -241,8 +241,7 @@ pub(crate) fn size(
         let n = (parse(&text, max).or(current).unwrap_or(11.) + f64::from(sign)).clamp(1., max);
         text = super::trim(n, l);
         select_all(ui, id, &text);
-        remember(ui, id, true, text);
-        return (Some(n) != current).then_some(n);
+        chosen = (Some(n) != current).then_some(n);
     }
     if !escape && (enter || field.lost_focus()) && current.is_none_or(|n| text != super::trim(n, l))
     {
@@ -250,7 +249,10 @@ pub(crate) fn size(
     }
     if field.has_focus() && !text.is_empty() && parse(&text, max).is_none() {
         ui.painter().line_segment(
-            [field.rect.left_bottom(), field.rect.right_bottom()],
+            [
+                field.rect.left_bottom() + egui::vec2(6., -3.),
+                field.rect.right_bottom() - egui::vec2(3., 3.),
+            ],
             (2., ui.visuals().error_fg_color),
         );
     }
@@ -265,7 +267,7 @@ pub(crate) fn size(
             }
         }
     });
-    if escape || enter || chosen.is_some() {
+    if escape || enter || (chosen.is_some() && step.is_none()) {
         field.surrender_focus();
     }
     remember(ui, id, field.has_focus(), text);
