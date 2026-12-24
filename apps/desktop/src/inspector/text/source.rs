@@ -17,6 +17,7 @@ pub struct Editor {
     /// Команда открыла панель в этом документе.
     open: Option<DocumentId>,
     is_wanted: bool,
+    warnings: Vec<String>,
     key: Option<(DocumentId, Revision)>,
     /// Имя выбранного источника.
     chosen: Option<String>,
@@ -69,8 +70,19 @@ impl Editor {
             let is_known = chosen.is_some_and(|tag| document.sources.find(tag).is_some());
             self.chosen = self.chosen.take().filter(|_| is_known);
             self.key = Some(key);
+            self.warnings = document.citation_warnings(language);
         }
         heading(ui, language.pick("Источники", "Sources"));
+        if !self.warnings.is_empty() {
+            ui.collapsing(
+                language.pick("Ссылки без обновления", "Citations kept unchanged"),
+                |ui| {
+                    for place in &self.warnings {
+                        ui.label(place);
+                    }
+                },
+            );
+        }
         if was_wanted {
             ui.scroll_to_cursor(None);
         }

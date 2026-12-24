@@ -189,6 +189,18 @@ fn describe(document: &Document, paragraph: &Paragraph, language: Language) -> I
 }
 
 impl Surface for Document {
+    fn doubts(&self, _: &Self, edit: &Edit, change: &Change, language: Language) -> Vec<String> {
+        if matches!(edit, Edit::SetSource(_)) && change.at.starts_with("source:") {
+            let prefix = language.pick("Ссылка без обновления", "Citation kept unchanged");
+            self.citation_warnings(language)
+                .into_iter()
+                .map(|place| format!("{prefix} — {place}"))
+                .collect()
+        } else {
+            Vec::new()
+        }
+    }
+
     fn program(&self) -> Option<ro_macros::Program> {
         Some(ro_macros::Program::Word)
     }
