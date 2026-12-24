@@ -116,6 +116,8 @@ pub struct InlineObject {
     pub number: Option<crate::PageNumber>,
     /// Код остальных полей. `None` у поля, которое модель не разбирает.
     pub field: Option<crate::Field>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protected_citations: Vec<String>,
 }
 
 impl InlineObject {
@@ -136,6 +138,7 @@ impl InlineObject {
             block: None,
             number: None,
             field: None,
+            protected_citations: Vec::new(),
         }
     }
 

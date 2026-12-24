@@ -712,6 +712,8 @@ mod tests {
                 id: id.into(),
                 text: format!("{kind:?}"),
                 citation: None,
+                citation_frame: None,
+                protected_citations: Vec::new(),
                 is_protected: false,
             });
         }

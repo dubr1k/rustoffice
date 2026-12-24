@@ -327,3 +327,83 @@ fn bibliography_collects_cited_notes_once_and_keeps_links_after_reopening() {
     assert!(text(session.model()).contains("Не цитировали"));
     file.write(session.model()).unwrap();
 }
+
+#[test]
+fn protected_textbox_and_locked_field_keep_their_sources() {
+    let (file, mut session) = open(
+        r#"<w:p><w:r><w:pict><w:txbxContent><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>CITA</w:instrText></w:r><w:r><w:instrText>TION book</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:txbxContent></w:pict></w:r><w:fldSimple w:fldLock="true" w:instr=" CITATION other "><w:r><w:t>keep</w:t></w:r></w:fldSimple></w:p>"#,
+    );
+    for tag in ["book", "other"] {
+        let mut source = Source {
+            tag: tag.into(),
+            ..Source::default()
+        };
+        source.set(SourceField::Title, tag);
+        let edit = session
+            .model()
+            .edit_sources(&SourceEdit::Put(Box::new(source)))
+            .unwrap();
+        session.commit(edit).unwrap();
+        assert!(
+            session
+                .model()
+                .edit_sources(&SourceEdit::Remove(tag.into()))
+                .is_err()
+        );
+    }
+    assert_eq!(
+        session.model().citation_warnings(Language::English).len(),
+        2
+    );
+    let (xml, _) = save(&file, &session);
+    assert!(xml.contains(">keep</w:t>"));
+}
+
+#[test]
+fn a_year_change_preserves_surrounding_footnote_runs() {
+    let (file, mut session) = open("<w:p/>");
+    let mut source = Source {
+        tag: "book".into(),
+        ..Source::default()
+    };
+    source.set(SourceField::Title, "Title");
+    source.set(SourceField::Year, "2020");
+    let edit = session
+        .model()
+        .edit_sources(&SourceEdit::Put(Box::new(source.clone())))
+        .unwrap();
+    session.commit(edit).unwrap();
+    let at = Selection::caret(Position::new(session.model().paragraphs()[0].id, 0));
+    let edit = session
+        .model()
+        .insert_citation_note(&at, ro_writer::NoteKind::Footnote, "book", "")
+        .unwrap();
+    session.commit(edit).unwrap();
+    let mut package =
+        Package::open(file.write(session.model()).unwrap(), Limits::default()).unwrap();
+    let name = "word/footnotes.xml";
+    let xml = String::from_utf8(package.part(name).unwrap().to_vec())
+        .unwrap()
+        .replace("<w:fldSimple ", "<w:r><w:t>Before</w:t></w:r><w:fldSimple ")
+        .replace(
+            "</w:fldSimple>",
+            "</w:fldSimple><w:r><w:t>After</w:t></w:r>",
+        );
+    package.replace(name, xml.into_bytes()).unwrap();
+    let (file, document) = DocxFile::open(package.to_bytes().unwrap(), Limits::default()).unwrap();
+    assert!(
+        document
+            .edit_sources(&SourceEdit::Remove("book".into()))
+            .is_err()
+    );
+    let mut session = WriterSession::new(document);
+    source.set(SourceField::Year, "2026");
+    let edit = session
+        .model()
+        .edit_sources(&SourceEdit::Put(Box::new(source)))
+        .unwrap();
+    session.commit(edit).unwrap();
+    let (_, copy) = save(&file, &session);
+    let text = &copy.notes[0].text;
+    assert!(text.starts_with("Before ") && text.contains("2026") && text.ends_with("After"));
+}

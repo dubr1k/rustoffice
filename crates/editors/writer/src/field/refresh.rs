@@ -65,12 +65,64 @@ pub(super) fn apply(model: &mut Document, steps: &[Operation]) -> Result<(), Edi
 /// подписей и строки оглавления, потом страницы: от них зависит длина текста.
 pub(super) fn recalculate(model: &mut Document) -> Result<Vec<Operation>, EditError> {
     let mut output = Vec::new();
+    for (end, section) in model.sections() {
+        for (index, band) in section.bands.iter().enumerate() {
+            let Some(band) = band.as_ref().filter(|b| !b.is_protected) else {
+                continue;
+            };
+            let place = crate::BandPlace { end, index };
+            for p in &band.story.paragraphs {
+                let content = &p.content;
+                for ((at, sign), (object, format)) in content
+                    .text()
+                    .match_indices(crate::OBJECT)
+                    .zip(content.styled_objects())
+                {
+                    let Some(raw) = object.code() else { continue };
+                    let code = super::Code::parse(raw);
+                    if code.name != "CITATION" || crate::review::is_deleted(format) {
+                        continue;
+                    }
+                    if let Some(label) = super::bibliography::citation(model, &code)
+                        .filter(|text| *text != object.label)
+                    {
+                        let mut with = crate::Fragment::default();
+                        with.push_object(
+                            crate::InlineObject {
+                                label,
+                                ..object.clone()
+                            },
+                            format.clone(),
+                        );
+                        output.push(Operation::Within(
+                            place,
+                            Box::new(Operation::Replace {
+                                paragraph: p.id,
+                                range: at..at + sign.len(),
+                                with,
+                            }),
+                        ));
+                    }
+                }
+            }
+        }
+    }
     for note in &model.notes {
         if let Some(raw) = &note.citation
             && let Some(text) = super::bibliography::citation(model, &super::Code::parse(raw))
-            && text != note.text
         {
-            output.push(Operation::NoteText(note.kind, note.id.clone(), text));
+            let (left, right) = note.citation_frame.unwrap_or_default();
+            let end = note
+                .text
+                .len()
+                .checked_sub(right)
+                .ok_or(EditError::InvalidFragment)?;
+            let previous = note.text.get(left..end).ok_or(EditError::InvalidFragment)?;
+            if text != previous {
+                let mut next = note.text.clone();
+                next.replace_range(left..end, &text);
+                output.push(Operation::NoteText(note.kind, note.id.clone(), next));
+            }
         }
     }
     apply(model, &output)?;
@@ -108,13 +160,27 @@ impl Document {
 
     /// Есть ли в тексте документа поля.
     pub fn has_fields(&self) -> bool {
-        if self.notes.iter().any(|note| note.citation.is_some()) {
+        if self
+            .notes
+            .iter()
+            .any(|note| note.citation.is_some() || !note.protected_citations.is_empty())
+            || self
+                .sections()
+                .flat_map(|(_, s)| s.bands.iter().flatten())
+                .flat_map(|b| &b.story.paragraphs)
+                .flat_map(|p| p.content.objects())
+                .any(|obj| obj.field.is_some() || !obj.protected_citations.is_empty())
+        {
             return true;
         }
         let mut all = self.paragraphs().iter();
         all.any(|paragraph| {
             let mut objects = paragraph.content.objects().iter();
-            objects.any(|object| object.code().is_some() || object.edge().is_some())
+            objects.any(|object| {
+                object.code().is_some()
+                    || object.edge().is_some()
+                    || !object.protected_citations.is_empty()
+            })
         })
     }
 }

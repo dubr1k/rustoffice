@@ -280,6 +280,8 @@ mod tests {
             id: (*id).into(),
             text: format!("Сноска {id}"),
             citation: None,
+            citation_frame: None,
+            protected_citations: Vec::new(),
             is_protected: false,
         });
         document.notes.extend(notes);

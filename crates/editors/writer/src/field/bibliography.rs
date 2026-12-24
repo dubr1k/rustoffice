@@ -173,15 +173,79 @@ impl Document {
         Ok(WriterTransaction::new(label, steps))
     }
 
+    /// Места, где исходный текст ссылки останется в файле.
+    pub fn citation_warnings(&self, language: Language) -> Vec<String> {
+        let mut places = Vec::new();
+        let mut scan = |story: &[crate::Paragraph], place: &str, locked: bool| {
+            for (p, paragraph) in story.iter().enumerate() {
+                for (i, obj) in paragraph.content.objects().iter().enumerate() {
+                    if !obj.protected_citations.is_empty()
+                        || obj.field.as_ref().is_some_and(|field| {
+                            (locked || obj.code().is_none())
+                                && Code::parse(&field.code).name == "CITATION"
+                        })
+                    {
+                        places.push(format!(
+                            "{place}, {} {}, {} {}",
+                            language.pick("абзац", "paragraph"),
+                            p + 1,
+                            language.pick("объект", "object"),
+                            i + 1
+                        ));
+                    }
+                }
+            }
+        };
+        scan(self.paragraphs(), language.pick("Текст", "Body"), false);
+        for (n, (_, section)) in self.sections().enumerate() {
+            for (i, band) in section.bands.iter().enumerate() {
+                if let Some(band) = band {
+                    let place = format!(
+                        "{} {}, {}",
+                        language.pick("Раздел", "Section"),
+                        n + 1,
+                        crate::Band::title(i).get(language)
+                    );
+                    scan(&band.story.paragraphs, &place, band.is_protected);
+                }
+            }
+        }
+        for note in self
+            .notes
+            .iter()
+            .filter(|n| !n.protected_citations.is_empty())
+        {
+            let kind = match note.kind {
+                crate::NoteKind::Footnote => language.pick("Сноска", "Footnote"),
+                crate::NoteKind::Endnote => language.pick("Концевая сноска", "Endnote"),
+            };
+            places.push(format!("{kind} ID {}", note.id));
+        }
+        places
+    }
+
     fn cited_tags(&self) -> std::collections::BTreeSet<String> {
+        let bands = self
+            .sections()
+            .flat_map(|(_, s)| s.bands.iter().flatten())
+            .flat_map(|band| &band.story.paragraphs);
         let body = self
             .paragraphs()
             .iter()
+            .chain(bands)
             .flat_map(|p| p.content.objects())
-            .filter_map(InlineObject::code);
-        let notes = self
-            .numbered_notes()
-            .filter_map(|note| note.citation.as_deref());
+            .flat_map(|o| {
+                o.field
+                    .iter()
+                    .map(|f| f.code.as_str())
+                    .chain(o.protected_citations.iter().map(String::as_str))
+            });
+        let notes = self.numbered_notes().flat_map(|note| {
+            note.citation
+                .iter()
+                .chain(&note.protected_citations)
+                .map(String::as_str)
+        });
         let mut tags = std::collections::BTreeSet::new();
         for raw in body.chain(notes) {
             let code = Code::parse(raw);

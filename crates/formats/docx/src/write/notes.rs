@@ -110,14 +110,33 @@ fn changes(
         match wanted.iter().find(|note| note.id == *id) {
             None => patch.replace(tree.span(*node), ""),
             Some(note) if before.is_some_and(|before| before.text != note.text) => {
+                if !note.protected_citations.is_empty()
+                    || before.is_some_and(|old| {
+                        old.citation != note.citation || old.citation_frame != note.citation_frame
+                    })
+                {
+                    return Err(DocxError::NotDocument(part.list.into()));
+                }
                 if note.citation.is_some() {
                     let result = tree
-                        .descendants_named(*node, ns::WORD, "t")
+                        .descendants_named(*node, ns::WORD, "fldSimple")
+                        .flat_map(|f| tree.descendants_named(f, ns::WORD, "t"))
                         .next()
                         .ok_or_else(|| DocxError::NotDocument(part.list.into()))?;
+                    let (left, right) = note.citation_frame.unwrap_or_default();
+                    let replacement = note
+                        .text
+                        .get(left..note.text.len().saturating_sub(right))
+                        .ok_or_else(|| DocxError::NotDocument(part.list.into()))?;
+                    let raw = tree.text(result);
+                    let leading = &raw[..raw.len() - raw.trim_start().len()];
+                    let trailing = &raw[raw.trim_end().len()..];
                     patch.replace(
                         tree.span(result),
-                        text(tree.prefix(result), &format!(" {}", note.text)),
+                        text(
+                            tree.prefix(result),
+                            &format!("{leading}{replacement}{trailing}"),
+                        ),
                     );
                 } else {
                     rewrite(tree, *node, &note.text, &mut patch);
@@ -130,6 +149,11 @@ fn changes(
     for note in wanted {
         if original.iter().any(|known| known.id == note.id) {
             continue;
+        }
+        if !note.protected_citations.is_empty()
+            || note.citation_frame.is_some_and(|frame| frame != (0, 0))
+        {
+            return Err(DocxError::NotDocument(part.list.into()));
         }
         // Номер занят служебной записью: знак вёл бы на разделитель.
         if nodes.iter().any(|(id, _)| *id == note.id) {

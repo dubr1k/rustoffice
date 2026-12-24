@@ -395,6 +395,9 @@ impl<'a> InlineReader<'a> {
         format: &TextFormat,
         line: &mut Line,
     ) -> PieceKind {
+        if matches!(object.kind, ObjectKind::Shape | ObjectKind::Opaque) {
+            object.protected_citations = fields::citations(self.tree, &[node]);
+        }
         object.origin = Some(self.objects.len() as u32);
         self.objects.push(SourceObject {
             node,

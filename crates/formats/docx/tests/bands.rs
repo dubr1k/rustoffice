@@ -110,3 +110,51 @@ fn sections_and_even_pages_get_their_own_parts() {
     assert_eq!(text(&saved, None, 0), "Общий");
     assert!(!saved.has_even);
 }
+
+#[test]
+fn a_header_alone_protects_the_source_and_updates_after_edit() {
+    use ro_writer::{Source, SourceEdit, SourceField};
+    let mut desk = Desk::new();
+    desk.edit(
+        desk.session.model().paragraphs()[0].id,
+        E::Band(0, "Header".into()),
+    );
+    let (bytes, _, _) = desk.save();
+    let mut package = Package::open(bytes, Limits::default()).unwrap();
+    let name = package
+        .part_names()
+        .find(|s| s.contains("header") && s.ends_with(".xml"))
+        .unwrap()
+        .to_owned();
+    let xml=String::from_utf8(package.part(&name).unwrap().to_vec()).unwrap()
+        .replace("</w:p>",r#"<w:fldSimple w:instr=" CITATION tag "><w:r><w:t>old</w:t></w:r></w:fldSimple></w:p>"#);
+    package.replace(&name, xml.into_bytes()).unwrap();
+    let (file, doc) = DocxFile::open(package.to_bytes().unwrap(), Limits::default()).unwrap();
+    let mut session = WriterSession::new(doc);
+    let mut source = Source {
+        tag: "tag".into(),
+        ..Source::default()
+    };
+    source.set(SourceField::Title, "Title");
+    for year in ["2020", "2026"] {
+        source.set(SourceField::Year, year);
+        let edit = session
+            .model()
+            .edit_sources(&SourceEdit::Put(Box::new(source.clone())))
+            .unwrap();
+        session.commit(edit).unwrap();
+        assert!(
+            session
+                .model()
+                .edit_sources(&SourceEdit::Remove("tag".into()))
+                .is_err()
+        );
+    }
+    let (_, doc) = DocxFile::open(file.write(session.model()).unwrap(), Limits::default()).unwrap();
+    let band = doc.last_section.bands[0].as_ref().unwrap();
+    assert!(
+        band.story.paragraphs[0].content.objects()[0]
+            .label
+            .contains("2026")
+    );
+}

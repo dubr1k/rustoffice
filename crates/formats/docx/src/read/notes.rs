@@ -106,33 +106,50 @@ fn is_simple(tree: &XmlTree, note: NodeId) -> bool {
 
 /// Обновляем только одиночное поле с одним текстовым результатом.
 /// Сложную сноску с чужим оформлением оставляем целиком как есть.
-fn citation(tree: &XmlTree, node: NodeId) -> Option<String> {
+fn citation(tree: &XmlTree, node: NodeId, text: &str) -> Option<(String, (usize, usize))> {
     let field = tree.descendants_named(node, ns::WORD, "fldSimple").next()?;
     let code = attribute(tree, field, "instr")?;
     if !code
-        .trim_start()
-        .to_ascii_uppercase()
-        .starts_with("CITATION ")
+        .split_whitespace()
+        .next()?
+        .eq_ignore_ascii_case("CITATION")
         || attribute(tree, field, "fldLock").is_some()
-        || tree.descendants_named(node, ns::WORD, "p").count() != 1
         || tree.descendants_named(node, ns::WORD, "fldSimple").count() != 1
         || tree
             .descendants_named(node, ns::WORD, "fldChar")
             .next()
             .is_some()
         || tree
+            .descendants_named(node, ns::WORD, "txbxContent")
+            .next()
+            .is_some()
+        || tree
             .descendants_named(node, ns::MATH, "oMath")
             .next()
             .is_some()
-        || tree.descendants_named(node, ns::WORD, "t").count() != 1
-        || tree
-            .descendants_named(field, ns::WORD, "t")
-            .next()
-            .is_none()
+        || tree.descendants_named(field, ns::WORD, "t").count() != 1
+        || !tree.is(tree.parent(field)?, ns::WORD, "p")
+        || !tree.elements(field).all(|run| {
+            tree.is(run, ns::WORD, "r")
+                && tree
+                    .elements(run)
+                    .all(|child| tree.is(child, ns::WORD, "t") || tree.is(child, ns::WORD, "rPr"))
+        })
     {
         return None;
     }
-    Some(code)
+    let result = tree.descendants_named(field, ns::WORD, "t").next()?;
+    let value = tree.text(result);
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    // Повтор того же текста делает поиск по строке неоднозначным.
+    let at = text.find(value)?;
+    if text.rfind(value)? != at {
+        return None;
+    }
+    Some((code, (at, text.len() - at - value.len())))
 }
 
 pub(crate) fn read_notes(tree: &XmlTree, kind: NoteKind) -> Vec<Note> {
@@ -143,11 +160,21 @@ pub(crate) fn read_notes(tree: &XmlTree, kind: NoteKind) -> Vec<Note> {
     tree.children_named(tree.root(), ns::WORD, name)
         .filter(|node| is_regular(tree, *node))
         .filter_map(|node| {
+            let text = plain_text(tree, node);
+            let safe = citation(tree, node, &text);
+            let protected_citations = if safe.is_none() {
+                super::fields::citations(tree, &[node])
+            } else {
+                Vec::new()
+            };
+            let (citation, citation_frame) = safe.unzip();
             Some(Note {
                 id: attribute(tree, node, "id")?,
                 kind,
-                text: plain_text(tree, node),
-                citation: citation(tree, node),
+                text,
+                citation,
+                citation_frame: citation_frame.filter(|frame| *frame != (0, 0)),
+                protected_citations,
                 is_protected: !is_simple(tree, node),
             })
         })

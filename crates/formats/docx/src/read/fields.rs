@@ -95,12 +95,73 @@ fn opening(tree: &XmlTree, begin: NodeId) -> Option<(NodeId, String)> {
     Some((siblings[*last], code.trim().to_owned()))
 }
 
+/// Учитываем коды даже внутри непрозрачных объектов и вложенных полей.
+/// Word может разбить одно имя поля на несколько участков.
+pub(super) fn citations(tree: &XmlTree, roots: &[NodeId]) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut stack: Vec<Option<String>> = Vec::new();
+    let mut take = |raw: String| {
+        if raw
+            .split_whitespace()
+            .next()
+            .is_some_and(|name| name.eq_ignore_ascii_case("CITATION"))
+        {
+            result.push(raw);
+        }
+    };
+    for node in roots
+        .iter()
+        .flat_map(|&node| std::iter::once(node).chain(tree.descendants(node)))
+    {
+        if tree.namespace(node) != ns::WORD {
+            continue;
+        }
+        match tree.local_name(node) {
+            "fldSimple" => {
+                if let Some(code) = attribute(tree, node, "instr") {
+                    take(code);
+                }
+            }
+            "fldChar" => match attribute(tree, node, "fldCharType").as_deref() {
+                Some("begin") => stack.push(Some(String::new())),
+                Some("separate") => {
+                    if let Some(code) = stack.last_mut().and_then(Option::take) {
+                        take(code);
+                    }
+                }
+                Some("end") => {
+                    if let Some(Some(code)) = stack.pop() {
+                        take(code);
+                    }
+                }
+                _ => {}
+            },
+            "instrText" => {
+                if let Some(Some(code)) = stack.last_mut() {
+                    code.push_str(&tree.text(node));
+                }
+            }
+            _ => {}
+        }
+    }
+    for raw in stack.into_iter().flatten() {
+        take(raw);
+    }
+    result
+}
+
 /// Объект поля, которое стоит в строке целиком.
 pub(super) fn object(tree: &XmlTree, nodes: &[NodeId], code: &str, label: String) -> InlineObject {
     let number = page_number(code);
     let is_known = number.is_none() && !code.trim().is_empty() && is_plain(tree, nodes);
+    let protected_citations = if is_known {
+        Vec::new()
+    } else {
+        citations(tree, nodes)
+    };
     InlineObject {
         number,
+        protected_citations,
         field: is_known.then(|| Field::whole(code.trim())),
         ..InlineObject::new(ObjectKind::Field, label)
     }
@@ -128,6 +189,9 @@ fn is_plain(tree: &XmlTree, nodes: &[NodeId]) -> bool {
             return false;
         }
         let name = tree.local_name(node);
+        if matches!(name, "fldSimple" | "fldChar") && attribute(tree, node, "fldLock").is_some() {
+            return false;
+        }
         starts += usize::from(name == "fldSimple");
         if name == "fldChar" {
             let is_begin = attribute(tree, node, "fldCharType").as_deref() == Some("begin");

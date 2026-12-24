@@ -218,6 +218,8 @@ impl Document {
             kind,
             text,
             citation: None,
+            citation_frame: None,
+            protected_citations: Vec::new(),
             is_protected: false,
         };
         let label = match kind {
@@ -262,7 +264,7 @@ impl Document {
         let edit = WriterTransaction::new(label, operations).select(Selection::caret(first));
         if self
             .note(kind, id)
-            .is_some_and(|note| note.citation.is_some())
+            .is_some_and(|note| note.citation.is_some() || !note.protected_citations.is_empty())
         {
             self.with_list_update(edit)
         } else {

@@ -99,6 +99,12 @@ pub struct Note {
     /// Код единственного поля CITATION в сноске со ссылкой.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub citation: Option<String>,
+    /// Байты до и после результата единственной безопасной ссылки.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citation_frame: Option<(usize, usize)>,
+    /// Коды, с которыми нельзя расстаться при изменении источников.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protected_citations: Vec<String>,
     /// Внутри есть оформление частей, поля или объекты. Текст не правится.
     pub is_protected: bool,
 }
