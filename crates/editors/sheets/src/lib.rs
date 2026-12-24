@@ -38,6 +38,7 @@ mod slicer;
 mod sort;
 mod structure;
 mod table;
+mod transform;
 mod validation;
 mod view;
 mod workbook;
@@ -95,6 +96,10 @@ pub use structure::{LockScope, Removed, Renamed, StructureChange, StructureLock}
 pub use table::{
     ColumnTotal, OldTable, Place as TablePlace, SheetTable, TableEdit, TableLook, TableStyle,
     ThemeColors, TotalKind,
+};
+pub use transform::{
+    Aggregate, ConvertColumn, DataKind, SplitColumn, Transform, TransformFilter, TransformResult,
+    TransformTest, TransformTotal,
 };
 pub use validation::{
     Choice, Criterion, Message, Quantity, Severity, Validation, list_source, validation_limit,
