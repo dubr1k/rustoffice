@@ -123,6 +123,8 @@ pub enum Operation {
         place: EquationPlace,
         equation: Equation,
     },
+    /// Новое вложение меняет только одну ссылку, сохраняя исходный узел рисунка.
+    PictureData(ParagraphId, usize, String, Option<std::sync::Arc<[u8]>>),
 }
 
 impl Model for Document {
@@ -246,6 +248,9 @@ impl Document {
                 ))
             }
             Operation::ImageWrap(id, index, mode) => self.swap_wrap(*id, *index, *mode),
+            Operation::PictureData(id, index, name, data) => {
+                self.swap_picture(*id, *index, name, data.clone())
+            }
             Operation::PictureLook(id, index, look) => self.swap_look(*id, *index, *look),
             Operation::Chart(id, index, chart) => self.swap_chart(*id, *index, chart),
             Operation::Shape(id, index, shape) => self.swap_shape(*id, *index, shape),

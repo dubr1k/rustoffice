@@ -160,6 +160,7 @@ fn target(operation: &Operation) -> Option<ParagraphId> {
     match operation {
         O::ImageWrap(id, ..)
         | O::ImageSize(id, ..)
+        | O::PictureData(id, ..)
         | O::PictureLook(id, ..)
         | O::Chart(id, ..)
         | O::Shape(id, ..)
@@ -186,6 +187,7 @@ fn object(operation: &Operation) -> Option<usize> {
     match operation {
         O::ImageWrap(_, index, _)
         | O::ImageSize(_, index, _)
+        | O::PictureData(_, index, ..)
         | O::PictureLook(_, index, _)
         | O::Chart(_, index, _)
         | O::Shape(_, index, _) => Some(*index),

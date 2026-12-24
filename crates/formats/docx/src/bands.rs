@@ -193,6 +193,7 @@ impl<'a> Parts<'a> {
             }
         };
         let mut sizes = write::sizing::changes(source, &document)?;
+        write::pictures::replace(package, part, source, &document, &mut sizes)?;
         write::charts::change(package, part, source, &document, &mut sizes)?;
         write::shapes::change(package, part, source, &document, &mut sizes)?;
         let source = if sizes.is_empty() {

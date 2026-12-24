@@ -44,22 +44,16 @@ pub(crate) fn prepare(
             }
             continue;
         }
+        if o.origin.is_some() {
+            continue;
+        }
         let (Some(data), Some(name), Some((w, h))) = (&o.image_data, &o.resource, o.size) else {
             continue;
         };
         id = id
             .checked_add(1)
             .ok_or_else(super::content::unsupported_object)?;
-        let mime = if name.ends_with(".png") {
-            "image/png"
-        } else {
-            "image/jpeg"
-        };
-        // После удаления и повторной вставки в открытой копии часть могла остаться.
-        if !package.contains(name) || package.part(name)? != data.as_ref() {
-            package.add_media(name, mime, data.clone())?;
-        }
-        let rel = package.add_relationship(main, &format!("{}/image", ns::REL), name)?;
+        let rel = relate(package, main, name, data)?;
         let label = escape_attribute(&o.label);
         let (x, y) = ((w * 12700.).round() as u32, (h * 12700.).round() as u32);
         let (begin, square, end) =
@@ -83,4 +77,50 @@ pub(crate) fn prepare(
         result.insert(name.clone(), xml);
     }
     Ok(result)
+}
+
+fn relate(
+    package: &mut Package,
+    main: &str,
+    name: &str,
+    data: &std::sync::Arc<[u8]>,
+) -> Result<String, DocxError> {
+    let mime = if name.ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    };
+    // После удаления и повторной вставки в открытой копии часть могла остаться.
+    if !package.contains(name) || package.part(name)? != data.as_ref() {
+        package.add_media(name, mime, data.clone())?;
+    }
+    Ok(package.add_relationship(main, &format!("{}/image", ns::REL), name)?)
+}
+
+/// Для импортированного изображения сохраняем исходный узел со всеми его
+/// свойствами. Ненужные отношения удаляет leftovers после обхода всего пакета.
+pub(crate) fn replace(
+    package: &mut Package,
+    part: &str,
+    source: &crate::source::Source,
+    doc: &Document,
+    patch: &mut ro_codecs::Patch,
+) -> Result<(), DocxError> {
+    for object in doc.paragraphs().iter().flat_map(|p| p.content.objects()) {
+        let (Some(origin), Some(data), Some(name)) =
+            (object.origin, &object.image_data, &object.resource)
+        else {
+            continue;
+        };
+        let node = source
+            .objects
+            .get(origin as usize)
+            .ok_or_else(super::content::unsupported_object)?
+            .node;
+        let range = ro_drawing::picture::raster_embed(&source.tree, node)
+            .ok_or_else(super::content::unsupported_object)?;
+        let id = relate(package, part, name, data)?;
+        patch.replace(range, id);
+    }
+    Ok(())
 }

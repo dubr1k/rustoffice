@@ -1176,3 +1176,69 @@ fn crop_targets_only_the_selected_picture_in_a_pair() {
         [0; 4]
     );
 }
+
+#[test]
+fn replacing_second_picture_with_shared_relationship_preserves_first() {
+    use ro_writer::shapes::PictureFit;
+    let old: &[u8] = include_bytes!("../../../../tools/fixtures/assets/picture.png");
+    let new: &[u8] = include_bytes!("../../../../tools/fixtures/assets/scan-en.png");
+    let mut opened = open("<w:p/>");
+    for label in ["two", "one"] {
+        opened.commit(|doc| {
+            doc.insert_picture(
+                Position::new(ParagraphId(0), 0),
+                old.into(),
+                (240, 120),
+                1,
+                label,
+            )
+        });
+    }
+    let bytes = opened.file.write(opened.session.model()).unwrap();
+    let mut pkg = Package::open(bytes, Limits::default()).unwrap();
+    let xml = pkg.xml("word/document.xml").unwrap();
+    let links: Vec<_> = xml
+        .descendants_named(xml.root(), ro_opc::ns::DRAWING, "blip")
+        .map(|n| {
+            xml.attribute_ns(n, ro_opc::ns::REL, "embed")
+                .unwrap()
+                .into_owned()
+        })
+        .collect();
+    let mut patch = ro_codecs::Patch::new();
+    let second = xml
+        .descendants_named(xml.root(), ro_opc::ns::DRAWING, "blip")
+        .nth(1)
+        .unwrap();
+    let attr = xml
+        .attributes(second)
+        .into_iter()
+        .find(|a| a.local == "embed")
+        .unwrap();
+    patch.replace(attr.value_range, links[0].clone());
+    pkg.patch("word/document.xml", patch).unwrap();
+    let (file, doc) = DocxFile::open(pkg.to_bytes().unwrap(), Limits::default()).unwrap();
+    let mut session = WriterSession::new(doc);
+    let at = Selection::within(ParagraphId(0), 3..6);
+    let edit = session
+        .model()
+        .replace_picture(&at, new.into(), (1240, 1754), PictureFit::Fit)
+        .unwrap();
+    session.commit(edit).unwrap();
+    assert!(session.undo());
+    let objects = session.model().paragraphs()[0].content.objects();
+    assert_eq!(objects[0].resource, objects[1].resource);
+    assert!(session.redo());
+    let bytes = file.write(session.model()).unwrap();
+    let (file, doc) = DocxFile::open(bytes, Limits::default()).unwrap();
+    let objects = doc.paragraphs()[0].content.objects();
+    for (i, expected, label) in [(0, old, "one"), (1, new, "two")] {
+        assert_eq!(
+            file.resource(objects[i].resource.as_deref().unwrap()),
+            Some(expected)
+        );
+        assert_eq!(objects[i].label, label);
+        assert_eq!(objects[i].size, Some((180., 90.)));
+    }
+    assert!(objects[1].look.crop[0] < 0);
+}

@@ -7,6 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 mod look;
+mod replace;
 
 pub use look::PictureLook;
 pub(crate) use look::turned;
@@ -82,13 +83,7 @@ impl Document {
                 "Remove control characters from the picture description",
             )));
         }
-        let extension = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-            "png"
-        } else if data.starts_with(&[255, 216, 255]) {
-            "jpeg"
-        } else {
-            return Err(EditError::UnsupportedPicture);
-        };
+        let extension = ro_shapes::picture_extension(&data).ok_or(EditError::UnsupportedPicture)?;
         let (w, h) = (pixels.0 as f32, pixels.1 as f32);
         let look = PictureLook::upright(orientation).filter(|_| w > 0. && h > 0.);
         let look = look.ok_or(EditError::UnsupportedPicture)?;
@@ -103,19 +98,7 @@ impl Document {
         if scale * w.min(h) < 0.01 {
             return Err(EditError::UnsupportedPicture);
         }
-        let mut hash = DefaultHasher::new();
-        data.hash(&mut hash);
-        let key = hash.finish();
-        let used: std::collections::HashSet<_> = self
-            .paragraphs()
-            .iter()
-            .flat_map(|p| p.content.objects())
-            .filter_map(|o| o.resource.as_deref())
-            .collect();
-        let name = (1..)
-            .map(|i| format!("word/media/ro-{key:x}-{i}.{extension}"))
-            .find(|s| !used.contains(s.as_str()))
-            .ok_or(EditError::InvalidFragment)?;
+        let name = self.picture_name(&data, extension)?;
         let mut image = InlineObject::new(
             ObjectKind::Image,
             if label.is_empty() { "Image" } else { label },
@@ -139,5 +122,24 @@ impl Document {
             }],
         )
         .select(Selection::caret(next)))
+    }
+}
+
+impl Document {
+    fn picture_name(&self, data: &[u8], extension: &str) -> Result<String, EditError> {
+        let mut hash = DefaultHasher::new();
+        data.hash(&mut hash);
+        let key = hash.finish();
+        let used: std::collections::HashSet<_> = self
+            .paragraphs()
+            .iter()
+            .flat_map(|p| p.content.objects())
+            .filter_map(|o| o.resource.as_deref())
+            .collect();
+        let name = (1..)
+            .map(|i| format!("word/media/ro-{key:x}-{i}.{extension}"))
+            .find(|s| !used.contains(s.as_str()))
+            .ok_or(EditError::InvalidFragment)?;
+        Ok(name)
     }
 }

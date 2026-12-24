@@ -84,6 +84,7 @@ impl DocxFile {
         }
         let mut package = self.package.clone();
         let mut sizes = write::sizing::changes(&self.source, document)?;
+        write::pictures::replace(&mut package, &self.main, &self.source, document, &mut sizes)?;
         write::charts::change(&mut package, &self.main, &self.source, document, &mut sizes)?;
         write::shapes::change(&mut package, &self.main, &self.source, document, &mut sizes)?;
         // После изменения длин атрибутов смещения участков текста сдвигаются.
