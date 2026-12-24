@@ -230,3 +230,31 @@ fn table_cell_opens_in_preview_and_accepts_alignment() {
         assert!(desk.source().contains(source));
     }
 }
+
+#[test]
+fn cell_dialog_centers_the_value_in_the_field() {
+    let source = "| А | Сумма |\n|---|---|\n| 3 | 106 |";
+    let mut desk = Desk::new(source, Mode::Preview);
+    desk.stage.ctx.enable_accesskit();
+    ro_view_kit::apply(&desk.stage.ctx, &desk.kit.colors);
+    desk.send(Vec::new());
+    let point = desk.stage.find("Сумма").unwrap().center();
+    desk.send(click(point.x, point.y));
+    desk.send(key(Key::A, Modifiers::COMMAND));
+    desk.send(text("107"));
+    let tree = desk.stage.accessibility().unwrap();
+    let field = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == egui::accesskit::Role::TextInput)
+        .unwrap()
+        .1
+        .bounds()
+        .unwrap();
+    let shape = desk.stage.text_shape("107").unwrap();
+    let line = shape.galley.rect.translate(shape.pos.to_vec2());
+    assert!(
+        (f64::from(line.center().y) - (field.y0 + field.y1) / 2.).abs() <= 1.,
+        "{line:?} in {field:?}"
+    );
+}

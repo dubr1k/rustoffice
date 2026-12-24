@@ -107,7 +107,7 @@ impl Dialog {
                 "Строка {row}, столбец {column}",
                 "Row {row}, column {column}"
             ));
-            let edit = ui.text_edit_singleline(&mut self.text);
+            let edit = ui.add(ro_view_kit::singleline(&mut self.text));
             if self.focus {
                 edit.request_focus();
                 self.focus = false;
