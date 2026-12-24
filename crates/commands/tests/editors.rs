@@ -2100,3 +2100,80 @@ fn split_and_convert_survive_a_copy_and_refuse_inconsistent_input() {
         );
     }
 }
+
+#[test]
+fn writer_spacing_distinguishes_auto_zero_and_inherited_values() {
+    let mut doc = blank(DocumentKind::Writer);
+    let at = texts(&doc, None)[0].0.clone();
+    let edit = |key: &str, v: &str| json!({"op":"format","at":at,"layout":key,"layout_value":v});
+    run(
+        &mut doc,
+        json!([edit("before", "auto"), edit("after", "0")]),
+        RU,
+    )
+    .unwrap();
+    let OpenDocument::Writer(copy) =
+        OpenDocument::open(doc.write().unwrap(), &options(RU)).unwrap()
+    else {
+        panic!()
+    };
+    let f = &copy.session.model().paragraphs()[0].format;
+    assert_eq!((f.auto_before, f.space_after), (Some(true), Some(0)));
+    run(
+        &mut doc,
+        json!([edit("before", "inherit"), edit("after", "auto")]),
+        RU,
+    )
+    .unwrap();
+    let OpenDocument::Writer(copy) =
+        OpenDocument::open(doc.write().unwrap(), &options(RU)).unwrap()
+    else {
+        panic!()
+    };
+    let f = &copy.session.model().paragraphs()[0].format;
+    assert_eq!(
+        (f.auto_before, f.space_before, f.auto_after),
+        (None, None, Some(true))
+    );
+    assert!(run(&mut doc, json!([edit("left", "auto")]), RU).is_err());
+    assert!(run(&mut doc, json!([edit("after", "automatic")]), RU).is_err());
+    assert!(
+        run(
+            &mut doc,
+            json!([{"op":"edit_style","style":"Normal","before":1,"before_mode":"auto"}]),
+            RU
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn writer_style_auto_spacing_survives_an_explicit_zero_and_reset() {
+    let mut doc = blank(DocumentKind::Writer);
+    let at = texts(&doc, None)[0].0.clone();
+    let edit = |v: &str| json!({"op":"format","at":at,"layout":"before","layout_value":v});
+    run(
+        &mut doc,
+        json!([{"op":"edit_style","style":"Normal","before_mode":"auto","after":5},edit("0")]),
+        RU,
+    )
+    .unwrap();
+    let read = |doc: &OpenDocument| {
+        let OpenDocument::Writer(copy) =
+            OpenDocument::open(doc.write().unwrap(), &options(RU)).unwrap()
+        else {
+            panic!()
+        };
+        let d = copy.session.model();
+        let style = d.style("Normal").unwrap();
+        assert_eq!(style.own.paragraph.auto_before, Some(true));
+        d.paragraph_format(&d.paragraphs()[0])
+    };
+    let f = read(&doc);
+    assert_eq!(
+        (f.space_before, f.auto_before, f.space_after),
+        (Some(0), Some(false), Some(100))
+    );
+    run(&mut doc, json!([edit("inherit")]), RU).unwrap();
+    assert_eq!(read(&doc).auto_before, Some(true));
+}

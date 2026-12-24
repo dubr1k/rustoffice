@@ -22,6 +22,27 @@ pub(super) fn field(
     minimum: i32,
     unit: i32,
 ) -> Option<i32> {
+    number_field(ui, lang, label, value, minimum, unit, None)
+}
+
+struct GapMenu {
+    inherited: bool,
+    automatic: bool,
+    /// true включает «авто», false возвращает наследование.
+    selected: Option<bool>,
+}
+
+fn number_field(
+    ui: &mut Ui,
+    lang: Language,
+    label: &str,
+    value: i32,
+    minimum: i32,
+    unit: i32,
+    mut menu: Option<&mut GapMenu>,
+) -> Option<i32> {
+    let automatic = menu.as_ref().is_some_and(|m| m.automatic);
+    let inherited = menu.as_ref().is_some_and(|m| m.inherited);
     ui.label(RichText::new(label).weak());
     let mut n = f64::from(value) / f64::from(unit);
     let factor = f64::from(unit);
@@ -43,6 +64,9 @@ pub(super) fn field(
                         .update_while_editing(false)
                         .max_decimals(3)
                         .custom_formatter(move |v, _| {
+                            if automatic && (v * factor).round() as i32 == value {
+                                return lang.pick("Авто", "Auto").to_owned();
+                            }
                             let text = format!("{v:.3}");
                             let text = text.trim_end_matches('0').trim_end_matches('.');
                             format!(
@@ -56,6 +80,20 @@ pub(super) fn field(
                 );
                 let arrow = crate::toolbar::typeface::dropdown(ui, label);
                 egui::Popup::menu(&arrow).show(|ui| {
+                    if let Some(menu) = menu.as_mut() {
+                        for (choice, title, checked) in [
+                            (false, lang.pick("Наследовать", "Inherit"), inherited),
+                            (true, lang.pick("Авто", "Auto"), automatic && !inherited),
+                        ] {
+                            if ui.selectable_label(checked, title).clicked() {
+                                if !checked {
+                                    menu.selected = Some(choice);
+                                }
+                                ui.close();
+                            }
+                        }
+                        ui.separator();
+                    }
                     let options: &[i32] = if unit == 240 {
                         &[240, 276, 288, 300, 360, 480, 600, 720]
                     } else if minimum < 0 {
@@ -69,7 +107,10 @@ pub(super) fn field(
                     for &v in options.iter().filter(|&&v| v >= minimum) {
                         let text = crate::toolbar::fraction(f64::from(v) / factor, lang);
                         if ui
-                            .selectable_label(v == value, format!("{text}{suffix}"))
+                            .selectable_label(
+                                !automatic && !inherited && v == value,
+                                format!("{text}{suffix}"),
+                            )
                             .clicked()
                         {
                             preset = Some(v);
@@ -92,7 +133,7 @@ pub(super) fn field(
         .inner;
     ui.end_row();
     if let Some(v) = preset {
-        return (v != value).then_some(v);
+        return (v != value || automatic || inherited).then_some(v);
     }
     let next = (n * factor).round() as i32;
     (next != value && (r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged())))
@@ -252,8 +293,14 @@ pub(super) fn sizes(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut
 }
 
 /// Интервалы, отступы и позиции табуляции абзаца.
-pub(super) fn paragraph(ui: &mut Ui, l: Language, f: &ParagraphFormat, out: &mut Vec<Request>) {
-    spacing(ui, l, f, &mut |edit| send(out, edit));
+pub(super) fn paragraph(
+    ui: &mut Ui,
+    l: Language,
+    f: &ParagraphFormat,
+    own: &ParagraphFormat,
+    out: &mut Vec<Request>,
+) {
+    spacing(ui, l, f, own, &mut |edit| send(out, edit));
     tabs(ui, l, f, out);
 }
 
@@ -301,21 +348,49 @@ fn tabs(ui: &mut Ui, l: Language, f: &ParagraphFormat, out: &mut Vec<Request>) {
 }
 
 /// Интервалы и отступы абзаца или стиля.
-pub(super) fn spacing(ui: &mut Ui, l: Language, f: &ParagraphFormat, out: &mut dyn FnMut(E)) {
+pub(super) fn spacing(
+    ui: &mut Ui,
+    l: Language,
+    f: &ParagraphFormat,
+    own: &ParagraphFormat,
+    out: &mut dyn FnMut(E),
+) {
+    for before in [true, false] {
+        let (label, direct, flag, value, auto) = if before {
+            (
+                l.pick("Интервал до", "Space before"),
+                own.space_before,
+                own.auto_before,
+                f.space_before,
+                f.auto_before,
+            )
+        } else {
+            (
+                l.pick("Интервал после", "Space after"),
+                own.space_after,
+                own.auto_after,
+                f.space_after,
+                f.auto_after,
+            )
+        };
+        let mut mode = GapMenu {
+            inherited: direct.is_none() && flag.is_none(),
+            automatic: auto == Some(true),
+            selected: None,
+        };
+        let n = number_field(ui, l, label, value.unwrap_or(0), 0, 20, Some(&mut mode));
+        match (before, mode.selected, n) {
+            (true, Some(true), _) => out(E::AutoBefore),
+            (false, Some(true), _) => out(E::AutoAfter),
+            (true, Some(false), _) => out(E::InheritBefore),
+            (false, Some(false), _) => out(E::InheritAfter),
+            (true, None, Some(n)) => out(E::Before(n)),
+            (false, None, Some(n)) => out(E::After(n)),
+            _ => {}
+        }
+    }
     type Field = (&'static str, Option<i32>, i32, fn(i32) -> E);
-    let fields: [Field; 5] = [
-        (
-            l.pick("Интервал до", "Space before"),
-            f.space_before,
-            0,
-            E::Before,
-        ),
-        (
-            l.pick("Интервал после", "Space after"),
-            f.space_after,
-            0,
-            E::After,
-        ),
+    let fields: [Field; 3] = [
         (
             l.pick("Отступ слева", "Left indent"),
             f.indent_start,

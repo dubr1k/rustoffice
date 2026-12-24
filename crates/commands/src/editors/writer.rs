@@ -45,6 +45,13 @@ fn is_inside(document: &Document, scope: &str, at: &str) -> bool {
 
 fn describe(document: &Document, paragraph: &Paragraph, language: Language) -> Item {
     let style = document.style_of(paragraph);
+    let look = document.paragraph_format(paragraph);
+    let own = &paragraph.format;
+    let mode = |value: Option<i32>, auto: Option<bool>| match (value, auto) {
+        (_, Some(true)) => Some("auto"),
+        (None, None) => Some("inherit"),
+        _ => None,
+    };
     let mut item = Item::new(
         paragraph.id.to_string(),
         "paragraph",
@@ -63,10 +70,21 @@ fn describe(document: &Document, paragraph: &Paragraph, language: Language) -> I
         "list_level",
         paragraph.list.as_ref().map(|mark| mark.level + 1),
     )
+    .maybe("before_mode", mode(own.space_before, own.auto_before))
+    .maybe("after_mode", mode(own.space_after, own.auto_after))
     .maybe(
-        "tabs",
-        super::writer_layout::tabs(&document.paragraph_format(paragraph)),
-    );
+        "before",
+        own.space_before
+            .filter(|_| own.auto_before != Some(true))
+            .map(|n| f64::from(n) / 20.0),
+    )
+    .maybe(
+        "after",
+        own.space_after
+            .filter(|_| own.auto_after != Some(true))
+            .map(|n| f64::from(n) / 20.0),
+    )
+    .maybe("tabs", super::writer_layout::tabs(&look));
     if let Some(start) = document.break_after(paragraph.id) {
         item = item
             .with(

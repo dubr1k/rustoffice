@@ -188,9 +188,15 @@ impl Editor {
             font(ui, kit, style, output);
             if is_paragraph {
                 align(ui, language, style, output);
-                layout::spacing(ui, language, &style.paragraph, &mut |edit| {
-                    output.push(change(&style.id, StyleChange::Layout(edit)));
-                });
+                layout::spacing(
+                    ui,
+                    language,
+                    &style.paragraph,
+                    &style.own.paragraph,
+                    &mut |edit| {
+                        output.push(change(&style.id, StyleChange::Layout(edit)));
+                    },
+                );
             }
         });
         if is_paragraph {

@@ -88,8 +88,30 @@ pub(super) fn describe(document: &Document, style: &Style, language: Language) -
             .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}")),
     )
     .maybe("align", align)
-    .maybe("before", points(paragraph.space_before))
-    .maybe("after", points(paragraph.space_after))
+    .maybe(
+        "before",
+        points(
+            paragraph
+                .space_before
+                .filter(|_| paragraph.auto_before != Some(true)),
+        ),
+    )
+    .maybe(
+        "after",
+        points(
+            paragraph
+                .space_after
+                .filter(|_| paragraph.auto_after != Some(true)),
+        ),
+    )
+    .maybe(
+        "before_mode",
+        (paragraph.auto_before == Some(true)).then_some("auto"),
+    )
+    .maybe(
+        "after_mode",
+        (paragraph.auto_after == Some(true)).then_some("auto"),
+    )
     .maybe("left", points(paragraph.indent_start))
     .maybe("right", points(paragraph.indent_end))
     .maybe("first", points(paragraph.indent_first))
@@ -152,6 +174,33 @@ fn changes(document: &Document, wanted: &StyleSettings) -> Result<Vec<StyleChang
             TextAlign::End => Alignment::End,
             TextAlign::Justify => Alignment::Justify,
         }));
+    }
+    for (mode, number, auto, inherit) in [
+        (
+            &wanted.before_mode,
+            wanted.before,
+            LayoutEdit::AutoBefore,
+            LayoutEdit::InheritBefore,
+        ),
+        (
+            &wanted.after_mode,
+            wanted.after,
+            LayoutEdit::AutoAfter,
+            LayoutEdit::InheritAfter,
+        ),
+    ] {
+        let edit = match (mode.as_deref(), number) {
+            (None, _) => continue,
+            (Some("auto"), None) => auto,
+            (Some("inherit"), None) => inherit,
+            _ => {
+                return Err(CommandError::invalid(&Phrase::new(
+                    "Укажите интервал числом или выберите режим auto или inherit для этой стороны",
+                    "Specify a number or choose auto or inherit for this side",
+                )));
+            }
+        };
+        output.push(StyleChange::Layout(edit));
     }
     type Make = fn(i32) -> LayoutEdit;
     let lengths: [(Option<f64>, Make); 5] = [

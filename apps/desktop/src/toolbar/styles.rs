@@ -64,6 +64,7 @@ impl Tools<'_> {
                             ui,
                             l,
                             &doc.paragraph_format(p),
+                            &p.format,
                             self.output,
                         );
                     });

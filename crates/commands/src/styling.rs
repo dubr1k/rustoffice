@@ -48,6 +48,11 @@ pub struct StyleSettings {
     pub before: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<f64>,
+    /// Вместо длины на той же стороне задают auto или inherit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

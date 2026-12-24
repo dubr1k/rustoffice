@@ -98,7 +98,7 @@ pub fn writer(
     section::show(ui, language, session, output);
     let format = document.paragraph_format(paragraph);
     heading(ui, language.pick("Абзац", "Paragraph"));
-    paragraph_fields(ui, language, &format, output);
+    paragraph_fields(ui, language, &format, &paragraph.format, output);
     list::show(ui, language, session, paragraph, output);
     heading(ui, language.pick("Положение на странице", "Pagination"));
     rules(ui, language, &format, &mut |rule, enabled| {
@@ -242,9 +242,10 @@ pub(crate) fn paragraph_fields(
     ui: &mut Ui,
     language: Language,
     format: &ParagraphFormat,
+    own: &ParagraphFormat,
     output: &mut Vec<Request>,
 ) {
     grid(ui, "paragraph", |ui| {
-        layout::paragraph(ui, language, format, output)
+        layout::paragraph(ui, language, format, own, output)
     });
 }

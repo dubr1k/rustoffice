@@ -74,6 +74,20 @@ const ADD_FIELDS: &[Field] = &[
         "paragraph alignment",
     ),
     field(
+        "before_mode",
+        FieldType::Choice(&["auto", "inherit"]),
+        false,
+        "режим вместо before, авто или наследование",
+        "instead of before, automatic or inherited spacing",
+    ),
+    field(
+        "after_mode",
+        FieldType::Choice(&["auto", "inherit"]),
+        false,
+        "режим вместо after, авто или наследование",
+        "instead of after, automatic or inherited spacing",
+    ),
+    field(
         "before",
         FieldType::Number,
         false,
@@ -212,6 +226,20 @@ const EDIT_FIELDS: &[Field] = &[
         false,
         "выравнивание абзаца",
         "paragraph alignment",
+    ),
+    field(
+        "before_mode",
+        FieldType::Choice(&["auto", "inherit"]),
+        false,
+        "режим вместо before, авто или наследование",
+        "instead of before, automatic or inherited spacing",
+    ),
+    field(
+        "after_mode",
+        FieldType::Choice(&["auto", "inherit"]),
+        false,
+        "режим вместо after, авто или наследование",
+        "instead of after, automatic or inherited spacing",
     ),
     field(
         "before",
