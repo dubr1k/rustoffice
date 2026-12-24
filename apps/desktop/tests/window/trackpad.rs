@@ -1,0 +1,74 @@
+//! На Mac ⌘ для сохранения можно нажать ещё до окончания прокрутки.
+
+use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase};
+use ro_documents::DocumentKind;
+use ro_stage::{key, text};
+
+use crate::desk::{COMMAND, Desk, file, folder};
+
+fn scroll(source: MouseWheelSource, phase: TouchPhase, modifiers: Modifiers) -> Event {
+    Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 12.0),
+        phase,
+        source,
+        modifiers,
+    }
+}
+
+fn zoom(desk: &Desk) -> f32 {
+    desk.app.window().active().unwrap().zoom()
+}
+
+#[test]
+fn save_during_trackpad_motion_keeps_document_zoom() {
+    let root = folder("trackpad-save");
+    let path = file(&root, DocumentKind::Writer, "a.docx");
+    let before = std::fs::read(&path).unwrap();
+    let mut desk = Desk::new(&root, vec![path.clone()]);
+    desk.send(text("50"));
+    assert!(desk.document().is_dirty());
+    let initial = zoom(&desk);
+    let cmd = COMMAND | Modifiers::MAC_CMD;
+    let trackpad = MouseWheelSource::Trackpad;
+    let momentum = MouseWheelSource::Momentum;
+    desk.send(vec![
+        Event::PointerMoved(egui::pos2(600.0, 400.0)),
+        scroll(trackpad, TouchPhase::Start, Modifiers::NONE),
+        scroll(trackpad, TouchPhase::Move, Modifiers::NONE),
+    ]);
+    // ⌘ уже нажата, а S придёт только в следующем кадре.
+    desk.send(vec![scroll(trackpad, TouchPhase::Move, cmd)]);
+    assert_eq!(zoom(&desk), initial);
+    let mut events = vec![
+        scroll(trackpad, TouchPhase::End, cmd),
+        scroll(momentum, TouchPhase::Start, cmd),
+        scroll(momentum, TouchPhase::Move, cmd),
+    ];
+    events.extend(key(Key::S, cmd));
+    desk.send(events);
+    desk.send(vec![scroll(momentum, TouchPhase::Move, cmd)]);
+    super::fields::saved(&mut desk, &path, &before);
+    assert_eq!(zoom(&desk), initial);
+}
+
+#[test]
+fn pinch_and_command_held_before_scroll_still_zoom() {
+    let root = folder("trackpad-zoom");
+    let path = file(&root, DocumentKind::Writer, "a.docx");
+    let mut desk = Desk::new(&root, vec![path]);
+    let initial = zoom(&desk);
+    desk.send(vec![
+        Event::PointerMoved(egui::pos2(600.0, 400.0)),
+        Event::Zoom(1.1),
+    ]);
+    let pinched = zoom(&desk);
+    assert!(pinched > initial);
+    let cmd = COMMAND | Modifiers::MAC_CMD;
+    let trackpad = MouseWheelSource::Trackpad;
+    desk.send(vec![
+        scroll(trackpad, TouchPhase::Start, cmd),
+        scroll(trackpad, TouchPhase::Move, cmd),
+    ]);
+    assert!(zoom(&desk) > pinched);
+}

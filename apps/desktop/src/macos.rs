@@ -6,6 +6,9 @@ use ro_shell::{Action, Command};
 
 use crate::{App, keys};
 
+mod trackpad;
+pub(crate) use trackpad::Trackpad;
+
 impl App {
     /// Подключаем обработчик Finder после появления контекста окна.
     pub fn with_open_documents(mut self, ctx: &Context, files: ro_macos::OpenDocuments) -> Self {

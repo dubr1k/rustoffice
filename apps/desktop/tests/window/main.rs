@@ -10,4 +10,6 @@ mod outline;
 mod recognition;
 mod slides;
 mod sorting;
+#[cfg(target_os = "macos")]
+mod trackpad;
 mod versions;
