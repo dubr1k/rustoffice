@@ -10,8 +10,8 @@ use super::{Agents, Offer, Verdict};
 use crate::dialogs::sentence;
 use crate::request::Request;
 
-/// Столько правок человек просмотрит, остальные показывает счётчик.
-const MAX_CHANGES: usize = 200;
+/// Не строим разметку всего предложения за один кадр.
+const PAGE: usize = 20;
 
 /// Возвращает `true`, если предложение заняло всю панель.
 pub(crate) fn show(
@@ -83,20 +83,21 @@ pub(crate) fn show(
         activity.show(ui, language);
     }
     ui.separator();
-    let Some(offer) = agents.offer(tab) else {
+    let Some(offer) = agents.offers.get_mut(&tab) else {
         return false;
     };
     ScrollArea::vertical()
-        .id_salt("agent offer")
+        .id_salt(("agent offer", tab, offer.mark, offer.page))
         .auto_shrink([false, false])
         .show(ui, |ui| review(ui, kit, offer, output));
     true
 }
 
-fn review(ui: &mut Ui, kit: &Kit, offer: &Offer, output: &mut Vec<Request>) {
+fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) {
     let language = kit.language;
-    let title = language.pick("Агент предлагает правки", "An agent suggests changes");
+    let title = language.pick("Проверка правок агента", "Review agent edits");
     ui.label(RichText::new(title).strong());
+    ui.weak(language.pick("Пока ничего не изменено.", "No edits applied yet."));
     if let Some(note) = &offer.draft.note {
         // Слова агента, а не программы.
         ui.add(egui::Label::new(RichText::new(format!("«{note}»")).italics()).wrap());
@@ -119,42 +120,77 @@ fn review(ui: &mut Ui, kit: &Kit, offer: &Offer, output: &mut Vec<Request>) {
         );
         ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
     }
+    let count = plan.changes.len();
+    let range = change_page(ui, language, count, &mut offer.page);
+    for index in range {
+        ui.separator();
+        ui.push_id(index, |ui| one(ui, kit, &plan.changes[index]));
+        ui.add_space(6.0);
+    }
+    crate::assistant::consequences(ui, kit, &plan.consequences);
+    ui.separator();
+    ui.weak(tr!(
+        language,
+        "Всего изменений — {count}. Их можно отменить одним шагом.",
+        "Total changes — {count}. Undo them in one step."
+    ));
     ui.horizontal_wrapped(|ui| {
-        if ui.button(language.pick("Применить", "Apply")).clicked() {
+        let apply = if count > 1 {
+            language.pick("Принять все", "Accept all")
+        } else {
+            language.pick("Принять", "Accept")
+        };
+        let button = egui::Button::new(
+            RichText::new(apply)
+                .strong()
+                .color(ui.visuals().hyperlink_color),
+        )
+        .fill(ui.visuals().selection.bg_fill);
+        if ui.add(button).clicked() {
             output.push(Verdict::Accept.into());
         }
         if ui.button(language.pick("Отклонить", "Reject")).clicked() {
             output.push(Verdict::Refuse.into());
         }
     });
-    let count = plan.changes.len();
-    ui.weak(tr!(
-        language,
-        "Изменений: {count}. Они применяются вместе и отменяются одним шагом.",
-        "Changes: {count}. They are applied together and undone in one step."
-    ));
-    ui.add_space(8.0);
-    for (index, change) in plan.changes.iter().take(MAX_CHANGES).enumerate() {
-        ui.push_id(index, |ui| one(ui, kit, change));
-        ui.add_space(6.0);
-    }
-    if let Some(rest) = count.checked_sub(MAX_CHANGES).filter(|rest| *rest > 0) {
-        let text = tr!(
-            language,
-            "Ещё {rest} правок здесь не поместились.",
-            "{rest} more changes are not shown here."
-        );
-        ui.add(egui::Label::new(RichText::new(text).color(kit.colors.warning)).wrap());
-    }
-    crate::assistant::consequences(ui, kit, &plan.consequences);
     ui.add_space(12.0);
+}
+
+fn change_page(ui: &mut Ui, l: Language, count: usize, page: &mut usize) -> std::ops::Range<usize> {
+    let last = count.saturating_sub(1) / PAGE;
+    *page = (*page).min(last);
+    if last > 0 {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(*page > 0, egui::Button::new(l.pick("Назад", "Back")))
+                .clicked()
+            {
+                *page -= 1;
+            }
+            let start = *page * PAGE + 1;
+            let end = (start + PAGE - 1).min(count);
+            ui.label(tr!(
+                l,
+                "{start}–{end} из {count}",
+                "{start}–{end} of {count}"
+            ));
+            if ui
+                .add_enabled(*page < last, egui::Button::new(l.pick("Далее", "Next")))
+                .clicked()
+            {
+                *page += 1;
+            }
+        });
+    }
+    let start = *page * PAGE;
+    start..(start + PAGE).min(count)
 }
 
 fn one(ui: &mut Ui, kit: &Kit, change: &Change) {
     ui.weak(place(&change.at, kit.language));
     let headings = [
-        kit.language.pick("До правки", "Original"),
-        kit.language.pick("После правки", "Proposed"),
+        kit.language.pick("Было", "Before"),
+        kit.language.pick("Станет", "Proposed"),
     ];
     crate::difference::show(ui, kit, headings, &change.before, &change.after);
     for doubt in &change.doubts {
@@ -177,6 +213,32 @@ fn place(at: &str, language: Language) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_proposals_reach_the_last_edit_and_allow_going_back() {
+        let mut stage = ro_stage::Stage::new(340., 300.);
+        let mut page = 0;
+        let mut visible = 0..0;
+        for i in 0..=10 {
+            let click = if i == 0 {
+                Vec::new()
+            } else {
+                let at = stage.find("Далее").unwrap().center();
+                ro_stage::click(at.x, at.y)
+            };
+            for events in [click, Vec::new(), Vec::new()] {
+                stage.frame(events, |ui| {
+                    visible = change_page(ui, Language::Russian, 201, &mut page);
+                });
+            }
+            assert_eq!(visible, i * PAGE..((i + 1) * PAGE).min(201));
+        }
+        let at = stage.find("Назад").unwrap().center();
+        stage.frame(ro_stage::click(at.x, at.y), |ui| {
+            visible = change_page(ui, Language::Russian, 201, &mut page);
+        });
+        assert_eq!(visible, 180..200);
+    }
 
     #[test]
     fn far_numbers_are_not_shown_to_a_person() {

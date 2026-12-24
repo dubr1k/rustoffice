@@ -49,6 +49,7 @@ impl From<Verdict> for Request {
 /// Предложение агента, которое ждёт решения.
 pub(crate) struct Offer {
     draft: Draft,
+    page: usize,
     key: String,
     mark: Fingerprint,
 }
@@ -189,6 +190,7 @@ impl App {
                     receipt.finish(true);
                     let offer = Offer {
                         draft,
+                        page: 0,
                         key: request.key.clone(),
                         mark: proposal_mark(request),
                     };

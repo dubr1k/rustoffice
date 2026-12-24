@@ -386,3 +386,6 @@ fn geometry(info: &ViewportInfo) -> Vec<ViewportCommand> {
     }
     commands
 }
+
+#[cfg(test)]
+mod approval;
