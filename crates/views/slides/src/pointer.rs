@@ -28,6 +28,7 @@ const STEP: f64 = 15.0;
 pub(crate) enum Grip {
     Body,
     Side(i8, i8),
+    Crop(i8, i8),
     Spinner,
     /// Точка изменения формы.
     Knob(usize),
@@ -40,6 +41,8 @@ pub(crate) struct ShapeDrag {
     pub start: Box<Shape>,
     pub now: Box<Shape>,
     grip: Grip,
+    revision: ro_session::Revision,
+    slide: ro_slides::SlideId,
     guides: Vec<Guide>,
     targets: Option<Box<Targets>>,
     /// Shift со щелчком меняет выделение, с перетаскиванием фиксирует ось.
@@ -95,6 +98,12 @@ impl SlidesView {
         if editable && self.is_tracing(session) {
             return self.trace_pointer(ui, session, response, place);
         }
+        if matches!(&self.drag,Drag::Shape(d) if matches!(d.grip,Grip::Crop(..)))
+            && ui.input(|i| i.key_pressed(egui::Key::Escape))
+        {
+            self.drag = Drag::None;
+            return Ok(());
+        }
         if let Some(point) = response.hover_pos() {
             let icon = match editable && self.route_at(session, place, point).is_some() {
                 true => CursorIcon::Grab,
@@ -136,7 +145,7 @@ impl SlidesView {
         }
         if response.dragged_by(PointerButton::Primary)
             || (response.drag_stopped()
-                && matches!(&self.drag, Drag::Shape(d) if d.grip==Grip::Body))
+                && matches!(&self.drag, Drag::Shape(d) if matches!(d.grip,Grip::Body|Grip::Crop(..))))
         {
             self.lead(ui, kit, session, place, point, keys);
         }
@@ -185,12 +194,15 @@ impl SlidesView {
         let Some(slide) = current(session) else {
             return;
         };
+        let revision = session.revision();
         let start = |shape: &Shape, grip, enters_text, others: &[ShapeId]| {
             Drag::Shape(ShapeDrag {
                 from: point,
                 start: Box::new(shape.clone()),
                 now: Box::new(shape.clone()),
                 grip,
+                revision,
+                slide: slide.id,
                 guides: Vec::new(),
                 targets: None,
                 on_click: (keys.shift && grip == Grip::Body)
@@ -211,6 +223,16 @@ impl SlidesView {
             let grip = grip(&target, place, point)
                 .filter(|_| editable && has_handles(&selection, target.shape));
             if let Some(grip) = grip {
+                let grip = match grip {
+                    Grip::Side(x, y)
+                        if keys.alt
+                            && target.shape.kind == ShapeKind::Picture
+                            && target.shape.track.is_none() =>
+                    {
+                        Grip::Crop(x, y)
+                    }
+                    other => other,
+                };
                 self.drag = start(target.shape, grip, false, &[]);
                 return;
             }
@@ -437,6 +459,16 @@ impl SlidesView {
             return Ok(());
         }
         let model = session.model();
+        if matches!(drag.grip, Grip::Crop(..)) {
+            if drag.revision != session.revision()
+                || selection.shape != Some(drag.now.id)
+                || selection.slide != drag.slide
+            {
+                return Ok(());
+            }
+            let edit = model.crop_picture(selection.slide, drag.now.id, drag.now.crop.sides())?;
+            return commit(session, edit.select(selection), None);
+        }
         if let Some(table) = drag.now.table.as_ref()
             && drag.now.table != drag.start.table
         {
@@ -496,6 +528,23 @@ impl ShapeDrag {
                 let points = |value: f64| (value * EMU_PER_POINT as f64).round() as i64;
                 self.now.frame = moved.offset(points(found.dx), points(found.dy));
                 self.guides = found.guides;
+            }
+            Grip::Crop(x, y) => {
+                use ro_slides::shapes::{CropFrame, CropRule};
+                let rect = place.target(&self.start).rect;
+                let frame = CropFrame {
+                    size: [rect.width().into(), rect.height().into()],
+                    rotation: start.rotation,
+                    flips: start.flips,
+                    crop: self.start.crop,
+                };
+                self.now.crop = frame
+                    .drag(
+                        (x, y),
+                        [delta.x.into(), delta.y.into()],
+                        CropRule::KeepFrame,
+                    )
+                    .unwrap_or(frame.crop);
             }
             Grip::Side(x, y) => {
                 let target = place.target(&self.start);
@@ -589,7 +638,7 @@ fn cursor(session: &SlidesSession, place: Place, point: Pos2, editable: bool) ->
         {
             return match grip {
                 Grip::Spinner => CursorIcon::Grab,
-                Grip::Knob(_) => CursorIcon::Crosshair,
+                Grip::Crop(..) | Grip::Knob(_) => CursorIcon::Crosshair,
                 Grip::Side(0, _) => CursorIcon::ResizeVertical,
                 Grip::Side(_, 0) => CursorIcon::ResizeHorizontal,
                 Grip::Side(x, y) if x == y => CursorIcon::ResizeNwSe,
@@ -741,10 +790,10 @@ fn quick_drag(ui: &Ui, response: &Response) -> Option<(Pos2, Pos2, egui::Modifie
             } => Some((*pos, *pressed, *modifiers)),
             _ => None,
         });
-        let (from, true, _) = events.next()? else {
+        let (from, true, keys) = events.next()? else {
             return None;
         };
-        let (to, false, keys) = events.next()? else {
+        let (to, false, _) = events.next()? else {
             return None;
         };
         (events.next().is_none() && from.distance(to) > 6.).then_some((from, to, keys))

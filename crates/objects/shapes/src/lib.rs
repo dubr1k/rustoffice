@@ -7,6 +7,7 @@
 mod change;
 mod color;
 mod correction;
+mod crop;
 mod effects;
 mod geometry;
 mod look;
@@ -16,6 +17,7 @@ mod solid;
 pub use change::LookChange;
 pub use color::{Base, Change, Color, ColorChange, Rgba, Slot, Theme};
 pub use correction::Correction;
+pub use crop::{CropFrame, CropRule};
 pub use effects::{Effects, Glow, Reflection, Shadow};
 pub use geometry::{
     Definition, Figure, Geometry, Guide, Handle, HandleAxis, Outline, PathDefinition, Segment,

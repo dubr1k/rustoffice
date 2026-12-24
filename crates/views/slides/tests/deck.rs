@@ -938,3 +938,33 @@ fn guides_handle_a_whole_drag_delivered_in_one_frame() {
     assert!(desk.session.undo());
     assert_eq!(desk.shape(BOX).frame, frame(200, 300, 100, 60));
 }
+
+#[test]
+fn option_on_rotated_picture_crops_once_and_keeps_frame() {
+    let mut desk = Desk::new();
+    let mut model = deck();
+    let shape = &mut model.slides[0].shapes[1];
+    shape.kind = ro_slides::ShapeKind::Picture;
+    shape.text = None;
+    shape.frame.rotation = 5_400_000;
+    shape.frame.flips = (true, false);
+    let known = shape.frame;
+    desk.session = SlidesSession::new(model);
+    desk.session.select(Selection::shape(SlideId(256), BOX));
+    desk.send(Vec::new());
+    // Левый маркер рамки теперь вверху, отражение меняет правую границу исходника.
+    let mut events = press(274., 304.);
+    for event in &mut events {
+        if let Event::PointerButton { modifiers, .. } = event {
+            *modifiers = Modifiers::ALT;
+        }
+    }
+    events.extend(drag(274., 314.));
+    events.extend(release(274., 324.));
+    desk.send(events);
+    assert_eq!(desk.shape(BOX).crop.sides(), [0, 0, 20000, 0]);
+    assert_eq!(desk.shape(BOX).frame, known);
+    assert!(desk.session.undo());
+    assert_eq!(desk.shape(BOX).crop.sides(), [0; 4]);
+    assert!(!desk.session.undo());
+}

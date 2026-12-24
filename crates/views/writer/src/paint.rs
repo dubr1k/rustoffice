@@ -234,6 +234,9 @@ impl Scene<'_, '_> {
         if self.editable && is_selected {
             let line = Stroke::new(1.5, kit.colors.focus);
             painter.rect_stroke(mark.rect.expand(2.0), 0.0, line, StrokeKind::Outside);
+            self.view
+                .objects
+                .crop_outline(painter, self.document, mark, line);
         }
         if !is_behind || is_selected {
             self.view.objects.marks.push(mark);

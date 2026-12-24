@@ -476,9 +476,12 @@ impl SlidesView {
             painter.line_segment([top, spinner], line);
             painter.circle(spinner, 5.0, Color32::WHITE, line);
         }
+        let crop = target.shape.kind == ShapeKind::Picture
+            && target.shape.track.is_none()
+            && ui.input(|i| i.modifiers.alt);
         for (point, _) in handles(target.rect) {
             let square = Rect::from_center_size(target.turn.apply(point), Vec2::splat(8.0));
-            painter.rect_filled(square, 1.0, Color32::WHITE);
+            painter.rect_filled(square, 1.0, if crop { line.color } else { Color32::WHITE });
             painter.rect_stroke(square, 1.0, line, StrokeKind::Middle);
         }
         for knob in target.knobs(place.scale) {

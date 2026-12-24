@@ -1,6 +1,8 @@
 //! Рисунки, диаграммы и фигуры как предметы на странице: свободное место,
 //! выбор щелчком, перенос указателем и набор текста внутри фигуры.
 
+mod crop;
+
 use egui::{CursorIcon, PointerButton, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
 use ro_view_kit::{FieldEnd, FieldPlace, FigureField, Kit, Vectors, caret};
 use ro_writer::figures::{Art, FigureChange};
@@ -76,6 +78,7 @@ pub(crate) struct Objects {
     /// Снизу вверх, в порядке рисования.
     pub marks: Vec<Mark>,
     held: Option<Held>,
+    crop: Option<crop::Drag>,
     shift: Vec2,
     writing: Option<Writing>,
 }
@@ -211,6 +214,9 @@ impl WriterView {
         point: Pos2,
         (scale, editable): (f32, bool),
     ) -> bool {
+        if self.crop_pointer(ui, session, response, point, editable) {
+            return true;
+        }
         if let Some(held) = &self.objects.held {
             let shift = point - held.start;
             let can_move = editable && held.mark.anchor.is_some();
