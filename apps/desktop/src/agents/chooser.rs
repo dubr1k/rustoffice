@@ -5,6 +5,11 @@ use ro_host::harness::{self, Harness};
 use ro_view_kit::{Icon, Kit};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+pub(super) enum Action {
+    Launch(Harness),
+    Share,
+}
+
 #[derive(Default)]
 pub(super) struct Chooser {
     pub shown: bool,
@@ -28,8 +33,9 @@ impl Chooser {
         kit: &Kit,
         selected: &mut Option<String>,
         connection: Option<Connection>,
-        activity: Option<&mut Activity>,
-    ) {
+        activity: &mut Activity,
+        shared: bool,
+    ) -> Option<Action> {
         let l = kit.language;
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
@@ -54,18 +60,18 @@ impl Chooser {
                 self.refresh(ui);
             }
         });
-        let Some(list) = &self.list else {
-            return;
+        let list = self.list.as_ref()?;
+        let Some(cx) = connection else {
+            ui.label(l.pick("Не найден сервер MCP", "MCP server unavailable"));
+            return None;
         };
         let Some(first) = list.first() else {
             ui.label(l.pick(
                 "Установленные агенты не найдены.",
                 "No installed agents found.",
             ));
-            if let Some(activity) = activity {
-                activity.show(ui, l);
-            }
-            return;
+            activity.show(ui, l);
+            return manual(ui, kit, &cx, "", shared);
         };
         let agent = list
             .iter()
@@ -86,46 +92,8 @@ impl Chooser {
                     }
                 });
         });
-        let Some(cx) = connection else {
-            ui.label(l.pick("Не найден сервер MCP", "MCP server unavailable"));
-            return;
-        };
         let direct = agent.id == "codex" && !agent.graphical;
-        let config = cx.config(agent.id);
-        ui.collapsing(
-            l.pick("Подключение MCP", "MCP connection"),
-            |ui| {
-                ui.label(l.pick(
-                    "Команда для этой вкладки. Для клиентов без MCP используйте RustOffice CLI.",
-                    "This tab only. For clients without MCP use the RustOffice CLI.",
-                ));
-                ui.add(egui::Label::new(RichText::new(&config).monospace().size(12.)).wrap());
-                if ui
-                    .button(l.pick("Скопировать настройки", "Copy configuration"))
-                    .clicked()
-                {
-                    ui.ctx().copy_text(config);
-                }
-            },
-        );
-        let Some(activity) = activity else {
-            ui.label(l.pick(
-                "Доступ выключен. Можно выбрать агента и скопировать настройки MCP. Для запуска разрешите доступ к вкладке.",
-                "Access is off. You can select an agent and copy MCP settings. Share this tab to launch an agent.",
-            ));
-            return;
-        };
-        if let Some(run) = &activity.run {
-            let result = run.recv.try_recv();
-            if !matches!(result, Err(TryRecvError::Empty)) {
-                activity.reply = match result {
-                    Ok(Ok(reply)) => reply,
-                    Ok(Err(err)) => format!("{} · {err}", l.pick("Ошибка запуска", "Launch error")),
-                    Err(_) => l.pick("Связь прервана", "Disconnected").into(),
-                };
-                activity.run = None;
-            }
-        }
+        let mut action = None;
         let busy = activity.run.is_some();
         let heading = l.pick("Задание агенту", "Agent task");
         {
@@ -144,7 +112,10 @@ impl Chooser {
             .labelled_by(label.id);
         }
         if !direct {
-            ui.label(l.pick("Скопируйте задание с адресом вкладки и вставьте в открывшийся агент. Для работы нужен MCP или доступ к CLI.", "Copy the task with its tab address and paste it into the launched agent. Requires MCP or CLI access."));
+            ui.label(l.pick(
+                "Скопируйте задание и вставьте его в окно агента после запуска.",
+                "Copy the task and paste it into the agent after launch.",
+            ));
             let button = egui::Button::new(l.pick("Скопировать задание", "Copy task"));
             if ui
                 .add_enabled(!activity.task.trim().is_empty(), button)
@@ -153,7 +124,9 @@ impl Chooser {
                 ui.ctx().copy_text(cx.handoff(l, activity.task.trim()));
             }
         }
-        ui.add(egui::Label::new(RichText::new(l.pick("Агент может отправить прочитанное своему провайдеру. Правки требуют вашего решения.","The agent may send what it reads to its provider. You approve edits.")).weak()).wrap());
+        if !shared {
+            notice(ui, kit);
+        }
         if busy {
             ui.horizontal(|ui| {
                 ui.spinner();
@@ -166,41 +139,85 @@ impl Chooser {
                 }
             });
         } else {
-            let name = format!("{} {}", l.pick("Запустить", "Launch"), agent.name);
+            let name = if shared {
+                format!("{} {}", l.pick("Запустить", "Launch"), agent.name)
+            } else {
+                l.pick("Дать доступ и запустить", "Share tab and launch")
+                    .to_owned()
+            };
             let enabled = !direct || !activity.task.trim().is_empty();
-            let button = egui::Button::new(&name)
-                .min_size(vec2(ui.available_width(), 34.))
-                .fill(ui.visuals().selection.bg_fill);
-            let start = ui.add_enabled(enabled, button);
-            ro_view_kit::paint_icon(
-                ui.painter(),
-                egui::Rect::from_center_size(
-                    start.rect.left_center() + vec2(16., 0.),
-                    vec2(16., 16.),
-                ),
-                Icon::Play,
-                ui.visuals().text_color(),
-            );
+            let start = ui
+                .add_enabled_ui(enabled, |ui| {
+                    ui.vertical_centered(|ui| {
+                        let play = egui::IdSalt::new("launch");
+                        let icon = egui::Atom::custom(play, vec2(16., 16.));
+                        let button = egui::Button::new((icon, name))
+                            .gap(8.)
+                            .min_size(vec2(ui.available_width(), 36.))
+                            .fill(ui.visuals().selection.bg_fill)
+                            .atom_ui(ui);
+                        if let Some(rect) = button.rect(play) {
+                            ro_view_kit::paint_icon(
+                                ui.painter(),
+                                rect,
+                                Icon::Play,
+                                ui.visuals().text_color(),
+                            );
+                        }
+                        button.response
+                    })
+                    .inner
+                })
+                .inner;
             if start.clicked() {
                 *selected = Some(agent.id.into());
-                activity.reply.clear();
-                activity.run = Some(cx.start(
-                    agent.clone(),
-                    if direct {
-                        activity.task.clone()
-                    } else {
-                        String::new()
-                    },
-                    ui.ctx().clone(),
-                    l,
-                ));
+                action = Some(Action::Launch(agent.clone()));
             }
         }
         activity.show(ui, l);
         if !activity.reply.is_empty() {
             ui.add(egui::Label::new(&activity.reply).wrap().selectable(true));
         }
+        ui.separator();
+        action.or_else(|| manual(ui, kit, &cx, agent.id, shared))
     }
+}
+
+fn notice(ui: &mut Ui, kit: &Kit) {
+    ui.add(egui::Label::new(kit.language.pick(
+        "Локальные агенты смогут читать эту вкладку с несохранёнными правками и передавать данные своим провайдерам. Правки утверждаете вы.",
+        "Local agents can read this tab, including unsaved edits, and send data to their providers. You approve changes.",
+    )).wrap());
+}
+
+fn manual(ui: &mut Ui, kit: &Kit, cx: &Connection, id: &str, shared: bool) -> Option<Action> {
+    let l = kit.language;
+    let mut action = None;
+    ui.collapsing(
+        l.pick("Подключить вручную (MCP)", "Connect manually (MCP)"),
+        |ui| {
+            let config = cx.config(id);
+            ui.add(egui::Label::new(RichText::new(&config).monospace().size(12.)).wrap());
+            if ui
+                .button(l.pick("Скопировать настройки", "Copy configuration"))
+                .clicked()
+            {
+                ui.ctx().copy_text(config);
+            }
+            if !shared {
+                if id.is_empty() {
+                    notice(ui, kit);
+                }
+                if ui
+                    .button(l.pick("Открыть доступ к вкладке", "Share this tab"))
+                    .clicked()
+                {
+                    action = Some(Action::Share);
+                }
+            }
+        },
+    );
+    action
 }
 
 /// Выбранный агент и пункты меню используют одну разметку.
@@ -239,3 +256,6 @@ fn row(ui: &mut Ui, agent: &Harness, menu: bool, selected: bool) -> Response {
     }
     r.on_hover_text(agent.path.display().to_string())
 }
+
+#[cfg(test)]
+mod tests;

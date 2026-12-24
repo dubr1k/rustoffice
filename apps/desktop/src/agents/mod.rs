@@ -7,6 +7,7 @@
 mod activity;
 mod chooser;
 mod icons;
+mod launch;
 mod link;
 mod review;
 mod run;
@@ -333,6 +334,16 @@ impl App {
         Some(offer)
     }
 
+    fn revoke_agent_access(&mut self, id: TabId) {
+        self.agents.open.remove(&id);
+        self.settle_offer(id, Decision::Rejected);
+        if !self.coediting.has(id)
+            && let Some(tab) = self.window.tab_mut(id)
+        {
+            tab.document.leave();
+        }
+    }
+
     /// Открывает активную вкладку агентам или закрывает её.
     pub(crate) fn share_with_agents(&mut self, ctx: &Context) {
         let Some(id) = self.window.active_id() else {
@@ -345,13 +356,9 @@ impl App {
                 "the program data folder is not available, agents cannot find the window",
             ));
         }
-        if self.agents.open.remove(&id) {
-            self.settle_offer(id, Decision::Rejected);
+        if self.agents.is_open(id) {
+            self.revoke_agent_access(id);
             self.agents.activity.remove(&id);
-            let is_shared = self.coediting.has(id);
-            if let Some(tab) = self.window.tab_mut(id).filter(|_| !is_shared) {
-                tab.document.leave();
-            }
             let text = language.pick(
                 "Вкладка закрыта для агентов.",
                 "The tab is closed to agents.",

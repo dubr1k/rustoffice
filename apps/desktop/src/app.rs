@@ -330,6 +330,7 @@ impl App {
             self.is_fitted = self.is_fitted || crate::fit::check(&ctx);
             self.take_incoming(&ctx);
         }
+        self.check_agent_runs();
         self.window.interface = ro_shell::Interface::from_id(&self.shared.settings.interface);
         self.window.formatting_marks = self.shared.settings.formatting_marks;
         self.shared.kit.fonts.update(&ctx);

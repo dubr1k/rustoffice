@@ -16,6 +16,7 @@ pub(super) struct Activity {
     events: VecDeque<Event>,
     pub task: String,
     pub run: Option<Run>,
+    pub opened_for_run: bool,
     pub reply: String,
 }
 #[derive(Clone, Default)]

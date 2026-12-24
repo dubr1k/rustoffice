@@ -26,7 +26,7 @@ pub(crate) fn show(
     let language = kit.language;
     ui.add_space(8.0);
     let offer = agents.offer(tab).is_some();
-    let mut is_open = agents.is_open(tab);
+    let is_open = agents.is_open(tab);
     if !offer {
         ui.horizontal(|ui| {
             ui.selectable_value(
@@ -41,17 +41,16 @@ pub(crate) fn show(
             );
         });
     }
-    let title = language.pick("Доступ агента к этой вкладке", "Agent access to this tab");
-    let about = language.pick(
-        "Программы с MCP и командная строка на этом компьютере прочитают документ вместе с несохранёнными правками. Изменить его они могут только с вашего согласия. Доступ действует, пока вкладка открыта.",
-        "MCP programs and the command line on this computer can read the document with its unsaved changes. They can change it only with your consent. Access lasts while the tab is open.",
-    );
-    if ui
-        .checkbox(&mut is_open, title)
-        .on_hover_text(about)
-        .clicked()
-    {
-        output.push(Command::ShareWithAgents.into());
+    if is_open {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(language.pick("Доступ открыт", "Tab shared")).on_hover_text(language.pick(
+                "Локальные клиенты CLI и MCP видят несохранённые правки этой вкладки. Закрытие доступа также отменит задание Codex и отклонит ожидающие правки.",
+                "Local CLI and MCP clients can see unsaved changes in this tab. Revoking access also cancels the Codex task and rejects pending edits.",
+            ));
+            if ui.button(language.pick("Закрыть доступ", "Revoke access")).clicked() {
+                output.push(Command::ShareWithAgents.into());
+            }
+        });
     }
     if !offer && agents.chooser.shown {
         ui.separator();
@@ -60,29 +59,28 @@ pub(crate) fn show(
             .id_salt("harness")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                agents.chooser.show(
+                let action = agents.chooser.show(
                     ui,
                     kit,
                     selected,
                     super::run::Connection::new(folder, tab.value()),
-                    if agents.open.contains(&tab) {
-                        Some(activity)
-                    } else {
-                        None
-                    },
+                    activity,
+                    is_open,
                 );
+                match action {
+                    Some(super::chooser::Action::Launch(agent)) => {
+                        output.push(Request::LaunchAgent(tab, Box::new(agent)))
+                    }
+                    Some(super::chooser::Action::Share) if !is_open => {
+                        output.push(Command::ShareWithAgents.into())
+                    }
+                    _ => {}
+                }
             });
         return true;
     }
     if let Some(activity) = agents.activity.get(&tab) {
         activity.show(ui, language);
-    }
-    if is_open && !offer {
-        let text = language.pick(
-            "Агент прочитает документ с несохранёнными правками. Его предложения появятся здесь.",
-            "The agent can read the document with unsaved changes. Its suggestions appear here.",
-        );
-        ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
     }
     ui.separator();
     let Some(offer) = agents.offer(tab) else {

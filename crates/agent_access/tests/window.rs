@@ -131,7 +131,9 @@ fn without_a_window_the_list_explains_itself() {
     fs::remove_file(kit.folder.join(RECORD)).unwrap();
     let listed = kit.run("tabs", json!({})).unwrap();
     assert_eq!(listed["tabs"], json!([]));
-    assert!(listed["note"].is_string());
+    let note = listed["note"].as_str().unwrap();
+    assert!(note.contains("Подключить вручную (MCP)"));
+    assert!(note.contains("Открыть доступ к вкладке"));
     kit.engine = Engine::new(Settings {
         window: None,
         ..kit.engine.settings().clone()

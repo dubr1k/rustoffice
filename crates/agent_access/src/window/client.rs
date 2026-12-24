@@ -19,8 +19,8 @@ const DECISION: Duration = Duration::from_secs(45);
 const PAUSE: Duration = Duration::from_millis(500);
 
 const NO_WINDOW: Phrase = Phrase::new(
-    "окно RustOffice не открыло агентам ни одной вкладки. Попросите пользователя открыть документ и включить «Доступ агента» в панели помощника",
-    "the RustOffice window has not opened any tab to agents. Ask the user to open the document and turn on \"Agent access\" in the assistant panel",
+    "Нет доступных вкладок. Попросите пользователя открыть документ и выбрать «Помощник» → «Агенты» → «Подключить вручную (MCP)» → «Открыть доступ к вкладке».",
+    "No tabs are shared. Ask the user to open the document and select Assistant → Agents → Connect manually (MCP) → Share this tab.",
 );
 
 impl Engine {
