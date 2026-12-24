@@ -288,6 +288,13 @@ impl App {
                     return;
                 };
                 tab.saved(&saved);
+                if self
+                    .history
+                    .as_ref()
+                    .is_some_and(|history| history.follows(id))
+                {
+                    self.history = None;
+                }
                 if let Some(recovery) = &self.recovery
                     && !tab.document.is_dirty()
                 {

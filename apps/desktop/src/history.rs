@@ -2,9 +2,17 @@
 
 mod dialog;
 mod journal;
+mod panel;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+// Поздний результат не должен попасть в другую вкладку или заново открытую панель.
+fn next_request() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 use egui::Context;
 use rfd::AsyncFileDialog;
@@ -33,6 +41,11 @@ enum Choice {
 
 /// Открытое окно версий.
 pub struct History {
+    session: u64,
+    expanded: bool,
+    naming: bool,
+    named_only: bool,
+    pending: Option<Wish>,
     tab: TabId,
     kind: DocumentKind,
     title: String,
@@ -70,10 +83,10 @@ enum Confirmation {
 
 /// Итог фоновой работы окна.
 pub enum Outcome {
-    Listed(TabId, Vec<Version>),
+    Listed(u64, Vec<Version>),
     /// Версия сохранена или удалена, список изменился.
-    Changed(TabId, Result<Vec<Version>, String>),
-    Picked(TabId, Option<PathBuf>),
+    Changed(u64, Result<Vec<Version>, String>),
+    Picked(u64, Option<PathBuf>),
     Compared(u64, Result<Vec<Difference>, String>),
     /// Документ из версии, который встаёт на место открытого.
     Returned(Target, Result<Box<OpenDocument>, String>),
@@ -81,6 +94,9 @@ pub enum Outcome {
 
 /// Чего хочет пользователь.
 enum Wish {
+    Expand,
+    Name,
+    Restore,
     Compare,
     PickFile,
     OpenCopy,
@@ -118,19 +134,44 @@ impl App {
     }
 
     pub(crate) fn show_history(&mut self) {
-        let Some(id) = self.window.active_id() else {
-            return;
-        };
-        // Набранное в ячейке входит в сравнение.
-        if !self.settle(id) {
+        let panels = &mut self.window.panels;
+        panels.versions = !panels.versions || panels.focus;
+        panels.focus = false;
+        self.wants_focus = true;
+        self.sync_history();
+    }
+
+    pub(crate) fn sync_history(&mut self) {
+        if !self.window.panels.versions {
+            self.history = None;
             return;
         }
-        let Some(tab) = self.window.tab_mut(id) else {
+        let Some(tab) = self.window.active() else {
+            self.history = None;
             return;
         };
-        let events = tab.document.events();
-        let path = tab.source.as_ref().map(|source| source.path.clone());
+        let id = tab.id();
+        let path = tab.source.as_ref().map(|source| &source.path);
+        if let Some(history) = &mut self.history
+            && history.tab == id
+            && history.path.as_ref() == path
+        {
+            history.is_read_only = tab.document.read_only().is_some();
+            if tab.document.is_dirty() {
+                history.saved = None;
+            } else if history.saved.is_none() {
+                history.saved = tab.source.as_ref().map(|s| s.revision.to_string());
+            }
+            return;
+        }
+        let session = next_request();
+        let path = path.cloned();
         self.history = Some(History {
+            session,
+            expanded: false,
+            naming: false,
+            named_only: false,
+            pending: None,
             tab: id,
             kind: tab.document.kind(),
             title: tab.name.clone(),
@@ -139,8 +180,8 @@ impl App {
             path: path.clone(),
             files: Vec::new(),
             chosen: path.is_none().then_some(Choice::Journal),
-            events,
-            names: self.coediting.names(id),
+            events: Vec::new(),
+            names: BTreeMap::new(),
             is_step: false,
             number: 0,
             found: None,
@@ -154,7 +195,7 @@ impl App {
         });
         match (path, self.versions.clone()) {
             (Some(path), Some(versions)) => self.jobs.start(READ, None, move || {
-                Report::History(Outcome::Listed(id, versions.list(&path)))
+                Report::History(Outcome::Listed(session, versions.list(&path)))
             }),
             _ => {
                 if let Some(history) = &mut self.history {
@@ -167,8 +208,8 @@ impl App {
     pub(crate) fn history_report(&mut self, ctx: &Context, outcome: Outcome) {
         let history = self.history.as_mut();
         match outcome {
-            Outcome::Listed(tab, versions) => {
-                if let Some(history) = history.filter(|history| history.tab == tab) {
+            Outcome::Listed(session, versions) => {
+                if let Some(history) = history.filter(|history| history.session == session) {
                     // Сравниваем с ближайшим отличным снимком. При несохранённых
                     // правках начинаем с последней записи, даже если она одна.
                     let first = versions
@@ -181,12 +222,14 @@ impl App {
                     self.compare_versions();
                 }
             }
-            Outcome::Changed(tab, result) => match result {
+            Outcome::Changed(session, result) => match result {
                 Ok(versions) => {
-                    let Some(history) = history.filter(|history| history.tab == tab) else {
+                    let Some(history) = history.filter(|history| history.session == session) else {
                         return;
                     };
-                    if let Some(Choice::Version(chosen)) = &history.chosen
+                    if !history.expanded {
+                        history.chosen = versions.first().cloned().map(Choice::Version);
+                    } else if let Some(Choice::Version(chosen)) = &history.chosen
                         && !versions.contains(chosen)
                     {
                         history.chosen = Some(
@@ -202,12 +245,17 @@ impl App {
                 }
                 Err(reason) => self.complain(&reason),
             },
-            Outcome::Picked(tab, Some(path)) => {
-                if let Some(history) = history.filter(|history| history.tab == tab) {
+            Outcome::Picked(session, Some(path)) => {
+                if let Some(history) = history.filter(|history| history.session == session) {
                     if !history.files.contains(&path) {
                         history.files.push(path.clone());
                     }
                     history.chosen = Some(Choice::File(path));
+                    if let Some(tab) = self.window.tab_mut(history.tab) {
+                        history.events = tab.document.events();
+                        history.names = self.coediting.names(history.tab);
+                    }
+                    history.expanded = true;
                     self.compare_versions();
                 }
             }
@@ -242,6 +290,7 @@ impl App {
         };
         let old = tab.document.id();
         tab.replace(*document);
+        self.history = None;
         self.inspector.forget(old);
         // Прокрутка и вёрстка прежнего документа к новому не подходят.
         self.views.remove(&target.tab);
@@ -269,8 +318,11 @@ impl App {
         {
             history.is_step = false;
         }
+        if !history.expanded {
+            return;
+        }
         history.found = None;
-        history.number += 1;
+        history.number = next_request();
         let number = history.number;
         let (Some(chosen), Some(tab)) = (history.chosen.clone(), self.window.tab(history.tab))
         else {
@@ -319,13 +371,50 @@ impl App {
         let Some(history) = &mut self.history else {
             return;
         };
-        let Some(wish) = history.show(ctx, &self.shared.kit, is_recording) else {
+        let wish = if history.is_modal() {
+            history.show(ctx, &self.shared.kit, is_recording)
+        } else {
+            history.pending.take()
+        };
+        let Some(wish) = wish else {
             return;
         };
         match wish {
+            Wish::Expand | Wish::Name | Wish::Restore => {
+                let id = history.tab;
+                if !self.settle(id) {
+                    return;
+                }
+                let (Some(history), Some(tab)) = (self.history.as_mut(), self.window.tab_mut(id))
+                else {
+                    return;
+                };
+                match wish {
+                    Wish::Name => history.naming = true,
+                    Wish::Restore => history.confirm = Some(Confirmation::Restore),
+                    _ => {
+                        history.expanded = true;
+                        history.events = tab.document.events();
+                        history.names = self.coediting.names(id);
+                        history.is_step = false;
+                        self.compare_versions();
+                    }
+                }
+                ctx.request_repaint();
+            }
             Wish::Compare => self.compare_versions(),
-            Wish::PickFile => self.pick_other(),
-            Wish::OpenCopy => self.open_copy(),
+            Wish::PickFile => {
+                let id = history.tab;
+                if self.settle(id) {
+                    self.pick_other();
+                }
+            }
+            Wish::OpenCopy => {
+                let id = history.tab;
+                if self.settle(id) {
+                    self.open_copy();
+                }
+            }
             Wish::Return => self.return_version(),
             Wish::Keep => self.keep_version(),
             Wish::Remove => {
@@ -341,7 +430,10 @@ impl App {
             }
             Wish::Record(is_on) => self.shared.settings.keeps_versions = is_on,
             Wish::Close => {
-                self.history = None;
+                history.expanded = false;
+                history.found = None;
+                history.events.clear();
+                history.name.clear();
                 self.wants_focus = true;
             }
         }
@@ -352,7 +444,7 @@ impl App {
         let Some(history) = &self.history else {
             return;
         };
-        let (tab, kind) = (history.tab, history.kind);
+        let (session, kind) = (history.session, history.kind);
         let mut dialog = AsyncFileDialog::new()
             .set_title(language.pick("Сравнить с файлом", "Compare with a file"))
             .add_filter(kind.name().get(language), kind.extensions());
@@ -363,7 +455,7 @@ impl App {
         let title = Phrase::new("Выбор файла", "Choosing a file");
         self.jobs.start(title, None, move || {
             let path = wait(picked).map(|file| file.path().to_owned());
-            Report::History(Outcome::Picked(tab, path))
+            Report::History(Outcome::Picked(session, path))
         });
     }
 
@@ -420,8 +512,9 @@ impl App {
         let (Some(path), Some(tab)) = (history.path.clone(), self.window.tab(history.tab)) else {
             return;
         };
+        history.naming = false;
         let name = std::mem::take(&mut history.name).trim().to_owned();
-        let (id, document) = (history.tab, tab.document.clone());
+        let (id, document) = (history.session, tab.document.clone());
         self.jobs.start(READ, None, move || {
             let kept = keep(&versions, &path, &document, Some(&name), language);
             let list = kept.map(|()| versions.list(&path));
@@ -439,7 +532,7 @@ impl App {
             return;
         };
         // У нового документа файла нет, но историю остальных удалить можно.
-        let (path, id) = (history.path.clone().unwrap_or_default(), history.tab);
+        let (path, id) = (history.path.clone().unwrap_or_default(), history.session);
         self.jobs.start(READ, None, move || {
             let done = change(&versions, &path).map_err(|error| error.localize(language));
             let list = done.map(|()| versions.list(&path));

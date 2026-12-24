@@ -60,7 +60,7 @@ pub fn show(
         }
         let expanded = ui.available_width() >= 820.0;
         let buttons = if window.active_id().is_some() {
-            76.0
+            112.0
         } else {
             0.0
         } + 3.0 * 32.0
@@ -155,6 +155,12 @@ pub fn show(
                 };
                 if ro_view_kit::toggle_button(ui, Icon::Inspector, name, shown).clicked() {
                     output.push(Command::Toggle(Panel::Inspector).into());
+                }
+                let versions = language.pick("История версий", "Version history");
+                if ro_view_kit::toggle_button(ui, Icon::History, versions, window.panels.versions)
+                    .clicked()
+                {
+                    output.push(Command::Versions.into());
                 }
                 let title = hint(&Command::Focus, language, ui.ctx().os().is_mac());
                 if icon_button(ui, Icon::Frame, &title, true).clicked() {

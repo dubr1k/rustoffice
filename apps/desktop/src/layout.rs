@@ -35,7 +35,9 @@ impl App {
         let active = self.window.active_id();
         if active.is_none() {
             self.window.panels.focus = false;
+            self.window.panels.versions = false;
         }
+        self.sync_history();
         let focused = self.window.panels.focus;
         let escape = focused
             && !self.is_asking()
@@ -243,7 +245,9 @@ impl App {
             .inner_margin(Margin::symmetric(10, gap));
         // В узком окне важнее документ: боковые панели остаются по одной.
         let width = ui.available_width();
-        let has_right = panels.shows(Panel::Inspector) || panels.shows(Panel::Assistant);
+        let versions = panels.versions && !panels.focus;
+        let has_right =
+            versions || panels.shows(Panel::Inspector) || panels.shows(Panel::Assistant);
         let has_left = !has_right || width > 860.;
         let reserve = if has_right { 660. } else { 350. };
         // Сортировщик показывает те же миниатюры.
@@ -268,6 +272,17 @@ impl App {
                 });
             });
             landmarks::splitter(ui, "outline", landmarks::OUTLINE_WIDTH, language);
+        }
+        if versions {
+            let right = Side::right("versions")
+                .resizable(true)
+                .default_size(338.)
+                .size_range(264.0..=(ui.available_width() - 300.).clamp(264., 520.));
+            right.frame(frame).show(ui, |ui| {
+                Region::VERSIONS.mark(ui, language);
+                steady(ui, "versions", id, |ui| self.versions_panel(ui, output));
+            });
+            landmarks::splitter(ui, "versions", landmarks::VERSIONS_WIDTH, language);
         }
         if panels.shows(Panel::Assistant) {
             let right = Side::right("assistant")

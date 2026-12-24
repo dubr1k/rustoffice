@@ -69,6 +69,8 @@ pub struct Panels {
     pub outline: bool,
     pub inspector: bool,
     pub assistant: bool,
+    /// Временно занимает правую панель, сохраняя выбор инспектора и помощника.
+    pub versions: bool,
     pub macros: bool,
     pub focus: bool,
 }
@@ -79,6 +81,7 @@ impl Default for Panels {
             outline: true,
             inspector: true,
             assistant: false,
+            versions: false,
             macros: false,
             focus: false,
         }
@@ -86,7 +89,21 @@ impl Default for Panels {
 }
 
 impl Panels {
+    pub fn show_inspector(&mut self) {
+        self.focus = false;
+        self.versions = false;
+        self.assistant = false;
+        self.inspector = true;
+    }
+
     pub fn toggle(&mut self, panel: Panel) {
+        if self.versions && matches!(panel, Panel::Inspector | Panel::Assistant) {
+            self.versions = false;
+            self.focus = false;
+            self.inspector = panel == Panel::Inspector;
+            self.assistant = panel == Panel::Assistant;
+            return;
+        }
         // Вызов панели важнее фокусировки.
         if self.focus {
             self.focus = false;
@@ -104,7 +121,9 @@ impl Panels {
 
     pub fn shows(&self, panel: Panel) -> bool {
         let mut copy = *self;
-        !self.focus && *copy.flag(panel)
+        !self.focus
+            && !(self.versions && matches!(panel, Panel::Inspector | Panel::Assistant))
+            && *copy.flag(panel)
     }
 
     fn flag(&mut self, panel: Panel) -> &mut bool {

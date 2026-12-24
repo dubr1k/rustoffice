@@ -135,8 +135,6 @@ impl App {
                 word: None,
             });
         }
-        self.window.panels.focus = false;
-        self.window.panels.inspector = true;
-        self.window.panels.assistant = false;
+        self.window.panels.show_inspector();
     }
 }

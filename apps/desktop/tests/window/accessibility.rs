@@ -905,3 +905,47 @@ fn markdown_modes_are_named_and_show_the_active_view_in_each_interface() {
         }
     }
 }
+
+#[test]
+fn history_follows_the_active_tab_and_preserves_the_inspector_choice() {
+    let mut desk = report_at("history-all", 860., 640.);
+    for toggle in [
+        None,
+        Some(("Компактный", "Стандартный")),
+        Some(("Стандартный", "Вкладочный")),
+    ] {
+        if let Some((old, new)) = toggle {
+            desk.click_on(&format!("{old} ▾"));
+            desk.click_on(&format!("{new} интерфейс"));
+        }
+        desk.choose("История версий");
+        for file in FILES {
+            act(&mut desk, Role::Tab, file, Action::Click);
+            desk.send(vec![]);
+            assert!(desk.app.window().panels.versions);
+            let nodes = &tree(&desk).nodes;
+            assert!(nodes.iter().any(
+                |(_, n)| n.role() == Role::Complementary && n.label() == Some("История версий")
+            ));
+            assert!(
+                nodes
+                    .iter()
+                    .any(|(_, n)| n.role() == Role::Label && n.label().or(n.value()) == Some(file)),
+                "{file}"
+            );
+            assert!(desk.sees("Сохранить версию"));
+            assert!(!desk.sees("Инспектор"));
+            assert!(!desk.document().is_dirty());
+        }
+        desk.choose("Режим фокусировки");
+        assert!(!desk.sees("Сохранить версию"));
+        desk.press(Key::Escape, Modifiers::NONE);
+        assert!(desk.sees("Сохранить версию"));
+        desk.choose("Закрыть историю версий");
+        assert!(desk.sees("Инспектор"));
+    }
+    desk.choose("Скрыть инспектор");
+    desk.choose("История версий");
+    desk.choose("Закрыть историю версий");
+    assert!(!desk.app.window().panels.inspector);
+}

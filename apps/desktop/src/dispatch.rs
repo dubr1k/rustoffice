@@ -308,8 +308,7 @@ impl App {
             Command::Rehearse => self.start_show(ctx, Opening::Rehearsal),
             Command::RecordShow => self.ask(ctx, Question::RecordShow),
             Command::SetUpShow => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.set_up_show();
             }
             Command::StartPresenter => self.start_show(ctx, Opening::Presenter),
@@ -325,84 +324,69 @@ impl App {
             Command::ReplaceImage => self.pick_image(Some(Default::default())),
             Command::InsertRecording => self.pick_recording(),
             Command::EditLink => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 let active = self.window.active();
                 let is_book =
                     active.is_some_and(|tab| matches!(tab.document, OpenDocument::Sheets(_)));
                 self.inspector.edit_link(is_book);
             }
             Command::EditBookmark => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.edit_bookmark();
             }
             Command::EditReference => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.edit_reference();
             }
             Command::EditIndex => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.edit_index();
             }
             Command::EditSources => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.edit_sources();
             }
             Command::EditMailing => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.edit_mailing();
             }
             Command::EditProtection => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.edit_protection();
             }
             Command::EditNote(kind) => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.edit_note(kind);
             }
             Command::InsertEquation => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 if let Some(tab) = self.window.active() {
                     self.inspector.insert_equation(tab.document.id());
                 }
             }
             Command::NewStyle => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.new_style();
             }
             Command::AddComment => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.add_comment();
             }
             Command::Review(kind) => self.review(kind),
             Command::WhatIf => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.what_if();
             }
             Command::ExternalData => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.external_data();
             }
             Command::ProtectSheet => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.protect_sheet();
             }
             Command::FilterRule => {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
                 self.inspector.filter_rule();
             }
             Command::RenameSheet => self.sheet_input(false),
@@ -420,8 +404,7 @@ impl App {
                 }
                 // Новую надпись сразу набирают, поле для неё — на панели.
                 if action == Action::Annotate(ro_pdf::AnnotationKind::TextBox) {
-                    self.window.panels.inspector = true;
-                    self.window.panels.focus = false;
+                    self.window.panels.show_inspector();
                     self.inspector.write_text();
                     self.wants_focus = false;
                 }
@@ -438,8 +421,7 @@ impl App {
         if let (Some(view), OpenDocument::Pdf(opened)) = (view, &tab.document) {
             view.toggle_content(&opened.session);
             if view.is_editing_content() {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
             }
         }
         self.wants_focus = true;
@@ -452,8 +434,7 @@ impl App {
         if let Some(view) = view.and_then(View::pdf_mut) {
             view.toggle_pen();
             if view.pen.is_some() {
-                self.window.panels.inspector = true;
-                self.window.panels.focus = false;
+                self.window.panels.show_inspector();
             }
         }
         self.wants_focus = true;

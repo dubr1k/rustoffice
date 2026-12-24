@@ -29,6 +29,8 @@ impl Region {
         "Навигация по документу",
         "Document navigation",
     );
+    pub(crate) const VERSIONS: Self =
+        Self::new(Role::Complementary, "История версий", "Version history");
     pub(crate) const INSPECTOR: Self = Self::new(Role::Complementary, "Инспектор", "Inspector");
     pub(crate) const ASSISTANT: Self = Self::new(Role::Complementary, "Помощник", "Assistant");
     pub(crate) const MACROS: Self = Self::new(Role::Complementary, "Код VBA", "VBA code");
@@ -72,3 +74,6 @@ pub(crate) const OUTLINE_WIDTH: Phrase = Phrase::new("Ширина левой п
 pub(crate) const INSPECTOR_WIDTH: Phrase = Phrase::new("Ширина инспектора", "Inspector width");
 pub(crate) const MACROS_HEIGHT: Phrase = Phrase::new("Высота панели с кодом", "Code panel height");
 pub(crate) const ASSISTANT_WIDTH: Phrase = Phrase::new("Ширина помощника", "Assistant width");
+
+pub(crate) const VERSIONS_WIDTH: Phrase =
+    Phrase::new("Ширина истории версий", "Version history width");

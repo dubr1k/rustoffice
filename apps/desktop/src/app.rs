@@ -471,7 +471,10 @@ impl App {
         self.question.is_some()
             || self.printing.is_some()
             || self.details.is_some()
-            || self.history.is_some()
+            || self
+                .history
+                .as_ref()
+                .is_some_and(crate::history::History::is_modal)
             || self.coediting.is_asking()
             || self.macros.is_running()
     }

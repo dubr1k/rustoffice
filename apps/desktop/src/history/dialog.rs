@@ -20,6 +20,9 @@ impl History {
     pub(super) fn show(&mut self, ctx: &Context, kit: &Kit, is_recording: bool) -> Option<Wish> {
         let language = kit.language;
         let mut wish = None;
+        if self.naming {
+            return self.name_dialog(ctx, language);
+        }
         if let Some(action) = self.confirm {
             return self.confirmation(ctx, language, action);
         }

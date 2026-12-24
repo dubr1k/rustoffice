@@ -21,6 +21,8 @@ fn a_version_is_restored_from_a_window_that_fits_the_screen() {
     desk.send(vec![Event::Text("История версий".to_owned())]);
     desk.press(Key::Enter, Modifiers::NONE);
     // Сохранённое состояние совпадает с текущим. Сразу видна предыдущая версия.
+    desk.wait("панель", |desk| desk.sees("Текущая версия"));
+    desk.click_on("Сравнить");
     desk.wait("сравнение версий", |desk| {
         desk.sees("Сейчас")
     });
@@ -31,6 +33,7 @@ fn a_version_is_restored_from_a_window_that_fits_the_screen() {
         assert!(is_inside, "{label}: {rect:?}");
     }
     assert!(desk.sees("Текущая версия"));
+    desk.click_on("Закрыть");
     desk.click_on("Восстановить…");
     assert!(desk.sees("Текущий вариант останется в истории"));
     desk.click_on("Отмена");
@@ -57,20 +60,21 @@ fn returning_preserves_unsaved_work_and_the_named_version_after_reopening() {
     desk.wait("пустая история", |desk| {
         desk.sees("Версий пока нет")
     });
+    desk.click_on("Сохранить версию");
     desk.click_on("Например, «До правок»");
     desk.send(vec![Event::Text("Перед проверкой".into())]);
-    desk.click_on("Сохранить версию");
+    desk.press(Key::Enter, Modifiers::NONE);
     desk.wait("названная версия", |desk| {
-        desk.sees("Перед проверкой")
+        desk.sees("Перед проверкой") && !desk.sees("Название версии")
     });
-    desk.click_on("Закрыть");
+    desk.choose("Закрыть историю версий");
     desk.press(Key::End, Modifiers::NONE);
     desk.send(vec![Event::Text(" на март".into())]);
     assert!(desk.document().is_dirty());
     desk.open_commands();
     desk.send(vec![Event::Text("История версий".to_owned())]);
     desk.press(Key::Enter, Modifiers::NONE);
-    desk.wait("отличия", |desk| desk.sees("Сейчас"));
+    desk.wait("история", |desk| desk.sees("Восстановить…"));
     desk.click_on("Восстановить…");
     assert!(desk.sees("Перед проверкой"));
     desk.click_on("Восстановить");
@@ -87,4 +91,33 @@ fn returning_preserves_unsaved_work_and_the_named_version_after_reopening() {
         versions.load(&path, &list[0]).unwrap(),
         "План на март\n".as_bytes()
     );
+}
+
+#[test]
+fn editing_and_saving_with_the_panel_open_refreshes_the_list() {
+    let root = folder("versions-live");
+    let path = root.join("План.md");
+    fs::write(&path, "План\n").unwrap();
+    let mut desk = Desk::sized(800., 600., &root.join("state"), vec![path.clone()]);
+    desk.choose("История версий");
+    desk.wait("пустая история", |desk| {
+        desk.sees("Версий пока нет")
+    });
+    desk.press(Key::End, Modifiers::NONE);
+    desk.send(vec![Event::Text(" на март".into())]);
+    desk.send(vec![]);
+    assert!(desk.sees("Есть несохранённые правки"));
+    desk.press(Key::S, COMMAND);
+    desk.wait("обновлённая история", |desk| {
+        desk.sees("Текущая версия")
+    });
+    assert_eq!(fs::read_to_string(path).unwrap(), "План на март\n");
+    desk.click_on("С названием");
+    assert!(desk.sees("Пока нет версий с названием"));
+    desk.click_on("Все");
+    assert!(desk.sees("Сохранённая версия"));
+    desk.click_on("Открыть копию");
+    desk.wait("копия", |desk| desk.app.window().tabs().len() == 2);
+    assert_eq!(desk.document().write().unwrap(), "План\n".as_bytes());
+    assert!(desk.sees("Сохранить документ…"));
 }

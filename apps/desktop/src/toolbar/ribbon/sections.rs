@@ -46,7 +46,7 @@ impl Tools<'_> {
                     self.tile(ui, Icon::Page, Properties, "Свойства", "Properties");
                     self.tile(
                         ui,
-                        Icon::Layers,
+                        Icon::History,
                         Versions,
                         "История версий",
                         "Version History",
@@ -397,7 +397,7 @@ impl Tools<'_> {
                     |ui| {
                         self.tile(
                             ui,
-                            Icon::Layers,
+                            Icon::History,
                             Versions,
                             "История версий",
                             "Version History",
