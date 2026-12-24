@@ -262,6 +262,8 @@ rustoffice folder "input" "output/pdf" --match "*.docx, *.xlsx" --recursive --fo
 
 [Схему SmartArt](decisions/0064-smartart.md) создаёт та же операция: `{"op":"insert_shape","at":"p2","shape":"process","text":"План\n\tСрок\nГотово"}`. `shape` — `list`, `process`, `cycle` или `hierarchy`, каждая строка `text` — узел, табуляция в начале задаёт уровень, `fill` — цвет. `set_shape` меняет их же и размер. У схемы из Office `shape` равен `smartart`, и меняется только текст узлов при том же их числе и уровнях.
 
+[Пользовательские направляющие](decisions/0116-slide-guides.md) относятся к виду вкладки. Жест учитывает масштаб окна и положение указателя. Для точных координат CLI и MCP принимают пункты без привязки, например `{"op":"set_frame","at":"s256/o3","x":240.25,"width":100}`.
+
 На слайде схему создаёт `add_shape`: `{"op":"add_shape","at":"s256","shape":"process","rect":[72,120,560,240],"text":"План\nГотово"}`. Узлы заменяет `set_text`, вид и цвет — `set_look` с полями `shape` и `fill`, место и размер — `set_frame`. `read` показывает у такой фигуры `diagram` с видом схемы.
 
 [Таблицу Excel](decisions/0047-sheet-tables.md) создаёт `{"op":"create_table","at":"Данные!A1:C10","name":"Продажи","header":true}`. `{"op":"set_table","at":"Продажи","totals":true,"column":"Сумма","total":"sum"}` включает итоги, поля `name`, `to` и `style` меняют имя, область и стиль. `remove_table` оставляет обычные ячейки. Формулы следуют за таблицей сами. `inspect` перечисляет таблицы с `range`, `columns` и `totals`.

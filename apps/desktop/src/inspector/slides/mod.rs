@@ -73,6 +73,9 @@ pub fn show(
     if let Some(view) = view {
         // Номера шагов видны рядом с фигурами, пока открыт список анимации.
         view.shows_steps = page == Page::Motion;
+        if page == Page::Slide {
+            frame::guides(ui, language, &mut view.guides, deck.width, deck.height);
+        }
     }
     ui.add_enabled_ui(editable, |ui| match page {
         Page::Format => {
