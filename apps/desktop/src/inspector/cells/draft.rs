@@ -1,5 +1,6 @@
 //! Поля одного правила условного форматирования до подтверждения.
 
+use crate::buttons::pill;
 use egui::{ComboBox, DragValue, RichText, Ui, vec2};
 use ro_calc::{Range, SheetId};
 use ro_i18n::Language;
@@ -572,7 +573,7 @@ fn icon_set(ui: &mut Ui, l: Language, icons: &mut IconRule, texts: &mut Vec<Stri
     for (index, ((limit, includes), text)) in rows {
         ui.horizontal(|ui| {
             let sign = if *includes { "≥" } else { ">" };
-            if ui.small_button(sign).clicked() {
+            if ui.add(pill(sign)).clicked() {
                 *includes = !*includes;
             }
             bound(ui, l, index, limit, &VALUES, text);

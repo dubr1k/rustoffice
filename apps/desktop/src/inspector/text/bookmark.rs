@@ -1,5 +1,6 @@
 //! Закладки документа: переход, новая и удаление.
 
+use crate::buttons::pill;
 use egui::{Button, Ui};
 use ro_session::{DocumentId, Revision};
 use ro_shell::Action;
@@ -50,7 +51,7 @@ impl Editor {
                 if ui.link(&*own.name).clicked() {
                     commit(BookmarkEdit::Select(own.name.to_string()));
                 }
-                let remove = ui.small_button("✕");
+                let remove = ui.add(pill("✕"));
                 let hint = language.pick("Удалить закладку", "Remove bookmark");
                 if remove.on_hover_text(hint).clicked() {
                     commit(BookmarkEdit::Remove(own.name.to_string()));

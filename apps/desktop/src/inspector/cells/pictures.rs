@@ -1,5 +1,6 @@
 //! Рисунки листа: описание, переход и удаление.
 
+use crate::buttons::pill;
 use egui::{TextEdit, Ui};
 use ro_calc::CellKey;
 use ro_sheets::{PictureEdit, SheetPicture, SheetsSession};
@@ -28,10 +29,7 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, session: &SheetsSession, output: &mut
                     let key = CellKey::new(sheet, cell);
                     output.push(Request::Jump(Jump::Cell(key)));
                 }
-                if ui
-                    .small_button(language.pick("Удалить", "Delete"))
-                    .clicked()
-                {
+                if ui.add(pill(language.pick("Удалить", "Delete"))).clicked() {
                     let action = CellAction::Picture(own.id, PictureEdit::Remove);
                     output.push(Request::Commit(action.into()));
                 }

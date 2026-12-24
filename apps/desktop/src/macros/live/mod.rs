@@ -8,6 +8,7 @@ mod keys;
 mod lists;
 mod widgets;
 
+use crate::buttons::pill;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -150,7 +151,7 @@ fn heading(ui: &mut Ui, kit: &Kit, name: &str, is_waiting: bool) -> bool {
             ui.spinner();
         }
         let stop = language.pick("Остановить", "Stop");
-        ui.small_button(stop).clicked()
+        ui.add(pill(stop)).clicked()
     });
     row.inner
 }

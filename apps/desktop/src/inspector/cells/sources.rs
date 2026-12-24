@@ -2,6 +2,7 @@
 
 mod preview;
 
+use crate::buttons::pill;
 use egui::{RichText, TextEdit, Ui};
 use ro_calc::{BookLink, LinkKind};
 use ro_i18n::{Language, Phrase};
@@ -117,21 +118,21 @@ fn book(ui: &mut Ui, language: Language, at: usize, link: &BookLink, output: &mu
     ui.horizontal_wrapped(|ui| {
         if !is_program {
             let title = language.pick("Обновить…", "Update…");
-            if ui.small_button(title).clicked() {
+            if ui.add(pill(title)).clicked() {
                 run(BookRequest::Update {
                     link: at,
                     relink: false,
                 });
             }
             let title = language.pick("Сменить источник…", "Change source…");
-            if ui.small_button(title).clicked() {
+            if ui.add(pill(title)).clicked() {
                 run(BookRequest::Update {
                     link: at,
                     relink: true,
                 });
             }
         }
-        let button = ui.small_button(language.pick("Разорвать", "Break"));
+        let button = ui.add(pill(language.pick("Разорвать", "Break")));
         let button = button.on_hover_text(language.pick(
             "Формулы со связью станут значениями",
             "Linked formulas become values",

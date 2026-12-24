@@ -1,5 +1,6 @@
 //! Анализ «что если»: подбор параметра и сценарии.
 
+use crate::buttons::pill;
 use egui::{RichText, Ui};
 use ro_calc::{CellKey, SheetId, Value};
 use ro_i18n::{Language, Phrase};
@@ -146,11 +147,11 @@ fn scenarios(
                 }
                 ui.label(&own.name).on_hover_text(hover);
                 let title = language.pick("Показать", "Show");
-                if ui.small_button(title).clicked() {
+                if ui.add(pill(title)).clicked() {
                     run(ScenarioAction::Show(own.name.clone()));
                 }
                 let title = language.pick("Удалить", "Delete");
-                if ui.small_button(title).clicked() {
+                if ui.add(pill(title)).clicked() {
                     run(ScenarioAction::Remove(own.name.clone()));
                 }
             });

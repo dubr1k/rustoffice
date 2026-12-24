@@ -1,5 +1,6 @@
 //! Фигуры листа: переход, вид, текст и удаление.
 
+use crate::buttons::pill;
 use egui::Ui;
 use ro_calc::CellKey;
 use ro_sheets::figures::Art;
@@ -43,7 +44,7 @@ pub(super) fn show(
                 if ui.link(cell.to_string()).on_hover_text(hint).clicked() {
                     jump = Some(Jump::Cell(CellKey::new(sheet, cell)));
                 }
-                if ui.small_button(l.pick("Удалить", "Delete")).clicked() {
+                if ui.add(pill(l.pick("Удалить", "Delete"))).clicked() {
                     commit(FigureEdit::Remove);
                 }
             });

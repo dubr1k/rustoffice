@@ -1,5 +1,6 @@
 //! Список правил условного форматирования и его правка.
 
+use crate::buttons::pill;
 use egui::{Label, RichText, Ui};
 use ro_calc::Range;
 use ro_i18n::Localize;
@@ -142,23 +143,20 @@ fn item(
     }
     let mut is_edited = false;
     ui.horizontal_wrapped(|ui| {
-        is_edited = ui.small_button(language.pick("Изменить", "Edit")).clicked();
-        let up = ui.add_enabled(index > 0, egui::Button::new("↑").small());
+        is_edited = ui.add(pill(language.pick("Изменить", "Edit"))).clicked();
+        let up = ui.add_enabled(index > 0, pill("↑"));
         let up = up.on_hover_text(language.pick("Выше: важнее", "Up: higher priority"));
         if up.clicked() {
             let to = index - 1;
             send(output, RuleAction::Move { index, to });
         }
-        let down = ui.add_enabled(index + 1 < count, egui::Button::new("↓").small());
+        let down = ui.add_enabled(index + 1 < count, pill("↓"));
         let down = down.on_hover_text(language.pick("Ниже", "Down"));
         if down.clicked() {
             let to = index + 1;
             send(output, RuleAction::Move { index, to });
         }
-        if ui
-            .small_button(language.pick("Удалить", "Delete"))
-            .clicked()
-        {
+        if ui.add(pill(language.pick("Удалить", "Delete"))).clicked() {
             send(output, RuleAction::Remove(index));
         }
     });

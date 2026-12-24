@@ -660,6 +660,26 @@ fn navigation_controls_have_even_vertical_gaps() {
 }
 
 #[test]
+fn cell_border_buttons_leave_room_around_the_caption() {
+    let mut desk = open_report("cell-border-padding");
+    act(&mut desk, Role::Tab, "book.xlsx", Action::Click);
+    for label in ["Внешние", "Внутренние"] {
+        let frame = bounds(&desk, label);
+        let ink = desk.stage.find(label).unwrap();
+        let top = f64::from(ink.top()) - frame.y0;
+        let bottom = frame.y1 - f64::from(ink.bottom());
+        assert!(
+            top.min(bottom) >= 4. && (top - bottom).abs() <= 2.,
+            "{label} {ink:?} in {frame:?}"
+        );
+        assert!(
+            f64::from(ink.left()) - frame.x0 >= 6. && frame.x1 - f64::from(ink.right()) >= 6.,
+            "{label} {ink:?} in {frame:?}"
+        );
+    }
+}
+
+#[test]
 fn button_text_stays_centered_without_moving_document_text() {
     use egui::{Align2, Color32, FontId, pos2};
     use ro_view_kit::Colors;

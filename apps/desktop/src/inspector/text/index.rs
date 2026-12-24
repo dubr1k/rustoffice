@@ -1,6 +1,7 @@
 //! Отметки предметного указателя: термин выделенного текста и список отметок
 //! абзаца. Сами отметки в тексте не видны.
 
+use crate::buttons::pill;
 use egui::{Button, Ui};
 use ro_session::{DocumentId, Revision};
 use ro_shell::{Action, Command};
@@ -65,7 +66,7 @@ impl Editor {
             ui.horizontal(|ui| {
                 ui.label(text);
                 let hint = language.pick("Снять отметку", "Remove entry");
-                if ui.small_button("✕").on_hover_text(hint).clicked() {
+                if ui.add(pill("✕")).on_hover_text(hint).clicked() {
                     removed = Some(*at);
                 }
             });

@@ -1,5 +1,6 @@
 //! Проверка данных выделенных ячеек: действующее правило и его форма.
 
+use crate::buttons::pill;
 use egui::{Label, RichText, Ui};
 use ro_calc::{CellKey, SheetId};
 use ro_i18n::Localize;
@@ -85,11 +86,11 @@ pub(super) fn show(
                 ui.add(Label::new(place).truncate());
                 if !own.is_foreign() {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.small_button(language.pick("Изменить", "Edit")).clicked() {
+                        if ui.add(pill(language.pick("Изменить", "Edit"))).clicked() {
                             opened = Some(Form::edit(home, index, own, language));
                         }
                         let title = language.pick("Удалить", "Delete");
-                        if ui.small_button(title).clicked() {
+                        if ui.add(pill(title)).clicked() {
                             send(output, ValidationAction::Remove(index));
                         }
                     });

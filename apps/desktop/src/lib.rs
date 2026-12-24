@@ -10,6 +10,7 @@ mod assistant;
 mod bar;
 mod borders;
 mod brand;
+mod buttons;
 mod clipboard;
 mod closing;
 mod coediting;

@@ -1,5 +1,6 @@
 //! Элемент управления у курсора: значение и настройки.
 
+use crate::buttons::pill;
 use egui::{Button, CollapsingHeader, ComboBox, TextEdit, Ui};
 use ro_session::{DocumentId, Revision};
 use ro_shell::Action;
@@ -100,11 +101,11 @@ impl Editor {
             let count = self.known.len();
             let back = language.pick("Предыдущий элемент", "Previous control");
             let next = language.pick("Следующий элемент", "Next control");
-            if ui.small_button("‹").on_hover_text(back).clicked() {
+            if ui.add(pill("‹")).on_hover_text(back).clicked() {
                 let at = (draft.at + count - 1) % count;
                 commit(ControlEdit::Select(self.known[at].control.id));
             }
-            if ui.small_button("›").on_hover_text(next).clicked() {
+            if ui.add(pill("›")).on_hover_text(next).clicked() {
                 let at = (draft.at + 1) % count;
                 commit(ControlEdit::Select(self.known[at].control.id));
             }

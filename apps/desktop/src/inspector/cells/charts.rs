@@ -1,5 +1,6 @@
 //! Диаграммы листа: исходные ячейки, вид, переход и удаление.
 
+use crate::buttons::pill;
 use egui::{ComboBox, RichText, Ui};
 use ro_calc::CellKey;
 use ro_sheets::{ChartAnchor, ChartEdit, ChartId, ChartObject, SeriesIn, SheetsSession};
@@ -38,10 +39,7 @@ pub(super) fn show(
                     let key = CellKey::new(sheet, from.cell);
                     output.push(Request::Jump(Jump::Cell(key)));
                 }
-                if ui
-                    .small_button(language.pick("Удалить", "Delete"))
-                    .clicked()
-                {
+                if ui.add(pill(language.pick("Удалить", "Delete"))).clicked() {
                     commit(own, ChartEdit::Remove, output);
                 }
             });

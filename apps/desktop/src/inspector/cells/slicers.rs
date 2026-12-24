@@ -1,5 +1,6 @@
 //! Срезы листа: выбор значений с клавиатуры, вид, связи и удаление.
 
+use crate::buttons::pill;
 use egui::{DragValue, RichText, ScrollArea, Ui};
 use ro_calc::{CellKey, Value};
 use ro_sheets::{SheetsSession, Slicer, SlicerEdit, SlicerId, Workbook};
@@ -38,10 +39,7 @@ pub(super) fn show(
                     let key = CellKey::new(sheet, cell);
                     output.push(Request::Jump(Jump::Cell(key)));
                 }
-                if ui
-                    .small_button(language.pick("Удалить", "Delete"))
-                    .clicked()
-                {
+                if ui.add(pill(language.pick("Удалить", "Delete"))).clicked() {
                     edits.push((own.id, SlicerEdit::Remove));
                 }
             });

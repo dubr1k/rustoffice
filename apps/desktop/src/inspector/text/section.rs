@@ -1,6 +1,7 @@
 //! Раздел с курсором: разрыв, бумага, поля, колонки и колонтитулы.
 use super::super::grid;
 use super::layout::{field, send};
+use crate::buttons::pill;
 use crate::request::Request;
 use egui::{DragValue, Ui};
 use ro_i18n::Language;
@@ -304,7 +305,7 @@ fn band(
         ui.add(egui::Label::new(text).truncate());
     }
     let is_locked = band.is_some_and(|band| band.is_protected);
-    let open = egui::Button::new(l.pick("Открыть для правки", "Open for editing")).small();
+    let open = pill(l.pick("Открыть для правки", "Open for editing"));
     if ui.add_enabled(!is_locked, open).clicked() {
         out.push(Request::Commit(Action::OpenBand(Some(index))));
     }

@@ -1,5 +1,6 @@
 //! Поля задания. Условия и итоги хранятся до следующего расчёта этой книги.
 
+use crate::buttons::pill;
 use egui::{ComboBox, Ui};
 use ro_i18n::Language;
 use ro_sheets::{
@@ -184,7 +185,7 @@ impl Form {
                         (DataKind::Text, l.pick("Текст", "Text")),
                     ],
                 );
-                !ui.small_button(l.pick("Убрать преобразование", "Remove conversion"))
+                !ui.add(pill(l.pick("Убрать преобразование", "Remove conversion")))
                     .clicked()
             })
             .inner
@@ -210,7 +211,7 @@ impl Form {
             i += 1;
             ui.push_id(("filter", i), |ui| {
                 filter(ui, l, f, width);
-                !ui.small_button(l.pick("Убрать условие", "Remove condition"))
+                !ui.add(pill(l.pick("Убрать условие", "Remove condition")))
                     .clicked()
             })
             .inner
@@ -236,7 +237,7 @@ impl Form {
             i += 1;
             ui.push_id(("total", i), |ui| {
                 total(ui, l, t, width);
-                !ui.small_button(l.pick("Убрать итог", "Remove total"))
+                !ui.add(pill(l.pick("Убрать итог", "Remove total")))
                     .clicked()
             })
             .inner

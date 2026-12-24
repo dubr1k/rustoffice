@@ -1,5 +1,6 @@
 //! Место, размер и поворот фигуры.
 
+use crate::buttons::pill;
 use egui::{DragValue, RichText, Ui};
 use ro_i18n::Language;
 use ro_shell::Action;
@@ -170,7 +171,7 @@ pub(super) fn guides(ui: &mut Ui, l: Language, guides: &mut CustomGuides, width:
             let axis=if vertical{"X"}else{"Y"};
             ui.horizontal(|ui|{
                 ui.label(format!("{axis} = {} {}",exact(n,l),l.pick("пт","pt")));
-                if ui.small_button(l.pick("Удалить","Remove")).clicked(){remove=Some(i);}
+                if ui.add(pill(l.pick("Удалить","Remove"))).clicked(){remove=Some(i);}
             });
         }
         if let Some(i)=remove{guides.remove(i);}

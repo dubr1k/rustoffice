@@ -1,5 +1,6 @@
 //! Отбор строк: действующие условия и форма условия для столбца.
 
+use crate::buttons::pill;
 use egui::{ComboBox, Label, RichText, Ui};
 use ro_calc::{Cell, CellKey, SheetId, column_name};
 use ro_i18n::{Language, Localize, tr};
@@ -86,7 +87,7 @@ pub(super) fn show(
             ui.add(Label::new(format!("{name} {}", text.unwrap_or_default())).wrap());
             ui.push_id(("filter", column), |ui| {
                 let title = language.pick("Убрать", "Remove");
-                if ui.small_button(title).clicked() {
+                if ui.add(pill(title)).clicked() {
                     send(output, Cell::new(active.row, *column), None);
                 }
             });

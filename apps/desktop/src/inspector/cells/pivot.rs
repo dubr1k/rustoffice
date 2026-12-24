@@ -1,5 +1,6 @@
 //! Сводная таблица, в которой стоит активная ячейка: поля, итоги и вид.
 
+use crate::buttons::pill;
 use egui::{ComboBox, RichText, Ui};
 use ro_i18n::Language;
 use ro_session::{DocumentId, Revision};
@@ -119,7 +120,7 @@ pub(super) fn show(
 
 /// Кнопка со знаком и подсказкой.
 fn sign(ui: &mut Ui, text: &str, hint: &str, is_enabled: bool) -> bool {
-    let button = ui.add_enabled(is_enabled, egui::Button::new(text).small());
+    let button = ui.add_enabled(is_enabled, pill(text));
     button.on_hover_text(hint).clicked()
 }
 
