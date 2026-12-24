@@ -67,7 +67,7 @@ impl Reader<'_> {
                     is_tiled: repeat == "repeat",
                     tone: Tone {
                         opacity: opacity.clamp(0, WHOLE) as u32,
-                        duotone: None,
+                        ..Tone::default()
                     },
                 }
             }

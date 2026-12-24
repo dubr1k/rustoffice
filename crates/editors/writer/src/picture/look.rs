@@ -21,6 +21,8 @@ pub struct PictureLook {
     pub rotation: i64,
     /// Отражение слева направо и сверху вниз. Оно идёт до поворота.
     pub flips: (bool, bool),
+    #[serde(default)]
+    pub correction: ro_shapes::Correction,
 }
 
 impl PictureLook {
@@ -206,12 +208,38 @@ impl Document {
         })
     }
 
+    pub(crate) fn correct_picture(
+        &self,
+        selection: &Selection,
+        correction: ro_shapes::Correction,
+    ) -> Result<Vec<Operation>, EditError> {
+        let spot = self
+            .picture_spot(selection)
+            .filter(|_| correction.valid())
+            .ok_or_else(crate::sizing::invalid_image)?;
+        if spot.look.correction == correction {
+            return Ok(Vec::new());
+        }
+        let look = PictureLook {
+            correction,
+            ..spot.look
+        };
+        Ok(vec![Operation::PictureLook(
+            spot.paragraph,
+            spot.index,
+            look,
+        )])
+    }
+
     pub(crate) fn swap_look(
         &mut self,
         id: ParagraphId,
         index: usize,
         look: PictureLook,
     ) -> Result<Operation, EditError> {
+        if !look.correction.valid() {
+            return Err(crate::sizing::invalid_image());
+        }
         let at = self.index_of(id)?;
         let object = self.paragraphs[at].content.object_mut(index);
         let object = object.filter(|object| object.kind == ObjectKind::Image);

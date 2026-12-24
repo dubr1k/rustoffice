@@ -193,6 +193,7 @@ impl<'a> Context<'a> {
         Tone {
             opacity: opacity.unwrap_or(100_000).clamp(0, 100_000) as u32,
             duotone,
+            correction: crate::picture::correction(tree, blip),
         }
     }
 
@@ -620,6 +621,7 @@ pub fn tone_xml(tone: &Tone, p: &str) -> String {
         let [dark, light] = colors.each_ref().map(|color| color_xml(color, p));
         output += &format!("<{p}duotone>{dark}{light}</{p}duotone>");
     }
+    output += &crate::picture::correction_xml(tone.correction, p);
     output
 }
 

@@ -51,6 +51,9 @@ pub(crate) fn read(tree: &XmlTree, drawing: NodeId) -> PictureLook {
             value.and_then(|value| share(&value)).unwrap_or(0)
         });
     }
+    if let Some(blip) = tree.descendants_named(drawing, ns::DRAWING, "blip").next() {
+        look.correction = ro_drawing::picture::correction(tree, blip);
+    }
     look
 }
 
@@ -115,6 +118,9 @@ pub(crate) fn patch(
         patch.set_attribute(tree, node, "rot", rotation);
         patch.set_attribute(tree, node, "flipH", flag(look.flips.0));
         patch.set_attribute(tree, node, "flipV", flag(look.flips.1));
+    }
+    if known.correction != look.correction {
+        ro_drawing::picture::patch_correction(tree, drawing, look.correction, patch)?;
     }
     if known.crop != look.crop {
         crop(tree, drawing, look, patch)?;

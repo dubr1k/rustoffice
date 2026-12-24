@@ -7,6 +7,24 @@ use ro_shapes::{PictureFit, picture_extension, raster_resource};
 use std::sync::Arc;
 
 impl Presentation {
+    pub fn correct_picture(
+        &self,
+        slide: SlideId,
+        id: ShapeId,
+        correction: ro_shapes::Correction,
+    ) -> Result<SlidesTransaction, EditError> {
+        let shape = self.shape(slide, id)?;
+        if shape.kind != ShapeKind::Picture || shape.track.is_some() || !correction.valid() {
+            return Err(EditError::NoLook(shape.name.clone()));
+        }
+        self.change_shape(
+            slide,
+            id,
+            Phrase::new("Яркость и контраст", "Brightness and contrast"),
+            |s| s.tone.correction = correction,
+        )
+    }
+
     pub fn can_replace_picture(&self, slide: SlideId, id: ShapeId) -> bool {
         self.shape(slide, id).is_ok_and(|s| {
             s.kind == ShapeKind::Picture

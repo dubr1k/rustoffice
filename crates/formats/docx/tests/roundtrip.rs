@@ -1242,3 +1242,49 @@ fn replacing_second_picture_with_shared_relationship_preserves_first() {
     }
     assert!(objects[1].look.crop[0] < 0);
 }
+
+#[test]
+fn picture_correction_roundtrip_and_reset_keep_png() {
+    use ro_writer::{LayoutEdit::CorrectImage, shapes::Correction};
+    let png: &[u8] = include_bytes!("../../../../tools/fixtures/assets/picture.png");
+    let mut opened = open("<w:p/>");
+    opened.commit(|doc| {
+        doc.insert_picture(
+            Position::new(ParagraphId(0), 0),
+            png.into(),
+            (240, 120),
+            1,
+            "Photo",
+        )
+    });
+    let pos = Selection::within(ParagraphId(0), 0..0);
+    for value in [
+        Correction {
+            brightness: 12345,
+            contrast: -4500,
+        },
+        Correction {
+            brightness: 0,
+            contrast: 20000,
+        },
+        Correction::default(),
+    ] {
+        opened.commit(|doc| doc.layout_edit(&pos, &CorrectImage(value)));
+        assert!(opened.session.undo());
+        assert!(opened.session.redo());
+        let bytes = opened.file.write(opened.session.model()).unwrap();
+        assert_eq!(
+            document_xml(&bytes).matches("<a:lum ").count(),
+            usize::from(value != Correction::default())
+        );
+        let (file, doc) = DocxFile::open(bytes.clone(), Limits::default()).unwrap();
+        let image = &doc.paragraphs()[0].content.objects()[0];
+        assert_eq!(image.look.correction, value);
+        assert_eq!(file.resource(image.resource.as_deref().unwrap()), Some(png));
+        opened = Opened {
+            file,
+            session: WriterSession::new(doc),
+            bytes,
+        };
+    }
+}

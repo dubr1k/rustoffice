@@ -193,7 +193,9 @@ impl Artist<'_, '_> {
             let bytes = |name: &str| deck.resource(name).or_else(|| file(name));
             let is_plain = !is_tiled && !look.needs_raster() && tone.duotone.is_none();
             if geometry.is_rectangle() && is_plain {
-                let found = self.pictures.get(self.ctx, resource, || bytes(resource));
+                let found = self
+                    .pictures
+                    .corrected(self.ctx, resource, tone.correction, || bytes(resource));
                 if let Picture::Ready(texture) = found {
                     let part = visible(*crop);
                     let own = opacity * tone.opacity as f32 / 100_000.0;
@@ -387,7 +389,10 @@ impl Artist<'_, '_> {
                 let name = shape.resource.as_deref().unwrap_or_default();
                 let (deck, file) = (self.deck, self.resource);
                 let bytes = |name: &str| deck.resource(name).or_else(|| file(name));
-                match self.pictures.get(self.ctx, name, || bytes(name)) {
+                match self
+                    .pictures
+                    .corrected(self.ctx, name, shape.tone.correction, || bytes(name))
+                {
                     Picture::Ready(_) => {}
                     Picture::Loading => {
                         self.painter.add(turn.filled(rect, SHADE));

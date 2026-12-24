@@ -639,7 +639,7 @@ impl Reader<'_> {
             opacity: share(get("draw:image-opacity"))
                 .unwrap_or(100_000)
                 .clamp(0, 100_000) as u32,
-            duotone: None,
+            ..Tone::default()
         };
         shape.resource = Some(resource);
         self.dress(canvas, &mut shape, node, None);

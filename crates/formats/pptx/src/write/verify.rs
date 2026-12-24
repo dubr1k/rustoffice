@@ -245,6 +245,7 @@ fn same_shape(deck: &Presentation, a: &Shape, b: &Shape) -> bool {
         && a.description == b.description
         && a.geometry == b.geometry
         && a.crop == b.crop
+        && a.tone.correction==b.tone.correction
         && match (&a.track, &b.track) {
             (Some(a), Some(b)) => {
                 (a.is_video, a.is_narration) == (b.is_video, b.is_narration)

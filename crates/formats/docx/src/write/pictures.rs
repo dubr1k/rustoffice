@@ -60,6 +60,12 @@ pub(crate) fn prepare(
             crate::wrapping::tags(o.image_wrap.unwrap_or(ro_writer::ImageWrap::Inline));
         let effect = crate::turning::effect(o.look, (w, h));
         let source = crate::turning::source(o.look);
+        let light = ro_drawing::picture::correction_xml(o.look.correction, "a:");
+        let blip = if light.is_empty() {
+            format!(r#"<a:blip r:embed="{rel}"/>"#)
+        } else {
+            format!(r#"<a:blip r:embed="{rel}">{light}</a:blip>"#)
+        };
         let turn = crate::turning::turn(o.look);
         let xml = format!(
             r#"<w:drawing xmlns:w="{}" xmlns:wp="{WP}" xmlns:a="{}" xmlns:pic="{PIC}" xmlns:r="{}">
@@ -67,7 +73,7 @@ pub(crate) fn prepare(
 <wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>
 <a:graphic><a:graphicData uri="{PIC}"><pic:pic>
 <pic:nvPicPr><pic:cNvPr id="{id}" name="Image {id}"/><pic:cNvPicPr/></pic:nvPicPr>
-<pic:blipFill><a:blip r:embed="{rel}"/>{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+<pic:blipFill>{blip}{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>
 <pic:spPr><a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="{x}" cy="{y}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
 </pic:pic></a:graphicData></a:graphic>{end}</w:drawing>"#,
             ns::WORD,

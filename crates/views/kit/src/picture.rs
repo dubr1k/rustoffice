@@ -10,6 +10,7 @@ use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 use crate::{metafile, svg};
+use ro_shapes::Correction;
 
 /// Предел стороны. Фото с камеры помещается, а бомба в 60 000 точек — нет.
 const MAX_SIDE: u32 = 16_384;
@@ -43,7 +44,7 @@ enum Pixels {
 /// Изображения одного документа по имени части.
 #[derive(Default)]
 pub struct Pictures {
-    entries: HashMap<String, Entry>,
+    entries: HashMap<String, HashMap<Correction, (u64, Entry)>>,
     /// Точки изображений, которыми заливают фигуры с контуром.
     pixels: HashMap<String, Pixels>,
 }
@@ -58,7 +59,9 @@ impl Pictures {
         bytes: impl FnOnce() -> Option<&'a [u8]>,
     ) -> Option<Arc<ColorImage>> {
         if !self.pixels.contains_key(name) {
-            let started = bytes().and_then(|bytes| start(ctx, name, bytes.to_vec(), FILL_SIDE));
+            let started = bytes().and_then(|bytes| {
+                start(ctx, name, bytes.to_vec(), FILL_SIDE, Correction::default())
+            });
             let entry = started.map_or(Pixels::Ready(None), Pixels::Loading);
             self.pixels.insert(name.to_owned(), entry);
         }
@@ -85,15 +88,35 @@ impl Pictures {
         name: &str,
         bytes: impl FnOnce() -> Option<&'a [u8]>,
     ) -> Picture {
+        self.corrected(ctx, name, Correction::default(), bytes)
+    }
+
+    pub fn corrected<'a>(
+        &mut self,
+        ctx: &Context,
+        name: &str,
+        correction: Correction,
+        bytes: impl FnOnce() -> Option<&'a [u8]>,
+    ) -> Picture {
+        let frame = ctx.cumulative_frame_nr();
         if !self.entries.contains_key(name) {
-            let side = ctx.input(|input| input.max_texture_side) as u32;
-            let entry = bytes().and_then(|bytes| start(ctx, name, bytes.to_vec(), side));
-            let entry = entry.map_or(Entry::Unsupported, Entry::Loading);
-            self.entries.insert(name.to_owned(), entry);
+            self.entries.insert(name.to_owned(), HashMap::new());
         }
-        let Some(entry) = self.entries.get_mut(name) else {
+        let Some(variants) = self.entries.get_mut(name) else {
             return Picture::Unsupported;
         };
+        // Сохраняем варианты, которые нужны соседним рамкам, и освобождаем
+        // текстуры от предыдущих правок этого же рисунка.
+        if variants.len() > 1 {
+            variants
+                .retain(|key, (last, _)| *key == correction || frame.saturating_sub(*last) <= 1);
+        }
+        let (last, entry) = variants.entry(correction).or_insert_with(|| {
+            let side = ctx.input(|input| input.max_texture_side) as u32;
+            let load = bytes().and_then(|bytes| start(ctx, name, bytes.to_vec(), side, correction));
+            (frame, load.map_or(Entry::Unsupported, Entry::Loading))
+        });
+        *last = frame;
         if let Entry::Loading(receiver) = entry {
             match receiver.try_recv() {
                 Ok(Some(image)) => {
@@ -119,19 +142,40 @@ fn start(
     name: &str,
     bytes: Vec<u8>,
     side: u32,
+    correction: Correction,
 ) -> Option<Receiver<Option<ColorImage>>> {
     let (sender, receiver) = channel();
     let ctx = ctx.clone();
     let work = move || {
-        let image = std::panic::catch_unwind(|| decode(&bytes, side, Turn::Stored))
-            .ok()
-            .flatten();
+        let image = std::panic::catch_unwind(|| {
+            let mut image = decode(&bytes, side, Turn::Stored)?;
+            if correction != Correction::default() {
+                let table = correction.channels();
+                for pixel in image.pixels_mut() {
+                    *pixel = adjust(*pixel, &table);
+                }
+            }
+            Some(image)
+        })
+        .ok()
+        .flatten();
         if sender.send(image).is_ok() {
             ctx.request_repaint_after(Duration::ZERO);
         }
     };
-    let thread = std::thread::Builder::new().name(format!("picture {name}"));
+    let thread = std::thread::Builder::new().name(format!("picture {}", name.replace('\0', "")));
     thread.spawn(work).ok().map(|_| receiver)
+}
+
+/// Цвет хранится с предварительным умножением на прозрачность.
+pub(crate) fn adjust(pixel: egui::Color32, table: &[u8; 256]) -> egui::Color32 {
+    let [r, g, b, a] = pixel.to_srgba_unmultiplied();
+    egui::Color32::from_rgba_unmultiplied(
+        table[r as usize],
+        table[g as usize],
+        table[b as usize],
+        a,
+    )
 }
 
 /// Как стоит снимок с камеры.
@@ -222,5 +266,18 @@ mod tests {
             let shown = decode(&bytes, 100, Turn::Stored);
             assert_eq!(shown.unwrap().resolution(), [6, 4], "{format:?}");
         }
+    }
+}
+
+#[test]
+fn brightness_preserves_alpha() {
+    let white = Correction {
+        brightness: 100000,
+        contrast: 0,
+    }
+    .channels();
+    for a in [0, 64, 255] {
+        let pixel = egui::Color32::from_rgba_unmultiplied(13, 44, 55, a);
+        assert_eq!(adjust(pixel, &white).to_array(), [a; 4]);
     }
 }

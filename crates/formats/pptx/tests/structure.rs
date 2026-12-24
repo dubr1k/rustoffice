@@ -829,3 +829,58 @@ fn replacing_a_duplicate_keeps_its_frame_and_the_shared_original() {
     assert_eq!(changed.crop.left, 25000);
     assert_eq!(changed.crop.right, 25000);
 }
+
+#[test]
+fn correction_is_per_picture_and_reset_keeps_original_media() {
+    use ro_slides::shapes::Correction;
+    let mut desk = Desk::blank();
+    let slide = desk.deck().slides[0].id;
+    let frame = desk.deck().middle(200 * POINT, 100 * POINT);
+    let id = desk
+        .run(|d| d.add_picture(slide, "Photo", frame, png(), "Alt"))
+        .shape
+        .unwrap();
+    let other = desk.run(|d| d.duplicate_shape(slide, id)).shape.unwrap();
+    let value = Correction {
+        brightness: -12345,
+        contrast: 30000,
+    };
+    assert!(
+        desk.deck()
+            .correct_picture(
+                slide,
+                id,
+                Correction {
+                    brightness: 100001,
+                    ..value
+                }
+            )
+            .is_err()
+    );
+    for expected in [
+        value,
+        Correction {
+            brightness: 0,
+            ..value
+        },
+        Correction::default(),
+    ] {
+        desk.run(|deck| deck.correct_picture(slide, id, expected));
+        assert!(desk.session.undo());
+        assert!(desk.session.redo());
+        let bytes = desk.save();
+        check_links(&bytes);
+        let (file, deck) = open(&bytes);
+        let image = deck.shape(slide, id).unwrap();
+        assert_eq!(image.tone.correction, expected);
+        assert_eq!(
+            deck.shape(slide, other).unwrap().tone.correction,
+            Correction::default()
+        );
+        assert_eq!(
+            file.resource(image.resource.as_deref().unwrap()),
+            Some(png().bytes.as_ref())
+        );
+        desk = Desk::new(&bytes);
+    }
+}

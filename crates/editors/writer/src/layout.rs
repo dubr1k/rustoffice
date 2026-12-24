@@ -28,6 +28,7 @@ pub enum LayoutEdit {
     WrapImage(crate::ImageWrap),
     /// Обрезка слева, сверху, справа и снизу в стотысячных долях изображения.
     CropImage([i32; 4]),
+    CorrectImage(ro_shapes::Correction),
     /// Угол по часовой стрелке в градусах, кратный 90.
     TurnImage(i32),
     Before(i32),
@@ -196,6 +197,9 @@ impl Document {
                 };
             }
             ColumnWidth(n) => operations.push(self.resize_column(selection, *n)?),
+            CorrectImage(correction) => {
+                operations = self.correct_picture(selection, *correction)?
+            }
             CropImage(crop) => operations = self.crop_picture(selection, *crop)?,
             TurnImage(degrees) => operations = self.turn_picture(selection, *degrees)?,
             WrapImage(mode) => operations.push(self.wrap_picture(selection, *mode)?),

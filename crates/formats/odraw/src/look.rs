@@ -190,7 +190,7 @@ impl Shape<'_> {
                     is_tiled: kind != 3,
                     tone: Tone {
                         opacity: (share.clamp(0.0, 1.0) * 100_000.0) as u32,
-                        duotone: None,
+                        ..Tone::default()
                     },
                 }
             }

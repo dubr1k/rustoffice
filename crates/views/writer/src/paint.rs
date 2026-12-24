@@ -586,9 +586,12 @@ impl Scene<'_, '_> {
         if object.kind == ObjectKind::Image {
             let name = object.resource.as_deref().unwrap_or_default();
             let resource = self.resource;
-            let picture = self.view.pictures.get(ui.ctx(), name, || {
-                object.image_data.as_deref().or_else(|| resource(name))
-            });
+            let picture =
+                self.view
+                    .pictures
+                    .corrected(ui.ctx(), name, object.look.correction, || {
+                        object.image_data.as_deref().or_else(|| resource(name))
+                    });
             match picture {
                 Picture::Ready(texture) => {
                     turned(painter, &texture, rect, object);

@@ -485,7 +485,12 @@ impl Figure<'_> {
                 let colors = tone.duotone.as_ref();
                 let colors = colors.map(|pair| pair.each_ref().map(|own| own.opaque(self.theme)));
                 let points = pixels.data_as_u8_slice_mut().as_chunks_mut::<4>().0;
+                let table =
+                    (tone.correction != Default::default()).then(|| tone.correction.channels());
                 for (point, own) in points.iter_mut().zip(picture.pixels()) {
+                    let own = table
+                        .as_ref()
+                        .map_or(*own, |t| crate::picture::adjust(*own, t));
                     *point = match &colors {
                         Some([dark, light]) => toned(own.to_array(), *dark, *light),
                         None => own.to_array(),

@@ -75,6 +75,8 @@ pub struct Tone {
     pub opacity: u32,
     /// Цвета, которыми заменяются тёмное и светлое.
     pub duotone: Option<Box<[Color; 2]>>,
+    #[serde(default)]
+    pub correction: crate::Correction,
 }
 
 impl Default for Tone {
@@ -82,6 +84,7 @@ impl Default for Tone {
         Self {
             opacity: 100_000,
             duotone: None,
+            correction: Default::default(),
         }
     }
 }

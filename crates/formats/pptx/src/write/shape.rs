@@ -181,6 +181,15 @@ impl SlideWriter<'_, '_> {
                 patch.set_attribute(tree, naming, "descr", text);
             }
         }
+        if variants.as_slice() != [node]
+            && (shape.resource != origin.resource
+                || shape.tone.correction != origin.tone.correction)
+        {
+            return Err(PptxError::Unsupported(ro_i18n::Phrase::new(
+                "Составной рисунок с запасным вариантом",
+                "Composite picture with fallback",
+            )));
+        }
         if variants.as_slice() != [node] {
             // Содержимое для нового PowerPoint программа не понимает и только
             // двигает, вместе с запасным.
@@ -217,6 +226,15 @@ impl SlideWriter<'_, '_> {
             && (new != old || known.master != self.master || is_renumbered(tree, node, shape))
         {
             self.change_group(known, old, new, patch)?;
+        }
+        if shape.tone.correction != origin.tone.correction {
+            ro_drawing::picture::patch_correction(tree, node, shape.tone.correction, patch)
+                .ok_or_else(|| {
+                    PptxError::Unsupported(ro_i18n::Phrase::new(
+                        "Несколько коррекций одного рисунка",
+                        "Multiple adjustments to one picture",
+                    ))
+                })?;
         }
         if shape.crop != origin.crop
             && let Some(fill) = tree.child(node, ns::SLIDE, "blipFill")
