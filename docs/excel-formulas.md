@@ -12,7 +12,7 @@
 
 ## Первая серия по группам от 24 декабря 2026 года
 
-[Реестр сценариев](../crates/calc/catalog/scenarios.tsv) дополняет [каталог функций](../crates/calc/catalog/functions.tsv). Подготовлены 16 примеров в двух языковых вариантах. [Тест XLSX](../crates/formats/xlsx/tests/formula_groups.rs), [тест повреждённых ссылок](../crates/formats/xlsx/tests/broken_references.rs) и [тест XLS](../crates/formats/xls/tests/toolpak.rs) прошли на macOS 27.3. Ожидания в реестре предварительные до независимого пересчёта в Excel.
+[Реестр сценариев](../crates/calc/catalog/scenarios.tsv) дополняет [каталог функций](../crates/calc/catalog/functions.tsv). Подготовлены 16 примеров в двух языковых вариантах. [Тест XLSX](../crates/formats/xlsx/tests/formula_groups.rs), [тест повреждённых ссылок](../crates/formats/xlsx/tests/broken_references.rs) и [тест XLS](../crates/formats/xls/tests/toolpak.rs) прошли на macOS 27.3. В [Excel для Mac 16.118](compatibility-results/2026-12-24-core-macos.md) после пересчёта двух книг совпали типы и значения всех 32 результатов C1. В Excel проверены формулы в записи файла, ввод русских имён проверен в RustOffice.
 
 | Группа | Пустое значение | Неверный тип | Граница | Изменение зависимости |
 |---|---|---|---|---|
