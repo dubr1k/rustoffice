@@ -769,6 +769,15 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "издательство",
                 "publisher",
             ),
+            field(
+                "edition",
+                FieldType::Text,
+                false,
+                "номер издания",
+                "edition",
+            ),
+            field("doi", FieldType::Text, false, "DOI", "DOI"),
+            field("isbn", FieldType::Text, false, "ISBN", "ISBN"),
             field("volume", FieldType::Text, false, "том", "volume"),
             field(
                 "issue",
@@ -794,8 +803,8 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
             ),
         ],
         example: Phrase::new(
-            r#"{"op":"set_source","tag":"iv20","authors":"Иванов И. И.","title":"Склад","year":"2020"}"#,
-            r#"{"op":"set_source","tag":"sm20","authors":"Smith, John","title":"Warehouses","year":"2020"}"#,
+            r#"{"op":"set_source","tag":"iv20","authors":"Иванов И. И.","title":"Склад","year":"2020","edition":"2","isbn":"9780306406157","doi":"10.1234/ab"}"#,
+            r#"{"op":"set_source","tag":"sm20","authors":"Smith, John","title":"Warehouses","year":"2020","edition":"2","isbn":"9780306406157","doi":"10.1234/ab"}"#,
         ),
     },
     OperationInfo {
