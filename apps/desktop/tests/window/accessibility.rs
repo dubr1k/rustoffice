@@ -660,6 +660,51 @@ fn navigation_controls_have_even_vertical_gaps() {
 }
 
 #[test]
+fn document_zoom_round_trip_preserves_selection_in_five_editors() {
+    use ro_documents::OpenDocument;
+
+    let mut desk = report_at("document-zoom", 1920., 1080.);
+    for name in FILES {
+        act(&mut desk, Role::Tab, name, Action::Click);
+        assert_eq!(desk.app.window().active().unwrap().name, name);
+        if matches!(
+            desk.document(),
+            OpenDocument::Writer(_) | OpenDocument::Markdown(_)
+        ) {
+            desk.press(Key::ArrowRight, Modifiers::SHIFT);
+        }
+        let original = desk.document().clone();
+        let target = desk.app.window().active().unwrap().target();
+        for zoom in [1.1, 1.375, 2., 4., 1.25, 0.875, 0.67, 0.5, 0.25, 1.] {
+            let current = desk.app.window().active().unwrap().zoom();
+            desk.send(vec![
+                Event::PointerMoved(egui::pos2(960., 540.)),
+                Event::Zoom(zoom / current),
+            ]);
+            let tab = desk.app.window().active().unwrap();
+            assert!(
+                (tab.zoom() - zoom).abs() < 0.0001,
+                "{name} {zoom} → {}",
+                tab.zoom()
+            );
+            assert_eq!(tab.target(), target);
+            assert!(!desk.document().is_dirty());
+            macro_rules! same_selection {
+                ($($kind:ident),+) => {
+                    match (&original, desk.document()) {
+                        $((OpenDocument::$kind(a), OpenDocument::$kind(b)) =>
+                            assert_eq!(a.session.selection(), b.session.selection(), "{name} {zoom}"),)+
+                        _ => panic!("{name}"),
+                    }
+                };
+            }
+            same_selection!(Writer, Sheets, Slides, Markdown, Pdf);
+        }
+        assert!(desk.stage.find("100 %").is_some());
+    }
+}
+
+#[test]
 fn cell_border_buttons_leave_room_around_the_caption() {
     let mut desk = open_report("cell-border-padding");
     act(&mut desk, Role::Tab, "book.xlsx", Action::Click);

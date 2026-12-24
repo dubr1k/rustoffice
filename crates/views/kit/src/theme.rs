@@ -211,6 +211,11 @@ pub fn apply(ctx: &egui::Context, colors: &Colors) {
         true => Visuals::dark(),
         false => Visuals::light(),
     };
+    // У панели и белой страницы один атлас. Усиление тёмной темы
+    // превращало 25 % покрытия в 44 % и закрывало просветы мелких букв.
+    // Слабая коррекция оставляет тонкие штрихи видимыми на обоих фонах.
+    visuals.text_options.color_transfer_function =
+        egui::epaint::FontColorTransferFunction::Gamma(0.9);
     let line = colors.line();
     visuals.panel_fill = colors.panel;
     visuals.window_fill = colors.raised;
@@ -276,6 +281,53 @@ pub fn apply(ctx: &egui::Context, colors: &Colors) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zoom_round_trip_restores_lines_caret_and_selection() {
+        use crate::caret;
+        let ctx = egui::Context::default();
+        apply(&ctx, &Colors::dark());
+        for density in [1., 2., 1.] {
+            ctx.set_pixels_per_point(density);
+            let mut original = None;
+            for zoom in [1., 0.75, 1.375, 2., 0.67, 1.] {
+                let mut frame = ctx.run_ui(Default::default(), |ui| {
+                    let text = "Сколько мест в группе? Всего двадцать пять.";
+                    let galley = ui.painter().layout(
+                        text.into(),
+                        egui::FontId::proportional(16. * zoom),
+                        Color32::BLACK,
+                        184. * zoom,
+                    );
+                    let caret = caret::caret(&galley, 5);
+                    assert_eq!(caret::hit(&galley, caret.center().to_vec2()), 5);
+                    if zoom == 1. {
+                        let lines: Vec<_> = galley.rows.iter().map(|r| r.rect()).collect();
+                        let geometry = (lines, caret, caret::selection(&galley, 4..30, false));
+                        assert_eq!(&geometry, original.get_or_insert_with(|| geometry.clone()));
+                    }
+                });
+                frame.textures_delta.clear();
+            }
+        }
+    }
+
+    #[test]
+    fn document_strokes_do_not_thicken_with_dark_chrome() {
+        let ctx = egui::Context::default();
+        let mut reference = None;
+        for colors in [Colors::light(), Colors::dark(), Colors::contrast()] {
+            apply(&ctx, &colors);
+            let options = ctx.global_style().visuals.text_options;
+            assert!(options.subpixel_binning);
+            let transfer = options.color_transfer_function;
+            for coverage in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                let alpha = transfer.alpha_from_coverage(coverage);
+                assert!((alpha - coverage).abs() <= 0.05, "{coverage} → {alpha}");
+            }
+            assert_eq!(transfer, *reference.get_or_insert(transfer));
+        }
+    }
 
     #[test]
     fn accent_keeps_text_readable_and_preserves_contrast_theme() {

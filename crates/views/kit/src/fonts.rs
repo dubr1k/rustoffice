@@ -298,7 +298,11 @@ impl Fonts {
             Some(font) => {
                 let label = format!("{}|{bold}|{italic}", wanted.family);
                 let family = FontFamily::Name(label.as_str().into());
-                ctx.add_font(insert(label.clone(), &font, family.clone()));
+                let mut document = insert(label.clone(), &font, family.clone());
+                // Привязка контуров к целым пикселям меняла толщину штрихов
+                // скачками при плавном масштабе. Метрики и шаг букв не меняем.
+                document.data.tweak.hinting = Some(false);
+                ctx.add_font(document);
                 for (name, data) in spares.iter() {
                     // Шрифт с занятым именем egui не добавляет и в другое
                     // семейство. Сами данные у копий общие.
