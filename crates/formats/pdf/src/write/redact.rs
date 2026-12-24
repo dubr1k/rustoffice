@@ -42,6 +42,7 @@ pub(crate) fn redact(bytes: &[u8]) -> Result<Option<Vec<u8>>, PdfError> {
     }
     let (mut update, trailer) = start(bytes, &pdf)?;
     let mut leaving = HashSet::new();
+    let mut forbidden = HashSet::new();
     let (mut before, mut after) = (HashSet::new(), HashSet::new());
     let mut left: Vec<Option<Letters>> = Vec::with_capacity(areas.len());
     for (index, (page, areas)) in pages.iter().zip(&areas).enumerate() {
@@ -60,6 +61,12 @@ pub(crate) fn redact(bytes: &[u8]) -> Result<Option<Vec<u8>>, PdfError> {
             own.set("Properties", plain.to_bytes());
         }
         let erased = content::redact(page, known, areas, index, &mut update)?;
+        ocr::refresh(page, &mut own, erased.ocr, &mut forbidden, &mut update).ok_or_else(|| {
+            PdfError::Unsupported(Phrase::new(
+                "невозможно безопасно обновить таблицу распознанных символов",
+                "cannot safely rebuild the recognized character map",
+            ))
+        })?;
         left.push(Some(erased.letters));
         before.extend(erased.before);
         after.extend(erased.after);
@@ -96,7 +103,7 @@ pub(crate) fn redact(bytes: &[u8]) -> Result<Option<Vec<u8>>, PdfError> {
     }
     catalog.write(&mut update);
     let bytes = update.append(bytes, &trailer);
-    let bytes = compact::compact(&bytes, &leaving)?;
+    let bytes = compact::without_maps(&bytes, &leaving, &forbidden)?;
     verify(&bytes, &areas, &left)?;
     Ok(Some(bytes))
 }

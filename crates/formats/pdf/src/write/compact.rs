@@ -56,6 +56,16 @@ pub(super) fn leaving<'a>(
 
 /// Новый файл из объектов, до которых можно дойти от каталога.
 pub(super) fn compact(bytes: &[u8], leaving: &HashSet<ObjectId>) -> Result<Vec<u8>, PdfError> {
+    without_maps(bytes, leaving, &HashSet::new())
+}
+
+/// Ссылка на прежнюю карту из другого объекта не должна вернуть удалённое.
+/// Молча менять шрифт у других страниц тоже нельзя.
+pub(super) fn without_maps(
+    bytes: &[u8],
+    leaving: &HashSet<ObjectId>,
+    forbidden: &HashSet<ObjectId>,
+) -> Result<Vec<u8>, PdfError> {
     let damaged = || PdfError::malformed("trailer");
     let trailer = Trailer::read(bytes).ok_or_else(damaged)?;
     let data: Arc<[u8]> = bytes.into();
@@ -70,6 +80,12 @@ pub(super) fn compact(bytes: &[u8], leaving: &HashSet<ObjectId>) -> Result<Vec<u
         }
     }
     copier.finish(&mut update)?;
+    if forbidden.iter().any(|id| copier.contains(*id)) {
+        return Err(PdfError::Unsupported(ro_i18n::Phrase::new(
+            "таблица распознанных символов используется и в другом объекте",
+            "the recognized character map is also used by another object",
+        )));
+    }
     let header = bytes.get(..8).ok_or_else(damaged)?;
     Ok(update.into_file(header, entries))
 }

@@ -126,6 +126,10 @@ impl Sheet<'_, '_> {
                 Some(rewritten)
             }
         };
+        if previous && replace {
+            let source = self.source.ok_or_else(unsupported)?;
+            ocr::clean(source, &mut entries).ok_or_else(unsupported)?;
+        }
         if let Space::Import(copier) = space {
             FOREIGN.iter().for_each(|key| entries.remove(key));
             let body = copier.value(&entries.to_bytes(), update)?;

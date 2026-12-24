@@ -31,6 +31,8 @@ pub(crate) struct Erased {
     pub after: HashSet<ObjectId>,
     /// Сколько каких букв остаётся.
     pub letters: BTreeMap<String, usize>,
+    /// Однобайтовые коды, которые остались в невидимом тексте RustOffice.
+    pub ocr: BTreeMap<String, BTreeMap<u8, char>>,
 }
 
 /// Задевает ли область букву. Край соседней строки не считается: рамка буквы
@@ -73,8 +75,38 @@ pub(crate) fn redact(
     }
     let mut works: BTreeMap<(usize, usize), Work> = BTreeMap::new();
     let mut letters = BTreeMap::new();
+    let mut ocr: BTreeMap<String, BTreeMap<u8, char>> = BTreeMap::new();
     for shown in &trace.letters {
-        if !hits(&shown.letter, &rects) {
+        let keep = !hits(&shown.letter, &rects);
+        let state = trace.state(shown);
+        let font = state
+            .font
+            .as_ref()
+            .map(|(name, _)| crate::syntax::plain_name(name));
+        if let Some(name) = font.filter(|name| name.starts_with(b"RoOcr")) {
+            let unclear = || {
+                fail(reason(
+                    "невозможно отделить шрифт распознавания от другого содержимого",
+                    "cannot isolate the recognition font from other content",
+                ))
+            };
+            if shown.layer != 0 || state.mode != 3 {
+                return Err(unclear());
+            }
+            let name = String::from_utf8(name).map_err(|_| unclear())?;
+            let codes = ocr.entry(name).or_default();
+            if keep {
+                let code = u8::try_from(shown.code).map_err(|_| unclear())?;
+                let mut symbols = shown.letter.text.chars();
+                let symbol = symbols.next().ok_or_else(unclear)?;
+                if symbols.next().is_some()
+                    || codes.insert(code, symbol).is_some_and(|s| s != symbol)
+                {
+                    return Err(unclear());
+                }
+            }
+        }
+        if keep {
             *letters.entry(shown.letter.text.clone()).or_insert(0) += 1;
             continue;
         }
@@ -146,6 +178,7 @@ pub(crate) fn redact(
         before,
         after,
         letters,
+        ocr,
     })
 }
 

@@ -33,6 +33,10 @@ impl<'a> Copier<'a> {
         }
     }
 
+    pub fn contains(&self, id: ObjectId) -> bool {
+        self.numbers.contains_key(&id)
+    }
+
     /// Объект не переносится, ссылки на него исчезают.
     pub fn leave(&mut self, id: ObjectId) {
         self.dropped.insert(id);

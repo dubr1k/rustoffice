@@ -56,6 +56,13 @@ pub(super) struct Font {
 }
 
 impl Font {
+    /// После удаления порядок появления символов в исходнике не сохраняем.
+    pub fn remaining(codes: BTreeMap<u8, char>) -> Self {
+        Self {
+            table: codes.into_iter().collect(),
+        }
+    }
+
     /// Courier входит в стандартные шрифты PDF. Ширина всех знаков равна
     /// 600 единицам. Режим 3 Tr скрывает глифы, а ToUnicode задаёт текст.
     pub fn mapping(&self, name: &str) -> String {

@@ -544,3 +544,107 @@ fn editing_a_visible_line_and_a_saved_word_keeps_both_changes() {
     assert_eq!(doc.pages[0].plain_text(), "Total: 55\nSecond line\n106");
     assert_eq!(doc.pages[0].ocr[0].words[0].text, "106");
 }
+
+/// Читаем все таблицы страницы, включая те, к которым больше нет обращений Tf.
+fn ocr_maps(bytes: &[u8]) -> Vec<String> {
+    use hayro_interpret::hayro_syntax::{
+        Pdf,
+        object::{Dict, Stream},
+    };
+    use std::sync::Arc;
+    let input: Arc<[u8]> = bytes.into();
+    let pdf = Pdf::new(Arc::new(input)).unwrap();
+    let page = pdf.pages().first().unwrap();
+    let fonts = &page.resources().fonts;
+    let mut maps = Vec::new();
+    for name in fonts
+        .keys()
+        .filter(|name| name.as_str().starts_with("RoOcr"))
+    {
+        let font = fonts.get::<Dict<'_>>(name.as_str()).unwrap();
+        let map = font.get::<Stream<'_>>("ToUnicode").unwrap();
+        maps.push(String::from_utf8(map.decoded_data().unwrap().into_owned()).unwrap());
+    }
+    maps
+}
+
+#[test]
+fn old_digits_do_not_survive_in_ocr_character_maps() {
+    let source = scanned();
+    let maps = ocr_maps(&source);
+    assert_eq!(maps.len(), 1);
+    for code in ["0031", "0030", "0035"] {
+        assert!(maps[0].contains(&format!("<{code}>")));
+    }
+    let (file, doc) = open(&source);
+    let mut session = PdfSession::new(doc);
+    session
+        .commit(session.model().correct_word(0, 0, 1, "106").unwrap())
+        .unwrap();
+    let corrected = file.write(session.model()).unwrap();
+    let maps = ocr_maps(&corrected);
+    assert_eq!(maps.len(), 1);
+    assert!(!maps[0].contains("<0035>"));
+    assert!(maps[0].contains("<0036>"));
+
+    for bytes in [source, corrected] {
+        let (file, doc) = open(&bytes);
+        let mut session = PdfSession::new(doc);
+        let area = Rect::new(86., 203., 42., 28.);
+        session
+            .commit(
+                session
+                    .model()
+                    .redact(0, area, ro_pdf::Caption::default())
+                    .unwrap(),
+            )
+            .unwrap();
+        let saved = file.write(session.model()).unwrap();
+        let maps = ocr_maps(&saved);
+        assert_eq!(maps.len(), 1);
+        assert!(maps[0].contains("<0418>"));
+        for code in ["0031", "0030", "0035", "0036"] {
+            assert!(!maps[0].contains(&format!("<{code}>")));
+        }
+        assert_eq!(open(&saved).1.pages[0].plain_text(), "Итого");
+    }
+}
+
+#[test]
+fn another_reference_to_the_original_character_map_blocks_redaction() {
+    use hayro_interpret::hayro_syntax::{Pdf, object::Dict};
+    use std::sync::Arc;
+    let mut bytes = scanned();
+    let data: Arc<[u8]> = bytes.clone().into();
+    let pdf = Pdf::new(Arc::new(data)).unwrap();
+    let fonts = &pdf.pages().first().unwrap().resources().fonts;
+    let font = fonts.get::<Dict<'_>>("RoOcr1").unwrap();
+    let map = font.get_ref("ToUnicode").unwrap();
+    // Вместо потока второй страницы ставим постороннюю ссылку на карту.
+    // Длина словаря и все смещения остаются прежними.
+    let contents = b"/Contents 7 0 R";
+    let at = bytes
+        .windows(contents.len())
+        .position(|v| v == contents)
+        .unwrap();
+    let link = format!("/Keep {} {} R", map.obj_number, map.gen_number);
+    let slot = &mut bytes[at..at + contents.len()];
+    slot.fill(b' ');
+    slot[..link.len()].copy_from_slice(link.as_bytes());
+    let (file, doc) = open(&bytes);
+    assert_eq!(doc.pages[0].ocr[0].text(), "Итого 105");
+    let mut session = PdfSession::new(doc);
+    let area = Rect::new(86., 203., 42., 28.);
+    session
+        .commit(
+            session
+                .model()
+                .redact(0, area, ro_pdf::Caption::default())
+                .unwrap(),
+        )
+        .unwrap();
+    assert!(matches!(
+        file.write(session.model()),
+        Err(PdfError::Unsupported(_))
+    ));
+}

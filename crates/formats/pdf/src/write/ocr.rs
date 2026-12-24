@@ -5,6 +5,8 @@
 
 mod encoding;
 mod index;
+mod resources;
+pub(super) use resources::{clean, refresh};
 
 use hayro_interpret::hayro_syntax::page::Page as Source;
 pub(crate) use index::restore;
