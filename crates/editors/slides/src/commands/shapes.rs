@@ -742,7 +742,18 @@ pub(super) fn media_name(
         !all.keys().any(|name| name.starts_with(&start))
     });
     let number = number.unwrap_or_default();
-    (format!("?{number}.{}", media.extension), true)
+    if ro_shapes::picture_extension(&media.bytes).is_none() {
+        return (format!("?{number}.{}", media.extension), true);
+    }
+    // После отмены номер свободен, но окно ещё помнит текстуру по имени.
+    // Сохраняем номер участника и разделяем разные картинки, как в Writer.
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    media.bytes.hash(&mut hash);
+    (
+        format!("?{number}.{:x}.{}", hash.finish(), media.extension),
+        true,
+    )
 }
 
 /// Даёт номера вложенным фигурам вслед за номером самой фигуры. Возвращает

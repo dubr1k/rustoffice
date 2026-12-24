@@ -828,6 +828,12 @@ fn replacing_a_duplicate_keeps_its_frame_and_the_shared_original() {
     assert_eq!(changed.description, before.description);
     assert_eq!(changed.crop.left, 25000);
     assert_eq!(changed.crop.right, 25000);
+    // После отмены в том же окне кэш не должен вернуть предыдущее изображение.
+    let key = desk.deck().shape(slide, second).unwrap().resource.clone();
+    assert!(desk.session.undo());
+    let other: &[u8] = include_bytes!("../../../../tools/fixtures/assets/scan-en.png");
+    desk.run(|d| d.replace_picture(slide, second, other.into(), (1, 1), PictureFit::Keep));
+    assert_ne!(desk.deck().shape(slide, second).unwrap().resource, key);
 }
 
 #[test]
