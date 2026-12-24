@@ -26,7 +26,7 @@ use crate::request::Request;
 use crate::views::View;
 
 enum Held {
-    Request(Request),
+    Request(Box<Request>),
     Report(Report),
 }
 
@@ -98,7 +98,9 @@ impl App {
         // Порядок сохраняется: за ожидающей просьбой ждут и следующие.
         let waits = !self.settling.held.is_empty();
         if waits || needs_text(&request) && has_text(ctx) {
-            self.settling.held.push_back(Held::Request(request));
+            self.settling
+                .held
+                .push_back(Held::Request(Box::new(request)));
         } else {
             self.perform(ctx, request);
         }
@@ -118,7 +120,9 @@ impl App {
             }
         }
         if let Some(command) = taken.held {
-            self.settling.held.push_back(Held::Request(command.into()));
+            self.settling
+                .held
+                .push_back(Held::Request(Box::new(command.into())));
             self.settling.keys.extend(taken.later);
         }
     }
@@ -173,11 +177,10 @@ impl App {
     /// Спросит о закрытии, когда дойдёт очередь: поле отдаст текст или
     /// закончится показ слайдов.
     pub(crate) fn quit_later(&mut self) {
-        let is_quit =
-            |held: &Held| matches!(held, Held::Request(Request::Command(Command::CloseWindow)));
+        let is_quit = |held: &Held| matches!(held, Held::Request(command) if matches!(**command, Request::Command(Command::CloseWindow)));
         if !self.settling.held.iter().any(is_quit) {
             let quit = Request::Command(Command::CloseWindow);
-            self.settling.held.push_back(Held::Request(quit));
+            self.settling.held.push_back(Held::Request(Box::new(quit)));
         }
     }
 
@@ -260,6 +263,7 @@ impl App {
         {
             match held {
                 Held::Request(request) => {
+                    let request = *request;
                     let saves = matches!(
                         request,
                         Request::Command(
