@@ -138,3 +138,78 @@ fn host_refuses_wildcard_multicast_and_broadcast() {
         assert!(matches!(result,Err(error) if error.kind()==std::io::ErrorKind::InvalidInput));
     }
 }
+
+/// Тот же тестовый файл запускается вторым процессом. Одноразовые приглашения
+/// передаются через канал ввода, не через аргументы или журнал.
+#[test]
+fn loopback_processes_resume_after_the_last_received_record() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    const CHILD: &str = "RO_TEST_LOOPBACK_GUEST";
+    let resume = Resume {
+        token: [5; 16],
+        seen: Some(1),
+    };
+    let welcome = |right: Right, last: u64| {
+        FromHost::Welcome(Welcome {
+            lane: 1,
+            token: resume.token,
+            right,
+            last,
+            start: (last == 1).then(|| vec![0]),
+        })
+    };
+    if std::env::var_os(CHILD).is_some() {
+        for right in [Right::Read, Right::Edit] {
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line).unwrap();
+            let (guest, heard) = guest(Invite::read(line.trim()).unwrap());
+            assert_eq!(next(&heard), welcome(right, 1));
+            assert_eq!(next(&heard), FromHost::Record(vec![1]));
+            guest.remember(resume.clone());
+            assert!(guest.send(&FromGuest::Cursor {
+                base: 1,
+                place: None
+            }));
+            assert_eq!(next(&heard), welcome(right, 2));
+            assert_eq!(next(&heard), FromHost::Record(vec![2]));
+            assert!(guest.send(&FromGuest::Cursor {
+                base: 2,
+                place: None
+            }));
+            assert_eq!(next(&heard), FromHost::Right(right));
+        }
+        return;
+    }
+    let (host, arrived) = host();
+    assert!(host.local_addr().ip().is_loopback());
+    assert!(Host::open(host.port(), |_| {}).is_err());
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "loopback_processes_resume_after_the_last_received_record",
+        ])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for right in [Right::Read, Right::Edit] {
+        writeln!(input, "{}", host.invite("192.0.2.1", right).code()).unwrap();
+        for last in 1..=2 {
+            let (peer, actual, known) = hello(&arrived);
+            assert_eq!(actual, right);
+            assert_eq!(known, (last == 2).then(|| resume.clone()));
+            assert!(host.send(peer, &welcome(right, last)));
+            assert!(host.send(peer, &FromHost::Record(vec![last as u8])));
+            assert!(matches!(arrived.recv_timeout(LIMIT).unwrap(),
+                Arrived::Message(id,_,FromGuest::Cursor{base,..}) if id==peer && base==last));
+            if last == 1 {
+                host.dismiss(peer)
+            } else {
+                assert!(host.send(peer, &FromHost::Right(right)));
+            }
+        }
+    }
+    assert!(child.wait().unwrap().success());
+}
