@@ -113,7 +113,7 @@ fn open_file(ui: &mut Ui, kit: &Kit, width: f32) -> egui::Response {
         rect.left_center() + vec2(52.0, 0.0),
         Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(16.0),
+        ro_view_kit::control_font(ui, 16.0),
         colors.text,
     );
     if width >= 280.0 {
@@ -121,7 +121,7 @@ fn open_file(ui: &mut Ui, kit: &Kit, width: f32) -> egui::Response {
             rect.right_center() - vec2(18.0, 0.0),
             Align2::RIGHT_CENTER,
             keys,
-            egui::FontId::proportional(16.0),
+            ro_view_kit::control_font(ui, 16.0),
             colors.weak,
         );
     }
@@ -166,14 +166,19 @@ fn card(ui: &mut Ui, kit: &Kit, kind: DocumentKind, output: &mut Vec<Request>) {
     });
     background(ui, kit, rect, &response);
     let painter = ui.painter();
-    let mark = Rect::from_center_size(rect.center() - vec2(0.0, 20.0), vec2(30.0, 30.0));
+    let label = |text: &str, size, color| {
+        painter.layout_no_wrap(text.to_owned(), ro_view_kit::control_font(ui, size), color)
+    };
+    let title = label(title, 16., colors.text);
+    let note = label(note, 13., colors.weak);
+    let height = 30. + 14. + title.size().y + 2. + note.size().y;
+    let top = rect.center() - vec2(0., height / 2.);
+    let mark = Rect::from_center_size(top + vec2(0., 15.), vec2(30., 30.));
     paint_icon(painter, mark, icon, colors.kind(color));
-    let font = egui::FontId::proportional(16.0);
-    let at = rect.center() + vec2(0.0, 18.0);
-    painter.text(at, Align2::CENTER_CENTER, title, font, colors.text);
-    let font = egui::FontId::proportional(13.0);
-    let at = rect.center() + vec2(0.0, 37.0);
-    painter.text(at, Align2::CENTER_CENTER, note, font, colors.weak);
+    let at = mark.center_bottom() + vec2(0., 14.);
+    let below = at + vec2(0., title.size().y + 2.);
+    painter.galley(at - vec2(title.size().x / 2., 0.), title, colors.text);
+    painter.galley(below - vec2(note.size().x / 2., 0.), note, colors.weak);
     if response.clicked() {
         output.push(command.into());
     }

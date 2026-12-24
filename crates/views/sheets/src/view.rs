@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use egui::{Align, Context, Layout, Pos2, Rect, Response, Sense, Ui, UiBuilder, pos2, vec2};
+use egui::{Align, Layout, Pos2, Rect, Response, Sense, Ui, UiBuilder, pos2, vec2};
 use ro_calc::{Cell, CellKey, MAX_COLUMNS, MAX_ROWS, SheetId};
 use ro_grid::Axis;
 use ro_i18n::{Language, Localize};
@@ -217,7 +217,7 @@ impl SheetsView {
         self.follow_sheet(session.selection());
         self.greet_figure(session);
 
-        let header = header_width(ui.ctx(), &self.rows);
+        let header = header_width(ui, &self.rows);
         let areas = Areas::new(grid, header);
         let response = ui.interact(grid, id, Sense::click_and_drag());
         self.update(ui, kit, session, areas.cells, scale);
@@ -476,10 +476,10 @@ fn rows(book: &Workbook, sheet: SheetId, scale: f32, mut heights: HashMap<u32, f
 }
 
 /// Ширина столбца с номерами строк: помещается самый длинный из видимых.
-fn header_width(ctx: &Context, rows: &Lane) -> f32 {
+fn header_width(ui: &Ui, rows: &Lane) -> f32 {
     let last = rows.spans().last().map_or(1, |span| span.indices.end);
-    let font = egui::FontId::proportional(12.0);
-    let digit = ctx.fonts_mut(|fonts| fonts.glyph_width(&font, '0'));
+    let font = ro_view_kit::control_font(ui, 12.0);
+    let digit = ui.fonts_mut(|fonts| fonts.glyph_width(&font, '0'));
     let count = last.max(100).to_string().len();
     (digit * count as f32 + 16.0).round()
 }

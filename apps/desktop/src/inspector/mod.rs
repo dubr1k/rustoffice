@@ -198,7 +198,6 @@ impl Inspector {
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_space(8.0);
                 if let Some(reason) = tab.document.read_only() {
                     let language = kit.language;
                     let title = language.pick("Только чтение", "Read only");

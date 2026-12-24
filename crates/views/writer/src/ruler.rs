@@ -1,5 +1,5 @@
 //! Горизонтальная линейка. Перетаскивание даёт одну правку при отпускании.
-use egui::{Align2, FontId, Rect, Sense, Ui, pos2, vec2};
+use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 use ro_i18n::Language;
 use ro_writer::{LayoutEdit as E, TabKind, TabLeader, TabStop, WriterSession};
 
@@ -40,7 +40,7 @@ pub fn show(
                 pos2(x, top + 17.0),
                 Align2::CENTER_CENTER,
                 (i / 2).to_string(),
-                FontId::proportional(10.0),
+                ro_view_kit::control_font(ui, 10.0),
                 ink,
             );
         }
@@ -214,7 +214,7 @@ pub fn vertical(
                 pos2(rect.center().x - 1.0, y),
                 Align2::CENTER_CENTER,
                 i.to_string(),
-                FontId::proportional(9.0),
+                ro_view_kit::control_font(ui, 9.0),
                 ink,
             );
         }

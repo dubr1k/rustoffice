@@ -543,15 +543,16 @@ impl SlidesView {
                 .rect_stroke(rect, 3.0, ring, StrokeKind::Inside);
         }
         let total = ui.painter().text(
-            pos2(rect.right(), rect.center().y - 3.0),
+            rect.right_center(),
             Align2::RIGHT_CENTER,
             count,
-            egui::FontId::proportional(13.0),
+            ro_view_kit::control_font(ui, 13.0),
             colors.weak,
         );
         let side = HEADING - 6.0;
         let response = if count > 0 {
-            let place = Rect::from_min_size(rect.min, vec2(side, side));
+            let place =
+                Rect::from_center_size(rect.left_center() + vec2(side / 2., 0.), vec2(side, side));
             let button =
                 collapse::button(ui, kit, section, place, self.collapsed.contains(section));
             if button.clicked() {
@@ -565,7 +566,7 @@ impl SlidesView {
         };
         let room = Rect::from_min_max(
             rect.min + vec2(side, 0.0),
-            pos2(total.left() - 8.0, rect.bottom() - 6.0),
+            pos2(total.left() - 8.0, rect.bottom()),
         );
         let label = egui::Label::new(RichText::new(name).size(14.0).strong().color(colors.text));
         let builder = egui::UiBuilder::new()
@@ -594,7 +595,10 @@ impl SlidesView {
         let id = ui.scope_id().with(("section name", &rename.section));
         let field = ro_view_kit::singleline(&mut rename.text).id(id);
         let width = rect.width().min(360.0);
-        let place = Rect::from_min_size(rect.min, vec2(width, rect.height() - 8.0));
+        let place = Rect::from_center_size(
+            rect.left_center() + vec2(width / 2., 0.),
+            vec2(width, ui.spacing().interact_size.y),
+        );
         let response = ui.put(place, field);
         let text = rename.text.clone();
         response.widget_info(|| {

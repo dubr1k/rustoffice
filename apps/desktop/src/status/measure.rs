@@ -1,5 +1,5 @@
 //! Измерение на экране. Координаты относятся к окну вкладки, а не к файлу.
-use egui::{Align2, FontId, Id, Rect, Sense, Ui, pos2, vec2};
+use egui::{Align2, Id, Rect, Sense, Ui, pos2, vec2};
 use ro_i18n::Language;
 use ro_shell::Tab;
 
@@ -44,7 +44,7 @@ pub(crate) fn show(ui: &mut Ui, tab: &Tab, l: Language) -> Option<([f32; 2], Rec
                 pos2(x, bar.center().y),
                 Align2::CENTER_CENTER,
                 i * 10,
-                FontId::proportional(11.),
+                ro_view_kit::control_font(ui, 11.),
                 ink,
             );
         } else {
@@ -88,7 +88,7 @@ pub(crate) fn show(ui: &mut Ui, tab: &Tab, l: Language) -> Option<([f32; 2], Rec
         bar.right_center() - vec2(6., 0.),
         Align2::RIGHT_CENTER,
         format!("{distance:.0} px"),
-        FontId::proportional(12.),
+        ro_view_kit::control_font(ui, 12.),
         ink,
     );
     ui.data_mut(|d| d.insert_temp(id, points));

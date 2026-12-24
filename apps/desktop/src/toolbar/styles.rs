@@ -1,5 +1,5 @@
 //! Быстрые команды Writer. Рисуем кисти в цветах текущей темы.
-use egui::{Align2, Button, Color32, FontId, Popup, Rect, Response, StrokeKind, Ui, vec2};
+use egui::{Align2, Button, Color32, Popup, Rect, Response, StrokeKind, Ui, vec2};
 use ro_shell::{Action, Command};
 use ro_writer::{LayoutEdit, StyleEdit};
 
@@ -160,14 +160,14 @@ fn brush(ui: &mut Ui, title: &str, square: bool, enabled: bool) -> Response {
             at,
             Align2::CENTER_CENTER,
             "A",
-            FontId::proportional(21.0),
+            ro_view_kit::control_font(ui, 21.0),
             ink,
         );
         painter.text(
             at + vec2(22.0, 0.0),
             Align2::CENTER_CENTER,
             "▾",
-            FontId::proportional(13.0),
+            ro_view_kit::control_font(ui, 13.0),
             ink,
         );
     }

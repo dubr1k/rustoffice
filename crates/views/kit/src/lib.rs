@@ -2,6 +2,7 @@
 
 pub mod caret;
 mod chart;
+mod control_font;
 mod figure;
 mod figure_field;
 mod fonts;
@@ -26,6 +27,7 @@ mod warp;
 use ro_i18n::Language;
 
 pub use chart::{chart_number, paint_chart};
+pub use control_font::control_font;
 pub use figure::FigureBrush;
 pub use figure_field::{FieldEnd, FieldPlace, FigureField};
 pub use fonts::{Face, Fonts};

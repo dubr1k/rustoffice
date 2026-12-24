@@ -1,6 +1,6 @@
 //! Общая геометрия команд. Размер кнопки зависит от ширины подписи.
 use super::{Tools, hint};
-use egui::{Align, Align2, Button, FontId, Layout, Popup, Rect, Ui, vec2};
+use egui::{Align, Align2, Button, Layout, Popup, Rect, Ui, vec2};
 use ro_shell::Command;
 use ro_view_kit::{Icon, paint_icon};
 
@@ -9,7 +9,7 @@ pub(super) fn group(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
         ui.spacing_mut().item_spacing = vec2(4., 2.);
         let row =
             ui.allocate_ui_with_layout(vec2(0., 62.), Layout::left_to_right(Align::Center), body);
-        let font = FontId::proportional(11.);
+        let font = ro_view_kit::control_font(ui, 11.);
         let width = ui
             .painter()
             .layout_no_wrap(
@@ -50,7 +50,7 @@ pub(in crate::toolbar) fn tile(
     label: &str,
     enabled: bool,
 ) -> egui::Response {
-    let font = FontId::proportional(12.);
+    let font = ro_view_kit::control_font(ui, 12.);
     let width = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font.clone(), ui.visuals().text_color())

@@ -121,7 +121,7 @@ fn row(ui: &mut Ui, kit: &Kit, file: &Known, output: &mut Vec<Request>) {
             egui::Rect::from_center_size(rect.left_center() + vec2(20.0, 0.0), vec2(21.0, 21.0));
         paint_icon(&painter, mark, icon, colors.kind(kind));
         let age = super::age(file.opened_at, language);
-        let age = painter.layout_no_wrap(age, egui::FontId::proportional(13.0), colors.weak);
+        let age = painter.layout_no_wrap(age, ro_view_kit::control_font(ui, 13.0), colors.weak);
         let (room, show_age) = text_space(size.x, age.size().x);
         let line = |text: &str, font: egui::FontId, color: egui::Color32| {
             let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
@@ -129,8 +129,8 @@ fn row(ui: &mut Ui, kit: &Kit, file: &Known, output: &mut Vec<Request>) {
             painter.layout_job(job)
         };
         let left = rect.left() + 44.0;
-        let title = line(&name, egui::FontId::proportional(16.0), colors.text);
-        let below = line(&folder, egui::FontId::proportional(13.5), colors.weak);
+        let title = line(&name, ro_view_kit::control_font(ui, 16.0), colors.text);
+        let below = line(&folder, ro_view_kit::control_font(ui, 13.5), colors.weak);
         let height = title.size().y + 3.0 + below.size().y;
         let top = rect.center().y - height / 2.0;
         let second = top + title.size().y + 3.0;

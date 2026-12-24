@@ -20,7 +20,6 @@ pub fn choice(ui: &mut Ui, language: Language, is_whole: &mut bool) -> bool {
             ui.selectable_value(is_whole, value, name);
         }
     });
-    ui.add_space(4.0);
     *is_whole
 }
 

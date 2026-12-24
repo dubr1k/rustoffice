@@ -191,9 +191,11 @@ impl App {
             return;
         };
         let (panels, language) = (self.window.panels, self.shared.kit.language);
+        // От края до заголовка такой же зазор, как между строками панели.
+        let gap = ui.spacing().item_spacing.y.round() as i8;
         let frame = Frame::new()
             .fill(self.shared.kit.colors.panel)
-            .inner_margin(Margin::symmetric(10, 0));
+            .inner_margin(Margin::symmetric(10, gap));
         // В узком окне важнее документ: боковые панели остаются по одной.
         let width = ui.available_width();
         let has_right = panels.shows(Panel::Inspector) || panels.shows(Panel::Assistant);

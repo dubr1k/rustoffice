@@ -11,7 +11,7 @@ mod widgets;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use egui::{Context, FontId, Id, Modal, RichText, ScrollArea, Sense, Ui, Visuals, vec2};
+use egui::{Context, Id, Modal, RichText, ScrollArea, Sense, Ui, Visuals, vec2};
 use ro_automation::{Act, Deed, Pane, Shown};
 use ro_i18n::tr;
 use ro_macros::ControlKind;
@@ -181,7 +181,8 @@ fn window(
     area.show(ui, |ui| {
         // Форма рисуется обычными цветами Windows и от темы окна не зависит.
         ui.style_mut().visuals = Visuals::light();
-        ui.style_mut().override_font_id = Some(FontId::proportional(8.25 * SCREEN_PER_POINT));
+        ui.style_mut().override_font_id =
+            Some(ro_view_kit::control_font(ui, 8.25 * SCREEN_PER_POINT));
         ui.spacing_mut().button_padding = vec2(3.0, 0.0);
         ui.spacing_mut().interact_size = vec2(0.0, 0.0);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);

@@ -112,7 +112,6 @@ impl Side {
                     output.push(Request::GoBack);
                 }
             });
-            ui.add_space(4.0);
             if self.has_bookmarks {
                 self.bookmarks.show(ui, kit, &opened.session, output);
                 return;

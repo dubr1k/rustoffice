@@ -155,10 +155,16 @@ impl SlidesView {
         }
         let color = if is_current { colors.text } else { colors.weak };
         let font = TextStyle::Small.resolve(ui.style());
-        let caption = Rect::from_min_max(pos2(rect.left(), rect.bottom() + 3.0), whole.max);
+        let caption = Rect::from_min_max(rect.left_bottom(), whole.max);
         painter
             .with_clip_rect(caption.intersect(ui.clip_rect()))
-            .text(caption.left_top(), Align2::LEFT_TOP, &name, font, color);
+            .text(
+                caption.left_center(),
+                Align2::LEFT_CENTER,
+                &name,
+                font,
+                color,
+            );
         response.on_hover_text(name)
     }
 }

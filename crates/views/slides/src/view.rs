@@ -573,7 +573,7 @@ fn steps(ui: &Ui, kit: &Kit, slide: &Slide, place: Place) {
             step => step.to_string(),
         });
         let texts: Vec<String> = texts.collect();
-        let font = egui::FontId::proportional(11.0);
+        let font = ro_view_kit::control_font(ui, 11.0);
         let ink = kit.colors.canvas;
         let galley = ui.painter().layout_no_wrap(texts.join(", "), font, ink);
         let corner = target.turn.apply(target.rect.left_top());
@@ -595,7 +595,7 @@ fn discussions(ui: &Ui, kit: &Kit, slide: &Slide, place: Place) {
         let (x, y) = comment.place(slide);
         let screen = |value: i64| (value as f64 / EMU_PER_POINT as f64) as f32 * place.scale;
         let corner = place.origin + vec2(screen(x), screen(y));
-        let font = egui::FontId::proportional(11.0);
+        let font = ro_view_kit::control_font(ui, 11.0);
         let count = comment.thread.remarks().count().to_string();
         let galley = ui.painter().layout_no_wrap(count, font, Color32::BLACK);
         let size = galley.size() + vec2(10.0, 4.0);
@@ -695,7 +695,7 @@ pub(crate) fn empty(ui: &Ui, kit: &Kit, view: Vec2, corner: Pos2) {
         "В презентации нет слайдов",
         "This presentation has no slides",
     );
-    let font = egui::FontId::proportional(16.0);
+    let font = ro_view_kit::control_font(ui, 16.0);
     let center = corner + view / 2.0;
     let align = egui::Align2::CENTER_CENTER;
     ui.painter()

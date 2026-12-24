@@ -12,6 +12,7 @@ use fontique::{
     QueryFamily, QueryFont, QueryStatus, SourceCache, SourceCacheOptions,
 };
 
+use crate::control_font::{centered, controls};
 use crate::outlines::without_bitmaps;
 
 /// Шрифты с такими же размерами знаков или близкие по рисунку.
@@ -254,8 +255,18 @@ impl Fonts {
         let generic = [GenericFamily::SystemUi, GenericFamily::SansSerif];
         let attributes = Attributes::default();
         if let Some(font) = query(found, &[], &generic, attributes, "Жg") {
-            let family = FontFamily::Proportional;
-            ctx.add_font(insert("interface".to_owned(), &font, family));
+            let face = insert("interface".to_owned(), &font, FontFamily::Proportional);
+            if ctx.fonts(|fonts| fonts.definitions().families.contains_key(&controls())) {
+                ctx.add_font(FontInsert::new(
+                    "controls:interface",
+                    centered(face.data.clone()),
+                    vec![InsertFontFamily {
+                        family: controls(),
+                        priority: FontPriority::Highest,
+                    }],
+                ));
+            }
+            ctx.add_font(face);
         }
     }
 

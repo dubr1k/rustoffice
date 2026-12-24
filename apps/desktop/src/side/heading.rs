@@ -1,6 +1,6 @@
 //! Заголовок левой панели и выбор размера её текста.
 
-use egui::{Align, Align2, FontId, Label, Layout, RichText, TextStyle, Ui, vec2};
+use egui::{Align, Align2, Label, Layout, RichText, TextStyle, Ui, vec2};
 use ro_documents::OpenDocument;
 use ro_i18n::Language;
 use ro_view_kit::{Icon, paint_icon};
@@ -23,7 +23,6 @@ pub fn heading(ui: &mut Ui, language: Language, document: &OpenDocument, size: &
         OpenDocument::Pdf(_) => ("Навигация", "Navigation"),
     };
     let title = language.pick(title.0, title.1);
-    ui.add_space(4.0);
     let extent = vec2(ui.available_width(), ui.spacing().interact_size.y);
     ui.allocate_ui_with_layout(extent, Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -32,8 +31,7 @@ pub fn heading(ui: &mut Ui, language: Language, document: &OpenDocument, size: &
             ui.add(Label::new(RichText::new(title).strong()).wrap());
         });
     });
-    ui.add_space(2.0);
-    let font = FontId::proportional(f32::from(*size));
+    let font = ro_view_kit::control_font(ui, f32::from(*size));
     ui.style_mut().text_styles.insert(TextStyle::Body, font);
 }
 

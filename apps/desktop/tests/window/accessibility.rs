@@ -601,3 +601,102 @@ fn paragraph_controls_join_the_field_list_and_arrows() {
         }
     }
 }
+
+fn bounds(desk: &Desk, name: &str) -> egui::accesskit::Rect {
+    tree(desk)
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some(name))
+        .unwrap_or_else(|| panic!("{name}"))
+        .1
+        .bounds()
+        .unwrap()
+}
+
+#[test]
+fn headers_tabs_and_zoom_are_centered_in_all_editors() {
+    let mut desk = open_report("editor-centering");
+    for name in FILES {
+        act(&mut desk, Role::Tab, name, Action::Click);
+        let size = bounds(&desk, "Размер текста левой панели, 16 пт");
+        let close = bounds(&desk, "Закрыть инспектор");
+        assert!(
+            (size.y0 - close.y0).abs() <= 1.,
+            "{name} {size:?} {close:?}"
+        );
+        for label in [name, "100 %"] {
+            let frame = bounds(&desk, label);
+            let shape = desk.stage.text_shape(label).unwrap();
+            let line = shape.galley.rect.translate(shape.pos.to_vec2());
+            assert!(
+                (f64::from(line.center().y) - (frame.y0 + frame.y1) / 2.).abs() <= 1.,
+                "{label} {line:?} in {frame:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn navigation_controls_have_even_vertical_gaps() {
+    let mut desk = open_report("navigation-centering");
+    act(&mut desk, Role::Tab, "invoice.pdf", Action::Click);
+    let size = bounds(&desk, "Размер текста левой панели, 16 пт");
+    let tabs = bounds(&desk, "Страницы");
+    let page = bounds(&desk, "Страница 1");
+    let top = tabs.y0 - size.y1;
+    let bottom = page.y0 - tabs.y1;
+    assert!(
+        top > 0. && (top - bottom).abs() <= 1.,
+        "{size:?} {tabs:?} {page:?}"
+    );
+    for name in ["Страницы", "Закладки", "Страница 1"] {
+        let rect = bounds(&desk, name);
+        let ink = desk.stage.find(name).unwrap();
+        assert!(
+            (f64::from(ink.center().y) - (rect.y0 + rect.y1) / 2.).abs() <= 1.,
+            "{name} {ink:?} in {rect:?}"
+        );
+    }
+}
+
+#[test]
+fn button_text_stays_centered_without_moving_document_text() {
+    use egui::{Align2, Color32, FontId, pos2};
+    use ro_view_kit::Colors;
+    let mut stage = ro_stage::Stage::new(420., 260.);
+    let draw_document = |ui: &egui::Ui| {
+        ui.painter().text(
+            pos2(20., 180.),
+            Align2::LEFT_TOP,
+            "Документ",
+            FontId::proportional(16.),
+            Color32::BLACK,
+        );
+    };
+    stage.frame(vec![], |ui| draw_document(ui));
+    let original = stage.find("Документ").unwrap();
+    for colors in [Colors::light(), Colors::dark(), Colors::contrast()] {
+        ro_view_kit::apply(&stage.ctx, &colors);
+        for height in [28., 40.] {
+            let mut buttons = Vec::new();
+            stage.frame(vec![], |ui| {
+                draw_document(ui);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().interact_size.y = height;
+                    buttons.push(("Авто", ui.button("Авто").rect));
+                    buttons.push(("По центру", ui.button("По центру").rect));
+                    buttons.push(("Страницы", ui.selectable_label(true, "Страницы").rect));
+                    buttons.push(("Закладки", ui.selectable_label(false, "Закладки").rect));
+                });
+            });
+            assert_eq!(stage.find("Документ"), Some(original));
+            for (name, frame) in buttons {
+                let ink = stage.find(name).unwrap();
+                assert!(
+                    (ink.center().y - frame.center().y).abs() <= 1.,
+                    "{name} {ink:?} in {frame:?}"
+                );
+            }
+        }
+    }
+}

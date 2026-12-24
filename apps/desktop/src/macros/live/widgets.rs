@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use egui::{
-    Align, Button, Color32, CornerRadius, FontId, Id, Layout, Rect, Response, RichText, Sense,
-    Slider, SliderOrientation, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2,
+    Align, Button, Color32, CornerRadius, Id, Layout, Rect, Response, RichText, Sense, Slider,
+    SliderOrientation, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2,
 };
 use ro_automation::{Act, Pane};
 use ro_macros::ControlKind;
@@ -73,7 +73,7 @@ impl Board<'_> {
                 let font = &self.pane.items[at].control.font;
                 if font.size > 0.0 {
                     let size = font.size.clamp(4.0, 72.0) as f32 * SCREEN_PER_POINT;
-                    ui.style_mut().override_font_id = Some(FontId::proportional(size));
+                    ui.style_mut().override_font_id = Some(ro_view_kit::control_font(ui, size));
                 }
                 self.item(ui, at, rect);
             });

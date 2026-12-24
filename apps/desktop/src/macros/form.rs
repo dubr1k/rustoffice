@@ -1,6 +1,6 @@
 //! Вид формы: где стоят элементы и что на них написано.
 
-use egui::{Align2, Color32, FontId, Painter, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Color32, Painter, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 use ro_macros::{Control, ControlKind, Form};
 use ro_view_kit::{Kit, SCREEN_PER_POINT, rgb};
 
@@ -35,7 +35,7 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, form: &Form) {
             let title = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(size.x, TITLE));
             painter.rect_filled(title, 0.0, Color32::WHITE);
             let place = title.left_center() + vec2(8.0, 0.0);
-            let font = FontId::proportional(13.0);
+            let font = ro_view_kit::control_font(ui, 13.0);
             painter.text(
                 place,
                 Align2::LEFT_CENTER,
@@ -49,7 +49,7 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, form: &Form) {
             let line = Stroke::new(1.0, BORDER);
             painter.rect_stroke(frame, 0.0, line, egui::StrokeKind::Inside);
             for control in &form.controls {
-                draw(&painter.with_clip_rect(body), body.min, control);
+                draw(ui, &painter.with_clip_rect(body), body.min, control);
             }
         });
 }
@@ -67,7 +67,7 @@ fn describe(form: &Form) -> String {
     parts.join(", ")
 }
 
-fn draw(painter: &Painter, origin: egui::Pos2, control: &Control) {
+fn draw(ui: &Ui, painter: &Painter, origin: egui::Pos2, control: &Control) {
     let place = control.placement;
     let scaled = |own: f64| own.clamp(-MAX_SIDE, MAX_SIDE) as f32 * SCREEN_PER_POINT;
     let size = vec2(scaled(place.width).max(0.0), scaled(place.height).max(0.0));
@@ -79,7 +79,7 @@ fn draw(painter: &Painter, origin: egui::Pos2, control: &Control) {
     } else {
         8.0
     };
-    let font = FontId::proportional(size.clamp(4.0, 72.0) as f32 * SCREEN_PER_POINT);
+    let font = ro_view_kit::control_font(ui, size.clamp(4.0, 72.0) as f32 * SCREEN_PER_POINT);
     let painter = painter.with_clip_rect(painter.clip_rect().intersect(rect));
     let fill = |standard: Color32| control.background.map_or(standard, rgb);
     let text = |place, align: Align2, text: &str| {
@@ -92,6 +92,10 @@ fn draw(painter: &Painter, origin: egui::Pos2, control: &Control) {
     let left = rect.left_center() + vec2(4.0, 0.0);
     match control.kind {
         ControlKind::Label => text(rect.min, Align2::LEFT_TOP, &control.caption),
+        ControlKind::TextBox if !control.is_multiline => {
+            boxed(Color32::WHITE);
+            text(left, Align2::LEFT_CENTER, &shown_value(control));
+        }
         ControlKind::TextBox | ControlKind::ListBox => {
             boxed(Color32::WHITE);
             let place = rect.min + vec2(4.0, 3.0);
@@ -153,7 +157,7 @@ fn draw(painter: &Painter, origin: egui::Pos2, control: &Control) {
         _ => &control.children[..],
     };
     for child in children {
-        draw(&painter, rect.min, child);
+        draw(ui, &painter, rect.min, child);
     }
 }
 

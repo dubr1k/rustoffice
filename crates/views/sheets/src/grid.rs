@@ -541,7 +541,7 @@ impl SheetsView {
         let line = Stroke::new(1.0, colors.border);
         // Черта в заголовке показывает, где пропущены строки или столбцы.
         let hidden = Stroke::new(3.0, colors.weak);
-        let font = FontId::proportional(12.0);
+        let font = ro_view_kit::control_font(ui, 12.0);
         let corner = Rect::from_min_max(
             pos2(areas.rows.left(), areas.columns.top()),
             areas.cells.min,

@@ -263,6 +263,7 @@ pub fn apply(ctx: &egui::Context, colors: &Colors) {
         state.corner_radius = radius;
         state.expansion = 0.0;
     }
+    crate::control_font::install(ctx);
     ctx.all_styles_mut(|style| {
         style.visuals = visuals.clone();
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);

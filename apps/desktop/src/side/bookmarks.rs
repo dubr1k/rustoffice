@@ -116,7 +116,6 @@ impl Bookmarks {
                 ui.menu_button(name, |ui| self.menu(ui, kit, model, id, output));
             }
         });
-        ui.add_space(4.0);
     }
 
     fn add(&mut self, model: &Document, output: &mut Vec<Request>) {
