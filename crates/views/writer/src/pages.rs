@@ -67,23 +67,8 @@ impl WriterPages {
         }
         let (width, height) = self.size(page);
         let paper = Rect::from_min_size(Pos2::ZERO, vec2(width, height));
-        let mut scene = Scene {
-            view: &mut self.view,
-            document: self.session.model(),
-            selection: Selection::default(),
-            origin: Pos2::ZERO,
-            canvas: Vec2::ZERO,
-            scale: 1.0,
-            resource,
-            has_focus: false,
-            editable: false,
-            is_proofed: false,
-            edge: None,
-            discussions: BTreeMap::new(),
-        };
-        // Колонтитулы лежат под текстом: фон страницы хранится в них.
-        scene.heads(ui, kit, page, paper);
-        scene.page(ui, kit, page, paper);
+        self.view
+            .draw_plain_page(ui, kit, self.session.model(), (page, paper), 1., resource);
     }
 
     /// Адреса в тексте страницы и места, где они записаны.
@@ -170,4 +155,35 @@ fn is_in(piece: &Piece, rect: &Rect) -> bool {
 
 fn corner(placed: &Placed, piece: &Piece) -> Vec2 {
     pos2(placed.anchor() + piece.shift, piece.y - piece.from).to_vec2()
+}
+
+impl WriterView {
+    /// Печать и навигация используют одну сцену без интерактивных рамок.
+    pub(crate) fn draw_plain_page<'a>(
+        &mut self,
+        ui: &Ui,
+        kit: &mut Kit,
+        document: &Document,
+        (page, paper): (usize, Rect),
+        scale: f32,
+        resource: &dyn Fn(&str) -> Option<&'a [u8]>,
+    ) {
+        let mut scene = Scene {
+            view: self,
+            document,
+            selection: Selection::default(),
+            origin: Pos2::ZERO,
+            canvas: Vec2::ZERO,
+            scale,
+            resource,
+            has_focus: false,
+            editable: false,
+            is_proofed: false,
+            edge: None,
+            discussions: BTreeMap::new(),
+        };
+        // Колонтитулы лежат под текстом: фон страницы хранится в них.
+        scene.heads(ui, kit, page, paper);
+        scene.page(ui, kit, page, paper);
+    }
 }

@@ -23,6 +23,7 @@ mod ruler;
 mod shape;
 mod table;
 mod tabs;
+mod thumbnail;
 mod uneven;
 mod view;
 mod wrapping;

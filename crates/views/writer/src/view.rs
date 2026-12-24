@@ -205,6 +205,10 @@ impl WriterView {
         }
     }
 
+    pub(crate) fn layout_scale(&self) -> f32 {
+        self.stamp.map_or(1., |s| s.scale)
+    }
+
     pub(crate) fn update(
         &mut self,
         ctx: &Context,
