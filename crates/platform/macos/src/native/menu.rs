@@ -4,8 +4,9 @@
 use std::io;
 
 use objc2::rc::Retained;
+use objc2::runtime::Sel;
 use objc2::{MainThreadOnly, sel};
-use objc2_app_kit::{NSEventModifierFlags as Flags, NSMenu, NSMenuItem};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags as Flags, NSMenu, NSMenuItem};
 use objc2_foundation::NSString;
 use ro_i18n::{Language, Phrase};
 use ro_shell::{Action, Command, Keys, Window, catalog};
@@ -132,13 +133,51 @@ struct Item {
 }
 
 pub(super) struct Menus {
-    about: Option<Retained<NSMenuItem>>,
+    application: Retained<NSMenu>,
     groups: [Group; GROUPS.len()],
     items: Vec<Item>,
 }
 
-fn quit_item(root: &NSMenu) -> Option<Retained<NSMenuItem>> {
-    let application = root.itemArray().firstObject()?.submenu()?;
+// winit подставляет имя процесса и английские подписи. Опознаём команды
+// по действиям AppKit, а «Службы» — по зарегистрированному подменю.
+// Не меняем адресатов, сочетания и названия служб сторонних приложений.
+fn application_title(action: Option<Sel>, services: bool) -> Option<Phrase> {
+    if services {
+        Some(Phrase::new("Службы", "Services"))
+    } else if action == Some(sel!(orderFrontStandardAboutPanel:)) {
+        Some(Phrase::new("О программе RustOffice", "About RustOffice"))
+    } else if action == Some(sel!(hide:)) {
+        Some(Phrase::new("Скрыть RustOffice", "Hide RustOffice"))
+    } else if action == Some(sel!(hideOtherApplications:)) {
+        Some(Phrase::new("Скрыть остальные", "Hide Others"))
+    } else if action == Some(sel!(unhideAllApplications:)) {
+        Some(Phrase::new("Показать все", "Show All"))
+    } else {
+        None
+    }
+}
+
+fn label_application(menu: &NSMenu, language: Language) {
+    let services = NSApplication::sharedApplication(menu.mtm()).servicesMenu();
+    let items = menu.itemArray();
+    for index in 0..items.count() {
+        let item = items.objectAtIndex(index);
+        let submenu = item.submenu();
+        let is_services = services
+            .as_deref()
+            .zip(submenu.as_deref())
+            .is_some_and(|(a, b)| std::ptr::eq(a, b));
+        if let Some(title) = application_title(item.action(), is_services) {
+            let name = NSString::from_str(title.get(language));
+            item.setTitle(&name);
+            if is_services && let Some(submenu) = submenu {
+                submenu.setTitle(&name);
+            }
+        }
+    }
+}
+
+fn quit_item(application: &NSMenu) -> Option<Retained<NSMenuItem>> {
     let items = application.itemArray();
     (0..items.count())
         .map(|i| items.objectAtIndex(i))
@@ -148,7 +187,12 @@ fn quit_item(root: &NSMenu) -> Option<Retained<NSMenuItem>> {
 impl Menus {
     pub fn install(root: &NSMenu, target: &Delegate) -> io::Result<Self> {
         let mtm = target.mtm();
-        let quit = quit_item(root).ok_or_else(|| io::Error::other("NSMenu terminate:"))?;
+        let application = root
+            .itemArray()
+            .firstObject()
+            .and_then(|item| item.submenu())
+            .ok_or_else(|| io::Error::other("NSMenu application"))?;
+        let quit = quit_item(&application).ok_or_else(|| io::Error::other("NSMenu terminate:"))?;
         let groups = GROUPS.map(|_| {
             let menu = NSMenu::new(mtm);
             menu.setAutoenablesItems(false);
@@ -196,18 +240,8 @@ impl Menus {
                 previous: None,
             });
         }
-        let about = root
-            .itemArray()
-            .firstObject()
-            .and_then(|item| item.submenu())
-            .and_then(|menu| {
-                let entries = menu.itemArray();
-                (0..entries.count())
-                    .map(|i| entries.objectAtIndex(i))
-                    .find(|item| item.action() == Some(sel!(orderFrontStandardAboutPanel:)))
-            });
         Ok(Self {
-            about,
+            application,
             groups,
             items,
         })
@@ -225,12 +259,7 @@ impl Menus {
                 .first()
                 .is_some_and(|item| item.previous.is_none());
         if relabel {
-            if let Some(item) = &self.about {
-                let name = state
-                    .language
-                    .pick("О программе RustOffice", "About RustOffice");
-                item.setTitle(&NSString::from_str(name));
-            }
+            label_application(&self.application, state.language);
             for (group, title) in self.groups.iter().zip(GROUPS) {
                 let name = NSString::from_str(title.get(state.language));
                 group.title.setTitle(&name);
@@ -279,6 +308,43 @@ impl Menus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn application_commands_follow_the_language_without_using_the_process_name() {
+        for (action, services, ru, en) in [
+            (
+                Some(sel!(orderFrontStandardAboutPanel:)),
+                false,
+                "О программе RustOffice",
+                "About RustOffice",
+            ),
+            (None, true, "Службы", "Services"),
+            (
+                Some(sel!(hide:)),
+                false,
+                "Скрыть RustOffice",
+                "Hide RustOffice",
+            ),
+            (
+                Some(sel!(hideOtherApplications:)),
+                false,
+                "Скрыть остальные",
+                "Hide Others",
+            ),
+            (
+                Some(sel!(unhideAllApplications:)),
+                false,
+                "Показать все",
+                "Show All",
+            ),
+        ] {
+            let title = application_title(action, services).unwrap();
+            assert_eq!(title.get(Language::Russian), ru);
+            assert_eq!(title.get(Language::English), en);
+        }
+        assert!(application_title(None, false).is_none());
+        assert!(application_title(Some(sel!(copy:)), false).is_none());
+    }
 
     #[test]
     fn distinct_shortcuts_stay_distinct_and_leave_cmd_tab_to_the_system() {
