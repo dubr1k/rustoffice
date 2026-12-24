@@ -48,6 +48,7 @@ pub(crate) fn change(
 ) -> Result<Written, ChartBookError> {
     let (file, book) = XlsxFile::open(bytes, Limits::default(), Environment::default())?;
     let home = book.first_sheet().ok_or(ChartBookError::Broken)?;
+    crate::verify::matches_book(known, &book)?;
     let object = object(known.clone());
     let mut session = SheetsSession::new(book);
     // Место данных ищется по ссылкам рядов, для этого нужна диаграмма на листе.
@@ -128,7 +129,11 @@ impl Place {
                 let is_known = !is_fresh && row < old_rows && column < old_columns;
                 let (before, after) = (at(old, row, column), at(new, row, column));
                 let key = CellKey::new(self.sheet, self.cell(row, column));
-                if !is_known && !is_fresh && !session.model().book.value(key).is_blank() {
+                if !is_known
+                    && !is_fresh
+                    && (session.model().book.formula(key).is_some()
+                        || !session.model().book.value(key).is_blank())
+                {
                     return Err(ChartBookError::Occupied);
                 }
                 if before == after {

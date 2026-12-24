@@ -15,6 +15,7 @@ pub enum ChartBookError {
     Occupied,
     TooLarge,
     Broken,
+    Mismatch,
 }
 
 impl From<EditError> for ChartBookError {
@@ -46,6 +47,10 @@ impl Localize for ChartBookError {
             Self::TooLarge => Phrase::new(
                 "в таблице диаграммы не больше 1000 строк и 256 столбцов, числа конечные",
                 "a chart table has at most 1000 rows and 256 columns of finite numbers",
+            ),
+            Self::Mismatch => Phrase::new(
+                "подписи или значения диаграммы расходятся с вложенной книгой. Сверьте данные перед правкой",
+                "the chart labels or values differ from the embedded workbook. Check the data before editing",
             ),
             Self::Broken => Phrase::new(
                 "запись диаграммы не читается",

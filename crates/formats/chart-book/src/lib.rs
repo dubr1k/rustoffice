@@ -4,6 +4,7 @@
 
 mod book;
 mod error;
+mod verify;
 
 use std::sync::Arc;
 
@@ -50,14 +51,16 @@ pub fn create(
     let mut chart = chart.changed(change).map_err(ChartBookError::Chart)?;
     chart.fix_colors();
     let content = chart::create(&chart, Some(size), Some(BOOK)).into_bytes();
-    let shown = chart::parse(&content, &Palette::of(theme), &Limits::default());
+    let shown = chart::parse(&content, &Palette::of(theme), &Limits::default())
+        .ok_or(ChartBookError::Broken)?;
+    verify::written(&chart, &shown, workbook.clone())?;
     let source = ChartSource {
         content: content.into(),
         workbook: Some((BOOK.to_owned(), workbook)),
         style: None,
         colors: None,
     };
-    Ok((shown.ok_or(ChartBookError::Broken)?, Arc::new(source)))
+    Ok((shown, Arc::new(source)))
 }
 
 /// Запись готовой диаграммы из другого формата: вид остаётся её собственным,
@@ -68,14 +71,16 @@ pub fn embed(chart: &Chart, theme: &Theme, size: u32) -> Result<Embedded, ChartB
     let (mut chart, workbook) = book::fresh(&table, Some(SeriesIn::Columns), chart)?;
     chart.fix_colors();
     let content = chart::create(&chart, Some(size), Some(BOOK)).into_bytes();
-    let shown = chart::parse(&content, &Palette::of(theme), &Limits::default());
+    let shown = chart::parse(&content, &Palette::of(theme), &Limits::default())
+        .ok_or(ChartBookError::Broken)?;
+    verify::written(&chart, &shown, workbook.clone())?;
     let source = ChartSource {
         content: content.into(),
         workbook: Some((BOOK.to_owned(), workbook)),
         style: None,
         colors: None,
     };
-    Ok((shown.ok_or(ChartBookError::Broken)?, Arc::new(source)))
+    Ok((shown, Arc::new(source)))
 }
 
 /// Правка диаграммы. `table` — новая таблица данных целиком.
@@ -100,9 +105,18 @@ pub fn edit(
             None => {
                 let (new, bytes) = book::fresh(table, by, &chart)?;
                 chart = new;
-                content =
-                    chart::link_book(&content, BOOK, &limits).map_err(ChartBookError::Chart)?;
-                (BOOK.to_owned(), bytes)
+                // В импортированной диаграмме rId1 может вести к отдельной палитре.
+                let id = [BOOK, "rId2", "rId3"]
+                    .into_iter()
+                    .find(|id| {
+                        [&source.style, &source.colors]
+                            .into_iter()
+                            .flatten()
+                            .all(|part| part.id != *id)
+                    })
+                    .ok_or(ChartBookError::Broken)?;
+                content = chart::link_book(&content, id, &limits).map_err(ChartBookError::Chart)?;
+                (id.to_owned(), bytes)
             }
         };
         source.workbook = Some(workbook);
@@ -112,6 +126,10 @@ pub fn edit(
         chart::update(&content, &palette, &chart, &limits).map_err(ChartBookError::Chart)?;
     // Показ берётся из записи: так окно видит то же, что увидит Office.
     let shown = chart::parse(&content, &palette, &limits).ok_or(ChartBookError::Broken)?;
+    if table.is_some() {
+        let (_, bytes) = source.workbook.as_ref().ok_or(ChartBookError::Broken)?;
+        verify::written(&chart, &shown, bytes.clone())?;
+    }
     source.content = content.into();
     Ok((shown, Arc::new(source)))
 }
