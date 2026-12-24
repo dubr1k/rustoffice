@@ -789,3 +789,43 @@ fn picture_crop_round_trip_and_reset_keep_original_media() {
     let (_, deck) = open(&desk.save());
     assert_eq!(deck.shape(slide, id).unwrap().crop, Default::default());
 }
+
+#[test]
+fn replacing_a_duplicate_keeps_its_frame_and_the_shared_original() {
+    use ro_slides::shapes::PictureFit;
+    let new: &[u8] = include_bytes!("../../../../tools/fixtures/assets/picture.png");
+    let mut desk = Desk::blank();
+    let slide = desk.deck().slides[0].id;
+    let mut frame = desk.deck().middle(200 * POINT, 200 * POINT);
+    frame.rotation = 5400000;
+    frame.flips = (true, false);
+    let first = desk
+        .run(|d| d.add_picture(slide, "First", frame, png(), "Alt"))
+        .shape
+        .unwrap();
+    let second = desk.run(|d| d.duplicate_shape(slide, first)).shape.unwrap();
+    let source = desk.save();
+    let mut desk = Desk::new(&source);
+    let before = desk.deck().shape(slide, second).unwrap().clone();
+    desk.run(|d| d.replace_picture(slide, second, new.into(), (240, 120), PictureFit::Fill));
+    assert!(desk.session.undo());
+    assert_eq!(desk.deck().shape(slide, second).unwrap(), &before);
+    assert!(desk.session.redo());
+    let bytes = desk.save();
+    check_links(&bytes);
+    let (file, deck) = open(&bytes);
+    let old = deck.shape(slide, first).unwrap();
+    let changed = deck.shape(slide, second).unwrap();
+    assert_eq!(
+        file.resource(old.resource.as_deref().unwrap()),
+        Some(png().bytes.as_ref())
+    );
+    assert_eq!(
+        file.resource(changed.resource.as_deref().unwrap()),
+        Some(new)
+    );
+    assert_eq!(changed.frame, before.frame);
+    assert_eq!(changed.description, before.description);
+    assert_eq!(changed.crop.left, 25000);
+    assert_eq!(changed.crop.right, 25000);
+}

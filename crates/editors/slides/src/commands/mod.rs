@@ -9,6 +9,7 @@ mod group;
 mod imported;
 mod merges;
 mod pages;
+mod picture;
 mod recordings;
 mod sections;
 mod shapes;

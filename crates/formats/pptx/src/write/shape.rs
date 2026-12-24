@@ -239,7 +239,20 @@ impl SlideWriter<'_, '_> {
         {
             self.change_diagram(known, (own, shape.frame), patch)?;
         }
-        if shape.resource != origin.resource
+        if shape.kind == ShapeKind::Picture
+            && shape.track.is_none()
+            && shape.resource != origin.resource
+            && let Some(name) = &shape.resource
+        {
+            let range = ro_drawing::picture::raster_embed(tree, node).ok_or_else(|| {
+                PptxError::Unsupported(ro_i18n::Phrase::new(
+                    "Нельзя заменить связанный или составной рисунок",
+                    "Cannot replace a linked or composite picture",
+                ))
+            })?;
+            let id = self.embed(name)?.ok_or(PptxError::MissingMedia)?;
+            patch.replace(range, id);
+        } else if shape.resource != origin.resource
             && let Some(name) = &shape.resource
             && let Some(blip) = tree.descendants_named(node, ns::DRAWING, "blip").next()
             && let Some(id) = self.embed(name)?
