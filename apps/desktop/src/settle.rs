@@ -77,6 +77,7 @@ fn needs_text(request: &Request) -> bool {
         | Request::RunMacro(_)
         | Request::AllowMacros(_)
         | Request::AcceptOcr(..)
+        | Request::ReplacePicture(_)
         | Request::PreviewRange(_)
         | Request::ApplyRange(..)
         | Request::Agent(crate::agents::Verdict::Accept)

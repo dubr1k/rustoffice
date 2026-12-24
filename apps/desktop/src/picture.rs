@@ -23,13 +23,13 @@ pub struct Spot {
 
 impl App {
     /// `replaces` — вместо выбранного изображения.
-    pub(crate) fn pick_image(&mut self, replaces: bool) {
+    pub(crate) fn pick_image(&mut self, replaces: Option<ro_writer::shapes::PictureFit>) {
         let Some(tab) = self.window.active() else {
             return;
         };
         let place = match replaces {
-            true => actions::replaced_picture(&tab.document),
-            false => actions::picture_place(&tab.document),
+            Some(fit) => actions::replacement_place(&tab.document, fit),
+            None => actions::picture_place(&tab.document),
         };
         let Some(place) = place else {
             return;
@@ -38,7 +38,7 @@ impl App {
         let language = self.window.language;
         let limit = self.options().limits.max_file_bytes;
         let picked = AsyncFileDialog::new()
-            .set_title(match replaces {
+            .set_title(match replaces.is_some() {
                 true => language.pick("Заменить изображение", "Replace the image"),
                 false => language.pick("Вставить изображение", "Insert an image"),
             })
@@ -67,6 +67,16 @@ impl App {
             Ok(picture) => picture,
             Err(reason) => return self.complain(&reason),
         };
+        if matches!(
+            spot.place,
+            PicturePlace::SlidePicture(..) | PicturePlace::TextPicture(..)
+        ) && self.window.resolve(&spot.target).is_err()
+        {
+            return self.complain(self.window.language.pick(
+                "Документ изменился. Выберите рисунок заново.",
+                "The document changed. Select the picture again.",
+            ));
+        }
         if !self.is_still_open(&spot.target) {
             return;
         }

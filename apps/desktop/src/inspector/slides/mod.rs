@@ -201,6 +201,13 @@ fn format(
         ui.label(&shape.name);
         frame::show(ui, language, shape.frame, output);
         if shape.kind == ShapeKind::Picture && shape.track.is_none() {
+            if shape
+                .resource
+                .as_deref()
+                .is_some_and(ro_slides::shapes::raster_resource)
+            {
+                super::crop::replace(ui, language, output);
+            }
             crop(ui, language, shape, output);
         }
     } else {

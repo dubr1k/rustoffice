@@ -32,6 +32,9 @@ pub(crate) fn show(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut 
     if !is_chart && !is_shape {
         ui.weak(l.pick("Пропорции сохраняются.", "Aspect ratio is preserved."));
     }
+    if doc.can_replace_picture(s) {
+        super::super::crop::replace(ui, l, out);
+    }
     if let Some(look) = doc.picture_look(s) {
         let degrees = (look.rotation / 60_000) as i32;
         // Наклонённый рисунок сначала встаёт на ближайшую четверть.

@@ -359,6 +359,8 @@ pub enum PicturePlace {
     /// Вместо изображения самой страницы PDF.
     Content(usize, usize),
     Slide(SlideId),
+    SlidePicture(SlideId, ro_slides::ShapeId, ro_slides::shapes::PictureFit),
+    TextPicture(ro_writer::Selection, ro_writer::shapes::PictureFit),
     Paragraph(ro_writer::Position),
     Cell(ro_calc::CellKey),
 }
@@ -383,8 +385,36 @@ pub fn picture_place(document: &OpenDocument) -> Option<PicturePlace> {
     }
 }
 
-/// Выбранное изображение PDF, которое можно заменить другим.
+/// Сохраняет точный объект до показа диалога выбора файла.
 pub fn replaced_picture(document: &OpenDocument) -> Option<PicturePlace> {
+    replacement_place(document, Default::default())
+}
+
+pub fn replacement_place(
+    document: &OpenDocument,
+    fit: ro_writer::shapes::PictureFit,
+) -> Option<PicturePlace> {
+    if document.read_only().is_some() {
+        return None;
+    }
+    if let OpenDocument::Writer(opened) = document {
+        let selection = opened.session.selection();
+        return opened
+            .session
+            .model()
+            .can_replace_picture(selection)
+            .then_some(PicturePlace::TextPicture(*selection, fit));
+    }
+    if let OpenDocument::Slides(opened) = document {
+        let selection = opened.session.selection();
+        let id = selection.shape?;
+        return (selection.others.is_empty()
+            && opened
+                .session
+                .model()
+                .can_replace_picture(selection.slide, id))
+        .then_some(PicturePlace::SlidePicture(selection.slide, id, fit));
+    }
     let OpenDocument::Pdf(opened) = document else {
         return None;
     };
@@ -428,7 +458,31 @@ pub fn insert_picture(
     name: &str,
     language: Language,
 ) -> Result<(), String> {
+    if let Some(reason) = document.read_only() {
+        use ro_i18n::Localize;
+        return Err(reason.localize(language));
+    }
+    let pixels = ro_documents::stored_pixels(&picture);
     match (document, place) {
+        (OpenDocument::Writer(opened), PicturePlace::TextPicture(selection, fit)) => {
+            use ro_i18n::Localize;
+            let edit =
+                opened
+                    .session
+                    .model()
+                    .replace_picture(&selection, picture.data, pixels, fit);
+            edit.and_then(|edit| opened.session.commit(edit))
+                .map_err(|e| e.localize(language))
+        }
+        (OpenDocument::Slides(opened), PicturePlace::SlidePicture(slide, id, fit)) => {
+            use ro_i18n::Localize;
+            let edit = opened
+                .session
+                .model()
+                .replace_picture(slide, id, picture.data, pixels, fit);
+            edit.and_then(|edit| opened.session.commit(edit))
+                .map_err(|e| e.localize(language))
+        }
         (OpenDocument::Writer(opened), PicturePlace::Paragraph(at)) => {
             use ro_i18n::Localize;
             let edit = opened

@@ -24,6 +24,7 @@ use crate::windows::Errand;
 impl App {
     pub(crate) fn perform(&mut self, ctx: &Context, request: Request) {
         match request {
+            Request::ReplacePicture(fit) => self.pick_image(Some(fit)),
             Request::Command(command) => self.run(ctx, command),
             Request::Scrub(action, key) => {
                 let language = self.window.language;
@@ -314,8 +315,8 @@ impl App {
             Command::InsertPages => self.pick_pages(),
             Command::ExtractPages => self.extract_pages(),
             Command::SplitPages => self.split_pages(),
-            Command::InsertImage => self.pick_image(false),
-            Command::ReplaceImage => self.pick_image(true),
+            Command::InsertImage => self.pick_image(None),
+            Command::ReplaceImage => self.pick_image(Some(Default::default())),
             Command::InsertRecording => self.pick_recording(),
             Command::EditLink => {
                 self.window.panels.inspector = true;

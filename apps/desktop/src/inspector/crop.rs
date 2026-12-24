@@ -91,3 +91,25 @@ pub(crate) fn show(ui: &mut Ui, l: Language, known: [i32; 4], extend: bool) -> O
     });
     change
 }
+
+pub(crate) fn replace(ui: &mut Ui, l: Language, out: &mut Vec<crate::request::Request>) {
+    use ro_writer::shapes::PictureFit;
+    ui.menu_button(
+        l.pick("Заменить рисунок…", "Replace picture…"),
+        |ui| {
+            for (fit, title) in [
+                (PictureFit::Keep, l.pick("Сохранить обрезку", "Keep crop")),
+                (
+                    PictureFit::Fit,
+                    l.pick("Вписать целиком", "Fit entire picture"),
+                ),
+                (PictureFit::Fill, l.pick("Заполнить рамку", "Fill frame")),
+            ] {
+                if ui.button(title).clicked() {
+                    out.push(crate::request::Request::ReplacePicture(fit));
+                    ui.close();
+                }
+            }
+        },
+    );
+}
