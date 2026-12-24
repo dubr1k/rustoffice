@@ -49,6 +49,7 @@ mod writer_style;
 mod writer_table;
 
 pub(crate) use pdf::check_content;
+pub use pdf::ocr_doubts;
 
 use std::ops::Range;
 

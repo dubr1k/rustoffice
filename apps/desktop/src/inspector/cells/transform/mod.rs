@@ -25,12 +25,19 @@ pub(crate) struct Query {
     source: Area,
     name: String,
     plan: Transform,
+    local: bool,
 }
 
 pub(crate) struct Ready {
     target: Target,
     query: Query,
     result: Result<TransformResult, String>,
+}
+
+impl Ready {
+    pub(crate) fn is_local(&self) -> bool {
+        self.query.local
+    }
 }
 
 impl App {
@@ -68,7 +75,8 @@ impl App {
 }
 
 #[derive(Default)]
-pub(in crate::inspector) struct Panel {
+pub(crate) struct Panel {
+    local: bool,
     document: Option<DocumentId>,
     form: controls::Form,
     pending: Option<Query>,
@@ -76,7 +84,7 @@ pub(in crate::inspector) struct Panel {
 }
 
 impl Panel {
-    pub(in crate::inspector) fn job_failed(&mut self, title: Phrase) {
+    pub(crate) fn job_failed(&mut self, title: Phrase) {
         if title == TITLE {
             self.pending = None;
         }
@@ -89,6 +97,17 @@ impl Panel {
         }
     }
 
+    pub(crate) fn show_local(
+        &mut self,
+        ui: &mut Ui,
+        lang: Language,
+        session: &SheetsSession,
+        output: &mut Vec<Request>,
+    ) {
+        self.local = true;
+        self.show(ui, lang, session, output);
+    }
+
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
@@ -99,9 +118,13 @@ impl Panel {
         if self.document != Some(session.id()) {
             *self = Self {
                 document: Some(session.id()),
+                local: self.local,
                 ..Default::default()
             };
             self.form.name = lang.pick("Результат", "Result").into();
+            if self.local {
+                self.form.suggest(lang);
+            }
         }
         let selection = session.selection();
         let source = Area::new(selection.sheet, selection.range());
@@ -113,7 +136,7 @@ impl Panel {
             self.pending = None;
         }
         egui::CollapsingHeader::new(TITLE.get(lang))
-            .id_salt("transform_range")
+            .id_salt(("transform_range",self.local))
             .show(ui, |ui| {
                 let range = source.range;
                 if range.rows() < 2 {
@@ -122,6 +145,12 @@ impl Panel {
                         "Select headers and data rows.",
                     ));
                     return;
+                }
+                if self.local {
+                    if let Some(sheet) = session.model().book.sheet(source.sheet) {
+                        ui.strong(format!("{}!{range}", sheet.name));
+                    }
+                    ui.label(lang.pick("Предлагаю убрать одинаковые строки. Проверьте столбцы и заголовки. На новый лист попадут только значения.","Try removing duplicate rows. Check columns and headers. The new sheet will contain values only."));
                 }
                 let count = range.rows() - 1;
                 ui.label(tr!(
@@ -135,6 +164,7 @@ impl Panel {
                 };
                 let query = Query {
                     document: session.id(),
+                    local: self.local,
                     revision: session.revision(),
                     source,
                     name: self.form.name.trim().to_owned(),
@@ -160,6 +190,12 @@ impl Panel {
                         ui.label(message.as_str());
                     }
                     Ok(result) => {
+                        if self.local {
+                            ui.strong(format!("{range} → {}", ready.query.name));
+                            if ready.query.plan.distinct && result.rows < result.matched {
+                                ui.label(lang.pick("Часть строк совпала по выбранным столбцам.","Some rows matched on the selected columns."));
+                            }
+                        }
                         preview(ui, lang, result);
                         let button =
                             lang.pick("Создать лист со значениями", "Create values-only sheet");

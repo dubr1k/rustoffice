@@ -4,7 +4,7 @@ use ro_i18n::{Language, Phrase};
 use ro_pdf::OcrWord;
 
 /// Замечания к замене слова.
-pub(super) fn find(before: &OcrWord, after: &str, language: Language) -> Vec<String> {
+pub fn find(before: &OcrWord, after: &str, language: Language) -> Vec<String> {
     const SURE: Phrase = Phrase::new(
         "слово было распознано уверенно",
         "the word was recognized with confidence",

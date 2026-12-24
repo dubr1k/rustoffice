@@ -81,7 +81,7 @@ fn needs_text(request: &Request) -> bool {
         | Request::PreviewRange(_)
         | Request::ApplyRange(..)
         | Request::Agent(crate::agents::Verdict::Accept)
-        | Request::Assistant(Step::Accept) => true,
+        | Request::Assistant(Step::Accept | Step::ConfirmWord(..)) => true,
         _ => false,
     }
 }

@@ -91,6 +91,29 @@ impl App {
                 self.wants_focus = true;
             }
             Step::Check => self.check(),
+            Step::ConfirmWord(target, place, text) => {
+                let language = self.window.language;
+                let Some(tab) = self
+                    .window
+                    .active_mut()
+                    .filter(|tab| tab.target() == target && tab.document.read_only().is_none())
+                else {
+                    self.complain(language.pick(
+                        "PDF изменился. Проверьте слово ещё раз.",
+                        "PDF changed. Review the word again.",
+                    ));
+                    return;
+                };
+                let result = tab.document.act_as(Author::Assistant, |doc| {
+                    ro_shell::actions::run_grouped(
+                        doc,
+                        &ro_shell::Action::OcrWord(place, text),
+                        language,
+                        None,
+                    )
+                });
+                self.answer_edit(result);
+            }
             Step::Accept => self.accept(ctx),
         }
     }

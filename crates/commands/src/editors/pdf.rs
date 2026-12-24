@@ -16,6 +16,7 @@ use serde_json::{Map, json};
 mod bookmarks;
 mod content;
 mod doubts;
+pub use doubts::find as ocr_doubts;
 mod forms;
 mod marks;
 mod pages;

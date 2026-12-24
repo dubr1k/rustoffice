@@ -720,6 +720,7 @@ impl App {
             Report::Fields(target, result) => self.fields_ready(&target, result),
             Report::Sought(target, goal, result) => self.goal_found(ctx, &target, goal, result),
             Report::SheetEdit(target, result) => self.sheet_edited(&target, result),
+            Report::RangeReady(ready) if ready.is_local() => self.assistant.ranges.receive(*ready),
             Report::RangeReady(ready) => self.inspector.range_ready(*ready),
             Report::Ran(done) => self.macro_done(ctx, *done),
             Report::Recorded(tab, written) => self.macro_recorded(ctx, tab, written.as_deref()),
@@ -780,6 +781,7 @@ impl App {
                 self.writing.clear();
                 self.macro_lost(title);
                 self.inspector.range_job_failed(title);
+                self.assistant.ranges.job_failed(title);
                 self.save_again.clear();
                 self.assistant.recover(language);
                 self.keep_open();

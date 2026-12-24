@@ -6,6 +6,7 @@
 
 mod compose;
 mod connect;
+mod local;
 mod review;
 mod work;
 
@@ -46,6 +47,7 @@ pub enum Step {
     Repair,
     Stop,
     Accept,
+    ConfirmWord(ro_shell::Target, [usize; 3], String),
     Refuse,
     /// Проверить предложение после изменения документа или выбора правок.
     Check,
@@ -100,11 +102,15 @@ pub struct Assistant {
     is_indexing: bool,
     form: connect::Form,
     next: u64,
+    pub(crate) ranges: crate::inspector::cells::transform::Panel,
+    words: local::Review,
 }
 
 impl Assistant {
     /// Останавливает запрос закрытой вкладки и забывает разговор.
     pub fn forget(&mut self, id: TabId) {
+        self.words = local::Review::default();
+        self.ranges = Default::default();
         if let Some(talk) = self.talks.remove(&id) {
             talk.stop();
         }
@@ -140,6 +146,41 @@ impl Assistant {
             .show(ui, |ui| {
                 ui.add_space(8.0);
                 let title = RichText::new(language.pick("Помощник", "Assistant")).strong();
+                if tab.document.read_only().is_none() {
+                    match &tab.document {
+                        OpenDocument::Sheets(opened) => {
+                            ui.strong(language.pick(
+                                "Локально · выделенный диапазон",
+                                "On device · selected range",
+                            ));
+                            self.ranges
+                                .show_local(ui, language, &opened.session, output);
+                            ui.separator();
+                        }
+                        OpenDocument::Pdf(opened) => {
+                            let page = view
+                                .and_then(View::pdf)
+                                .map_or(opened.session.selection().page, |v| {
+                                    v.current_page().saturating_sub(1)
+                                });
+                            ui.collapsing(
+                                language.pick("Локально · сверить OCR", "On device · review OCR"),
+                                |ui| {
+                                    self.words.show(
+                                        ui,
+                                        language,
+                                        tab.target(),
+                                        &opened.session,
+                                        page,
+                                        output,
+                                    );
+                                },
+                            );
+                            ui.separator();
+                        }
+                        _ => {}
+                    }
+                }
                 if self.form.is_needed(connection) {
                     ui.label(title);
                     self.form.show(ui, kit, connection, output);

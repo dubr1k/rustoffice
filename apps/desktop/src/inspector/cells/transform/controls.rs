@@ -131,6 +131,11 @@ fn list(text: &str, width: u32) -> Option<Vec<u32>> {
 }
 
 impl Form {
+    pub(super) fn suggest(&mut self, language: Language) {
+        self.name = language.pick("Без повторов", "Distinct").to_owned();
+        self.options.distinct = true;
+    }
+
     fn prepare(&mut self, ui: &mut Ui, l: Language, mut width: u32) -> u32 {
         let mut enabled = self.options.split.is_some();
         if ui
