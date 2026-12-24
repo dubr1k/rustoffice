@@ -34,6 +34,8 @@ pub(crate) struct ImageKey {
     /// Номер вставленного файла. `None` — открытый.
     import: Option<usize>,
     sheet: Sheet,
+    /// Отдельный ключ защищает полноразмерный растр от замены миниатюрой.
+    thumbnail: bool,
 }
 
 impl ImageKey {
@@ -103,6 +105,7 @@ pub(crate) struct Raster {
     /// Увеличенная видимая часть одной страницы.
     detail: Option<Picture>,
     failed: HashMap<ImageKey, RenderError>,
+    thumbnails: Vec<Job>,
 }
 
 impl Raster {
@@ -119,6 +122,7 @@ impl Raster {
         shared.lock().is_closed = started.is_err();
         Self {
             shared,
+            thumbnails: Vec::new(),
             done,
             epoch: 0,
             frame: 0,
@@ -158,6 +162,7 @@ impl Raster {
         Some(ImageKey {
             import,
             sheet: Sheet { index, turns },
+            thumbnail: false,
         })
     }
 
@@ -168,6 +173,10 @@ impl Raster {
                 continue;
             }
             let page = done.job.page;
+            if page.thumbnail {
+                // Боковая панель уже нарисована в этом кадре.
+                ctx.request_repaint();
+            }
             match done.image {
                 Ok(image) => {
                     let name = format!("pdf page {page:?}");
@@ -205,6 +214,34 @@ impl Raster {
         Some(picture)
     }
 
+    /// Панель записывает только видимые строки. Основное окно подаёт
+    /// обе очереди вместе, сначала страницы для чтения.
+    pub fn thumbnail(&mut self, page: &Page) -> Result<Option<egui::TextureId>, RenderError> {
+        let Some(key) = self.key(page) else {
+            return Ok(None);
+        };
+        let small = ImageKey {
+            thumbnail: true,
+            ..key
+        };
+        if let Some(error) = self.failure(small) {
+            return Err(error);
+        }
+        // Фиксированный размер не запускает отрисовку при каждом движении границы.
+        let scale = Self::page_scale(page.width, page.height, 4., 512.);
+        self.thumbnails.push(Job {
+            page: small,
+            scale,
+            region: None,
+        });
+        let chosen = if self.pages.contains_key(&small) {
+            small
+        } else {
+            key
+        };
+        Ok(self.page(chosen).map(|p| p.texture.id()))
+    }
+
     pub fn detail(&self, page: ImageKey) -> Option<&Picture> {
         self.detail.as_ref().filter(|found| found.job.page == page)
     }
@@ -214,7 +251,8 @@ impl Raster {
     }
 
     /// Оставляет в очереди только то, чего ещё нет.
-    pub fn request(&mut self, wanted: Vec<Job>) {
+    pub fn request(&mut self, mut wanted: Vec<Job>) {
+        wanted.append(&mut self.thumbnails);
         // После отдаления старая увеличенная область не должна перекрывать
         // страницу, в том числе если поток только что закончил её рисовать.
         if self

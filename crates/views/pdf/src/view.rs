@@ -1,3 +1,5 @@
+mod thumbnail;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{
