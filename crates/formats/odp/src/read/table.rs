@@ -327,9 +327,9 @@ fn cover(table: &mut Table) {
                 .iter_mut()
                 .zip(&mut taken[row..bottom])
             {
-                for at in column..right {
-                    taken[at] = true;
-                    line.cells[at].is_covered = true;
+                taken[column..right].fill(true);
+                for cell in &mut line.cells[column..right] {
+                    cell.is_covered = true;
                 }
             }
             for (down, line) in table.rows[row..bottom].iter_mut().enumerate() {

@@ -76,13 +76,15 @@ impl Page<'_, '_> {
                         edge.clone_from(line);
                     }
                 };
-                for at in column..right {
-                    set(&mut level[row][at], &top);
-                    set(&mut level[bottom][at], &below);
+                for (y, line) in [(row, &top), (bottom, &below)] {
+                    for edge in &mut level[y][column..right] {
+                        set(edge, line);
+                    }
                 }
-                for at in row..bottom {
-                    set(&mut upright[column][at], &left);
-                    set(&mut upright[right][at], &end);
+                for (x, line) in [(column, &left), (right, &end)] {
+                    for edge in &mut upright[x][row..bottom] {
+                        set(edge, line);
+                    }
                 }
                 let figure = Figure {
                     geometry: Geometry::default(),
