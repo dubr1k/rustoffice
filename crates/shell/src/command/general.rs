@@ -98,10 +98,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     entry(
         Command::Versions,
-        p("Версии и сравнение…", "Versions and comparison…"),
+        p("История версий…", "Version history…"),
         p(
-            "история вернуть восстановить прежний отличия сравнить файл",
-            "history restore previous differences compare file",
+            "версии и сравнение вернуть восстановить прежний отличия сравнить файл",
+            "versions and comparison restore previous differences compare file",
         ),
         None,
     ),

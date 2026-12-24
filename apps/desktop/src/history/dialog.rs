@@ -7,7 +7,7 @@ use egui::{
 use ro_i18n::{Language, tr};
 use ro_view_kit::Kit;
 
-use super::{Choice, History, Wish, journal, time};
+use super::{Choice, Confirmation, History, Wish, journal, time};
 
 const WIDTH: f32 = 860.0;
 const LIST: f32 = 250.0;
@@ -20,6 +20,9 @@ impl History {
     pub(super) fn show(&mut self, ctx: &Context, kit: &Kit, is_recording: bool) -> Option<Wish> {
         let language = kit.language;
         let mut wish = None;
+        if let Some(action) = self.confirm {
+            return self.confirmation(ctx, language, action);
+        }
         let screen = ctx.content_rect();
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(18.0);
         let modal = Modal::new(Id::unique("versions")).frame(frame);
@@ -75,10 +78,14 @@ impl History {
             });
             let saved = versions.iter().map(|version| {
                 let time = time(version);
-                let text = match &version.name {
+                let mut text = match &version.name {
                     Some(name) if !name.is_empty() => format!("{name}\n{time}"),
                     _ => time,
                 };
+                if self.saved.as_ref() == Some(&version.revision) {
+                    let current = language.pick("Текущая версия", "Current version");
+                    text = format!("{current} · {text}");
+                }
                 (Choice::Version(version.clone()), text)
             });
             let journal = language.pick("Правки с открытия", "Edits since opening");
@@ -112,13 +119,19 @@ impl History {
         let Some(chosen) = &self.chosen else {
             return;
         };
-        if matches!(chosen, Choice::Version(_)) {
+        if let Choice::Version(version) = chosen {
             ui.horizontal_wrapped(|ui| {
                 let current = language.pick("С открытым документом", "With the open document");
                 let previous = language.pick("С предыдущей версией", "With the previous version");
                 let mut is_changed = false;
                 for (is_step, name) in [(false, current), (true, previous)] {
-                    let picked = ui.selectable_value(&mut self.is_step, is_step, name);
+                    let available =
+                        !is_step || self.versions.as_ref().and_then(|v| v.last()) != Some(version);
+                    let picked = ui
+                        .add_enabled_ui(available, |ui| {
+                            ui.selectable_value(&mut self.is_step, is_step, name)
+                        })
+                        .inner;
                     is_changed |= picked.changed();
                 }
                 if is_changed {
@@ -166,6 +179,12 @@ impl History {
         let area = ScrollArea::vertical().id_salt(("differences", self.number));
         let area = area.max_height(height - 32.0).auto_shrink([false, false]);
         area.show(ui, |ui| {
+            let count = found.len();
+            ui.strong(tr!(
+                language,
+                "Изменений в тексте и формулах — {count}",
+                "Text and formula changes — {count}"
+            ));
             for one in found.iter().take(MAX_SHOWN) {
                 ui.weak(&one.at);
                 let text = |text: &Option<String>| text.clone().unwrap_or_default();
@@ -189,17 +208,25 @@ impl History {
         wish: &mut Option<Wish>,
     ) {
         let mut is_on = is_recording;
-        let title = language.pick("Хранить версии при сохранении", "Keep versions when saving");
-        if ui.checkbox(&mut is_on, title).changed() {
+        let title = language.pick("Автоматически при сохранении", "Keep versions on save");
+        if ui
+            .checkbox(&mut is_on, title)
+            .on_hover_text(language.pick(
+                "Настройка для всех документов на этом компьютере.",
+                "Applies to all documents on this computer.",
+            ))
+            .changed()
+        {
             *wish = Some(Wish::Record(is_on));
         }
         if self.path.is_none() {
             return;
         }
-        let hint = language.pick("Название версии", "Version name");
+        let hint = language.pick("Например, «До правок»", "e.g. Before edits");
         let field = ro_view_kit::singleline(&mut self.name).desired_width(180.0);
-        ui.add(field.hint_text(hint)).accessible_name(hint);
-        let button = Button::new(language.pick("Отметить версию", "Mark a version"));
+        ui.add(field.hint_text(hint))
+            .accessible_name(language.pick("Название версии", "Version name"));
+        let button = Button::new(language.pick("Сохранить версию", "Save version"));
         let is_named = !self.name.trim().is_empty();
         if ui.add_enabled(is_named, button).clicked() {
             *wish = Some(Wish::Keep);
@@ -207,49 +234,104 @@ impl History {
     }
 
     fn buttons(&mut self, ui: &mut Ui, language: Language, wish: &mut Option<Wish>) {
-        if self.is_forgetting {
-            ui.label(language.pick(
-                "Чью историю удалить? Вернуть версии будет нельзя.",
-                "Whose history to delete? The versions cannot be restored.",
-            ));
-            let this = language.pick("Этого документа", "This document");
-            let this = Button::new(this);
-            if ui.add_enabled(self.path.is_some(), this).clicked() {
-                *wish = Some(Wish::Forget);
-            }
-            let all = language.pick("Всех документов", "All documents");
-            if ui.button(all).clicked() {
-                *wish = Some(Wish::ForgetAll);
-            }
-            if ui.button(language.pick("Отмена", "Cancel")).clicked() {
-                self.is_forgetting = false;
-            }
-            return;
-        }
         let is_version = matches!(self.chosen, Some(Choice::Version(_)));
-        let restore = Button::new(language.pick("Вернуть версию", "Restore version"));
-        if ui
-            .add_enabled(is_version && !self.is_read_only, restore)
-            .clicked()
-        {
-            *wish = Some(Wish::Return);
-        }
         let copy = Button::new(language.pick("Открыть копию", "Open a copy"));
         if ui.add_enabled(is_version, copy).clicked() {
             *wish = Some(Wish::OpenCopy);
         }
-        let remove = Button::new(language.pick("Удалить версию", "Delete version"));
-        if ui.add_enabled(is_version, remove).clicked() {
-            *wish = Some(Wish::Remove);
-        }
+        let restore = Button::new(language.pick("Восстановить…", "Restore…"));
         if ui
-            .button(language.pick("Удалить историю…", "Delete history…"))
+            .add_enabled(is_version && !self.is_read_only, restore)
             .clicked()
         {
-            self.is_forgetting = true;
+            self.confirm = Some(Confirmation::Restore);
         }
+        ui.menu_button(language.pick("Удалить", "Delete"), |ui| {
+            for (enabled, action, label) in [
+                (
+                    is_version,
+                    Confirmation::Remove,
+                    language.pick("Эту версию…", "This version…"),
+                ),
+                (
+                    self.path.is_some(),
+                    Confirmation::Forget,
+                    language.pick("Историю документа…", "Document history…"),
+                ),
+                (
+                    true,
+                    Confirmation::ForgetAll,
+                    language.pick("Историю всех документов…", "All document histories…"),
+                ),
+            ] {
+                if ui.add_enabled(enabled, Button::new(label)).clicked() {
+                    self.confirm = Some(action);
+                    ui.close();
+                }
+            }
+        });
         if ui.button(language.pick("Закрыть", "Close")).clicked() {
             *wish = Some(Wish::Close);
         }
+    }
+
+    fn confirmation(&mut self, ctx: &Context, l: Language, action: Confirmation) -> Option<Wish> {
+        let (question, accept, wish) = match action {
+            Confirmation::Restore => (
+                l.pick("Восстановить версию?", "Restore this version?"),
+                l.pick("Восстановить", "Restore"),
+                Wish::Return,
+            ),
+            Confirmation::Remove => (
+                l.pick("Удалить эту версию?", "Delete this version?"),
+                l.pick("Удалить версию", "Delete version"),
+                Wish::Remove,
+            ),
+            Confirmation::Forget => (
+                l.pick(
+                    "Удалить историю документа?",
+                    "Delete this document’s history?",
+                ),
+                l.pick("Удалить историю", "Delete history"),
+                Wish::Forget,
+            ),
+            Confirmation::ForgetAll => (
+                l.pick(
+                    "Удалить историю всех документов?",
+                    "Delete history for all documents?",
+                ),
+                l.pick("Удалить всю историю", "Delete all history"),
+                Wish::ForgetAll,
+            ),
+        };
+        let mut accepted = false;
+        let mut cancel = false;
+        let shown = Modal::new(Id::unique("confirm-version")).show(ctx, |ui| {
+            ui.set_width(400_f32.min(ctx.content_rect().width() - 48.));
+            ui.heading(question);
+            if !matches!(action, Confirmation::ForgetAll) {
+                ui.add(Label::new(&self.title).truncate());
+            }
+            if matches!(action, Confirmation::Restore | Confirmation::Remove)
+                && let Some(Choice::Version(version)) = &self.chosen {
+                if let Some(name) = &version.name { ui.add(Label::new(name).wrap()); }
+                ui.weak(time(version));
+            }
+            ui.add_space(6.);
+            ui.label(if matches!(action, Confirmation::Restore) {
+                l.pick("Текущий вариант останется в истории. Выбранная версия откроется в этой вкладке. Файл изменится, когда вы его сохраните.", "Your current work will stay in history. The selected version will open in this tab. The file changes only when you save.")
+            } else {
+                l.pick("Удаление нельзя отменить. Сами файлы останутся на диске.", "This cannot be undone. Your files will stay on disk.")
+            });
+            ui.add_space(8.);
+            ui.horizontal_wrapped(|ui| {
+                cancel = ui.button(l.pick("Отмена", "Cancel")).clicked();
+                accepted = ui.button(accept).clicked();
+            });
+        });
+        if accepted || cancel || shown.should_close() {
+            self.confirm = None;
+        }
+        accepted.then_some(wish)
     }
 }

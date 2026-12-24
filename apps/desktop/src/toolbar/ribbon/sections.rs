@@ -48,7 +48,7 @@ impl Tools<'_> {
                         ui,
                         Icon::Layers,
                         Versions,
-                        "Журнал версий",
+                        "История версий",
                         "Version History",
                     );
                     self.tile(ui, Icon::Close, Close, "Закрыть", "Close");
@@ -399,7 +399,7 @@ impl Tools<'_> {
                             ui,
                             Icon::Layers,
                             Versions,
-                            "Журнал версий",
+                            "История версий",
                             "Version History",
                         );
                         self.tile(ui, Icon::Send, Coedit, "Совместная работа", "Collaboration");

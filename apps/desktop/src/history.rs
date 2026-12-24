@@ -55,8 +55,17 @@ pub struct History {
     found: Option<Result<Vec<Difference>, String>>,
     /// Название новой версии.
     name: String,
-    /// Пользователь подтверждает удаление всей истории.
-    is_forgetting: bool,
+    confirm: Option<Confirmation>,
+    /// Содержимое открытого документа совпадает с этой записью на диске.
+    saved: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Confirmation {
+    Restore,
+    Remove,
+    Forget,
+    ForgetAll,
 }
 
 /// Итог фоновой работы окна.
@@ -136,7 +145,12 @@ impl App {
             number: 0,
             found: None,
             name: String::new(),
-            is_forgetting: false,
+            confirm: None,
+            saved: tab
+                .source
+                .as_ref()
+                .filter(|_| !tab.document.is_dirty())
+                .map(|s| s.revision.to_string()),
         });
         match (path, self.versions.clone()) {
             (Some(path), Some(versions)) => self.jobs.start(READ, None, move || {
@@ -155,9 +169,13 @@ impl App {
         match outcome {
             Outcome::Listed(tab, versions) => {
                 if let Some(history) = history.filter(|history| history.tab == tab) {
-                    // Самая новая версия обычно совпадает с файлом, поэтому
-                    // сразу полезнее отличия от предыдущей.
-                    let first = versions.first().cloned();
+                    // Сравниваем с ближайшим отличным снимком. При несохранённых
+                    // правках начинаем с последней записи, даже если она одна.
+                    let first = versions
+                        .iter()
+                        .find(|v| Some(&v.revision) != history.saved.as_ref())
+                        .or(versions.first())
+                        .cloned();
                     history.versions = Some(versions);
                     history.chosen = Some(first.map_or(Choice::Journal, Choice::Version));
                     self.compare_versions();
@@ -171,9 +189,15 @@ impl App {
                     if let Some(Choice::Version(chosen)) = &history.chosen
                         && !versions.contains(chosen)
                     {
-                        history.chosen = versions.first().cloned().map(Choice::Version);
+                        history.chosen = Some(
+                            versions
+                                .first()
+                                .cloned()
+                                .map_or(Choice::Journal, Choice::Version),
+                        );
                     }
                     history.versions = Some(versions);
+                    history.confirm = None;
                     self.compare_versions();
                 }
                 Err(reason) => self.complain(&reason),
@@ -240,6 +264,11 @@ impl App {
         let Some(history) = &mut self.history else {
             return;
         };
+        if let Some(Choice::Version(version)) = &history.chosen
+            && history.versions.as_ref().and_then(|v| v.last()) == Some(version)
+        {
+            history.is_step = false;
+        }
         history.found = None;
         history.number += 1;
         let number = history.number;
@@ -305,11 +334,9 @@ impl App {
                 }
             }
             Wish::Forget => {
-                history.is_forgetting = false;
                 self.change_history(Versions::forget);
             }
             Wish::ForgetAll => {
-                history.is_forgetting = false;
                 self.change_history(|versions, _| versions.forget_all());
             }
             Wish::Record(is_on) => self.shared.settings.keeps_versions = is_on,
@@ -374,10 +401,13 @@ impl App {
         };
         let (target, current) = (tab.target(), tab.document.clone());
         self.jobs.start(READ, None, move || {
-            // Сначала сохраняется то, что версия заменит. Название, которое
-            // пользователь уже дал этому состоянию, остаётся.
-            let kept = keep(&versions, &path, &current, None, language);
-            let document = kept.and_then(|()| open_version(&versions, &path, &version, &options));
+            // Читаем выбранную версию до пополнения истории: при достижении
+            // лимита новая запись может вытеснить самую старую.
+            let document =
+                open_version(&versions, &path, &version, &options).and_then(|document| {
+                    keep(&versions, &path, &current, None, language)?;
+                    Ok(document)
+                });
             Report::History(Outcome::Returned(target, document.map(Box::new)))
         });
     }
