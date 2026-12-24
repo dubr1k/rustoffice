@@ -32,19 +32,31 @@ impl App {
                 .fill(fill)
                 .inner_margin(Margin::symmetric(8, 3))
         };
-        Side::top("tabs").frame(strip(colors.bar)).show(ui, |ui| {
-            Region::TABS.mark(ui, language);
-            bar::show(
-                ui,
-                &self.shared.kit,
-                &self.window,
-                &self.neighbours,
-                &self.shared.library,
-                &self.shared.templates,
-                output,
-            );
-        });
         let active = self.window.active_id();
+        if active.is_none() {
+            self.window.panels.focus = false;
+        }
+        let focused = self.window.panels.focus;
+        let escape = focused
+            && !self.is_asking()
+            && self.palette.is_none()
+            && self.finder.is_none()
+            && self.proofer.is_none()
+            && !egui::Popup::is_any_open(ui.ctx());
+        if !focused {
+            Side::top("tabs").frame(strip(colors.bar)).show(ui, |ui| {
+                Region::TABS.mark(ui, language);
+                bar::show(
+                    ui,
+                    &self.shared.kit,
+                    &self.window,
+                    &self.neighbours,
+                    &self.shared.library,
+                    &self.shared.templates,
+                    output,
+                );
+            });
+        }
         if let Some(id) = active {
             self.view(id);
             #[cfg(target_os = "macos")]
@@ -52,44 +64,54 @@ impl App {
             #[cfg(not(target_os = "macos"))]
             let system_bar = false;
             let mut view = self.views.get_mut(&id);
-            if let Some(crate::views::View::Writer(writer)) = view.as_deref_mut() {
-                writer.formatting_marks = self.window.formatting_marks;
+            match view.as_deref_mut() {
+                Some(View::Writer(writer)) => {
+                    writer.focus_mode = focused;
+                    writer.formatting_marks = !focused && self.window.formatting_marks;
+                }
+                Some(View::Sheets(sheets)) => sheets.focus_mode = focused,
+                Some(View::Slides(slides)) => slides.focus_mode = focused,
+                _ => {}
             }
-            Side::top("tools")
-                .frame(strip(colors.panel))
-                .show(ui, |ui| {
-                    Region::TOOLS.mark(ui, language);
-                    toolbar::show(
-                        ui,
-                        &mut self.shared.kit,
-                        &self.window,
-                        view,
-                        system_bar,
-                        output,
-                    );
-                });
+            if !focused {
+                Side::top("tools")
+                    .frame(strip(colors.panel))
+                    .show(ui, |ui| {
+                        Region::TOOLS.mark(ui, language);
+                        toolbar::show(
+                            ui,
+                            &mut self.shared.kit,
+                            &self.window,
+                            view,
+                            system_bar,
+                            output,
+                        );
+                    });
+            }
         }
         self.events_bar(ui, output);
         self.find_bar(ui, output);
         self.proof_bar(ui, output);
-        Side::bottom("status")
-            .frame(strip(colors.bar))
-            .show(ui, |ui| {
-                Region::STATUS.mark(ui, language);
-                let view = active.and_then(|id| self.views.get(&id));
-                let tab = self.window.active();
-                let signs = active.map(|id| status::Signs {
-                    sharing: status::Sharing {
-                        is_open: self.agents.is_open(id),
-                        has_offer: self.agents.offer(id).is_some(),
-                        is_panel_shown: self.window.panels.shows(Panel::Assistant),
-                    },
-                    is_recording: self.macros.is_recording(id),
-                    coediting: self.coediting.sign(id, language),
+        if !focused {
+            Side::bottom("status")
+                .frame(strip(colors.bar))
+                .show(ui, |ui| {
+                    Region::STATUS.mark(ui, language);
+                    let view = active.and_then(|id| self.views.get(&id));
+                    let tab = self.window.active();
+                    let signs = active.map(|id| status::Signs {
+                        sharing: status::Sharing {
+                            is_open: self.agents.is_open(id),
+                            has_offer: self.agents.offer(id).is_some(),
+                            is_panel_shown: self.window.panels.shows(Panel::Assistant),
+                        },
+                        is_recording: self.macros.is_recording(id),
+                        coediting: self.coediting.sign(id, language),
+                    });
+                    let signs = signs.unwrap_or_default();
+                    status::show(ui, &self.shared.kit, tab, view, &self.jobs, signs, output);
                 });
-                let signs = signs.unwrap_or_default();
-                status::show(ui, &self.shared.kit, tab, view, &self.jobs, signs, output);
-            });
+        }
         if let Some(notice) = self
             .notice
             .clone()
@@ -120,6 +142,7 @@ impl App {
                 let guides = self
                     .window
                     .active()
+                    .filter(|_| !focused)
                     .and_then(|tab| status::measure::show(ui, tab, language));
                 self.draw_document(ui, output);
                 if let Some((points, bounds)) = guides {
@@ -146,6 +169,28 @@ impl App {
                 });
             }
         });
+        if escape {
+            let ctx = ui.ctx();
+            let top = ctx.content_rect();
+            let near = ctx
+                .pointer_hover_pos()
+                .is_some_and(|p| p.y < top.top() + 50. && p.x > top.right() - 260.);
+            let mut leave =
+                ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+            if near {
+                egui::Area::new(Id::unique("leave focus"))
+                    .anchor(egui::Align2::RIGHT_TOP, [-8., 8.])
+                    .order(egui::Order::Foreground)
+                    .show(ctx, |ui| {
+                        let name =
+                            language.pick("Выйти из фокусировки · Esc", "Leave focus mode · Esc");
+                        leave |= ui.button(name).clicked();
+                    });
+            }
+            if leave {
+                output.push(ro_shell::Command::Focus.into());
+            }
+        }
         self.overlays(ui, output);
     }
 

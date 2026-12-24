@@ -840,3 +840,26 @@ fn button_text_stays_centered_without_moving_document_text() {
         }
     }
 }
+
+#[test]
+fn focus_hides_editor_chrome_and_restores_inspector_choice() {
+    let mut desk = open_report("focus-all");
+    for name in FILES {
+        act(&mut desk, Role::Tab, name, Action::Click);
+        desk.choose("Скрыть инспектор");
+        assert!(!desk.app.window().panels.inspector);
+        desk.choose("Режим фокусировки");
+        desk.send(vec![]);
+        assert!(desk.app.window().panels.focus);
+        assert!(
+            !tree(&desk)
+                .nodes
+                .iter()
+                .any(|(_, n)| n.role() == Role::Tab && n.label() == Some(name))
+        );
+        desk.press(Key::Escape, Modifiers::NONE);
+        assert!(!desk.app.window().panels.focus, "{name}");
+        desk.choose("Показать инспектор");
+        assert!(desk.app.window().panels.inspector);
+    }
+}

@@ -18,6 +18,7 @@ use crate::paper::GAP;
 pub struct WriterView {
     /// Экранные знаки без изменения содержимого и вёрстки.
     pub formatting_marks: bool,
+    pub focus_mode: bool,
     pub(crate) layout: Layout,
     pub(crate) pictures: Pictures,
     stamp: Option<Stamp>,
@@ -130,6 +131,7 @@ impl WriterView {
                 Sense::click_and_drag(),
             );
             let on_ruler = editable
+                && !self.focus_mode
                 && ro_view_kit::ruler_drag(ui).is_some_and(|(from, _, _)| {
                     from.y < ui.clip_rect().top() + crate::paper::RULER_HEIGHT
                 });
@@ -161,7 +163,7 @@ impl WriterView {
             let written = self.shape_field(ui, kit, session, scale, &response);
             self.refuse(written);
             self.reveal(ui, session, &response, origin, canvas);
-            if editable && !self.layout.pages.is_empty() {
+            if editable && !self.focus_mode && !self.layout.pages.is_empty() {
                 let page = self
                     .layout
                     .page_at(viewport.top() + crate::paper::RULER_HEIGHT);

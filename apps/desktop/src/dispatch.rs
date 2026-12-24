@@ -283,7 +283,12 @@ impl App {
             Command::ShareWithAgents => self.share_with_agents(ctx),
             Command::RecordMacro => self.record_macro(ctx),
             Command::Focus => {
-                self.window.panels.focus ^= true;
+                self.window.panels.focus =
+                    self.window.active_id().is_some() && !self.window.panels.focus;
+                if self.window.panels.focus {
+                    self.finder = None;
+                    self.proofer = None;
+                }
                 self.wants_focus = true;
             }
             Command::Interface(mode) => {

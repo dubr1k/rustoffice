@@ -23,6 +23,7 @@ pub(crate) const BAR: f32 = 12.0;
 /// Вид одной книги: прокрутка листов и правка ячейки.
 #[derive(Default)]
 pub struct SheetsView {
+    pub focus_mode: bool,
     pub(crate) columns: Lane,
     pub(crate) rows: Lane,
     pub(crate) edit: Option<Edit>,
@@ -193,26 +194,42 @@ impl SheetsView {
         self.follow_sheet(session.selection());
         let whole = ui.max_rect();
         ui.painter().rect_filled(whole, 0.0, kit.colors.bar);
-        let bar = Rect::from_min_size(whole.min, vec2(whole.width(), 34.0));
-        let tabs = Rect::from_min_max(pos2(whole.left(), whole.bottom() - 30.0), whole.max);
+        // Начатый ввод должен оставаться доступен до подтверждения или отмены.
+        let show_bar = !self.focus_mode || self.edit.is_some() || self.address.is_some();
+        let show_tabs = !self.focus_mode || self.tab_input.is_some();
+        let bar = Rect::from_min_size(
+            whole.min,
+            vec2(whole.width(), if show_bar { 34.0 } else { 0.0 }),
+        );
+        let tabs = Rect::from_min_max(
+            pos2(
+                whole.left(),
+                whole.bottom() - if show_tabs { 30.0 } else { 0.0 },
+            ),
+            whole.max,
+        );
         let grid = Rect::from_min_max(bar.left_bottom(), tabs.right_top());
         let part = |ui: &mut Ui, rect: Rect| {
             let layout = Layout::left_to_right(Align::Center);
             ui.new_child(UiBuilder::new().max_rect(rect).layout(layout))
         };
         let id = ui.scope_id().with("cells");
-        let mut top = part(ui, bar);
-        keep(
-            &mut error,
-            self.formula_bar(&mut top, kit, session, id, editable),
-            language,
-        );
-        let mut bottom = part(ui, tabs);
-        keep(
-            &mut error,
-            self.sheet_tabs(&mut bottom, kit, session, id, editable),
-            language,
-        );
+        if show_bar {
+            let mut top = part(ui, bar);
+            keep(
+                &mut error,
+                self.formula_bar(&mut top, kit, session, id, editable),
+                language,
+            );
+        }
+        if show_tabs {
+            let mut bottom = part(ui, tabs);
+            keep(
+                &mut error,
+                self.sheet_tabs(&mut bottom, kit, session, id, editable),
+                language,
+            );
+        }
         // Лист мог смениться щелчком по вкладке в этом же кадре.
         self.follow_sheet(session.selection());
         self.greet_figure(session);

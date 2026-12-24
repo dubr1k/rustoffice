@@ -32,6 +32,7 @@ pub struct Controls {
     // Делегат живёт дольше кнопок и меню, поскольку AppKit хранит слабые ссылки.
     menus: Menus,
     bar: Retained<NSToolbar>,
+    before_focus: Option<bool>,
     target: Retained<Delegate>,
     commands: Receiver<Command>,
     language: Language,
@@ -61,6 +62,7 @@ pub fn attach(
     let mut controls = Controls {
         menus,
         bar,
+        before_focus: None,
         target,
         commands,
         language: state.language,
@@ -82,6 +84,15 @@ impl Controls {
 
     /// Проверка доступности общая с редактором, включая фокус полей ввода.
     pub fn sync(&mut self, state: &Window, enabled: impl Fn(&Command) -> bool) {
+        if state.panels.focus && state.active_id().is_some() {
+            self.before_focus
+                .get_or_insert_with(|| self.bar.isVisible());
+            if self.bar.isVisible() {
+                self.bar.setVisible(false);
+            }
+        } else if let Some(visible) = self.before_focus.take() {
+            self.bar.setVisible(visible);
+        }
         let relabel = self.language != state.language;
         if relabel {
             self.language = state.language;

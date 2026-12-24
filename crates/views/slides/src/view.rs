@@ -34,6 +34,7 @@ const TURN: f32 = 22.0;
 /// Вид одной презентации.
 #[derive(Default)]
 pub struct SlidesView {
+    pub focus_mode: bool,
     pub(crate) pictures: Pictures,
     pub(crate) vectors: Vectors,
     pub(crate) drag: Drag,
@@ -262,7 +263,7 @@ impl SlidesView {
         let is_shown = |notes: &str| editable || !notes.trim().is_empty();
         let notes = notes.filter(|(_, notes)| is_shown(notes));
         // В низком окне слайд важнее заметок.
-        let notes = notes.filter(|_| whole.height() > 3.0 * NOTES);
+        let notes = notes.filter(|_| !self.focus_mode && whole.height() > 3.0 * NOTES);
         let split = match notes {
             Some(_) => whole.bottom() - NOTES,
             None => whole.bottom(),

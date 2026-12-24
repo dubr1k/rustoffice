@@ -59,7 +59,13 @@ pub fn show(
             crate::brand::show(ui, false, kit.colors.is_dark);
         }
         let expanded = ui.available_width() >= 820.0;
-        let buttons = 3.0 * 32.0 + 146.0 + if expanded { 194.0 } else { 0.0 };
+        let buttons = if window.active_id().is_some() {
+            76.0
+        } else {
+            0.0
+        } + 3.0 * 32.0
+            + 146.0
+            + if expanded { 194.0 } else { 0.0 };
         let room = (ui.available_width() - buttons).max(48.0);
         // Следим только за сменой вкладки и ширины окна, чтобы не мешать ручной прокрутке.
         let key = ui.scope_id().with("visible_tab");
@@ -140,6 +146,21 @@ pub fn show(
             })
             .response
             .on_hover_text(language.pick("Выбор интерфейса", "Choose interface"));
+            if window.active_id().is_some() {
+                let shown = window.panels.shows(Panel::Inspector);
+                let name = if shown {
+                    language.pick("Скрыть инспектор", "Hide inspector")
+                } else {
+                    language.pick("Показать инспектор", "Show inspector")
+                };
+                if ro_view_kit::toggle_button(ui, Icon::Inspector, name, shown).clicked() {
+                    output.push(Command::Toggle(Panel::Inspector).into());
+                }
+                let title = hint(&Command::Focus, language, ui.ctx().os().is_mac());
+                if icon_button(ui, Icon::Frame, &title, true).clicked() {
+                    output.push(Command::Focus.into());
+                }
+            }
             let title = hint(&Command::Palette, language, ui.ctx().os().is_mac());
             let palette = if expanded {
                 ui.add(egui::Button::new(&title).min_size(vec2(0.0, 28.0)))

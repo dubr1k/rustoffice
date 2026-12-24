@@ -91,9 +91,9 @@ impl Panels {
         if self.focus {
             self.focus = false;
             *self.flag(panel) = true;
-            return;
+        } else {
+            *self.flag(panel) ^= true;
         }
-        *self.flag(panel) ^= true;
         // Справа помещается одна панель.
         match panel {
             Panel::Inspector if self.inspector => self.assistant = false,
