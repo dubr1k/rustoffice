@@ -14,6 +14,7 @@ pub(crate) struct Drawn {
     /// Место в исходнике, которое открыли щелчком.
     pub picked: Option<usize>,
     pub link: Option<String>,
+    pub cell: Option<crate::table::Cell>,
 }
 
 impl Editor {
@@ -28,6 +29,7 @@ impl Editor {
         (first, last): (usize, usize),
         at: Pos2,
         metrics: Metrics,
+        editable: bool,
     ) -> Drawn {
         let left = piece.inset * metrics.zoom;
         let space = vec2((metrics.width - left).max(40.0), f32::INFINITY);
@@ -39,7 +41,7 @@ impl Editor {
             kit,
             figures,
             zoom: metrics.zoom,
-            editable: false,
+            editable: editable && matches!(piece.block.kind, ro_markdown::BlockKind::Table(_)),
             pressed: Pressed::default(),
             links: Vec::new(),
         };
@@ -47,6 +49,14 @@ impl Editor {
         let link = tree.pressed.link.take();
         let height = child.min_rect().height() + 4.0 * metrics.zoom;
         let area = Rect::from_min_size(at, vec2(metrics.width, height));
+        if tree.editable {
+            return Drawn {
+                height,
+                picked: None,
+                link,
+                cell: tree.pressed.cell,
+            };
+        }
         let cover = ui.interact(area, ui.scope_id().with(("cover", first)), Sense::click());
         let hint = kit.language.pick(
             "Нажмите, чтобы править исходник",
@@ -73,6 +83,7 @@ impl Editor {
             height,
             picked,
             link,
+            cell: None,
         }
     }
 }

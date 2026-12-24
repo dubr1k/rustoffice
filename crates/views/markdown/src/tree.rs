@@ -20,6 +20,7 @@ const INDENT: f32 = 24.0;
 #[derive(Default)]
 pub(crate) struct Pressed {
     pub link: Option<String>,
+    pub cell: Option<crate::table::Cell>,
     /// Отметка задачи: диапазон в исходнике и новое состояние.
     pub task: Option<(std::ops::Range<usize>, bool)>,
     /// Место исходника, по которому щёлкнули с главной клавишей.
@@ -351,7 +352,7 @@ impl Tree<'_> {
         let total: f32 = widths.iter().sum();
         let mut y = ui.cursor().min.y;
         let x = ui.cursor().min.x;
-        for row in &block.children {
+        for (number, row) in block.children.iter().enumerate() {
             let is_header = row.kind == BlockKind::Row { header: true };
             let place = ui.painter().add(egui::Shape::Noop);
             let (mut left, mut bottom) = (x, y + size * 1.4 + 2.0 * pad.y);
@@ -379,10 +380,20 @@ impl Tree<'_> {
             }
             let line = Stroke::new(1.0, colors.border);
             let mut left = x;
-            for width in &widths {
+            for (index, width) in widths.iter().enumerate() {
                 let cell = Rect::from_min_max(pos2(left, y), pos2(left + width, bottom));
                 ui.painter()
                     .rect_stroke(cell, 0.0, line, StrokeKind::Middle);
+                if self.editable && ui.is_rect_visible(cell) {
+                    let picked = crate::table::Cell {
+                        start: block.range.start,
+                        row: number + 1,
+                        column: index + 1,
+                    };
+                    if picked.interact(ui, cell, self.kit) {
+                        self.pressed.cell = Some(picked);
+                    }
+                }
                 left += width;
             }
             y = bottom;

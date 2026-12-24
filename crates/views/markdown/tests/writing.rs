@@ -215,3 +215,18 @@ fn formula_is_drawn_and_unknown_notation_stays_text() {
     let (text, _) = find("$\\frac{7}{\\foo}$", &[]);
     assert!(text.contains("\\frac{7}{\\foo}"), "{text}");
 }
+
+#[test]
+fn table_cell_opens_in_preview_and_accepts_alignment() {
+    let source = "| А | Сумма |\n|---|---|\n| 3 | 4 |";
+    for mode in [Mode::Preview, Mode::Visual] {
+        let mut desk = Desk::new(&format!("Вводная\n\n{source}\n\nКонец"), mode);
+        let point = desk.stage.find("Сумма").unwrap().center();
+        desk.send(click(point.x, point.y));
+        let button = desk.stage.find("Справа").unwrap().center();
+        desk.send(click(button.x, button.y));
+        assert!(desk.source().contains("|---|---:|"));
+        assert!(desk.session.undo());
+        assert!(desk.source().contains(source));
+    }
+}

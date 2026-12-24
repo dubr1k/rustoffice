@@ -9,6 +9,7 @@ mod picture;
 mod preview;
 mod prose;
 mod remarks;
+mod table;
 
 pub use commands::{headings, set_heading, set_task, tasks};
 pub use link::{NoteFile, NoteLink, anchors, note_link, place_of};
@@ -20,3 +21,5 @@ pub use ro_source::{
     CodeLanguage, EditError, LineEnding, Operation, Selection, Source,
     SourceSession as MarkdownSession, SourceTransaction as MarkdownTransaction, Syntax,
 };
+
+pub use table::{GfmEdit, GfmTable};

@@ -28,6 +28,7 @@ pub struct MarkdownView {
     figures: Figures,
     /// Место каретки, к которому предпросмотр уже прокручен.
     followed: Option<usize>,
+    table: Option<crate::table::Dialog>,
 }
 
 pub struct MarkdownShown {
@@ -61,6 +62,7 @@ impl MarkdownView {
     ) -> MarkdownShown {
         if let ro_markdown::Syntax::Code(language) = session.model().syntax() {
             self.editor.lines.grammar = Some(crate::code::grammar(language));
+            self.editor.lines.language = Some(language);
             self.mode = Mode::Source;
         }
         let whole = ui.max_rect();
@@ -120,6 +122,23 @@ impl MarkdownView {
         if let Some((marker, done)) = pressed.task.filter(|(marker, _)| is_marker(marker)) {
             let result = session.commit(mark_task(marker, done, session.selection()));
             error = result.err().map(|reason| reason.localize(kit.language));
+        }
+        if !editable {
+            self.table = None;
+        } else if let Some(cell) = pressed.cell {
+            match crate::table::Dialog::open(session, &self.parsed, cell) {
+                Ok(dialog) => {
+                    self.table = Some(dialog);
+                    pressed.link = None;
+                }
+                Err(reason) => error = Some(reason.localize(kit.language)),
+            }
+        }
+        if let Some(dialog) = &mut self.table
+            && dialog.show(ui, kit, session, &self.parsed)
+        {
+            self.table = None;
+            ui.ctx().request_repaint();
         }
         MarkdownShown {
             response: response.unwrap_or_else(|| ui.response()),

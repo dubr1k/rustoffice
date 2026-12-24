@@ -19,6 +19,7 @@ mod passage;
 mod preview;
 mod row;
 mod stack;
+mod table;
 mod tree;
 mod view;
 mod visual;
