@@ -114,3 +114,36 @@ fn no_table_in_code_and_no_destructive_fallback() {
         assert!(table.edit(action).is_err());
     }
 }
+
+#[test]
+fn create_at_caret_keeps_newlines_and_undo() {
+    let mut session = MarkdownSession::new(Source::new("До\r\nПосле"));
+    for (r, c) in [(0, 2), (1, usize::MAX), (usize::MAX, 1)] {
+        assert!(ro_markdown::insert_table(session.model(), 4, r, c).is_err());
+    }
+    let tx = ro_markdown::insert_table(session.model(), 4, 3, 2).unwrap();
+    session.commit(tx).unwrap();
+    assert_eq!(
+        GfmTable::find(session.model(), 3)
+            .unwrap()
+            .cell(3, 2)
+            .unwrap(),
+        ""
+    );
+    assert_eq!(&session.model().text()[session.selection().range()], "1");
+    assert!(!session.model().text().replace("\r\n", "").contains('\n'));
+    assert!(session.undo());
+    assert_eq!(session.model().text(), "До\r\nПосле");
+}
+
+#[test]
+fn paired_underline_only() {
+    let blocks = ro_markdown::preview("a <u>**б**</u> c <u> d");
+    let spans = &blocks[0].inlines;
+    assert!(
+        spans
+            .iter()
+            .any(|s| s.style.underline && s.style.bold && s.text == "б")
+    );
+    assert_eq!(spans.iter().filter(|s| s.style.html).count(), 1);
+}

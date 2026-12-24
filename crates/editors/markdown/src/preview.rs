@@ -44,6 +44,7 @@ pub struct InlineStyle {
     pub bold: bool,
     pub italic: bool,
     pub strike: bool,
+    pub underline: bool,
     pub code: bool,
     pub math: bool,
     /// Формула записана отдельной строкой, между `$$`.
@@ -203,7 +204,8 @@ impl Builder {
             self.skipped -= 1;
             return;
         }
-        if let Some(block) = self.stack.pop() {
+        if let Some(mut block) = self.stack.pop() {
+            underline(&mut block.inlines);
             match self.stack.last_mut() {
                 Some(parent) => parent.children.push(block),
                 None => self.root.push(block),
@@ -334,4 +336,40 @@ impl Builder {
         self.style.bold = self.depth[1] > 0;
         self.style.strike = self.depth[2] > 0;
     }
+}
+
+/// Только парные литералы внутри блока. Прочий HTML остаётся текстом.
+fn underline(spans: &mut Vec<Inline>) {
+    if !spans.iter().any(|s| s.style.html && s.text == "<u>") {
+        return;
+    }
+    let mut stack = Vec::new();
+    let mut tags = vec![false; spans.len()];
+    for (i, s) in spans.iter().enumerate().filter(|(_, s)| s.style.html) {
+        match s.text.as_str() {
+            "<u>" => stack.push(i),
+            "</u>" => {
+                if let Some(start) = stack.pop() {
+                    tags[start] = true;
+                    tags[i] = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut depth = 0;
+    let mut tags = tags.into_iter();
+    spans.retain_mut(|s| {
+        if tags.next() == Some(true) {
+            if s.text == "<u>" {
+                depth += 1;
+            } else {
+                depth -= 1;
+            }
+            false
+        } else {
+            s.style.underline = depth > 0;
+            true
+        }
+    });
 }

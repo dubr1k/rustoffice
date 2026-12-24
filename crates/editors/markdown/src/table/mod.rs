@@ -1,6 +1,8 @@
 //! Таблицы верхнего уровня. Разборщик определяет границы, исходник — отступы
 //! и разделители. Вложенная и неполная разметка остаётся для ручной правки.
+mod create;
 mod edit;
+pub use create::insert_table;
 
 use crate::{Block, BlockKind, EditError, Source, Syntax, preview::options};
 use pulldown_cmark::{Event, Parser, Tag};

@@ -22,4 +22,4 @@ pub use ro_source::{
     SourceSession as MarkdownSession, SourceTransaction as MarkdownTransaction, Syntax,
 };
 
-pub use table::{GfmEdit, GfmTable};
+pub use table::{GfmEdit, GfmTable, insert_table};

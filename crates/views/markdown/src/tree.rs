@@ -491,6 +491,9 @@ pub(crate) fn text_format(
         coords: face.coords,
         ..TextFormat::simple(FontId::new(size, face.family), colors.text)
     };
+    if style.underline {
+        format.underline = Stroke::new(1.0, colors.text);
+    }
     if style.strike {
         format.strikethrough = Stroke::new(1.0, colors.text);
     }
