@@ -139,6 +139,9 @@ impl Document {
             let lines = page.text.iter().filter(|line| !is_marked(&line.rect));
             let lines = lines.filter(|line| found(&line.text));
             output.extend(lines.map(|line| Echo::Page(index, line.text.clone())));
+            let words = page.ocr.iter().flat_map(|layer| &layer.words);
+            let words = words.filter(|word| !is_marked(&word.rect) && found(&word.text));
+            output.extend(words.map(|word| Echo::Page(index, word.text.clone())));
             let notes = page.annotations.iter();
             let notes = notes.filter(|note| {
                 let is_own = note.kind == AnnotationKind::Redaction;

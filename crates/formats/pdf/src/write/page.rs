@@ -99,8 +99,15 @@ impl Sheet<'_, '_> {
                 changed = true;
             }
         }
-        if let Some(raw) = raw.filter(|_| !page.ocr.is_empty()) {
-            ocr::unfold(raw, &mut entries).ok_or_else(unsupported)?;
+        let previous = !self.origin.ocr.is_empty();
+        let replace = page.ocr != self.origin.ocr
+            || previous && (page.has_content_edits() || page.turns != 0);
+        if replace && let Some(source) = self.source {
+            ocr::unfold(source.raw(), &mut entries).ok_or_else(unsupported)?;
+            if previous {
+                ocr::detach(source, &mut entries).ok_or_else(unsupported)?;
+            }
+            changed = true;
         }
         let edited = self.source.filter(|_| page.has_content_edits());
         let content = match edited {
@@ -112,7 +119,11 @@ impl Sheet<'_, '_> {
                 // Прежнее содержимое в новый файл не переносится.
                 entries.remove("Contents");
                 let mut adopt = |raw: &[u8], update: &mut Update| space.value(raw, update);
-                Some(content::rewrite(source, known, page, &mut adopt, update)?)
+                let mut rewritten = content::rewrite(source, known, page, &mut adopt, update)?;
+                if previous {
+                    ocr::detach_merged(source, &mut rewritten.content).ok_or_else(unsupported)?;
+                }
+                Some(rewritten)
             }
         };
         if let Space::Import(copier) = space {
@@ -135,7 +146,7 @@ impl Sheet<'_, '_> {
             all.append(&mut added);
             set_list(&mut entries, "Annots", &all);
         }
-        if !page.ocr.is_empty() {
+        if replace && !page.ocr.is_empty() {
             let place = |turns| self.place(turns);
             ocr::write(page, &place, &mut entries, update).ok_or_else(unsupported)?;
             changed = true;

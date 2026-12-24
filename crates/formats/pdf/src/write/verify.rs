@@ -100,14 +100,10 @@ fn has_text(expected: &Page, actual: &Page) -> bool {
         return has_changed_text(expected, actual);
     }
     let mut pairs = expected.text.iter().zip(&actual.text);
-    if actual.text.len() >= expected.text.len() && pairs.all(|(a, b)| a.text == b.text) {
+    if actual.text.len() == expected.text.len() && pairs.all(|(a, b)| a.text == b.text) {
         return true;
     }
-    let known = symbols(actual);
-    expected.turns != 0
-        && symbols(expected)
-            .iter()
-            .all(|(symbol, count)| known.get(symbol).is_some_and(|known| known >= count))
+    expected.turns != 0 && symbols(expected) == symbols(actual)
 }
 
 fn symbols(page: &Page) -> BTreeMap<char, usize> {
@@ -122,16 +118,7 @@ fn symbols(page: &Page) -> BTreeMap<char, usize> {
 /// Правленая страница. Соседние строки могли слиться или разойтись, поэтому
 /// сверяется набор символов: все новые на месте, удалённых нет.
 fn has_changed_text(expected: &Page, actual: &Page) -> bool {
-    let mut known = symbols(actual);
-    for word in expected.ocr.iter().flat_map(|layer| &layer.words) {
-        let symbols = word.text.chars();
-        let symbols = symbols.filter(|one| !one.is_whitespace() && !one.is_control());
-        for symbol in symbols {
-            let count = known.entry(symbol).or_insert(0);
-            *count = count.saturating_sub(1);
-        }
-    }
-    known.retain(|_, count| *count > 0);
+    let known = symbols(actual);
     let images = expected.shown_images().count();
     known == symbols(expected) && images == actual.images.len()
 }
@@ -161,17 +148,11 @@ fn near(a: &Rect, b: &Rect) -> bool {
 
 /// Распознанные слова читаются на своих местах.
 fn has_words(expected: &Page, actual: &Page) -> bool {
-    let added = &actual.text[expected.text.len().min(actual.text.len())..];
-    let words = expected.ocr.iter().flat_map(|layer| &layer.words);
-    words
-        .filter(|word| !word.text.trim().is_empty())
-        .all(|word| {
-            let mut lines = added.iter().filter(|line| line.rect.intersects(&word.rect));
-            let clean: String = word
-                .text
-                .chars()
-                .filter(|symbol| !symbol.is_control())
-                .collect();
-            lines.any(|line| line.text.contains(clean.trim()))
-        })
+    let same = |(a, b): (&ro_pdf::OcrLayer, &ro_pdf::OcrLayer)| {
+        a.language == b.language
+            && a.region == b.region
+            && (a.turns % 4 + 4 - expected.turns % 4) % 4 == b.turns
+            && a.words == b.words
+    };
+    expected.ocr.len() == actual.ocr.len() && expected.ocr.iter().zip(&actual.ocr).all(same)
 }

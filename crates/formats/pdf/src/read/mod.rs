@@ -50,9 +50,11 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
     let mut next = 1;
     let mut output = Vec::with_capacity(pages.len());
     let reader = text::TextReader::default();
+    let mut unknown_layer = false;
     for (index, page) in pages.iter().enumerate() {
         let (width, height) = page.render_dimensions();
-        let (text, images) = reader.read(page);
+        let content = reader.read(page);
+        unknown_layer |= content.unknown_layer;
         output.push(Page {
             source: PageSource::File(index),
             turns: 0,
@@ -64,12 +66,12 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
                 Rotation::Flipped => 180,
                 Rotation::FlippedHorizontal => 270,
             },
-            text,
-            images,
+            text: content.text,
+            images: content.images,
             annotations: annotations::read(page, &mut next),
             links: links::read(page, &targets),
             widgets: fields.widgets(page),
-            ocr: Vec::new(),
+            ocr: content.ocr,
             ..Page::default()
         });
     }
@@ -80,6 +82,12 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
         .get::<i32>("SigFlags")
         .is_some_and(|flags| flags & 1 != 0);
     let mut notices = fields.notices;
+    if unknown_layer {
+        notices.push(Phrase::new(
+            "Невидимый текст без однозначной привязки слов RustOffice доступен только для чтения",
+            "Invisible text without an unambiguous RustOffice word index is read-only",
+        ));
+    }
     let names = root.get::<Dict<'_>>("Names").unwrap_or_default();
     if names.contains_key("JavaScript") || root.contains_key("OpenAction") {
         notices.push(Phrase::new(

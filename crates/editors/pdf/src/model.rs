@@ -152,6 +152,15 @@ impl Page {
             output.push_str(fragment.text.trim());
             previous = Some(fragment);
         }
+        for layer in &self.ocr {
+            let text = layer.text();
+            if !text.is_empty() {
+                if !output.is_empty() {
+                    output.push('\n');
+                }
+                output.push_str(&text);
+            }
+        }
         output
     }
 

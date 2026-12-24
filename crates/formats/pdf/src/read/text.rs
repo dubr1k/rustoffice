@@ -21,9 +21,16 @@ pub(crate) struct TextReader {
     settings: InterpreterSettings,
 }
 
+pub(super) struct Extracted {
+    pub text: Vec<TextFragment>,
+    pub images: Vec<ro_pdf::Rect>,
+    pub ocr: Vec<ro_pdf::OcrLayer>,
+    pub unknown_layer: bool,
+}
+
 impl TextReader {
     /// Фрагменты текста и области изображений. Текст пометок не входит.
-    pub fn read(&self, page: &Page<'_>) -> (Vec<TextFragment>, Vec<ro_pdf::Rect>) {
+    pub(super) fn read(&self, page: &Page<'_>) -> Extracted {
         let area = page_area(page);
         let cache = InterpreterCache::new();
         let settings = InterpreterSettings {
@@ -34,11 +41,55 @@ impl TextReader {
         let mut reading = Reading {
             lines: Collector::new(area),
             repeats: Repeats::default(),
+            hidden: String::new(),
+            start: None,
+            ambiguous: false,
         };
         interpret_page(page, &mut context, &mut reading);
-        let collector = reading.lines.finish();
-        (collector.fragments, collector.images)
+        let mut collector = reading.lines.finish();
+        let mut ocr = Vec::new();
+        if let Some(start) = reading.start
+            && !reading.ambiguous
+            && let Some(layers) = crate::write::restore_ocr(page, &reading.hidden)
+            && matches_positions(&collector.fragments[start..], &layers)
+        {
+            // Адреса строк относятся к обычному содержимому страницы.
+            // Слова отдельного слоя появляются в поиске только по одному разу.
+            collector.fragments.truncate(start);
+            ocr = layers;
+        }
+        Extracted {
+            text: collector.fragments,
+            images: collector.images,
+            unknown_layer: reading.start.is_some() && ocr.is_empty(),
+            ocr,
+        }
     }
+}
+
+/// Даже при верной записи операторов оставленная сканом матрица может
+/// сдвинуть текст. Сверяем места и порядок с результатом интерпретации.
+fn matches_positions(lines: &[TextFragment], layers: &[ro_pdf::OcrLayer]) -> bool {
+    let mut lines = lines.iter();
+    let mut current = None;
+    let mut rest = "";
+    for word in layers.iter().flat_map(|layer| &layer.words) {
+        if rest.is_empty() {
+            let Some(line) = lines.next() else {
+                return false;
+            };
+            current = Some(line.rect);
+            rest = &line.text;
+        }
+        let Some(next) = rest.strip_prefix(word.text.trim()) else {
+            return false;
+        };
+        if !current.is_some_and(|rect| rect.intersects(&word.rect)) {
+            return false;
+        }
+        rest = next.trim_start();
+    }
+    rest.is_empty() && lines.next().is_none()
 }
 
 /// Видимая страница в её собственных координатах.
@@ -224,6 +275,9 @@ impl Collector {
 struct Reading {
     lines: Collector,
     repeats: Repeats,
+    hidden: String,
+    start: Option<usize>,
+    ambiguous: bool,
 }
 
 impl<'a> Device<'a> for Reading {
@@ -234,8 +288,25 @@ impl<'a> Device<'a> for Reading {
         if self.repeats.is_repeat(run, props.transform, mode) {
             return;
         }
+        let hidden = matches!(mode, DrawMode::Invisible);
+        if hidden && self.start.is_none() {
+            self.lines.finish_line();
+            self.start = Some(self.lines.fragments.len());
+        } else if !hidden && self.start.is_some() {
+            self.ambiguous = true;
+        }
         for glyph in run.glyphs() {
             let letter = Letter::new(glyph, props.transform * glyph.transform());
+            if hidden && !self.ambiguous {
+                if letter.text.is_empty()
+                    || self.hidden.len() + letter.text.len() > 2 * 1024 * 1024
+                    || !letter.bounds().overlaps(self.lines.area)
+                {
+                    self.ambiguous = true;
+                } else {
+                    self.hidden.push_str(&letter.text);
+                }
+            }
             self.lines.letter(&letter, None);
         }
     }

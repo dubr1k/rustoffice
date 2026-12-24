@@ -58,7 +58,7 @@ pub(super) struct Font {
 impl Font {
     /// Courier входит в стандартные шрифты PDF. Ширина всех знаков равна
     /// 600 единицам. Режим 3 Tr скрывает глифы, а ToUnicode задаёт текст.
-    pub fn write(&self, name: &str, update: &mut Update) -> String {
+    pub fn mapping(&self, name: &str) -> String {
         let mut map = format!(
             "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
              /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
@@ -80,6 +80,11 @@ impl Font {
             map.push_str("endbfchar\n");
         }
         map.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+        map
+    }
+
+    pub fn write(&self, name: &str, update: &mut Update) -> String {
+        let map = self.mapping(name);
         let mut entries = Entries::default();
         entries.set("Type", "/Font");
         entries.set("Subtype", "/Type1");

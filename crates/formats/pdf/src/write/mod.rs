@@ -30,6 +30,7 @@ use crate::{PdfError, PdfFile, properties};
 
 use catalog::Catalog;
 pub(crate) use look::OWN_TEXT;
+pub(crate) use ocr::restore as restore_ocr;
 use outline::Leaf;
 use page::{Sheet, Space};
 pub(crate) use plain::plain;
@@ -85,7 +86,15 @@ pub(crate) fn save(file: &PdfFile, document: &Document) -> Result<Option<Vec<u8>
     let bytes = update.append(&file.bytes, &trailer);
     // Прежние сведения, строки и изображения остались бы в файле и после
     // удаления.
-    let is_edited = document.pages.iter().any(Page::has_content_edits);
+    let is_edited = document.pages.iter().any(|page| {
+        let origin = match &page.source {
+            PageSource::File(index) => file.origin.pages.get(*index),
+            PageSource::Import(import, index) => import.pages.get(*index),
+            PageSource::Blank => None,
+        };
+        page.has_content_edits()
+            || origin.is_some_and(|known| !known.ocr.is_empty() && page.ocr != known.ocr)
+    });
     match leaving.is_empty() && !is_edited && !changed.1.loses(changed.0) {
         true => Ok(Some(bytes)),
         false => compact::compact(&bytes, &leaving).map(Some),
@@ -100,7 +109,7 @@ pub(crate) fn marked(
     import: Option<&Arc<Import>>,
 ) -> Result<Option<Vec<u8>>, PdfError> {
     // Поворот задаёт окно, поэтому рамки возвращаются к исходной странице.
-    let marks = |page: &Page| {
+    let marks = |page: &Page, origin: Option<&Page>| {
         let mut annotations = page.annotations.clone();
         for annotation in &mut annotations {
             let back = (4 - page.turns % 4) % 4;
@@ -108,15 +117,20 @@ pub(crate) fn marked(
         }
         Page {
             annotations,
+            ocr: origin.map(|page| page.ocr.clone()).unwrap_or_default(),
+            width: origin.map_or(0.0, |page| page.width),
+            height: origin.map_or(0.0, |page| page.height),
             line_edits: page.line_edits.clone(),
             image_edits: page.image_edits.clone(),
             ..Page::default()
         }
     };
     let own = document.pages.iter().filter_map(|page| match &page.source {
-        PageSource::File(index) if import.is_none() => Some((*index, marks(page))),
+        PageSource::File(index) if import.is_none() => {
+            Some((*index, marks(page, file.origin.pages.get(*index))))
+        }
         PageSource::Import(known, index) if import.is_some_and(|one| Arc::ptr_eq(one, known)) => {
-            Some((*index, marks(page)))
+            Some((*index, marks(page, known.pages.get(*index))))
         }
         _ => None,
     });
@@ -167,7 +181,7 @@ fn change<'p>(
     for (index, page) in pages {
         let origin = origins.get(index).ok_or_else(unsupported)?;
         let is_same = page.annotations == origin.annotations
-            && page.ocr.is_empty()
+            && page.ocr == origin.ocr
             && !page.has_content_edits();
         if is_same && page.turns == 0 {
             continue;

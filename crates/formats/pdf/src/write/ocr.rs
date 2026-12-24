@@ -4,6 +4,10 @@
 //! Невидимость задаём режимом текста, а символы — картой ToUnicode.
 
 mod encoding;
+mod index;
+
+use hayro_interpret::hayro_syntax::page::Page as Source;
+pub(crate) use index::restore;
 
 use std::collections::BTreeMap;
 
@@ -57,6 +61,30 @@ pub(super) fn write(
     entries: &mut Entries,
     update: &mut Update,
 ) -> Option<()> {
+    let words = positioned(page, to_page);
+    let alphabet = Alphabet::new(words.iter().flat_map(|(word, _)| symbols(word)));
+    if alphabet.codes.is_empty() {
+        return Some(());
+    }
+    let names = add_fonts(entries, &alphabet.fonts, update)?;
+
+    let content = content(page, &words, &alphabet, &names)?;
+
+    // Прежнее содержимое могло оставить изменённое состояние графики.
+    let open = update.add_stream(Entries::default(), b"q\n");
+    let mut info = Entries::default();
+    info.set(index::VERSION, "1");
+    let close = update.add_stream(info, content.as_bytes());
+    let mut parts = vec![open.into_bytes()];
+    if let Some(known) = entries.get("Contents") {
+        parts.extend(elements(known).unwrap_or_else(|| vec![known.to_vec()]));
+    }
+    parts.push(close.into_bytes());
+    set_list(entries, "Contents", &parts);
+    Some(())
+}
+
+fn positioned(page: &Page, to_page: &dyn Fn(u8) -> Affine) -> Vec<(OcrWord, Affine)> {
     let mut words: Vec<(OcrWord, Affine)> = Vec::new();
     for layer in &page.ocr {
         // Строки выравниваются в том положении, в каком их распознали.
@@ -65,27 +93,42 @@ pub(super) fn write(
         let back = to_page(layer.turns).inverse();
         words.extend(aligned(&layer).into_iter().map(|word| (word, back)));
     }
-    let alphabet = Alphabet::new(words.iter().flat_map(|(word, _)| symbols(word)));
-    if alphabet.codes.is_empty() {
-        return Some(());
-    }
-    let names = add_fonts(entries, &alphabet.fonts, update)?;
+    words
+}
 
-    let mut content = String::from("q BT 3 Tr 0 Tc 0 Tw 0 Ts\n");
-    for (word, back) in &words {
-        content.push_str(&place(word, *back, &alphabet.codes, &names));
+fn content(
+    page: &Page,
+    words: &[(OcrWord, Affine)],
+    alphabet: &Alphabet,
+    names: &[String],
+) -> Option<String> {
+    let mut content = index::header(page, names)?;
+    content.push_str("q BT 3 Tr 0 Tc 0 Tw 0 Ts\n");
+    for (word, back) in words {
+        content.push_str(&place(word, *back, &alphabet.codes, names));
     }
     content.push_str("ET Q\n");
+    Some(content)
+}
 
-    // Прежнее содержимое могло оставить изменённое состояние графики.
-    let open = update.add_stream(Entries::default(), b"q\n");
-    let close = update.add_stream(Entries::default(), format!("\nQ\n{content}").as_bytes());
-    let mut parts = vec![open.into_bytes()];
-    if let Some(known) = entries.get("Contents") {
-        parts.extend(elements(known).unwrap_or_else(|| vec![known.to_vec()]));
-    }
-    parts.push(close.into_bytes());
-    set_list(entries, "Contents", &parts);
+/// Убираем только проверенную пару потоков этой страницы. Общие объекты
+/// остаются у других страниц, которые на них ссылаются.
+pub(super) fn detach(source: &Source<'_>, entries: &mut Entries) -> Option<()> {
+    let parts = list(source.raw(), "Contents");
+    let [_, middle @ .., _] = parts.as_slice() else {
+        return None;
+    };
+    set_list(entries, "Contents", middle);
+    Some(())
+}
+
+/// Правка видимого содержимого объединяет потоки. Оставляем пару q/Q вокруг
+/// исходной графики, убираем только прежний невидимый текст.
+pub(super) fn detach_merged(source: &Source<'_>, bytes: &mut Vec<u8>) -> Option<()> {
+    let tail = index::tail(source)?;
+    let prefix = bytes.trim_ascii_end().strip_suffix(tail.trim_ascii_end())?;
+    bytes.truncate(prefix.len());
+    bytes.extend_from_slice(b"\nQ\n");
     Some(())
 }
 
@@ -150,7 +193,8 @@ fn place(word: &OcrWord, back: Affine, codes: &BTreeMap<char, Code>, names: &[St
     let matrix = back
         * Affine::translate(Vec2::new(f64::from(rect.x), base))
         * Affine::scale_non_uniform(1.0, -1.0);
-    let [a, b, c, d, e, f] = matrix.as_coeffs();
+    // Одинаковое положение после поворота может дать 0.0 или -0.0.
+    let [a, b, c, d, e, f] = matrix.as_coeffs().map(|x| if x == 0.0 { 0.0 } else { x });
     let mut output = format!("{stretch:.4} Tz {a:.6} {b:.6} {c:.6} {d:.6} {e:.3} {f:.3} Tm\n");
     let indices: Vec<Code> = symbols(word)
         .filter_map(|symbol| codes.get(&symbol).copied())

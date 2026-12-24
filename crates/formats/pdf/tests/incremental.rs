@@ -230,7 +230,7 @@ fn recognized_text_becomes_searchable() {
         }
         let saved = file.write(session.model()).unwrap();
         assert!(saved.starts_with(&bytes));
-        let (_, reopened) = open(&saved);
+        let (_, reopened) = open(&without_index(&saved));
         for (page, first) in [(0, "Total: 50"), (1, "Rotated")] {
             let page = &reopened.pages[page];
             assert!(page.plain_text().starts_with(first));
@@ -279,7 +279,7 @@ fn recognized_text_uses_searchable_fonts_without_painting() {
     let added = String::from_utf8_lossy(&saved[source.len()..]);
     assert!(!added.contains("/Type3"), "PDFKit не ищет по слою Type 3");
     assert!(added.contains("/ToUnicode"));
-    let (_, after) = open(&saved);
+    let (_, after) = open(&without_index(&saved));
     let before_pixels = ro_render_pdf::Renderer::open(source.into()).unwrap();
     let after_pixels = ro_render_pdf::Renderer::open(saved.into()).unwrap();
     for (index, page) in after.pages.iter().enumerate() {
@@ -314,7 +314,7 @@ fn recognized_words_stay_on_their_line() {
     };
     let edit = session.model().accept_ocr(0, layer).unwrap();
     session.commit(edit).unwrap();
-    let (_, reopened) = open(&file.write(session.model()).unwrap());
+    let (_, reopened) = open(&without_index(&file.write(session.model()).unwrap()));
     let lines = reopened.pages[0].text.iter().skip(2);
     let lines: Vec<&str> = lines.map(|line| line.text.as_str()).collect();
     assert_eq!(lines, ["№ 7", "Количество: 4", "наклон", "строки"]);
@@ -366,4 +366,181 @@ fn damaged_files_never_panic() {
     }
     let error = PdfFile::open(&b"not a pdf"[..], Limits::default()).err();
     assert!(matches!(error, Some(PdfError::Codec(_))));
+}
+
+/// Читает PDF как сторонняя программа без поддержки адресов слов.
+/// Подмена одного байта сохраняет длину объектов и все смещения xref.
+fn without_index(bytes: &[u8]) -> Vec<u8> {
+    let mut output = bytes.to_vec();
+    let marker = b"/RoOcrVersion 1";
+    for index in 0..output.len().saturating_sub(marker.len()) {
+        if output[index..].starts_with(marker) {
+            output[index + marker.len() - 1] = b'9';
+        }
+    }
+    output
+}
+
+fn scanned() -> Vec<u8> {
+    let source = file(&[
+        "<</Type/Catalog/Pages 2 0 R>>".into(),
+        "<</Type/Pages/Count 2/Kids[3 0 R 6 0 R]/MediaBox[0 0 300 400]>>".into(),
+        "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</XObject<</P 5 0 R>>>>>>".into(),
+        stream("q 240 0 0 80 20 130 cm /P Do Q"),
+        "<</Type/XObject/Subtype/Image/Width 4/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Length 4>>\nstream\nABCD\nendstream".into(),
+        "<</Type/Page/Parent 2 0 R/Contents 7 0 R>>".into(),
+        stream("0.4 g 20 200 30 40 re f"),
+    ], false);
+    let (file, doc) = open(&source);
+    let mut session = PdfSession::new(doc);
+    let layer = OcrLayer {
+        language: "rus+eng".into(),
+        region: Rect::new(20., 190., 240., 80.),
+        turns: 0,
+        words: vec![
+            word("Итого", Rect::new(30., 210., 50., 14.), 1),
+            word("1О5", Rect::new(90., 211., 26., 12.), 1),
+        ],
+    };
+    session
+        .commit(session.model().accept_ocr(0, layer).unwrap())
+        .unwrap();
+    session
+        .commit(session.model().correct_word(0, 0, 1, "105").unwrap())
+        .unwrap();
+    file.write(session.model()).unwrap()
+}
+
+#[test]
+fn corrects_a_saved_word_twice_without_painting_or_repeating_it() {
+    let original = scanned();
+    let before = ro_render_pdf::Renderer::open(original.clone().into()).unwrap();
+    let (file, doc) = open(&original);
+    assert_eq!(doc.pages[0].plain_text(), "Итого 105");
+    assert!(doc.pages[0].text.is_empty());
+    assert_eq!(doc.pages[0].ocr[0].language, "rus+eng");
+    let known = &doc.pages[0].ocr[0].words[1];
+    assert!(known.corrected);
+    assert_eq!(known.rect, Rect::new(90., 211., 26., 12.));
+    let mut session = PdfSession::new(doc);
+    session
+        .commit(session.model().correct_word(0, 0, 1, "106").unwrap())
+        .unwrap();
+    assert!(session.undo());
+    assert_eq!(file.write(session.model()).unwrap(), original);
+    assert!(session.redo());
+    let saved = file.write(session.model()).unwrap();
+    assert!(!saved.starts_with(&original));
+    let after = ro_render_pdf::Renderer::open(saved.clone().into()).unwrap();
+    for index in 0..2 {
+        assert!(before.page(index, 1.).unwrap().pixels == after.page(index, 1.).unwrap().pixels);
+    }
+    let raw = open(&without_index(&saved)).1;
+    assert_eq!(raw.pages[0].plain_text(), "Итого 106");
+    let (file, doc) = open(&saved);
+    let mut session = PdfSession::new(doc);
+    session
+        .commit(session.model().turn_pages(0..1, 1).unwrap())
+        .unwrap();
+    session
+        .commit(session.model().move_pages(0..1, 1).unwrap())
+        .unwrap();
+    let rotated = file.write(session.model()).unwrap();
+    let (file, doc) = open(&rotated);
+    assert_eq!(
+        doc.pages[1].ocr[0].words[1].rect,
+        Rect::new(177., 90., 12., 26.)
+    );
+    let mut session = PdfSession::new(doc);
+    session
+        .commit(session.model().correct_word(1, 0, 1, "107").unwrap())
+        .unwrap();
+    let last = file.write(session.model()).unwrap();
+    assert_eq!(open(&last).1.pages[1].plain_text(), "Итого 107");
+    assert_eq!(
+        open(&without_index(&last)).1.pages[1].plain_text(),
+        "Итого 107"
+    );
+}
+
+#[test]
+fn unrecognized_layer_stays_readable_and_is_never_guessed() {
+    let bytes = without_index(&scanned());
+    let (file, doc) = open(&bytes);
+    assert!(!file.notices().is_empty());
+    assert_eq!(doc.pages[0].plain_text(), "Итого 105");
+    assert!(matches!(
+        doc.correct_word(0, 0, 1, "106"),
+        Err(EditError::UnknownWord)
+    ));
+    assert_eq!(file.write(&doc).unwrap(), bytes);
+}
+
+#[test]
+fn redacting_a_reopened_scan_does_not_restore_erased_words() {
+    let (file, doc) = open(&scanned());
+    let mut session = PdfSession::new(doc);
+    let area = Rect::new(86., 203., 42., 28.);
+    let edit = session
+        .model()
+        .redact(0, area, ro_pdf::Caption::default())
+        .unwrap();
+    session.commit(edit).unwrap();
+    let saved = file.write(session.model()).unwrap();
+    let (file, doc) = open(&saved);
+    assert!(doc.pages[0].ocr.is_empty());
+    assert_eq!(doc.pages[0].plain_text().trim(), "Итого");
+    assert!(doc.correct_word(0, 0, 1, "106").is_err());
+    let mut session = PdfSession::new(doc);
+    session
+        .commit(session.model().turn_pages(0..1, 1).unwrap())
+        .unwrap();
+    let last = file.write(session.model()).unwrap();
+    assert!(!open(&last).1.pages[0].plain_text().contains("105"));
+}
+
+#[test]
+fn changed_font_is_not_an_authorization_to_rewrite_the_layer() {
+    let mut bytes = scanned();
+    let marker = b"/BaseFont /Courier";
+    let at = bytes
+        .windows(marker.len())
+        .position(|v| v == marker)
+        .unwrap();
+    bytes[at + marker.len() - 1] = b'x';
+    let (file, doc) = open(&bytes);
+    assert!(doc.pages[0].ocr.is_empty());
+    assert!(!file.notices().is_empty());
+    assert_eq!(file.write(&doc).unwrap(), bytes);
+}
+
+#[test]
+fn editing_a_visible_line_and_a_saved_word_keeps_both_changes() {
+    let (file, doc) = open(&sample(false));
+    let mut session = PdfSession::new(doc);
+    let rect = Rect::new(30., 210., 50., 14.);
+    let layer = OcrLayer {
+        region: rect,
+        words: vec![word("105", rect, 0)],
+        ..Default::default()
+    };
+    session
+        .commit(session.model().accept_ocr(0, layer).unwrap())
+        .unwrap();
+    let (file, doc) = open(&file.write(session.model()).unwrap());
+    let mut session = PdfSession::new(doc);
+    let change = ro_pdf::LineChange {
+        text: Some("Total: 55".into()),
+        ..Default::default()
+    };
+    session
+        .commit(session.model().change_line(0, 0, &change).unwrap())
+        .unwrap();
+    session
+        .commit(session.model().correct_word(0, 0, 0, "106").unwrap())
+        .unwrap();
+    let result = file.write(session.model()).unwrap();
+    let (_, doc) = open(&result);
+    assert_eq!(doc.pages[0].plain_text(), "Total: 55\nSecond line\n106");
+    assert_eq!(doc.pages[0].ocr[0].words[0].text, "106");
 }
