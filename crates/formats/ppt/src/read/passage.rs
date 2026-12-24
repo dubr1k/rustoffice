@@ -9,7 +9,8 @@ use crate::ids;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Field {
     Number,
-    Date,
+    Date(u8),
+    FooterDate,
     Header,
     Footer,
 }
@@ -52,7 +53,9 @@ impl<'a> Passage<'a> {
         };
         match record.kind {
             ids::NUMBER_FIELD => field(Field::Number),
-            ids::DATE_FIELD | ids::ANY_DATE_FIELD | ids::RTF_DATE_FIELD => field(Field::Date),
+            ids::DATE_FIELD => field(Field::Date(record.data.get(4).copied().unwrap_or(255))),
+            ids::ANY_DATE_FIELD => field(Field::FooterDate),
+            ids::RTF_DATE_FIELD => field(Field::Date(255)),
             ids::HEADER_FIELD => field(Field::Header),
             ids::FOOTER_FIELD => field(Field::Footer),
             ids::TEXT_HEADER => {

@@ -471,7 +471,8 @@ pub(super) fn bullet_xml(p: &str, bullet: &Option<Bullet>) -> String {
     }
 }
 
-/// Идентификатор поля с номером слайда. Одинаковые поля могут его делить.
+/// Идентификаторы полей даты и номера слайда.
+const DATE: &str = "{12E7B974-C84E-4C2B-BA4B-8BB3798EBA55}";
 const NUMBER: &str = "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}";
 
 /// Абзацы новой фигуры.
@@ -483,6 +484,12 @@ pub(super) fn new_paragraphs(p: &str, text: &[TextParagraph], links: &LinkTable)
         for run in &paragraph.runs {
             let properties = properties(None, p, "rPr", &plain, &run.style);
             let properties = links.add(run.link.as_ref(), properties, p, "rPr");
+            if let Some(index) = run.date_format.filter(|n| *n <= 12) {
+                let text = escape_text(&run.text);
+                let kind = index + 1;
+                runs.push_str(&format!(r#"<{p}fld id="{DATE}" type="datetime{kind}">{properties}<{p}t>{text}</{p}t></{p}fld>"#));
+                continue;
+            }
             if run.is_number {
                 let text = escape_text(&run.text);
                 runs.push_str(&format!(

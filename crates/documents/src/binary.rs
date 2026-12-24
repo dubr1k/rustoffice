@@ -41,7 +41,13 @@ fn text(root: &Storage, options: &OpenOptions) -> Result<OpenDocument, DocumentE
 }
 
 fn slides(root: &Storage, options: &OpenOptions) -> Result<OpenDocument, DocumentError> {
-    let read = ro_ppt::read(root, &options.passwords).map_err(|error| match error {
+    let serial = options.environment.now;
+    let now = if (1.0..2958466.).contains(&serial) {
+        ro_codecs::Moment(((serial - 25569.) * 86400.).floor() as i64)
+    } else {
+        crate::clock::now()
+    };
+    let read = ro_ppt::read_at(root, &options.passwords, now).map_err(|error| match error {
         PptError::Locked => locked::refused(options),
         error => DocumentError::of(&error),
     })?;

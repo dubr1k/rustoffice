@@ -884,3 +884,24 @@ fn correction_is_per_picture_and_reset_keeps_original_media() {
         desk = Desk::new(&bytes);
     }
 }
+
+#[test]
+fn automatic_date_roundtrips_as_a_field() {
+    let mut desk = Desk::blank();
+    let slide = desk.deck().slides[0].id;
+    let mut shape = Shape::text_box(
+        "Date",
+        desk.deck().middle(200 * POINT, 100 * POINT),
+        "2026-12-24",
+    );
+    let run = &mut shape.text.as_mut().unwrap()[0].runs[0];
+    run.locked = true;
+    run.date_format = Some(0);
+    let id = desk.run(|deck| deck.add_shape(slide, shape)).shape.unwrap();
+    let bytes = desk.save();
+    let (_, deck) = open(&bytes);
+    let run = &deck.shape(slide, id).unwrap().text.as_ref().unwrap()[0].runs[0];
+    assert!(run.locked);
+    assert_eq!(run.date_format, Some(0));
+    assert_eq!(run.text, "2026-12-24");
+}

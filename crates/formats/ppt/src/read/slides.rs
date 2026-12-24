@@ -98,7 +98,7 @@ impl<'a> Reader<'a> {
         };
         let Footer {
             date,
-            has_today,
+            automatic,
             has_number,
             text,
         } = canvas.footer.clone();
@@ -111,12 +111,7 @@ impl<'a> Reader<'a> {
                 continue;
             }
             let text = match key.kind.as_deref() {
-                Some("dt") => {
-                    if has_today {
-                        self.lost.add(Loss::Date);
-                    }
-                    date.clone()
-                }
+                Some("dt") => date.clone().or_else(|| automatic.map(|_| String::new())),
                 Some("ftr") => text.clone(),
                 Some("sldNum") => number.clone(),
                 _ => None,
@@ -138,6 +133,10 @@ impl<'a> Reader<'a> {
                 is_number,
                 locked: is_number,
                 ..TextRun::default()
+            };
+            let run = match (key.kind.as_deref(), automatic) {
+                (Some("dt"), Some(index)) => self.date_run(index, run),
+                _ => run,
             };
             shapes.push(Shape {
                 id: canvas.next(),

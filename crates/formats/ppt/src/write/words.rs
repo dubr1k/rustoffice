@@ -126,12 +126,11 @@ pub fn write(
         };
         for run in &line.runs {
             let from = units.len();
-            match run.is_number {
-                true => {
-                    fields.push(from);
-                    units.push(FIELD);
-                }
-                false => units.extend(symbols(&run.text)),
+            if run.is_number || run.date_format.is_some() {
+                fields.push((from, run.date_format));
+                units.push(FIELD);
+            } else {
+                units.extend(symbols(&run.text));
             }
             if units.len() == from {
                 continue;
@@ -167,8 +166,14 @@ pub fn write(
         records.put(&atom(ids::TEXT_WIDE, 0, &data));
         let style = [joined(&lines), joined(&voices)].concat();
         records.put(&atom(ids::TEXT_STYLE, 0, &style));
-        for at in fields {
-            records.put(&place(source.field, at));
+        for (at, date) in fields {
+            if let Some(index) = date {
+                let mut data = (at as u32).to_le_bytes().to_vec();
+                data.extend_from_slice(&[index, 0, 0, 0]);
+                records.put(&atom(ids::DATE_FIELD, 0, &data));
+            } else {
+                records.put(&place(source.field, at));
+            }
         }
         for (start, end, action) in actions {
             records.put(&action);

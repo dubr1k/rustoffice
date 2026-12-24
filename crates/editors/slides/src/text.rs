@@ -248,6 +248,10 @@ pub struct TextRun {
     pub locked: bool,
     /// Поле с номером слайда. Обновляется при перестановке.
     pub is_number: bool,
+    /// Обновляемая дата или время PowerPoint, индекс от 0 до 12.
+    /// Обычная надпись с датой остаётся текстом.
+    #[serde(default)]
+    pub date_format: Option<u8>,
     /// Переход по щелчку во время показа.
     pub link: Option<Link>,
 }
@@ -488,6 +492,7 @@ impl TextParagraph {
                 link: run.link.clone(),
                 locked: false,
                 is_number: false,
+                date_format: None,
                 origin: run.origin.filter(|_| !run.locked),
                 style: run.style.clone(),
             })

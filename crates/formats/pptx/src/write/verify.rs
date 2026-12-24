@@ -323,7 +323,11 @@ fn line(deck: &Presentation, paragraph: &TextParagraph) -> TextParagraph {
         let link = run.link.clone().filter(|link| is_alive(deck, link));
         match runs.last_mut() {
             Some(known)
-                if known.style == style && known.locked == run.locked && known.link == link =>
+                if known.style == style
+                    && known.locked == run.locked
+                    && known.link == link
+                    && known.date_format == run.date_format
+                    && known.is_number == run.is_number =>
             {
                 known.text.push_str(&run.text);
             }
@@ -333,6 +337,7 @@ fn line(deck: &Presentation, paragraph: &TextParagraph) -> TextParagraph {
                 origin: None,
                 locked: run.locked,
                 is_number: run.is_number,
+                date_format: run.date_format,
                 link,
             }),
         }

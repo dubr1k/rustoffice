@@ -185,6 +185,7 @@ fn stub(known: Option<&Shape>, kind: Placeholder, size: (i64, i64)) -> Shape {
             runs: vec![TextRun {
                 text: if is_field { "*" } else { "…" }.to_owned(),
                 is_number: is_field,
+                date_format: None,
                 link: None,
                 ..run
             }],

@@ -189,3 +189,67 @@ fn a_group_on_its_side_keeps_its_shape() {
     assert!(close(own.width, frame.width) && close(own.height, frame.height));
     assert!(close(own.rotation, frame.rotation) && own.flips == frame.flips);
 }
+
+#[test]
+fn automatic_date_stays_a_field_next_to_fixed_text() {
+    let mut deck = sample();
+    let mut own = shape(41, (1200, 2400), "24.12.2026 ");
+    own.text.as_mut().unwrap()[0].runs.push(TextRun {
+        text: "2026-12-24".into(),
+        locked: true,
+        date_format: Some(0),
+        ..TextRun::default()
+    });
+    deck.slides[1].shapes = vec![own];
+    let limits = Limits::default();
+    let (bytes, _) = write(&deck, &|_| None, &limits).unwrap();
+    let root = ro_compound::open(&bytes, &limits).unwrap();
+    for (seconds, expected) in [(0, "1970-01-01"), (86400, "1970-01-02")] {
+        let loaded = ro_ppt::read_at(&root, &[], ro_codecs::Moment(seconds)).unwrap();
+        let runs = &loaded.deck.slides[1].shapes[0].text.as_ref().unwrap()[0].runs;
+        assert_eq!(runs[0].date_format, None);
+        assert!(runs[0].text.starts_with("24.12.2026"));
+        assert_eq!(runs[1].date_format, Some(0));
+        assert!(runs[1].locked);
+        assert_eq!(runs[1].text, expected);
+    }
+}
+
+#[test]
+fn circular_gradient_warns_and_preserves_focus_and_colors() {
+    use ro_slides::shapes::{Gradient, GradientKind, Stop};
+    let mut deck = sample();
+    let focus = [25000, 75000, 75000, 25000];
+    let mut own = shape(41, (1200, 2400), "A");
+    let stops = vec![
+        Stop {
+            at: 0,
+            color: Color::rgb([21, 45, 87]),
+        },
+        Stop {
+            at: 100000,
+            color: Color::rgb([195, 98, 23]),
+        },
+    ];
+    own.look.fill = Fill::Gradient(Gradient {
+        kind: GradientKind::Circle { focus },
+        stops: stops.clone(),
+        turns: true,
+    });
+    own.own.fill = true;
+    deck.slides[1].shapes = vec![own];
+    let limits = Limits::default();
+    let (bytes, notes) = write(&deck, &|_| None, &limits).unwrap();
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.get(ro_i18n::Language::Russian).contains("круговой"))
+    );
+    let root = ro_compound::open(&bytes, &limits).unwrap();
+    let loaded = read(&root, &[]).unwrap();
+    let Fill::Gradient(actual) = &loaded.deck.slides[1].shapes[0].look.fill else {
+        panic!()
+    };
+    assert_eq!(actual.kind, GradientKind::Rectangle { focus });
+    assert_eq!(actual.stops, stops);
+}

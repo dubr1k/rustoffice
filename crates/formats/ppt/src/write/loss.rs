@@ -10,6 +10,7 @@ pub enum Loss {
     Picture,
     Drawn,
     Look,
+    Circle,
     Text,
     Animation,
     Transition,
@@ -24,6 +25,15 @@ pub enum Loss {
 pub struct Losses(BTreeSet<Loss>);
 
 impl Losses {
+    pub fn fill(&mut self, fill: &ro_slides::shapes::Fill) {
+        use ro_slides::shapes::{Fill, GradientKind};
+        if let Fill::Gradient(gradient) = fill
+            && matches!(gradient.kind, GradientKind::Circle { .. })
+        {
+            self.add(Loss::Circle);
+        }
+    }
+
     pub fn add(&mut self, loss: Loss) {
         self.0.insert(loss);
     }
@@ -48,9 +58,13 @@ impl Loss {
                 "Диаграммы, схемы SmartArt и внедрённые объекты стали фигурами или рисунками",
                 "Charts, SmartArt diagrams and embedded objects became shapes or pictures",
             ),
+            Self::Circle => Phrase::new(
+                "В PPT круговой градиент станет прямоугольным. Проверьте форму перехода и положение центра",
+                "PPT changes circular gradients to rectangular gradients. Check the transition shape and centre",
+            ),
             Self::Look => Phrase::new(
-                "Часть оформления фигур и рисунков упрощена: свечение, объём, узоры, размытие тени, обрезка по фигуре",
-                "Some shape and picture formatting was simplified: glow, 3D, patterns, shadow blur, cropping to a shape",
+                "Часть оформления фигур и рисунков упрощена: свечение, объём, узоры, размытие тени, обрезка по фигуре, яркость и контраст",
+                "Some shape and picture formatting was simplified: glow, 3D, patterns, shadow blur, cropping to a shape, brightness and contrast",
             ),
             Self::Text => Phrase::new(
                 "Зачёркивание, капитель, дробный кегль и уровни списка глубже пятого не записаны",

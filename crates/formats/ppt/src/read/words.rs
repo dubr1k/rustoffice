@@ -129,18 +129,47 @@ impl<'a> Reader<'a> {
         output
     }
 
+    /// Кэш поля для показа до обновления в PowerPoint. Форматы с
+    /// произвольной строкой RTF сводятся к короткой дате с предупреждением.
+    pub(super) fn date_run(&mut self, index: u8, run: TextRun) -> TextRun {
+        let index = if index <= 12 {
+            index
+        } else {
+            self.lost.add(Loss::Date);
+            0
+        };
+        let stamp = &self.stamp;
+        let text = match index {
+            7 | 8 => stamp
+                .get(..if index == 7 { 16 } else { 19 })
+                .map(|s| s.replace('T', " ")),
+            9..=12 => stamp
+                .get(11..if index % 2 == 1 { 16 } else { 19 })
+                .map(str::to_owned),
+            _ => stamp.get(..10).map(str::to_owned),
+        }
+        .unwrap_or_else(|| "—".into());
+        TextRun {
+            text,
+            locked: true,
+            date_format: Some(index),
+            is_number: false,
+            ..run
+        }
+    }
+
     /// Поле на месте одного знака.
     fn field(&mut self, field: Field, run: TextRun, canvas: &Canvas) -> TextRun {
         let text = match field {
             Field::Number => canvas.number.to_string(),
             Field::Footer => canvas.footer.text.clone().unwrap_or_default(),
             Field::Header => String::new(),
-            Field::Date => {
-                let known = canvas.footer.date.clone();
-                if !canvas.is_layout && (canvas.footer.has_today || known.is_none()) {
-                    self.lost.add(Loss::Date);
+            Field::Date(index) => return self.date_run(index, run),
+            Field::FooterDate => {
+                if let Some(index) = canvas.footer.automatic {
+                    return self.date_run(index, run);
                 }
-                known.unwrap_or_default()
+                canvas.footer.date.clone().unwrap_or_default()
             }
         };
         let is_number = field == Field::Number;

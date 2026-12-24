@@ -72,6 +72,8 @@ impl Page<'_, '_> {
         if depth > MAX_DEPTH {
             return None;
         }
+        self.book.losses.fill(&own.look.fill);
+        self.book.losses.fill(&own.look.line.fill);
         if own.track.is_some() {
             self.book.losses.add(Loss::Track);
         }
@@ -216,6 +218,10 @@ impl Page<'_, '_> {
         shrink: (u32, u32),
     ) -> Words {
         for run in text.iter().flat_map(|line| &line.runs) {
+            if let Some(index) = run.date_format {
+                super::date_mark(&mut self.said, index);
+                continue;
+            }
             match run.is_number {
                 true => self.said += &self.number.to_string(),
                 false => self.said += &run.text,

@@ -245,10 +245,22 @@ fn is_same(deck: &Presentation, said: &[String], again: &Presentation) -> bool {
         })
 }
 
+// Кэш поля может измениться между чтениями. Сверяем тип и позицию
+// в тексте, чтобы случайная замена на постоянную надпись не прошла проверку.
+fn date_mark(output: &mut String, index: u8) {
+    output.push_str(&format!("\u{fffc}date{index}\u{fffc}"));
+}
+
 fn gather(shapes: &[Shape], output: &mut String) {
     for shape in shapes {
         for line in shape.text.iter().flatten() {
-            *output += &line.text();
+            for run in &line.runs {
+                if let Some(index) = run.date_format {
+                    date_mark(output, index);
+                } else {
+                    *output += &run.text;
+                }
+            }
         }
         if let Some(group) = &shape.group {
             gather(&group.shapes, output);

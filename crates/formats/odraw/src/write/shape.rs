@@ -176,7 +176,9 @@ impl Drawn {
                         let share = f64::from(tone.opacity) / 100_000.0;
                         self.table.fraction(id::FILL_OPACITY, share);
                     }
-                    self.is_rough |= tone.duotone.is_some() || !crop.is_empty();
+                    self.is_rough |= tone.duotone.is_some()
+                        || tone.correction != Default::default()
+                        || !crop.is_empty();
                     true
                 }
                 None => {

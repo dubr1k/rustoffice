@@ -14,5 +14,5 @@ mod read;
 mod write;
 
 pub use error::PptError;
-pub use read::{Reading, is_ppt, read};
+pub use read::{Reading, is_ppt, read, read_at};
 pub use write::write;

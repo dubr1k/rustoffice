@@ -155,6 +155,7 @@ impl<'p, 'a> Page<'p, 'a> {
             kind: 1,
             ..Drawn::default()
         };
+        self.book.losses.fill(background);
         self.paints(|paints| drawn.fill(background, paints));
         drawn.table.flag(id::LINE_FLAGS, 3, false);
         if drawn.is_rough {

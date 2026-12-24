@@ -179,6 +179,11 @@ fn repeats(layout: Option<&ro_slides::Layout>, slide: &Slide, shape: &Shape) -> 
     let known = below.find(|known| known.placeholder() == shape.placeholder());
     let is_number = shape.placeholder() == Some(Placeholder::SlideNumber);
     let mut runs = shape.text.iter().flatten().flat_map(|line| &line.runs);
+    if runs.clone().any(|r| r.date_format.is_some())
+        && (shape.placeholder() != Some(Placeholder::Date) || runs.clone().count() != 1)
+    {
+        return false;
+    }
     let has_number = runs.any(|run| run.is_number);
     let text = shape.plain_text();
     let text = text.trim();
@@ -193,19 +198,31 @@ fn repeats(layout: Option<&ro_slides::Layout>, slide: &Slide, shape: &Shape) -> 
 /// Что показывать внизу слайда: дата, колонтитул и номер.
 fn footers(shown: &[Option<&Shape>; 5], page: &mut Page) -> Vec<u8> {
     let [_, _, date, text, number] = shown;
-    let date = date.map(|own| own.plain_text());
+    let index = date.and_then(|shape| {
+        shape
+            .text
+            .iter()
+            .flatten()
+            .flat_map(|line| &line.runs)
+            .find_map(|r| r.date_format)
+    });
+    let date = date.filter(|_| index.is_none()).map(|own| own.plain_text());
+    if let Some(index) = index {
+        super::date_mark(&mut page.said, index);
+    }
     let text = text.map(|own| own.plain_text());
     page.said += date.as_deref().unwrap_or_default();
     page.said += text.as_deref().unwrap_or_default();
     if number.is_some() {
         page.said += &page.number.to_string();
     }
-    let flags = u16::from(date.is_some())
+    let flags = u16::from(date.is_some() || index.is_some())
+        | u16::from(index.is_some()) << 1
         | u16::from(date.is_some()) << 2
         | u16::from(number.is_some()) << 3
         | u16::from(text.is_some()) << 5;
     let mut data = Vec::new();
-    data.put_u16(0);
+    data.put_u16(u16::from(index.unwrap_or_default()));
     data.put_u16(flags);
     let mut output = atom(ids::FOOTERS_ATOM, 0, &data);
     if let Some(date) = &date {

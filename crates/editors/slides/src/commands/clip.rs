@@ -331,9 +331,9 @@ fn is_portable(link: &Link) -> bool {
 fn settle_text(paragraph: &mut TextParagraph) {
     paragraph.origin = None;
     for run in &mut paragraph.runs {
-        // Поле без своего файла становится обычным текстом.
+        // У даты есть собственный тип, для остальных полей нужен исходный файл.
         run.origin = None;
-        run.locked = false;
+        run.locked = run.date_format.is_some();
         run.is_number = false;
         run.link = run.link.take().filter(is_portable);
     }

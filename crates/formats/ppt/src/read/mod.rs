@@ -85,12 +85,26 @@ struct Reader<'a> {
     /// Новые номера слайдов по прежним.
     slides: HashMap<u32, SlideId>,
     footer: Footer,
+    stamp: String,
     deck: Presentation,
     lost: Lost,
 }
 
 /// Читает презентацию. Для защищённой пробует пароли по очереди.
 pub fn read(root: &Storage, passwords: &[Password]) -> Result<Reading, PptError> {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    read_at(root, passwords, ro_codecs::Moment(seconds as i64))
+}
+
+/// Локальное время передаёт вызывающая сторона, один снимок на все слайды.
+pub fn read_at(
+    root: &Storage,
+    passwords: &[Password],
+    now: ro_codecs::Moment,
+) -> Result<Reading, PptError> {
     let inner = root.storage(DUAL).unwrap_or(root);
     let own = |name: &str| inner.stream(name).map(|own| own.to_vec());
     let stream = own(STREAM).ok_or(PptError::Old)?;
@@ -99,6 +113,7 @@ pub fn read(root: &Storage, passwords: &[Password]) -> Result<Reading, PptError>
     let (file, password) = File::open(stream, pictures, &user, passwords)?;
     let document = file.document().ok_or(PptError::Damaged)?;
     let mut reader = Reader::new(&file, document);
+    reader.stamp = now.to_iso();
     reader.size().ok_or(PptError::Damaged)?;
     let macros = reader.surroundings();
     reader.read_masters();
@@ -133,6 +148,7 @@ impl<'a> Reader<'a> {
             sheets: Vec::new(),
             slides: HashMap::new(),
             footer: footers::of_document(&document),
+            stamp: String::new(),
             deck: Presentation::default(),
             lost: Lost::default(),
         }

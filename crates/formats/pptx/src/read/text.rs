@@ -336,6 +336,15 @@ fn run(context: &Context<'_>, node: NodeId) -> TextRun {
             text: text(),
             style,
             locked: true,
+            date_format: tree
+                .attribute(node, "type")
+                .and_then(|kind| {
+                    kind.strip_prefix("datetime")?
+                        .parse::<u8>()
+                        .ok()?
+                        .checked_sub(1)
+                })
+                .filter(|n| *n <= 12),
             is_number: tree.attribute(node, "type").as_deref() == Some("slidenum"),
             ..TextRun::default()
         },

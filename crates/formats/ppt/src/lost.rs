@@ -64,8 +64,8 @@ impl Loss {
                 "Links to files, programs and macros were not carried over",
             ),
             Self::Date => Phrase::new(
-                "Дата, которая обновляется сама, не перенесена",
-                "The automatically updated date was not carried over",
+                "Неизвестный формат обновляемой даты заменён короткой датой",
+                "An unknown automatic date format was replaced by a short date",
             ),
             Self::Shows => Phrase::new(
                 "Произвольные показы не перенесены",
