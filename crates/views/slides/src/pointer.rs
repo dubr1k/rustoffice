@@ -6,8 +6,7 @@ use egui::{CursorIcon, PointerButton, Pos2, Rect, Response, Ui};
 use ro_i18n::Phrase;
 use ro_scene::Guide;
 use ro_slides::{
-    EMU_PER_POINT, EditError, Frame, Selection, Shape, ShapeId, ShapeKind, Slide, SlidesSession,
-    TextSpan,
+    EMU_PER_POINT, EditError, Selection, Shape, ShapeId, ShapeKind, Slide, SlidesSession, TextSpan,
 };
 use ro_view_kit::Kit;
 
