@@ -44,6 +44,8 @@ pub enum ExportFormat {
     Excel,
     /// Слайды с изображениями страниц PDF.
     PowerPoint,
+    /// Восстановление редактируемых строк PDF на слайдах.
+    PowerPointText,
     Rtf,
     /// Формат LibreOffice для этого вида документа.
     OpenDocument,
@@ -389,7 +391,8 @@ impl Command {
                     | ExportFormat::Txt
                     | ExportFormat::Annotations
                     | ExportFormat::Excel
-                    | ExportFormat::PowerPoint,
+                    | ExportFormat::PowerPoint
+                    | ExportFormat::PowerPointText,
                 ),
                 Some(document),
             ) => document.kind() == DocumentKind::Pdf,

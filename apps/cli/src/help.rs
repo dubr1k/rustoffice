@@ -119,8 +119,8 @@ pub const FLAGS: &[Flag] = &[
         "format",
         Phrase::new("формат", "format"),
         Phrase::new(
-            "pdf, png, html, docx. Из PDF также txt, jpeg/jpg, flat_pdf, xlsx, pptx, annotations (отчёт о пометках в .txt)",
-            "pdf, png, html, docx. From PDF also txt, jpeg/jpg, flat_pdf, xlsx, pptx, annotations (annotation report in .txt)",
+            "pdf, png, html, docx. Из PDF также txt, jpeg/jpg, flat_pdf, xlsx, pptx, pptx_text (редактируемый текст), annotations (отчёт о пометках в .txt)",
+            "pdf, png, html, docx. From PDF also txt, jpeg/jpg, flat_pdf, xlsx, pptx, pptx_text (editable text), annotations (annotation report in .txt)",
         ),
     ),
     Flag::with(

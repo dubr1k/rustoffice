@@ -432,6 +432,7 @@ fn application_menu(
             ExportFormat::Word,
             ExportFormat::Excel,
             ExportFormat::PowerPoint,
+            ExportFormat::PowerPointText,
             ExportFormat::Rtf,
             ExportFormat::OpenDocument,
             ExportFormat::Binary,

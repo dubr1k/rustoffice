@@ -223,6 +223,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Export(ExportFormat::PowerPointText),
+        p(
+            "PowerPoint с редактируемым текстом…",
+            "PowerPoint with editable text…",
+        ),
+        p(
+            "экспорт сохранить pptx PDF слайды надписи правка презентация",
+            "export save pptx PDF slides text boxes presentation",
+        ),
+        None,
+    ),
+    entry(
         Command::Export(ExportFormat::Rtf),
         p("Экспорт в RTF…", "Export to RTF…"),
         p("сохранить документ ртф", "save rich text document"),
