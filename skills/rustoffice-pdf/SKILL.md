@@ -28,10 +28,14 @@ Use absolute paths. Report `access_denied` and never bypass it. Set `language` t
 Restart on `conflict`. For uncertain writes retry with the same `key` and check `repeated: true`. Query `capabilities` by `kind`.
 
 Use `export` for a new PDF, PNG, JPEG or UTF-8 TXT, `snapshot` for a `page` image, `folder` for batches, `tabs` and `propose` for open documents.
+
+For a local conversion use a new `.docx`, `.xlsx` or `.pptx` output. Explain that Word receives text and illustrations, spreadsheet columns are inferred from coordinates, and each slide is a rendered page. For a report on visible annotations choose `format: "annotations"` and a fresh TXT path. Pass on the warnings.
+
+To process selected pages in a complete PDF copy, use `process` with `pages`. Examples are `crop:5,12,5,8` or `clean:5,12,5,8` (left, top, right, bottom in mm), `size:148,210`, `split:50` (percent from the left), `mono`, `color`, `deskew`, `compress:75`. Split creates two separate rasters. Process full-page scans before cropping and OCR. Crop hides recoverable content. Use redact to remove confidential data.
 Use `snapshot` with `image` from `read` for one complete bitmap, including cropped edges. For example, `rustoffice snapshot /input/report.pdf --image 3/i1 --json` returns the page image and `office_snapshot` with `{"path":"/input/report.pdf","image":"a1"}` reads a stamp. Omit `page`, `dpi` and `changes`. The PNG limit is 4 MiB. CLI returns Base64 in `data`, MCP returns an image block. Only request the full object when the user has authorized it.
 
 For a print copy, set `format` to `flat_pdf` with a fresh `.pdf` output only when the user requests merging annotations into the page. Links and form widgets stay interactive. Ordinary PDF export keeps editable annotations. For JPEG, choose `.jpg` or `.jpeg` and an optional `dpi`.
-Use `{"op":"add_page_labels","at":"1:3","prefix":"R-","start":17,"digits":5}` for visible, fixed page numbers. Check the range and preview first. Use `top` for headers and `numbering:"none"` for text alone.
+Use `{"op":"add_page_labels","at":"1:3","prefix":"R-","start":17,"digits":5}` for visible, fixed page numbers. Check the range and preview first. Use `top` for headers and `numbering:"none"` for text alone. Use `align` (`left`, `center`, `right`), `edge_margin` and, for side alignment, `side_margin` in points.
 
 For TXT, select pages with `pages` (e.g. `"1,4"`). Only the page text and confirmed OCR are included. Apply pending redactions to a separate copy before exporting its text.
 
@@ -40,6 +44,7 @@ For TXT, select pages with `pages` (e.g. `"1,4"`). Only the page text and confir
 - Page `2`, pages `1:3`, text line `2/5`, page image `2/i1`, annotation `a1`, bookmark `b1`, link `2/l1`, form field `f1`. A recognized word in the request or in a saved RustOffice layer has an address such as `2/w1`.
 - `rect` is `[x, y, width, height]` in points from the top left corner of the page. `read` returns `rect` for every line, `inspect` lists the pictures of a page in `images`.
 - `set_text` and `delete` change text of the page itself (`2/5`), `set_content` its place, size, color or image.
+- Use `set_paragraph` on 2–100 adjacent lines of one column. Check all affected lines in the preview. For links use `add_pdf_link`, `set_pdf_link` and `delete` with a link address. See [operations](references/operations.md).
 - `annotate` adds a `highlight`, `underline`, `strikeout`, `rectangle`, `note`, `text` or `redaction` mark. `draw` draws lines, `set_annotation` changes the look.
 - `redact` removes an area for good: see the reference. `fill_field` fills in a form.
 - `add_image` places a PNG or JPEG file from an allowed folder over the page. It is fitted into `rect`, without `rect` it goes to the middle of the page. Put a description for screen readers in `text`. A placed image is an annotation with `shape: "stamp"`: `set_annotation` moves or replaces it.

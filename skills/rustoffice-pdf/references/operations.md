@@ -22,7 +22,8 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 
 ## Bookmarks and links
 
-- `inspect` lists bookmarks as `b1` with `level` and `to_page`. `read` also lists the links of a page as `2/l1` with `to_page` or `url`. `is_blocked` marks an action that is never run. Links cannot be created or changed.
+- `inspect` lists bookmarks as `b1` with `level` and `to_page`. `read` also lists the links of a page as `2/l1` with `to_page` or `url`. `is_blocked` marks an action that is never run.
+- `{"op":"add_pdf_link","page":1,"rect":[62,70,192,46],"to_page":3}` creates an internal link. `{"op":"set_pdf_link","at":"1/l1","url":"https://example.org/report"}` changes the destination. Use either `to_page` or an HTTP(S) `url`. You may change just the `rect`. Use `delete` with `at: "1/l1"` to remove it. Verify the destination by reading the copy without following any URL.
 - `add_bookmark` needs `text` and `page`. `y` is the distance from the top of the page in points: take it from the `rect` of a heading. `parent` puts it inside another bookmark, `after` right after one, without both it goes to the end.
 - A new bookmark gets the next free number, `changes` returns its address. To build a nested outline, add a parent first and use its address as `parent` in the same request.
 - `set_bookmark` changes the place, `set_text` the title, `move_bookmark` moves it `up`, `down`, `inside` the previous one or one level `outside`.
@@ -40,6 +41,8 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 
 ## Page content
 
+- `{"op":"set_paragraph","at":"1/2","lines":3,"width":120,"font":"original","text":"Three short lines of text"}` wraps words within the available line positions. Use 2–100 adjacent horizontal lines of one column. Width in points is optional. Choose `ubuntu_light` to replace the font. Preview every line and allow page scope for a proposal.
+
 - `read` returns lines `2/5` with `rect` and page images `2/i1` as `image`. `{"op":"set_text","at":"2/5","text":"Total: 75"}` rewrites one line. A line does not wrap: keep the new text about as long as the old one, or split it between existing lines.
 - `set_content` changes `rect`, `size` and `color` of a line. Only the top left corner of `rect` matters. For an image it takes `rect` (proportions are kept) and `image`, a path to a PNG or JPEG that replaces it.
 - `delete` with `2/5` or `2/i1` removes the line or the image. Other addresses stay the same until the file is saved. In the copy use `copy_at` from `changes`.
@@ -47,6 +50,8 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 - This is not redaction. The old text can remain in bookmarks, properties, hidden structure or on other pages. Use `redact` for confidential data.
 
 ## Redaction
+
+- Only on explicit request, `{"op":"redact","matching_lines":"Account ID","white_fill":true}` deletes **whole lines** or single OCR words containing a case-sensitive match across the PDF and applies all existing marks. Never combine this query with `page` or `rect`. Review the affected regions in the preview with the user before writing a separate copy. White fill changes the final colour for the whole copy. Check scans and text split across lines separately.
 
 - `redact` with `page` and `rect` removes text, pictures, annotations and links inside the area from the copy and paints it black. Take `rect` from `read` and make it cover whole lines. Use it only when the user asks to remove the data for good.
 - `annotate` with `shape: "redaction"` only marks a place, the content stays. `redact` without `page` and `rect` applies every mark, including marks from other programs.
