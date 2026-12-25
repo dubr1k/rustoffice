@@ -1,6 +1,11 @@
 //! Значки окна. Заданы линиями на сетке 16×16, поэтому чётко видны при любом
 //! масштабе и принимают цвет темы.
 
+mod arrange;
+mod drawing;
+mod graphs;
+mod layout;
+
 use egui::{Color32, Painter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, vec2};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -88,11 +93,77 @@ pub enum Icon {
     /// Избранное.
     Star,
     Chart,
+    // Текст, таблицы и рисунки.
+    TextTop,
+    TextMiddle,
+    TextBottom,
+    Header,
+    Footer,
+    Landscape,
+    RowAbove,
+    RowBelow,
+    ColumnLeft,
+    ColumnRight,
+    DeleteRow,
+    DeleteColumn,
+    DeleteTable,
+    MergeDown,
+    SplitCell,
+    FlipHorizontal,
+    FlipVertical,
+    InlineImage,
+    ImageLeft,
+    ImageRight,
+    ImageFront,
+    ImageBehind,
+    // Диаграммы и схемы.
+    ChartBars,
+    ChartLine,
+    ChartArea,
+    ChartPie,
+    ChartScatter,
+    ChartBubble,
+    ChartRadar,
+    ChartStock,
+    Process,
+    Cycle,
+    Hierarchy,
+    // Направления, пометки и инструменты рисования.
+    TurnLeft,
+    Oval,
+    Arrow,
+    ArrowUp,
+    ArrowDown,
+    ArrowLeft,
+    ArrowUpRight,
+    ArrowDownRight,
+    ArrowDownLeft,
+    ArrowUpLeft,
+    Line,
+    Underline,
+    Strike,
+    Redact,
+    Eraser,
+    Ruler,
+    Polygon,
+    // Порядок, интервалы и сортировка.
+    Front,
+    Forward,
+    Backward,
+    Back,
+    DistributeAcross,
+    DistributeDown,
+    SortAscending,
+    SortDescending,
+    Group,
+    Ungroup,
 }
 
 enum Part {
     Line(&'static [(f32, f32)]),
     Box(f32, f32, f32, f32, f32),
+    /// Вспомогательный контур, относительно которого видно смещение.
+    Guide(f32, f32, f32, f32, f32),
     Circle(f32, f32, f32),
     Dot(f32, f32, f32),
 }
@@ -102,6 +173,66 @@ use Part::{Box, Circle, Dot, Line};
 impl Icon {
     fn parts(self) -> &'static [Part] {
         match self {
+            Self::TextTop => layout::TEXT_TOP,
+            Self::TextMiddle => layout::TEXT_MIDDLE,
+            Self::TextBottom => layout::TEXT_BOTTOM,
+            Self::Header => layout::HEADER,
+            Self::Footer => layout::FOOTER,
+            Self::Landscape => layout::LANDSCAPE,
+            Self::RowAbove => layout::ROW_ABOVE,
+            Self::RowBelow => layout::ROW_BELOW,
+            Self::ColumnLeft => layout::COLUMN_LEFT,
+            Self::ColumnRight => layout::COLUMN_RIGHT,
+            Self::DeleteRow => layout::DELETE_ROW,
+            Self::DeleteColumn => layout::DELETE_COLUMN,
+            Self::DeleteTable => layout::DELETE_TABLE,
+            Self::MergeDown => layout::MERGE_DOWN,
+            Self::SplitCell => layout::SPLIT_CELL,
+            Self::FlipHorizontal => layout::FLIP_HORIZONTAL,
+            Self::FlipVertical => layout::FLIP_VERTICAL,
+            Self::InlineImage => layout::INLINE_IMAGE,
+            Self::ImageLeft => layout::IMAGE_LEFT,
+            Self::ImageRight => layout::IMAGE_RIGHT,
+            Self::ImageFront => layout::IMAGE_FRONT,
+            Self::ImageBehind => layout::IMAGE_BEHIND,
+            Self::ChartBars => graphs::CHART_BARS,
+            Self::ChartLine => graphs::CHART_LINE,
+            Self::ChartArea => graphs::CHART_AREA,
+            Self::ChartPie => graphs::CHART_PIE,
+            Self::ChartScatter => graphs::CHART_SCATTER,
+            Self::ChartBubble => graphs::CHART_BUBBLE,
+            Self::ChartRadar => graphs::CHART_RADAR,
+            Self::ChartStock => graphs::CHART_STOCK,
+            Self::Process => graphs::PROCESS,
+            Self::Cycle => graphs::CYCLE,
+            Self::Hierarchy => graphs::HIERARCHY,
+            Self::TurnLeft => drawing::TURN_LEFT,
+            Self::Oval => drawing::OVAL,
+            Self::Arrow => drawing::ARROW,
+            Self::ArrowUp => drawing::ARROW_UP,
+            Self::ArrowDown => drawing::ARROW_DOWN,
+            Self::ArrowLeft => drawing::ARROW_LEFT,
+            Self::ArrowUpRight => drawing::ARROW_UP_RIGHT,
+            Self::ArrowDownRight => drawing::ARROW_DOWN_RIGHT,
+            Self::ArrowDownLeft => drawing::ARROW_DOWN_LEFT,
+            Self::ArrowUpLeft => drawing::ARROW_UP_LEFT,
+            Self::Line => drawing::LINE,
+            Self::Underline => drawing::UNDERLINE,
+            Self::Strike => drawing::STRIKE,
+            Self::Redact => drawing::REDACT,
+            Self::Eraser => drawing::ERASER,
+            Self::Ruler => drawing::RULER,
+            Self::Polygon => drawing::POLYGON,
+            Self::Front => arrange::FRONT,
+            Self::Forward => arrange::FORWARD,
+            Self::Backward => arrange::BACKWARD,
+            Self::Back => arrange::BACK,
+            Self::DistributeAcross => arrange::DISTRIBUTE_ACROSS,
+            Self::DistributeDown => arrange::DISTRIBUTE_DOWN,
+            Self::SortAscending => arrange::SORT_ASCENDING,
+            Self::SortDescending => arrange::SORT_DESCENDING,
+            Self::Group => arrange::GROUP,
+            Self::Ungroup => arrange::UNGROUP,
             Self::Paste => &[
                 Box(3., 3., 13., 14., 1.),
                 Box(6., 1., 10., 4., 0.6),
@@ -587,7 +718,7 @@ fn bounds(parts: &[Part]) -> Rect {
                     rect.extend_with(Pos2::new(x, y));
                 }
             }
-            Box(x, y, right, bottom, _) => {
+            Box(x, y, right, bottom, _) | Part::Guide(x, y, right, bottom, _) => {
                 rect.extend_with(Pos2::new(x, y));
                 rect.extend_with(Pos2::new(right, bottom));
             }
@@ -611,7 +742,13 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             Line(points) => {
                 painter.line(points.iter().map(|(x, y)| at(*x, *y)).collect(), stroke);
             }
-            Box(left, top, right, bottom, radius) => {
+            Box(left, top, right, bottom, radius)
+            | Part::Guide(left, top, right, bottom, radius) => {
+                let stroke = if matches!(part, Part::Guide(..)) {
+                    Stroke::new(scale.max(1.), color.gamma_multiply(0.55))
+                } else {
+                    stroke
+                };
                 let area = Rect::from_min_max(at(*left, *top), at(*right, *bottom));
                 painter.rect_stroke(area, radius * scale, stroke, StrokeKind::Middle);
             }
@@ -682,6 +819,66 @@ mod tests {
         for side in [16., 26.] {
             let target = Rect::from_center_size(Pos2::new(50., 50.), vec2(side, side));
             for icon in [
+                Icon::TextTop,
+                Icon::TextMiddle,
+                Icon::TextBottom,
+                Icon::Header,
+                Icon::Footer,
+                Icon::Landscape,
+                Icon::RowAbove,
+                Icon::RowBelow,
+                Icon::ColumnLeft,
+                Icon::ColumnRight,
+                Icon::DeleteRow,
+                Icon::DeleteColumn,
+                Icon::DeleteTable,
+                Icon::MergeDown,
+                Icon::SplitCell,
+                Icon::FlipHorizontal,
+                Icon::FlipVertical,
+                Icon::InlineImage,
+                Icon::ImageLeft,
+                Icon::ImageRight,
+                Icon::ImageFront,
+                Icon::ImageBehind,
+                Icon::ChartBars,
+                Icon::ChartLine,
+                Icon::ChartArea,
+                Icon::ChartPie,
+                Icon::ChartScatter,
+                Icon::ChartBubble,
+                Icon::ChartRadar,
+                Icon::ChartStock,
+                Icon::Process,
+                Icon::Cycle,
+                Icon::Hierarchy,
+                Icon::TurnLeft,
+                Icon::Oval,
+                Icon::Arrow,
+                Icon::ArrowUp,
+                Icon::ArrowDown,
+                Icon::ArrowLeft,
+                Icon::ArrowUpRight,
+                Icon::ArrowDownRight,
+                Icon::ArrowDownLeft,
+                Icon::ArrowUpLeft,
+                Icon::Line,
+                Icon::Underline,
+                Icon::Strike,
+                Icon::Redact,
+                Icon::Eraser,
+                Icon::Ruler,
+                Icon::Polygon,
+                Icon::Front,
+                Icon::Forward,
+                Icon::Backward,
+                Icon::Back,
+                Icon::DistributeAcross,
+                Icon::DistributeDown,
+                Icon::SortAscending,
+                Icon::SortDescending,
+                Icon::Group,
+                Icon::Ungroup,
                 Icon::Crop,
                 Icon::Paste,
                 Icon::Play,
