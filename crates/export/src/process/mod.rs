@@ -134,7 +134,7 @@ pub(super) fn run(
     let mut outcome = Outcome::default();
     let result = match action {
         PdfProcess::Crop(_) | PdfProcess::Size(_) | PdfProcess::Split(_) => {
-            if !matches!(action, PdfProcess::Size(_)) {
+            if matches!(action, PdfProcess::Crop(_)) {
                 outcome.notes.push(Phrase::new(
                     "Содержимое за рамкой скрыто, его можно восстановить",
                     "Content outside the frame is hidden and recoverable",
@@ -204,7 +204,7 @@ fn frame(
             output.push(page);
         }
         doc.pages = output;
-        let bytes = file.write(&doc)?;
+        let bytes = scan::divide(&file, doc, &changes, cancel)?;
         file = PdfFile::open(bytes, Limits::default())?.0;
     }
     cancel.check()?;

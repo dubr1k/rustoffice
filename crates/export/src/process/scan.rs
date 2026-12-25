@@ -7,7 +7,7 @@ use image::{
 };
 use ro_i18n::Phrase;
 use ro_pdf::{Document, Page, PdfSession, Rect};
-use ro_pdf_format::{PdfFile, read_picture};
+use ro_pdf_format::{PageFrame, PdfFile, read_picture};
 use ro_tasks::Cancel;
 
 fn not_scan() -> ExportError {
@@ -25,6 +25,7 @@ pub(super) fn check(page: &Page) -> Result<Rect, ExportError> {
         || !page.ocr.is_empty()
         || !page.annotations.is_empty()
         || !page.links.is_empty()
+        || page.has_form_data
         || !page.widgets.is_empty()
         || [
             area.x,
@@ -58,22 +59,11 @@ pub(super) fn filter(
         progress(n, pages.len());
         let page = &session.model().pages[index];
         let area = check(page)?;
-        let pixels = file.extract_image(page, 0)?;
-        let (w, h) = pixels.size();
-        if pixels.rgba().len() > 128 << 20
-            || pixels.rgba().as_chunks::<4>().0.iter().any(|p| p[3] != 255)
-        {
-            return Err(ExportError::Processing(Phrase::new(
-                "Скан слишком большой или содержит прозрачность",
-                "Scan is too large or contains transparency",
-            )));
-        }
-        let mut raster =
-            RgbaImage::from_raw(w, h, pixels.rgba().to_vec()).ok_or(ExportError::Picture)?;
-        drop(pixels);
+        let mut raster = original(&file, page)?;
         match action {
             PdfProcess::Clean(sides) => {
                 let keep = inside(page, sides)?;
+                let (w, h) = raster.dimensions();
                 for (x, y, p) in raster.enumerate_pixels_mut() {
                     let x = (x as f32 + 0.5) * area.width / w as f32;
                     let y = (y as f32 + 0.5) * area.height / h as f32;
@@ -90,32 +80,95 @@ pub(super) fn filter(
             _ => return Err(invalid()),
         }
         cancel.check()?;
-        let mut data = Vec::new();
-        if let PdfProcess::Compress(quality) = action {
-            let rgb = image::DynamicImage::ImageRgba8(raster).into_rgb8();
-            JpegEncoder::new_with_quality(&mut data, quality)
-                .encode_image(&rgb)
-                .map_err(|_| ExportError::Picture)?;
-        } else {
-            PngEncoder::new(&mut data)
-                .write_image(&raster, w, h, ExtendedColorType::Rgba8)
-                .map_err(|_| ExportError::Picture)?;
-        }
-        budget = budget.checked_sub(data.len()).ok_or(ExportError::Picture)?;
-        let edit = session
-            .model()
-            .swap_image(index, 0, read_picture(data)?, None)
-            .map_err(ExportError::Edit)?;
-        session.commit(edit).map_err(ExportError::Edit)?;
-        // В PDF фактические пропорции листа могут отличаться от отношения сторон растра.
-        let edit = session
-            .model()
-            .place_image(index, 0, area)
-            .map_err(ExportError::Edit)?;
-        session.commit(edit).map_err(ExportError::Edit)?;
+        let quality = match action {
+            PdfProcess::Compress(quality) => Some(quality),
+            _ => None,
+        };
+        replace(&mut session, index, raster, area, quality, &mut budget)?;
     }
     cancel.check()?;
     Ok(file.write(session.model())?)
+}
+
+fn original(file: &PdfFile, page: &Page) -> Result<RgbaImage, ExportError> {
+    let pixels = file.extract_scan(page)?;
+    let (w, h) = pixels.size();
+    if pixels.rgba().len() > 128 << 20
+        || pixels.rgba().as_chunks::<4>().0.iter().any(|p| p[3] != 255)
+    {
+        return Err(ExportError::Processing(Phrase::new(
+            "Скан слишком большой или содержит прозрачность",
+            "Scan is too large or contains transparency",
+        )));
+    }
+    RgbaImage::from_raw(w, h, pixels.rgba().to_vec()).ok_or(ExportError::Picture)
+}
+
+/// Одних рамок недостаточно. После удаления данных на одном листе
+/// с другого можно было бы извлечь весь первоначальный разворот.
+pub(super) fn divide(
+    file: &PdfFile,
+    doc: Document,
+    changes: &[(usize, PageFrame)],
+    cancel: &Cancel,
+) -> Result<Vec<u8>, ExportError> {
+    let mut session = PdfSession::new(doc);
+    let mut budget = 256usize << 20;
+    for pair in changes.chunks(2) {
+        cancel.check()?;
+        let &[(a, PageFrame::Crop(left)), (b, PageFrame::Crop(right))] = pair else {
+            return Err(invalid());
+        };
+        let page = &session.model().pages[a];
+        let raster = original(file, page)?;
+        let (w, h) = raster.dimensions();
+        let cut = (left.width / page.width * w as f32).round() as u32;
+        if cut == 0 || cut >= w {
+            return Err(invalid());
+        }
+        for (index, rect, x, width) in [(a, left, 0, cut), (b, right, cut, w - cut)] {
+            cancel.check()?;
+            let half = image::imageops::crop_imm(&raster, x, 0, width, h).to_image();
+            replace(&mut session, index, half, rect, None, &mut budget)?;
+        }
+    }
+    cancel.check()?;
+    Ok(file.write(session.model())?)
+}
+
+fn replace(
+    session: &mut PdfSession,
+    index: usize,
+    raster: RgbaImage,
+    area: Rect,
+    quality: Option<u8>,
+    budget: &mut usize,
+) -> Result<(), ExportError> {
+    let mut data = Vec::new();
+    let (w, h) = raster.dimensions();
+    if let Some(quality) = quality {
+        let rgb = image::DynamicImage::ImageRgba8(raster).into_rgb8();
+        JpegEncoder::new_with_quality(&mut data, quality)
+            .encode_image(&rgb)
+            .map_err(|_| ExportError::Picture)?;
+    } else {
+        PngEncoder::new(&mut data)
+            .write_image(&raster, w, h, ExtendedColorType::Rgba8)
+            .map_err(|_| ExportError::Picture)?;
+    }
+    *budget = budget.checked_sub(data.len()).ok_or(ExportError::Picture)?;
+    let edit = session
+        .model()
+        .swap_image(index, 0, read_picture(data)?, None)
+        .map_err(ExportError::Edit)?;
+    session.commit(edit).map_err(ExportError::Edit)?;
+    // В PDF фактические пропорции листа могут отличаться от отношения сторон растра.
+    let edit = session
+        .model()
+        .place_image(index, 0, area)
+        .map_err(ExportError::Edit)?;
+    session.commit(edit).map_err(ExportError::Edit)?;
+    Ok(())
 }
 
 pub(super) fn light(p: &[u8; 4]) -> u8 {

@@ -75,15 +75,66 @@ fn rotate_crop_and_fit_preserve_original_orientation_and_origin() {
 
 #[test]
 fn split_adds_facing_pages_without_changing_neighbors() {
-    let (_, doc) = PdfFile::open(PDF, Limits::default()).unwrap();
+    let (source, doc) = PdfFile::open(PDF, Limits::default()).unwrap();
     let bytes = process("split:40", "2").unwrap();
-    let (_, after) = PdfFile::open(bytes, Limits::default()).unwrap();
+    let (out, after) = PdfFile::open(bytes, Limits::default()).unwrap();
     assert_eq!(after.pages.len(), doc.pages.len() + 1);
     assert_eq!(after.pages[0].plain_text(), doc.pages[0].plain_text());
     assert_eq!(after.pages[3].plain_text(), doc.pages[2].plain_text());
     assert!((after.pages[1].width - 238.).abs() < 0.01);
     assert!((after.pages[2].width - 357.).abs() < 0.01);
     assert_ne!(after.pages[1].images, after.pages[2].images);
+    let scan = source.extract_scan(&doc.pages[1]).unwrap();
+    let left = out.extract_scan(&after.pages[1]).unwrap();
+    let right = out.extract_scan(&after.pages[2]).unwrap();
+    let (w, h) = scan.size();
+    assert_eq!(
+        (
+            left.size().0 + right.size().0,
+            left.size().1,
+            right.size().1
+        ),
+        (w, h, h)
+    );
+    for (row, (l, r)) in scan.rgba().chunks_exact(w as usize * 4).zip(
+        left.rgba()
+            .chunks_exact(left.size().0 as usize * 4)
+            .zip(right.rgba().chunks_exact(right.size().0 as usize * 4)),
+    ) {
+        assert_eq!(l, &row[..l.len()]);
+        assert_eq!(r, &row[l.len()..]);
+    }
+}
+
+#[test]
+fn filters_cannot_reveal_hidden_scan_margins() {
+    let bytes = process("crop:15,2,1,1", "2").unwrap();
+    let (file, doc) = PdfFile::open(bytes, Limits::default()).unwrap();
+    assert!(file.extract_image(&doc.pages[1], 0).is_ok());
+    assert!(file.extract_scan(&doc.pages[1]).is_err());
+}
+
+#[test]
+fn redacting_one_leaf_keeps_only_the_other_half_on_its_neighbor() {
+    let bytes = process("split:50", "2").unwrap();
+    let (file, doc) = PdfFile::open(bytes, Limits::default()).unwrap();
+    let right = file.extract_scan(&doc.pages[2]).unwrap();
+    let area = doc.pages[1].bounds();
+    let mut session = ro_pdf::PdfSession::new(doc);
+    session
+        .commit(
+            session
+                .model()
+                .redact(1, area, ro_pdf::Caption::default())
+                .unwrap(),
+        )
+        .unwrap();
+    let (out, after) =
+        PdfFile::open(file.write(session.model()).unwrap(), Limits::default()).unwrap();
+    let remaining = out.extract_image(&after.pages[2], 0).unwrap();
+    assert_eq!(remaining.size(), right.size());
+    assert_eq!(remaining.rgba(), right.rgba());
+    assert!(after.pages[1].images.is_empty());
 }
 
 #[test]

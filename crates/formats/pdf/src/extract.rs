@@ -42,6 +42,18 @@ fn check_area(page: &Page, rect: ro_pdf::Rect) -> Result<(), PdfError> {
 }
 
 impl PdfFile {
+    /// Для фильтров нужен растр без скрытых полей. Видимая рамка в
+    /// page.images уже ограничена CropBox, проверяем исходную матрицу.
+    pub fn extract_scan(&self, page: &Page) -> Result<Pixels, PdfError> {
+        guarded(|| {
+            check_area(page, page.bounds())?;
+            if !page.image_edits.is_empty() || page.turns != 0 || page.images.len() != 1 {
+                return Err(unavailable());
+            }
+            extract(self, page, Target::Scan)
+        })
+    }
+
     /// Изображение страницы по номеру из `Part::Image`, в исходном разрешении.
     /// Возвращает весь растр, включая часть за краем страницы или обрезки.
     pub fn extract_image(&self, page: &Page, index: usize) -> Result<Pixels, PdfError> {
@@ -80,6 +92,7 @@ impl PdfFile {
 #[derive(Clone, Copy)]
 enum Target {
     Page(usize),
+    Scan,
     Stamp((u32, u16)),
 }
 
@@ -97,6 +110,7 @@ fn extract(file: &PdfFile, page: &Page, target: Target) -> Result<Pixels, PdfErr
     let area = page_area(source);
     let mut reader = Reader {
         target,
+        area,
         collector: Collector::new(area),
         turns: page.turns,
         alpha: Vec::new(),
@@ -110,9 +124,12 @@ fn extract(file: &PdfFile, page: &Page, target: Target) -> Result<Pixels, PdfErr
     };
     let base = to_page(source);
     match target {
-        Target::Page(_) => {
+        Target::Page(_) | Target::Scan => {
             let mut context = Context::new(base, area, &cache, source.xref(), settings);
             interpret_page(source, &mut context, &mut reader);
+            if matches!(target, Target::Scan) && reader.composite {
+                return Err(unavailable());
+            }
         }
         Target::Stamp(id) => {
             let look = appearance(source, id).ok_or_else(unavailable)?;
@@ -157,6 +174,7 @@ fn appearance<'a>(page: &Source<'a>, (number, generation): (u32, u16)) -> Option
 }
 
 struct Reader {
+    area: Rect,
     target: Target,
     collector: Collector,
     turns: u8,
@@ -196,7 +214,7 @@ impl<'a> Device<'a> for Reader {
             self.composite = true;
             return;
         }
-        if let Target::Page(index) = self.target {
+        if !matches!(self.target, Target::Stamp(_)) {
             // Тот же отбор видимых объектов и тот же порядок, что при открытии.
             let shape = Rect::new(
                 0.0,
@@ -204,9 +222,23 @@ impl<'a> Device<'a> for Reader {
                 f64::from(image.width()),
                 f64::from(image.height()),
             );
-            let number = self.collector.images.len();
-            if !self.collector.image(props.transform, shape) || number != index {
-                return;
+            if let Target::Page(index) = self.target {
+                let number = self.collector.images.len();
+                if !self.collector.image(props.transform, shape) || number != index {
+                    return;
+                }
+            } else {
+                let b = props.transform.transform_rect_bbox(shape);
+                if [b.x0, b.y0, b.x1 - self.area.x1, b.y1 - self.area.y1]
+                    .iter()
+                    .any(|v| !v.is_finite() || v.abs() > 0.05)
+                {
+                    self.result = Some(Err(PdfError::Picture(Phrase::new(
+                        "растр выходит за границы листа, обработайте скан до обрезки",
+                        "the raster exceeds page bounds, process the scan before cropping",
+                    ))));
+                    return;
+                }
             }
         }
         let place = turned(props.transform, (0.0, 0.0), self.turns);

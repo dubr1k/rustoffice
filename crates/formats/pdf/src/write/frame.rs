@@ -82,7 +82,8 @@ pub(crate) fn reframe(
                 (area.width, area.height)
             }
             PageFrame::Fit(w, h) => {
-                if raw.contains_key("Annots")
+                if page.has_form_data
+                    || raw.contains_key("Annots")
                     || ["ArtBox", "TrimBox", "BleedBox", "VP"]
                         .iter()
                         .any(|key| raw.contains_key(*key))
