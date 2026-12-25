@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod accessibility;
 mod content;
+mod image;
 mod pen;
 mod place;
 mod words;
@@ -73,7 +74,7 @@ impl Page {
         self.annotation(ui, language, place, chosen, editable, output);
         self.content.show(ui, language, session, page, output);
         if is_content {
-            if selection.part.is_none() {
+            if selection.part.is_none() && chosen.is_none() {
                 let hint = language.pick(
                     "Щёлкните по строке или изображению страницы. Двойной щелчок или Enter открывает набор, Tab переходит к соседнему, Escape заканчивает правку.",
                     "Click a line or an image of the page. Double-click or Enter edits the text, Tab goes to the next one, Escape ends editing.",
@@ -82,8 +83,11 @@ impl Page {
             }
             return;
         }
-        if selection.region.is_some() && editable {
+        if selection.region.is_some() {
             heading(ui, language.pick("Выделенная область", "Selected region"));
+            image::region(ui, language, output);
+        }
+        if selection.region.is_some() && editable {
             ui.horizontal_wrapped(|ui| {
                 for (name, kind) in [
                     (
@@ -120,7 +124,7 @@ impl Page {
             if ui.button(name).clicked() {
                 output.push(Command::Recognize.into());
             }
-        } else if chosen.is_none() {
+        } else if chosen.is_none() && selection.part.is_none() && selection.region.is_none() {
             if editable && !page.scans().is_empty() {
                 heading(ui, language.pick("Скан без текста", "Scan without text"));
                 languages(ui, language, ocr);
@@ -181,6 +185,11 @@ impl Page {
         if !mark.author.is_empty() {
             ui.weak(&mark.author);
         }
+        if mark.kind == AnnotationKind::Stamp {
+            ui.push_id((document, page, mark.id), |ui| {
+                image::tools(ui, language, editable, output)
+            });
+        }
         if mark.kind == AnnotationKind::Other || !editable {
             ui.add(egui::Label::new(&mark.contents).wrap());
             return;
@@ -196,12 +205,6 @@ impl Page {
             return;
         }
         pen::style(ui, language, mark, output);
-        if mark.kind == AnnotationKind::Stamp {
-            let name = language.pick("Заменить изображение…", "Replace image…");
-            if ui.button(name).clicked() {
-                output.push(Command::ReplaceImage.into());
-            }
-        }
         if mark.kind == AnnotationKind::Redaction {
             let hint = language.pick(
                 "Содержимое под отметкой пока на месте. Оно исчезнет только в отдельной копии.",

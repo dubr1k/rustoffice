@@ -503,8 +503,12 @@ impl Command {
             (Self::EditNote(_) | Self::InsertEquation | Self::NewStyle, Some(document)) => {
                 document.kind() == DocumentKind::Writer && document.read_only().is_none()
             }
+            (Self::Cut, Some(document @ OpenDocument::Pdf(_))) => {
+                actions::replaced_picture(document).is_some()
+                    && actions::is_available(document, &Action::Delete)
+            }
             (Self::Cut | Self::Paste | Self::PastePlain, Some(document)) => {
-                document.read_only().is_none() && document.kind() != DocumentKind::Pdf
+                document.read_only().is_none()
             }
             _ => true,
         }

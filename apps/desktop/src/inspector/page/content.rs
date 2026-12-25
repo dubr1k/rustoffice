@@ -4,8 +4,8 @@ use egui::{DragValue, RichText, Ui};
 use ro_i18n::Language;
 use ro_pdf::{Page, Part, PdfSession};
 use ro_session::DocumentId;
+use ro_shell::Action;
 use ro_shell::actions::ContentAction;
-use ro_shell::{Action, Command};
 
 use super::{heading, place};
 use crate::request::Request;
@@ -48,12 +48,15 @@ impl Content {
                 look(ui, language, page, line, output);
                 place::fields(ui, language, rect, place::Free::Corner, output);
             }
-            Part::Image(_) => {
+            Part::Image(index) => {
                 self.text = None;
                 heading(ui, language.pick("Изображение страницы", "Page image"));
-                let name = language.pick("Заменить изображение…", "Replace image…");
-                if ui.button(name).clicked() {
-                    output.push(Command::ReplaceImage.into());
+                let editable = session.model().read_only.is_none();
+                ui.push_id((session.id(), selection.page, index), |ui| {
+                    super::image::tools(ui, language, editable, output)
+                });
+                if !editable {
+                    return;
                 }
                 place::fields(ui, language, rect, place::Free::Share, output);
             }

@@ -25,6 +25,7 @@ impl App {
     pub(crate) fn perform(&mut self, ctx: &Context, request: Request) {
         match request {
             Request::ReplacePicture(fit) => self.pick_image(Some(fit)),
+            Request::PdfImage(task) => self.pdf_image(task),
             Request::Command(command) => self.run(ctx, command),
             Request::Scrub(action, key) => {
                 let language = self.window.language;
@@ -741,6 +742,7 @@ impl App {
             Report::Examined(found) => self.examined(*found),
             Report::History(outcome) => self.history_report(ctx, outcome),
             Report::Image(spot, result) => self.place_image(spot, result),
+            Report::PdfImage(ready) => self.pdf_image_ready(ctx, *ready),
             Report::Recording(cue, result) => self.place_recording(&cue, result),
             Report::Answered(id, number, result) => self.answered(ctx, id, number, result),
             Report::Offered(id, arrival) => self.offered(ctx, id, *arrival),

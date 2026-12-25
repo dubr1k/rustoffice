@@ -78,6 +78,7 @@ fn needs_text(request: &Request) -> bool {
         | Request::AllowMacros(_)
         | Request::AcceptOcr(..)
         | Request::ReplacePicture(_)
+        | Request::PdfImage(_)
         | Request::PreviewRange(_)
         | Request::ApplyRange(..)
         | Request::Agent(crate::agents::Verdict::Accept)
@@ -155,6 +156,7 @@ impl App {
             // Выделение не должно смениться, пока поле отдаёт текст.
             Report::Found(..) | Report::Misspelled(..) => !self.settling.held.is_empty(),
             Report::Image(spot, Ok(_)) => active == Some(spot.target.tab),
+            Report::PdfImage(ready) => ready.changes(active),
             Report::Pages(target, _, Ok(_)) => active == Some(target.tab),
             Report::Recording(cue, Ok(_)) => active == Some(cue.target.tab),
             Report::Recognized(target, _, Ok(_)) | Report::Scanned(target, _) => {

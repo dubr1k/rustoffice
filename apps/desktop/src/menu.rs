@@ -128,6 +128,45 @@ pub fn document(
         Command::PastePlain,
     ];
     menu.group(ui, &clipboard, output);
+    if let OpenDocument::Pdf(opened) = document {
+        use crate::clipboard::pdf::Task;
+        let picture = ro_shell::actions::pdf_picture(&opened.session).is_some();
+        let region = opened.session.selection().region.is_some();
+        if picture || region {
+            let mut item = |name, task| {
+                if ui.button(name).clicked() {
+                    output.push(Request::PdfImage(task));
+                    ui.close();
+                }
+            };
+            if region {
+                item(
+                    language.pick("Копировать область как изображение", "Copy area as image"),
+                    Task::Copy,
+                );
+            }
+            item(
+                language.pick("Сохранить в PNG…", "Save as PNG…"),
+                Task::Export,
+            );
+            if picture && document.read_only().is_none() {
+                item(
+                    language.pick("Повернуть изображение влево", "Rotate image left"),
+                    Task::Rotate { clockwise: false },
+                );
+                item(
+                    language.pick("Повернуть изображение вправо", "Rotate image right"),
+                    Task::Rotate { clockwise: true },
+                );
+                menu.group(
+                    ui,
+                    &[Command::ReplaceImage, Command::Edit(Action::Delete)],
+                    output,
+                );
+                return;
+            }
+        }
+    }
     let edit = |action: Action| Command::Edit(action);
     menu.group(
         ui,

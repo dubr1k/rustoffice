@@ -51,6 +51,7 @@ pub enum Report {
     /// Изображение, выбранное для вставки на страницу.
     Recording(crate::recording::Cue, Result<ro_slides::Recording, String>),
     Image(Spot, Result<Picture, String>),
+    PdfImage(Box<crate::clipboard::pdf::Ready>),
     /// Файлы, страницы которых встают на это место документа.
     Pages(Target, usize, Result<Vec<Arc<ro_pdf::Import>>, String>),
     /// Готовая правка полей Writer.

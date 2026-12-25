@@ -14,7 +14,44 @@ impl Tools<'_> {
     pub(super) fn other_home(&mut self, ui: &mut Ui, tab: &Tab, view: Option<&mut View>) {
         let l = self.language;
         if tab.document.kind() == DocumentKind::Pdf {
-            group(ui, l.pick("Примечания", "Annotations"), |ui| {
+            group(
+                ui,
+                l.pick("Редактировать PDF", "Edit PDF"),
+                |ui| {
+                    let active = view
+                        .as_deref()
+                        .and_then(View::pdf)
+                        .is_some_and(ro_pdf_view::PdfView::is_editing_content);
+                    let label = if active {
+                        l.pick("Завершить правку", "Finish editing")
+                    } else {
+                        l.pick("Текст и изображения", "Text and images")
+                    };
+                    let enabled = Command::EditPage.is_available(Some(&tab.document));
+                    ui.add_enabled_ui(enabled, |ui| {
+                        if super::controls::mode_tile(ui, Icon::Rewrite, label, active).clicked() {
+                            self.output.push(Command::EditPage.into());
+                        }
+                    });
+                    self.tile(
+                        ui,
+                        Icon::Image,
+                        Command::InsertImage,
+                        "Добавить рисунок",
+                        "Add image",
+                    );
+                    if Command::ReplaceImage.is_available(Some(&tab.document)) {
+                        self.tile(
+                            ui,
+                            Icon::Image,
+                            Command::ReplaceImage,
+                            "Заменить",
+                            "Replace",
+                        );
+                    }
+                },
+            );
+            group(ui, l.pick("Аннотации", "Annotations"), |ui| {
                 for (icon, kind, ru, en) in [
                     (Icon::Highlight, Mark::Highlight, "Выделить", "Highlight"),
                     (Icon::Note, Mark::Note, "Примечание", "Comment"),
@@ -40,13 +77,6 @@ impl Tools<'_> {
                 self.tile(ui, Icon::Pen, Command::Pen, "Перо", "Pen");
             });
             group(ui, l.pick("Страницы", "Pages"), |ui| {
-                self.tile(
-                    ui,
-                    Icon::Rewrite,
-                    Command::EditPage,
-                    "Изменить страницу",
-                    "Edit Page",
-                );
                 self.tile(
                     ui,
                     Icon::Turn,

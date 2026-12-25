@@ -1,0 +1,216 @@
+//! Две разные вкладки. Системный буфер подменяет только граница egui.
+use super::desk::{COMMAND, Desk, folder, options};
+use super::fields::{copy, open, saved};
+use egui::{ColorImage, Event, Key, OutputCommand, vec2};
+use ro_documents::OpenDocument;
+use ro_pdf::{Annotation, AnnotationKind, Body, Part, PdfSession};
+use ro_shell::Command;
+use std::fs;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+fn session(desk: &Desk) -> &PdfSession {
+    let OpenDocument::Pdf(opened) = desk.document() else {
+        panic!("не PDF")
+    };
+    &opened.session
+}
+
+fn marks(desk: &Desk) -> &[Annotation] {
+    &session(desk).model().pages[0].annotations
+}
+
+fn copied(desk: &mut Desk) -> ColorImage {
+    let start = Instant::now();
+    let mut events = vec![Event::Copy];
+    loop {
+        let mut image = None;
+        desk.stage.frame(std::mem::take(&mut events), |ui| {
+            desk.app.show(ui);
+            image = ui.ctx().output(|o| {
+                o.commands.iter().find_map(|command| {
+                    if let OutputCommand::CopyImage(raw) = command {
+                        Some(raw.clone())
+                    } else {
+                        None
+                    }
+                })
+            });
+        });
+        assert!(desk.stage.copied().is_none(), "в буфер ушёл текст страницы");
+        if let Some(raw) = image {
+            return raw;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(8),
+            "{}",
+            desk.stage.text()
+        );
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
+fn paste(desk: &mut Desk, image: &ColorImage) {
+    let count = marks(desk).len();
+    assert!(Command::Paste.is_available(Some(desk.document())));
+    desk.send(vec![Event::PasteImage(Arc::new(image.clone()))]);
+    desk.wait("вставка изображения", |d| {
+        marks(d).len() == count + 1
+    });
+    let mark = marks(desk).last().unwrap();
+    assert_eq!(session(desk).selection().annotation, Some(mark.id));
+    assert_eq!(mark.kind, AnnotationKind::Stamp);
+}
+
+#[test]
+fn embedded_photo_crosses_tabs_and_survives_save() {
+    let root = folder("pdf-image-transfer");
+    let to = copy(&root, "target.pdf");
+    let from = copy(&root, "photo.pdf");
+    let mut photo = OpenDocument::open(fs::read(&from).unwrap(), &options()).unwrap();
+    let OpenDocument::Pdf(opened) = &mut photo else {
+        unreachable!()
+    };
+    let one = opened.session.model().keep_pages(&[2]).unwrap();
+    opened.session.commit(one).unwrap();
+    let original = photo.write().unwrap();
+    fs::write(&from, &original).unwrap();
+    let before = fs::read(&to).unwrap();
+    let mut desk = open(&root, vec![to.clone(), from.clone()]);
+    desk.click_on("photo.pdf");
+    desk.wait("фото на экране", |d| {
+        d.stage
+            .pictures()
+            .iter()
+            .any(|(_, rect)| rect.width() > 400.)
+    });
+    let sheet = &session(&desk).model().pages[0];
+    let image = sheet.images[0];
+    let page = desk
+        .stage
+        .pictures()
+        .into_iter()
+        .find(|(_, r)| r.width() > 400.)
+        .unwrap()
+        .1;
+    let pos = page.min + vec2(image.x + 30., image.y + 20.) * page.width() / sheet.width;
+    desk.tap(pos.x, pos.y);
+    assert_eq!(
+        session(&desk).selection().part,
+        Some(Part::Image(0)),
+        "{}",
+        desk.stage.text()
+    );
+    assert!(Command::Cut.is_available(Some(desk.document())));
+    let raw = copied(&mut desk);
+    assert_eq!(raw.resolution(), [48, 32]);
+    assert_eq!(raw.pixels()[0].to_array(), [120, 170, 220, 255]);
+    assert!(!desk.document().is_dirty());
+    desk.click_on("target.pdf");
+    assert_eq!(session(&desk).model().pages.len(), 4);
+    paste(&mut desk, &raw);
+    let first = marks(&desk)[0].rect;
+    assert!((first.width - image.width).abs() < 0.01);
+    assert!((first.height - image.height).abs() < 0.01);
+    assert!((first.width / first.height - 1.5).abs() < 0.001);
+    assert_eq!(copied(&mut desk), raw);
+    paste(&mut desk, &raw);
+    assert_ne!(marks(&desk)[1].rect, first);
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(marks(&desk).len(), 1);
+    desk.press(Key::Z, COMMAND | egui::Modifiers::SHIFT);
+    assert_eq!(marks(&desk).len(), 2);
+    desk.press(Key::Z, COMMAND);
+    desk.press(Key::S, COMMAND);
+    saved(&mut desk, &to, &before);
+    assert_eq!(fs::read(from).unwrap(), original);
+    let OpenDocument::Pdf(reopened) =
+        OpenDocument::open(fs::read(to).unwrap(), &options()).unwrap()
+    else {
+        unreachable!()
+    };
+    let sheet = &reopened.session.model().pages[0];
+    assert!(sheet.plain_text().contains("Delivery report"));
+    assert_eq!(sheet.annotations.len(), 1);
+    let pixels = reopened
+        .file
+        .extract_stamp(sheet, &sheet.annotations[0])
+        .unwrap();
+    assert_eq!(pixels.size(), (48, 32));
+    assert_eq!(
+        ColorImage::from_rgba_unmultiplied([48, 32], pixels.rgba()),
+        raw
+    );
+}
+
+#[test]
+fn rotate_stamp_and_refuse_cut_if_clipboard_cannot_confirm() {
+    let root = folder("pdf-stamp-tools");
+    let mut desk = open(&root, vec![copy(&root, "stamp.pdf")]);
+    let raw = ColorImage::from_rgba_unmultiplied([80, 40], &[18, 80, 54, 255].repeat(3200));
+    paste(&mut desk, &raw);
+    desk.click_on("Повернуть вправо");
+    desk.wait(
+        "поворот штампа",
+        |d| matches!(&marks(d)[0].body, Body::Picture(p) if p.width == 40 && p.height == 80),
+    );
+    assert_eq!(copied(&mut desk).resolution(), [40, 80]);
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(copied(&mut desk), raw);
+    desk.send(vec![Event::Cut]);
+    desk.wait("отказ вырезания", |d| {
+        d.sees("Буфер обмена недоступен")
+    });
+    assert_eq!(marks(&desk).len(), 1);
+}
+
+#[test]
+fn text_is_pasted_as_a_movable_annotation_and_never_cut_as_a_page() {
+    let root = folder("pdf-paste-text");
+    let mut desk = open(&root, vec![copy(&root, "text.pdf")]);
+    let note = "Сверить итог";
+    desk.send(vec![Event::Paste(note.to_owned())]);
+    assert_eq!(marks(&desk)[0].kind, AnnotationKind::TextBox);
+    assert_eq!(desk.copy(Event::Copy), note);
+    assert!(!Command::Cut.is_available(Some(desk.document())));
+    desk.send(vec![Event::Cut]);
+    assert_eq!(marks(&desk).len(), 1);
+    desk.press(Key::Z, COMMAND);
+    assert!(marks(&desk).is_empty());
+}
+
+#[test]
+fn drag_across_empty_margin_copies_only_the_selected_area() {
+    let root = folder("pdf-margin");
+    let mut desk = open(&root, vec![copy(&root, "region.pdf")]);
+    desk.wait("страница на экране", |d| {
+        d.stage
+            .pictures()
+            .iter()
+            .any(|(_, rect)| rect.width() > 400.)
+    });
+    let sheet = &session(&desk).model().pages[0];
+    let page = desk
+        .stage
+        .pictures()
+        .into_iter()
+        .find(|(_, r)| r.width() > 400.)
+        .unwrap()
+        .1;
+    let scale = page.width() / sheet.width;
+    let start = page.min + vec2(15., 12.) * scale;
+    let end = start + vec2(36., 18.) * scale;
+    desk.send(ro_stage::press(start.x, start.y));
+    desk.send(ro_stage::drag(end.x, end.y));
+    desk.send(ro_stage::release(end.x, end.y));
+    let area = session(&desk).selection().region.unwrap();
+    let raw = copied(&mut desk);
+    let [width, height] = raw.resolution();
+    assert!((width as f32 - area.width * 3.).abs() <= 2.);
+    assert!((height as f32 - area.height * 3.).abs() <= 2.);
+    assert!(!desk.document().is_dirty());
+    paste(&mut desk, &raw);
+    let placed = marks(&desk)[0].rect;
+    assert!((placed.x - area.x).abs() < 1.);
+    assert!((placed.y - area.y).abs() < 1.);
+}

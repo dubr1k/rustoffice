@@ -17,6 +17,7 @@ use crate::templates::Origin;
 pub enum Request {
     Command(Command),
     ReplacePicture(ro_writer::shapes::PictureFit),
+    PdfImage(crate::clipboard::pdf::Task),
     /// Правка из поля панели. Применяется раньше щелчков того же кадра.
     Commit(Action),
     Scrub(Action, ro_session::MergeKey),

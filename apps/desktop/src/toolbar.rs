@@ -567,6 +567,33 @@ fn tools(
             tools.lists(ui);
         }
         DocumentKind::Pdf => {
+            if window.interface == ro_shell::Interface::Compact {
+                tools.button(ui, Icon::Copy, Command::Copy);
+                tools.button(ui, Icon::Paste, Command::Paste);
+                ui.separator();
+            }
+            let editing = view
+                .as_deref()
+                .and_then(View::pdf)
+                .is_some_and(ro_pdf_view::PdfView::is_editing_content);
+            let title = hint(&Command::EditPage, tools.language, tools.is_mac);
+            let label = if editing {
+                kit.language.pick("Завершить правку", "Finish editing")
+            } else {
+                kit.language.pick("Изменить PDF", "Edit PDF")
+            };
+            let button = egui::Button::new(label)
+                .selected(editing)
+                .min_size(vec2(0., 28.));
+            if ui
+                .add_enabled(Command::EditPage.is_available(Some(&tab.document)), button)
+                .on_hover_text(title)
+                .clicked()
+            {
+                tools.output.push(Command::EditPage.into());
+            }
+            tools.button(ui, Icon::Image, Command::InsertImage);
+            ui.separator();
             let mark = |kind| Command::Edit(Action::Annotate(kind));
             tools.button(ui, Icon::Highlight, mark(AnnotationKind::Highlight));
             let line = |russian, english| egui::RichText::new(kit.language.pick(russian, english));
@@ -599,14 +626,6 @@ fn tools(
             let title = hint(&Command::Pen, tools.language, tools.is_mac);
             if toggle_button(ui, Icon::Pen, &title, is_drawing).clicked() {
                 tools.output.push(Command::Pen.into());
-            }
-            tools.button(ui, Icon::Image, Command::InsertImage);
-            ui.separator();
-            let is_editing = view.as_deref().and_then(View::pdf);
-            let is_editing = is_editing.is_some_and(ro_pdf_view::PdfView::is_editing_content);
-            let title = hint(&Command::EditPage, tools.language, tools.is_mac);
-            if toggle_button(ui, Icon::Rewrite, &title, is_editing).clicked() {
-                tools.output.push(Command::EditPage.into());
             }
             ui.separator();
             tools.button(ui, Icon::Turn, PageAction::Turn(1).into());

@@ -69,7 +69,11 @@ impl App {
         };
         if matches!(
             spot.place,
-            PicturePlace::SlidePicture(..) | PicturePlace::TextPicture(..)
+            PicturePlace::SlidePicture(..)
+                | PicturePlace::TextPicture(..)
+                | PicturePlace::Page(..)
+                | PicturePlace::Content(..)
+                | PicturePlace::Mark(..)
         ) && self.window.resolve(&spot.target).is_err()
         {
             return self.complain(self.window.language.pick(

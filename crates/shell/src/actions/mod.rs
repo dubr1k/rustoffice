@@ -25,7 +25,7 @@ pub use chart::ChartAction;
 pub use clip::{Clip, copy_selection, paste_clip, paste_excerpt};
 pub use figure::FigureAction;
 pub use lines::LineAction;
-pub use pdf::{BookmarkAction, ContentAction, PageAction, PenLine, insert_pages};
+pub use pdf::{BookmarkAction, ContentAction, PageAction, PenLine, insert_pages, paste_pdf_text};
 pub use sheet_protection::ProtectionAction;
 pub use sheets::SheetAction;
 pub use slides::{EffectChange, ShowAction, SlideAction};
@@ -390,6 +390,20 @@ pub fn replaced_picture(document: &OpenDocument) -> Option<PicturePlace> {
     replacement_place(document, Default::default())
 }
 
+/// Выбранный рисунок доступен для копирования и при просмотре документа.
+pub fn pdf_picture(session: &ro_pdf::PdfSession) -> Option<(PicturePlace, ro_pdf::Rect)> {
+    let selection = session.selection();
+    let page = session.model().pages.get(selection.page)?;
+    if let Some(part @ ro_pdf::Part::Image(image)) = selection.part {
+        let place = PicturePlace::Content(selection.page, image);
+        return Some((place, page.part_rect(part)?));
+    }
+    let id = selection.annotation?;
+    let mark = page.annotations.iter().find(|mark| mark.id == id)?;
+    (mark.kind == AnnotationKind::Stamp)
+        .then_some((PicturePlace::Mark(selection.page, id), mark.rect))
+}
+
 pub fn replacement_place(
     document: &OpenDocument,
     fit: ro_writer::shapes::PictureFit,
@@ -418,20 +432,32 @@ pub fn replacement_place(
     let OpenDocument::Pdf(opened) = document else {
         return None;
     };
-    let (model, selection) = (opened.session.model(), opened.session.selection());
-    if model.read_only.is_some() {
-        return None;
+    pdf_picture(&opened.session).map(|(place, _)| place)
+}
+
+/// Поворот и обрезка меняют пиксели и рамку одним шагом с проверкой записи.
+pub fn change_pdf_picture(
+    document: &mut OpenDocument,
+    place: PicturePlace,
+    picture: ro_pdf::Picture,
+    area: Option<ro_pdf::Rect>,
+    language: Language,
+) -> Result<(), String> {
+    if let Some(reason) = document.read_only() {
+        return Err(reason.get(language).to_owned());
     }
-    let page = model.pages.get(selection.page)?;
-    if let Some(part @ ro_pdf::Part::Image(image)) = selection.part {
-        let place = PicturePlace::Content(selection.page, image);
-        return page.part_rect(part).map(|_| place);
+    let OpenDocument::Pdf(opened) = document else {
+        return Err(unsuitable(language));
+    };
+    match place {
+        PicturePlace::Mark(page, id) => {
+            pdf::replace_picture(&mut opened.session, page, id, picture, area, language)
+        }
+        PicturePlace::Content(page, image) => {
+            pdf::swap_image(opened, (page, image), picture, area, language)
+        }
+        _ => Err(unsuitable(language)),
     }
-    let id = selection.annotation?;
-    let mut known = page.annotations.iter();
-    let mark = known.find(|mark| mark.id == id)?;
-    let is_picture = mark.kind == ro_pdf::AnnotationKind::Stamp;
-    is_picture.then_some(PicturePlace::Mark(selection.page, id))
 }
 
 /// Кладёт звук или видео на слайд.
@@ -512,11 +538,8 @@ pub fn insert_picture(
         (OpenDocument::Pdf(opened), PicturePlace::Page(page, area)) => {
             pdf::insert_picture(&mut opened.session, page, area, picture, language)
         }
-        (OpenDocument::Pdf(opened), PicturePlace::Mark(page, id)) => {
-            pdf::replace_picture(&mut opened.session, page, id, picture, language)
-        }
-        (OpenDocument::Pdf(opened), PicturePlace::Content(page, image)) => {
-            pdf::swap_image(opened, (page, image), picture, language)
+        (document @ OpenDocument::Pdf(_), PicturePlace::Mark(..) | PicturePlace::Content(..)) => {
+            change_pdf_picture(document, place, picture, None, language)
         }
         (OpenDocument::Slides(opened), PicturePlace::Slide(slide)) => {
             slides::insert_picture(&mut opened.session, slide, picture, name, language)
@@ -527,6 +550,9 @@ pub fn insert_picture(
 
 /// Вставляет текст вместо выделения. Для листа табуляция разделяет столбцы.
 pub fn paste(document: &mut OpenDocument, text: &str, language: Language) -> Result<(), String> {
+    if let Some(reason) = document.read_only() {
+        return Err(reason.get(language).to_owned());
+    }
     if text.is_empty() {
         return Ok(());
     }
@@ -534,6 +560,7 @@ pub fn paste(document: &mut OpenDocument, text: &str, language: Language) -> Res
         return sheets::paste(document, text, language);
     }
     match document {
+        OpenDocument::Pdf(_) => paste_pdf_text(document, None, text, language),
         OpenDocument::Writer(opened) => writer::paste(&mut opened.session, text, language),
         OpenDocument::Slides(opened) => slides::paste(&mut opened.session, text, language),
         OpenDocument::Markdown(opened) | OpenDocument::Latex(opened) => {

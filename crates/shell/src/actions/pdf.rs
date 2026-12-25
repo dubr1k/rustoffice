@@ -239,9 +239,10 @@ pub(super) fn replace_picture(
     page: usize,
     id: AnnotationId,
     picture: Picture,
+    area: Option<Rect>,
     language: Language,
 ) -> Result<(), String> {
-    let transaction = session.model().replace_picture(page, id, picture, None);
+    let transaction = session.model().replace_picture(page, id, picture, area);
     commit(session, transaction, language)
 }
 
@@ -250,9 +251,10 @@ pub(super) fn swap_image(
     opened: &mut Opened<PdfFile, Document>,
     place: (usize, usize),
     picture: Picture,
+    area: Option<Rect>,
     language: Language,
 ) -> Result<(), String> {
-    content::swap(opened, place, picture, language)
+    content::swap(opened, place, picture, area, language)
 }
 
 pub(super) fn is_available(session: &PdfSession, action: &Action) -> bool {
@@ -294,12 +296,62 @@ pub(super) fn is_available(session: &PdfSession, action: &Action) -> bool {
     }
 }
 
-/// Текст страницы внутри выделенной области, без неё — вся страница.
+/// Вставку текста можно отменить, как обычное добавление надписи.
+pub fn paste_pdf_text(
+    document: &mut OpenDocument,
+    current: Option<usize>,
+    text: &str,
+    language: Language,
+) -> Result<(), String> {
+    if let Some(reason) = document.read_only() {
+        return Err(reason.get(language).to_owned());
+    }
+    let OpenDocument::Pdf(opened) = document else {
+        return Err(unsuitable(language));
+    };
+    if text.is_empty() {
+        return Ok(());
+    }
+    let session = &mut opened.session;
+    let selection = session.selection();
+    let index = current.unwrap_or(selection.page);
+    let model = session.model();
+    let page = model.page(index).map_err(|e| e.localize(language))?;
+    let area = selection
+        .region
+        .filter(|_| selection.page == index)
+        .unwrap_or_else(|| {
+            let b = page.bounds();
+            Rect::new(b.width * 0.1, b.height * 0.4, b.width * 0.8, b.height * 0.2)
+        });
+    let edit = model.annotate(index, ro_pdf::AnnotationKind::TextBox, area, text, AUTHOR);
+    commit(session, edit, language)
+}
+
+/// Текст выбранного объекта или области. Только без выделения — вся страница.
 pub(super) fn copy(session: &PdfSession) -> String {
     let selection = session.selection();
     let Ok(page) = session.model().page(selection.page) else {
         return String::new();
     };
+    if let Some(part) = selection.part {
+        return match part {
+            ro_pdf::Part::Line(n) => page
+                .text
+                .get(n)
+                .map(|line| line.text.trim().to_owned())
+                .unwrap_or_default(),
+            ro_pdf::Part::Image(_) => String::new(),
+        };
+    }
+    if let Some(id) = selection.annotation {
+        return page
+            .annotations
+            .iter()
+            .find(|mark| mark.id == id && mark.kind != ro_pdf::AnnotationKind::Stamp)
+            .map(|mark| mark.contents.clone())
+            .unwrap_or_default();
+    }
     let Some(region) = selection.region else {
         return page.plain_text();
     };

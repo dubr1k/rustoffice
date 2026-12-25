@@ -1,6 +1,8 @@
 //! Системный буфер обмена: текст вместе с HTML, вставка с оформлением, без
 //! него и вставка изображения.
 
+pub(crate) mod pdf;
+
 use std::sync::Arc;
 
 use arboard::Clipboard;
@@ -26,6 +28,14 @@ pub(crate) struct Board {
     pub clip: Option<Clip>,
     /// Следующая вставка — только текст.
     is_plain: bool,
+    /// Очередной запрос отменяет выдачу предыдущего рисунка.
+    pending: Option<std::sync::Weak<()>>,
+    /// В системном буфере теряется печатный размер объекта PDF.
+    printed: Option<pdf::Printed>,
+    /// Вставка сразу после копирования большого рисунка ждёт того же запроса.
+    waiting: Option<ro_shell::Target>,
+    /// Между вызовом из меню и ответом системы вкладка может смениться.
+    requested: Option<ro_shell::Target>,
 }
 
 impl Board {
@@ -48,6 +58,8 @@ impl Board {
 
     /// Кладёт в буфер текст, а если есть оформление, то и HTML.
     pub fn put(&mut self, ctx: &Context, clip: Clip) {
+        self.pending = None;
+        self.printed = None;
         let html = clip.excerpt().map(ro_html::write);
         let is_put = html.is_some_and(|html| {
             let system = self.system();
@@ -72,10 +84,21 @@ impl Board {
 
 impl App {
     pub(crate) fn copy(&mut self, ctx: &Context) -> bool {
+        self.shared.board.pending = None;
         let language = self.window.language;
         let Some(tab) = self.window.active() else {
             return false;
         };
+        if let OpenDocument::Pdf(opened) = &tab.document {
+            let session = &opened.session;
+            if actions::pdf_picture(session).is_some()
+                || (session.selection().region.is_some()
+                    && actions::copy(&tab.document, language).is_none())
+            {
+                self.pdf_image(pdf::Task::Copy);
+                return true;
+            }
+        }
         let shown = match self.views.get(&tab.id()) {
             Some(View::Writer(view)) => view.preview_text(),
             _ => None,
@@ -106,6 +129,17 @@ impl App {
     }
 
     pub(crate) fn cut(&mut self, ctx: &Context) {
+        if let Some(tab) = self.window.active()
+            && matches!(tab.document, OpenDocument::Pdf(_))
+        {
+            // Не удалять страницу или пометку из-за события Cut в обход меню.
+            if actions::replaced_picture(&tab.document).is_some()
+                && self.window.can_run(&Action::Delete)
+            {
+                self.pdf_image(pdf::Task::Cut);
+            }
+            return;
+        }
         if let Some(tab) = self.window.active()
             && let OpenDocument::Slides(opened) = &tab.document
             && opened.session.selection().text.is_none()
@@ -142,7 +176,15 @@ impl App {
     /// Просит у системы содержимое буфера. Оно придёт событием следующего
     /// кадра.
     pub(crate) fn request_paste(&mut self, ctx: &Context, is_plain: bool) {
+        if self.copy_in_progress() {
+            return;
+        }
         self.wants_focus = true;
+        self.shared.board.requested = self
+            .window
+            .active()
+            .filter(|tab| matches!(tab.document, OpenDocument::Pdf(_)))
+            .map(|tab| tab.target());
         self.shared.board.is_plain = is_plain;
         ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
     }
@@ -150,6 +192,17 @@ impl App {
     /// События буфера обмена, которые не забрало поле ввода.
     pub(crate) fn clipboard(&mut self, ctx: &Context) {
         for event in take_clipboard(ctx) {
+            if matches!(event, keys::Clipboard::Paste(_) | keys::Clipboard::Image(_))
+                && let Some(target) = self.shared.board.requested.take()
+                && self.window.active().map(|tab| tab.target()) != Some(target)
+            {
+                self.shared.board.is_plain = false;
+                self.complain(self.window.language.pick(
+                    "Документ изменился. Повторите вставку.",
+                    "The document changed. Paste again.",
+                ));
+                continue;
+            }
             match event {
                 keys::Clipboard::Copy => drop(self.copy(ctx)),
                 keys::Clipboard::Cut => self.cut(ctx),
@@ -160,9 +213,22 @@ impl App {
     }
 
     fn paste(&mut self, ctx: &Context, text: &str) {
+        if self.copy_in_progress() {
+            return;
+        }
         let is_plain = std::mem::take(&mut self.shared.board.is_plain);
         self.show_markup_for(&Action::Delete);
         let language = self.window.language;
+        if let Some(tab) = self.window.active_mut()
+            && let OpenDocument::Pdf(opened) = &tab.document
+        {
+            let current = self.views.get(&tab.id()).and_then(View::pdf);
+            let page = current.map(|view| view.paste_page(opened.session.selection()));
+            if let Err(reason) = actions::paste_pdf_text(&mut tab.document, page, text, language) {
+                self.complain(&reason);
+            }
+            return;
+        }
         let is_own = self
             .shared
             .board
@@ -205,24 +271,51 @@ impl App {
     /// Изображение из буфера становится рисунком PNG.
     fn paste_image(&mut self, image: Arc<ColorImage>) {
         self.shared.board.is_plain = false;
+        if self.copy_in_progress() {
+            return;
+        }
         let language = self.window.language;
         let Some(tab) = self.window.active() else {
             return;
         };
-        let Some(place) = actions::picture_place(&tab.document) else {
+        let Some(mut place) = actions::picture_place(&tab.document) else {
             let text = language.pick(
                 "сюда нельзя вставить изображение",
                 "an image cannot be pasted here",
             );
             return self.complain(text);
         };
-        let spot = Spot {
+        let mut printed = None;
+        if let OpenDocument::Pdf(opened) = &tab.document {
+            let current = self
+                .views
+                .get(&tab.id())
+                .and_then(View::pdf)
+                .map(|view| view.paste_page(opened.session.selection()));
+            place = pdf::paste_at(&opened.session, current);
+            if let actions::PicturePlace::Page(index, None) = place {
+                printed = self.shared.board.printed.zip(
+                    opened
+                        .session
+                        .model()
+                        .pages
+                        .get(index)
+                        .map(ro_pdf::Page::bounds),
+                );
+            }
+        }
+        let mut spot = Spot {
             target: tab.target(),
             place,
             name: language.pick("Изображение", "Image").to_owned(),
         };
         let title = Phrase::new("Вставка изображения", "Pasting an image");
         self.jobs.start(title, None, move || {
+            if let Some((source, bounds)) = printed
+                && let actions::PicturePlace::Page(_, area) = &mut spot.place
+            {
+                *area = source.area(&image, bounds);
+            }
             let picture = encode(&image, language);
             Report::Image(spot, picture)
         });
@@ -242,6 +335,9 @@ fn encode(image: &ColorImage, language: Language) -> Result<ro_pdf::Picture, Str
     let (Ok(width), Ok(height)) = size else {
         return Err(broken());
     };
+    if width > 16384 || height > 16384 || width * height > 64 << 20 {
+        return Err(broken());
+    }
     let colors = image.pixels().iter();
     let pixels = colors.flat_map(|color| color.to_srgba_unmultiplied());
     let pixels = image::RgbaImage::from_raw(width, height, pixels.collect());

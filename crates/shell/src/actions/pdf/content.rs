@@ -122,12 +122,13 @@ pub(super) fn swap(
     opened: &mut Opened<PdfFile, Document>,
     (page, image): (usize, usize),
     picture: Picture,
+    area: Option<ro_pdf::Rect>,
     language: Language,
 ) -> Result<(), String> {
     let edit = opened
         .session
         .model()
-        .swap_image(page, image, picture, None);
+        .swap_image(page, image, picture, area);
     let edit = edit.map_err(|error| error.localize(language))?;
     commit(opened, edit, None, language)
 }

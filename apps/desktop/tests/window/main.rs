@@ -7,6 +7,7 @@ mod editing;
 mod entry;
 mod fields;
 mod outline;
+mod pdf_images;
 mod recognition;
 mod slides;
 mod sorting;
