@@ -18,6 +18,10 @@ fn process(action: &str, pages: &str) -> Result<Vec<u8>, ExportError> {
     };
     let source = Source::new(doc, None, Arc::new(|_, _| None));
     let outcome = export(source, &order, &Cancel::new(), &|_, _| {})?;
+    assert_eq!(
+        outcome.before_compression,
+        action.starts_with("compress:").then_some(PDF.len())
+    );
     Ok(outcome.files.into_iter().next().unwrap().bytes)
 }
 
@@ -40,6 +44,33 @@ fn fit_preserves_text_and_rotation() {
     let (_, after) = PdfFile::open(result, Limits::default()).unwrap();
     assert_eq!((after.pages[0].width, after.pages[0].height), (300., 420.));
     assert_eq!(doc.pages[0].plain_text(), after.pages[0].plain_text());
+}
+
+#[test]
+fn rotate_crop_and_fit_preserve_original_orientation_and_origin() {
+    let (file, doc) = PdfFile::open(PDF, Limits::default()).unwrap();
+    let mut session = ro_pdf::PdfSession::new(doc);
+    session
+        .commit(session.model().turn_pages(0..1, 1).unwrap())
+        .unwrap();
+    let (rotated, original) =
+        PdfFile::open(file.write(session.model()).unwrap(), Limits::default()).unwrap();
+    let first = &original.pages[0];
+    let area = ro_pdf::Rect::new(12., 18., first.width - 26., first.height - 42.);
+    let cropped = rotated.reframe(&[(0, PageFrame::Crop(area))]).unwrap();
+    let (file, doc) = PdfFile::open(cropped, Limits::default()).unwrap();
+    let after = &doc.pages[0];
+    assert_eq!(after.rotation, 90);
+    assert!((first.text[0].rect.x - after.text[0].rect.x - 12.).abs() < 0.01);
+    assert!((first.text[0].rect.y - after.text[0].rect.y - 18.).abs() < 0.01);
+    let result = file.reframe(&[(0, PageFrame::Fit(420., 300.))]).unwrap();
+    let (_, doc) = PdfFile::open(result, Limits::default()).unwrap();
+    let after = &doc.pages[0];
+    assert_eq!(
+        (after.width, after.height, after.rotation),
+        (420., 300., 90)
+    );
+    assert_eq!(after.plain_text(), first.plain_text());
 }
 
 #[test]

@@ -150,7 +150,10 @@ pub(super) fn run(
             scan::filter(file, doc, &pages, action, cancel, progress)?
         }
     };
-    if matches!(action, PdfProcess::Compress(_)) && result.len() >= original_len {
+    if matches!(action, PdfProcess::Compress(_)) {
+        outcome.before_compression = Some(original_len);
+    }
+    if outcome.before_compression.is_some() && result.len() >= original_len {
         outcome.notes.push(Phrase::new(
             "Копия после сжатия не стала меньше",
             "Recompression did not reduce file size",

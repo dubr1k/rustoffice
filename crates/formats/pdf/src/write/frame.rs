@@ -147,7 +147,7 @@ pub(crate) fn reframe(
             || before.rotation != after.rotation
             || (!sizes.contains_key(&index) && before != after)
         {
-            return Err(PdfError::Verification { page: index + 1 });
+            return Err(PdfError::Verification { page: index });
         }
     }
     Ok(bytes)

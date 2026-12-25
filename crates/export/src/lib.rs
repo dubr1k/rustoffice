@@ -123,6 +123,8 @@ pub struct Exported {
 #[derive(Debug, Clone, Default)]
 pub struct Outcome {
     pub files: Vec<Exported>,
+    /// Размер документа с текущими правками перед сжатием сканов.
+    pub before_compression: Option<usize>,
     /// Часть нарисованного не удалось передать точно.
     pub has_losses: bool,
     /// Чего в выбранном формате не бывает.
