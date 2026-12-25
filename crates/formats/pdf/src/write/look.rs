@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use hayro_interpret::kurbo::{Affine, Point as Place};
 use ro_lettering::Path;
-use ro_pdf::{Annotation, Frame, Ink, Lines, Point, Rect, TextBox, curve};
+use ro_pdf::{Frame, Ink, Lines, Point, Rect, curve};
 
 use crate::syntax::Entries;
 
@@ -81,7 +81,7 @@ impl Paper {
     }
 
     /// Поворот строки против часовой стрелки в градусах, кратный 90.
-    fn angle(&self, frame: &Frame) -> i64 {
+    pub(super) fn angle(&self, frame: &Frame) -> i64 {
         let way = self.place(frame.point(1.0, 0.0)) - self.place(frame.point(0.0, 0.0));
         let quarters = way.y.atan2(way.x) / std::f64::consts::FRAC_PI_2;
         (quarters.round() as i64).rem_euclid(4) * 90
@@ -139,31 +139,6 @@ pub(super) fn ink(paper: &Paper, ink: &Ink, color: &str, entries: &mut Entries) 
             let _ = write!(output, " {one} {two} {to} c");
         }
         output.push_str(" S");
-    }
-    output
-}
-
-/// Надпись контурами букв: стандартные шрифты PDF не содержат кириллицы.
-pub(super) fn text(
-    paper: &Paper,
-    annotation: &Annotation,
-    text: &TextBox,
-    color: &str,
-    entries: &mut Entries,
-) -> String {
-    let frame = Frame::new(&annotation.rect, text.turns);
-    let size = f64::from(text.size) * paper.unit();
-    // Строку оформления программы разбирают побайтно, UTF-16 здесь нельзя.
-    entries.set("DA", format!("({color} rg /Helv {size:.3} Tf)"));
-    entries.set("BS", "<</W 0>>");
-    entries.set("IT", "/FreeTextTypeWriter");
-    let angle = paper.angle(&frame);
-    if angle != 0 {
-        entries.set("Rotate", angle.to_string());
-    }
-    let mut output = format!("{color} rg");
-    for line in text.lines(&annotation.contents, frame.width) {
-        paper.letters(&frame, (line.x, line.y), &line.text, text.size, &mut output);
     }
     output
 }

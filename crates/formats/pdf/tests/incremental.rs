@@ -679,6 +679,81 @@ fn another_reference_to_the_original_character_map_blocks_redaction() {
 }
 
 #[test]
+fn free_text_appearance_uses_one_embedded_font_instead_of_duplicate_letter_paths() {
+    use hayro_interpret::hayro_syntax::{
+        Pdf,
+        object::{Dict, ObjectIdentifier, Stream},
+    };
+    use std::sync::Arc;
+    let (file, document) = open(&sample(false));
+    let mut session = PdfSession::new(document);
+    let label = ro_pdf::PageLabel {
+        prefix: "Дело-".into(),
+        ..Default::default()
+    };
+    session
+        .commit(session.model().add_page_labels(0..2, &label).unwrap())
+        .unwrap();
+    let bytes = file.write(session.model()).unwrap();
+    let (_, reopened) = open(&bytes);
+    let data: Arc<[u8]> = bytes.into();
+    let pdf = Pdf::new(Arc::new(data)).unwrap();
+    let mut fonts = Vec::new();
+    for (index, page) in pdf.pages().iter().enumerate() {
+        let mark = reopened.pages[index].annotations.last().unwrap();
+        let (id, generation) = mark.origin.unwrap();
+        let reference = ObjectIdentifier::new(id, i32::from(generation));
+        let dict = page.xref().get::<Dict<'_>>(reference).unwrap();
+        let appearance = dict
+            .get::<Dict<'_>>("AP")
+            .unwrap()
+            .get::<Stream<'_>>("N")
+            .unwrap();
+        let body = String::from_utf8(appearance.decoded_data().unwrap().into_owned()).unwrap();
+        // PDF Expert восстанавливает FreeText по Contents и дополнительно
+        // показывает графику из AP. Контуры здесь дали бы вторую надпись.
+        assert_eq!(body.matches(" Tj").count(), 1);
+        assert!(!body.contains(" m ") && !body.contains(" f"));
+        let matrix = if index == 0 { "1 0 0 1" } else { "0 1 -1 0" };
+        assert!(body.contains(matrix), "{body}");
+        let resources = appearance.dict().get::<Dict<'_>>("Resources").unwrap();
+        let dictionary = resources.get::<Dict<'_>>("Font").unwrap();
+        fonts.push(dictionary.get_ref("RoText").unwrap().obj_number);
+        let font = dictionary.get::<Dict<'_>>("RoText").unwrap();
+        let map = font.get::<Stream<'_>>("ToUnicode").unwrap();
+        assert!(String::from_utf8_lossy(&map.decoded_data().unwrap()).contains("<0414>"));
+    }
+    assert_eq!(fonts[0], fonts[1]);
+}
+
+#[test]
+fn free_text_tabs_and_nonbreaking_spaces_keep_their_width_and_original_contents() {
+    use ro_render_pdf::Renderer;
+    let (file, doc) = open(&sample(false));
+    let mut session = PdfSession::new(doc);
+    let area = Rect::new(54., 192., 160., 48.);
+    let render = |text: &str, session: &mut PdfSession| {
+        let edit = session
+            .model()
+            .annotate(0, AnnotationKind::TextBox, area, text, "")
+            .unwrap();
+        session.commit(edit).unwrap();
+        let bytes = file.write(session.model()).unwrap();
+        let (_, model) = open(&bytes);
+        assert_eq!(model.pages[0].annotations.last().unwrap().contents, text);
+        let image = Renderer::open(bytes.into())
+            .unwrap()
+            .region(0, area, 2.)
+            .unwrap();
+        assert!(image.pixels.iter().any(|channel| *channel < 100));
+        session.undo();
+        image.pixels
+    };
+    let expected = render("A    Б В Г\nД Е", &mut session);
+    assert_eq!(render("A\tБ\u{a0}В\u{202f}Г\nД Е", &mut session), expected);
+}
+
+#[test]
 fn page_headers_reopen_as_editable_text_on_both_page_orientations() {
     let bytes = sample(false);
     let (file, document) = open(&bytes);

@@ -4,9 +4,10 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
-use hayro_interpret::hayro_syntax::object::{Array, Dict, Name, Object, Stream};
+use hayro_interpret::hayro_syntax::object::{Array, Dict, Name, Object, ObjectIdentifier, Stream};
 use hayro_interpret::kurbo::{Affine, Rect};
 use ro_i18n::Phrase;
+use ro_pdf::{AnnotationKind, Body, Document, Frame, TextFragment};
 
 use super::{compact, list, ocr, set_list, start};
 use crate::syntax::{Entries, Update};
@@ -21,10 +22,11 @@ fn unsupported() -> PdfError {
 
 pub(crate) fn flatten(file: &PdfFile) -> Result<Option<Vec<u8>>, PdfError> {
     let (mut update, trailer) = start(&file.bytes, &file.pdf)?;
-    for page in file.pdf.pages().iter() {
+    for (index, page) in file.pdf.pages().iter().enumerate() {
         let raw = page.raw();
         if raw.contains_key("Annots") {
-            flatten_page(raw, &mut update)?;
+            let model = file.origin.pages.get(index).ok_or_else(unsupported)?;
+            flatten_page(raw, &mut update, !model.ocr.is_empty())?;
         }
     }
     if update.is_empty() {
@@ -34,7 +36,7 @@ pub(crate) fn flatten(file: &PdfFile) -> Result<Option<Vec<u8>>, PdfError> {
     compact::compact(&bytes, &HashSet::new()).map(Some)
 }
 
-fn flatten_page(raw: &Dict<'_>, update: &mut Update) -> Result<(), PdfError> {
+fn flatten_page(raw: &Dict<'_>, update: &mut Update, has_ocr: bool) -> Result<(), PdfError> {
     let array = raw.get::<Array<'_>>("Annots").ok_or_else(unsupported)?;
     let records = list(raw, "Annots");
     let mut dicts = array.iter::<Object<'_>>();
@@ -105,7 +107,14 @@ fn flatten_page(raw: &Dict<'_>, update: &mut Update) -> Result<(), PdfError> {
     entries.set("Resources", resources.to_bytes());
     set_list(&mut entries, "Annots", &keep);
     // Изменения матрицы и отсечения в исходных потоках не должны перейти на пометки.
-    wrap(raw, &mut entries, update, b"q\n", drawing.as_bytes())?;
+    wrap_content(
+        raw,
+        &mut entries,
+        update,
+        b"q\n",
+        drawing.as_bytes(),
+        has_ocr,
+    )?;
     let id = raw.obj_id().ok_or_else(unsupported)?;
     let generation = u16::try_from(id.gen_number).map_err(|_| unsupported())?;
     update.replace((id.obj_number, generation), entries.to_bytes());
@@ -118,6 +127,17 @@ pub(super) fn wrap(
     update: &mut Update,
     prefix: &[u8],
     suffix: &[u8],
+) -> Result<(), PdfError> {
+    wrap_content(raw, entries, update, prefix, suffix, false)
+}
+
+fn wrap_content(
+    raw: &Dict<'_>,
+    entries: &mut Entries,
+    update: &mut Update,
+    prefix: &[u8],
+    suffix: &[u8],
+    has_ocr: bool,
 ) -> Result<(), PdfError> {
     let mut parts = vec![update.add_stream(Entries::default(), prefix).into_bytes()];
     if let Some(value) = entries.get("Contents") {
@@ -134,6 +154,16 @@ pub(super) fn wrap(
         }
     }
     parts.push(update.add_stream(Entries::default(), suffix).into_bytes());
+    if has_ocr {
+        // У проверенного слоя OCR внешняя пара потоков должна остаться
+        // на краях. После невидимых букв нельзя добавлять видимый текст.
+        if parts.len() < 4 {
+            return Err(unsupported());
+        }
+        let last = parts.len() - 1;
+        parts.swap(0, 1);
+        parts.swap(last - 1, last);
+    }
     set_list(entries, "Contents", &parts);
     Ok(())
 }
@@ -174,4 +204,70 @@ fn appearance(mark: &Dict<'_>) -> Option<(String, [f64; 4])> {
         return None;
     }
     Some((format!("{} {} R", id.obj_number, id.gen_number), map))
+}
+
+/// До сведения в тексте страницы нет пометок. Каждый вызов новой формы
+/// RustOffice добавляет ровно её строки вслед за прежним содержимым.
+/// Ожидания строим по Contents, независимо от букв в потоке внешнего вида.
+pub(crate) fn verify_flattened(file: &PdfFile, actual: &Document) -> Result<(), PdfError> {
+    let mut expected = file.origin.clone();
+    for (index, page) in expected.pages.iter_mut().enumerate() {
+        let failed = || PdfError::Verification { page: index };
+        for mark in page.annotations.drain(..) {
+            // Body::Text восстанавливается лишь у своих надписей без RichText.
+            let (AnnotationKind::TextBox, Body::Text(style), Some((id, generation))) =
+                (mark.kind, mark.body, mark.origin)
+            else {
+                continue;
+            };
+            let id = ObjectIdentifier::new(id, i32::from(generation));
+            let dict = file.pdf.xref().get::<Dict<'_>>(id).ok_or_else(failed)?;
+            if dict.get::<i32>("RustOfficeTextVersion") != Some(2)
+                || mark.contents.trim().is_empty()
+            {
+                continue;
+            }
+            let stream = dict
+                .get::<Dict<'_>>("AP")
+                .and_then(|look| look.get::<Stream<'_>>("N"))
+                .ok_or_else(failed)?;
+            let font = stream
+                .dict()
+                .get::<Dict<'_>>("Resources")
+                .and_then(|resources| resources.get::<Dict<'_>>("Font"))
+                .and_then(|fonts| fonts.get::<Dict<'_>>("RoText"))
+                .ok_or_else(failed)?;
+            if font
+                .get::<Name<'_>>("Subtype")
+                .is_none_or(|kind| kind.as_str() != "Type0")
+                || !font.contains_key("ToUnicode")
+            {
+                return Err(failed());
+            }
+            let frame = Frame::new(&mark.rect, style.turns);
+            for line in style.lines(&mark.contents, frame.width) {
+                let text = line
+                    .text
+                    .trim()
+                    .replace('\t', "    ")
+                    .replace(['\u{a0}', '\u{202f}'], " ");
+                if text.is_empty() {
+                    continue;
+                }
+                let found = actual
+                    .pages
+                    .get(index)
+                    .and_then(|sheet| sheet.text.get(page.text.len()))
+                    .ok_or_else(failed)?;
+                if !found.rect.intersects(&mark.rect) {
+                    return Err(failed());
+                }
+                page.text.push(TextFragment {
+                    text,
+                    rect: mark.rect,
+                });
+            }
+        }
+    }
+    super::verify(&expected, actual)
 }

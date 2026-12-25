@@ -107,6 +107,7 @@ pub(super) fn write(
             to_page: transform(source, page, page.turns),
         }));
     }
+    let text_font = super::text_look::TextFont::build(document.pages.iter(), update)?;
     for (page, id) in document.pages.iter().zip(numbers) {
         let link = format!("{} {} R", id.0, id.1);
         let mut sheet = Sheet {
@@ -115,6 +116,7 @@ pub(super) fn write(
             page,
             link: &link,
             is_whole: true,
+            text_font: &text_font,
             targets: Some((document, &leaves)),
         };
         let entries = match &page.source {

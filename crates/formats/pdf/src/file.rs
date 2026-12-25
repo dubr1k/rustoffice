@@ -160,11 +160,7 @@ impl PdfFile {
                 return Ok(self.bytes.to_vec());
             };
             let (_, actual) = Self::open(bytes.clone(), self.limits)?;
-            let mut expected = self.origin.clone();
-            for page in &mut expected.pages {
-                page.annotations.clear();
-            }
-            write::verify(&expected, &actual)?;
+            write::verify_flattened(self, &actual)?;
             Ok(bytes)
         })
     }

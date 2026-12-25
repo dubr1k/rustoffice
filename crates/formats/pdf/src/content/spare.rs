@@ -8,7 +8,7 @@ use subsetter::{GlyphRemapper, subset};
 use crate::PdfError;
 use crate::syntax::{Entries, Update};
 
-pub(super) struct Spare {
+pub(crate) struct Spare {
     /// Имя шрифта в ресурсах с косой чертой.
     font: Vec<u8>,
     glyphs: GlyphRemapper,

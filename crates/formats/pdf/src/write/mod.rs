@@ -17,6 +17,7 @@ mod page;
 pub(crate) mod picture;
 mod plain;
 mod redact;
+mod text_look;
 mod tree;
 mod verify;
 
@@ -32,7 +33,7 @@ use crate::syntax::{Entries, Trailer, Update, elements};
 use crate::{PdfError, PdfFile, properties};
 
 use catalog::Catalog;
-pub(crate) use flatten::flatten;
+pub(crate) use flatten::{flatten, verify_flattened};
 pub use frame::PageFrame;
 pub(crate) use frame::reframe;
 pub(crate) use look::{OWN_INK, OWN_TEXT};
@@ -187,11 +188,12 @@ fn leaves(file: &PdfFile, document: &Document) -> Vec<Option<Leaf>> {
 fn change<'p>(
     pdf: &Pdf,
     origins: &[Page],
-    pages: impl Iterator<Item = (usize, &'p Page)>,
+    pages: impl Iterator<Item = (usize, &'p Page)> + Clone,
     targets: Option<links::Targets<'_>>,
     update: &mut Update,
 ) -> Result<(), PdfError> {
     let unsupported = || PdfError::Unsupported(STRUCTURE);
+    let text_font = text_look::TextFont::build(pages.clone().map(|(_, page)| page), update)?;
     for (index, page) in pages {
         let origin = origins.get(index).ok_or_else(unsupported)?;
         let is_same = page.annotations == origin.annotations
@@ -210,6 +212,7 @@ fn change<'p>(
             page,
             link: &format!("{} {generation} R", id.obj_number),
             is_whole: false,
+            text_font: &text_font,
             targets,
         };
         if let Some(entries) = sheet.write(&mut Space::Own, update)? {

@@ -61,6 +61,8 @@ pub(super) struct Sheet<'s, 'a> {
     pub link: &'s str,
     /// Страница попадает в новое дерево и должна хранить всё сама.
     pub is_whole: bool,
+    /// Общий шрифт создаваемых в этой редакции надписей.
+    pub text_font: &'s super::text_look::TextFont,
     /// None при подготовке растра для окна. Его переходы обрабатывает модель.
     pub targets: Option<super::links::Targets<'s>>,
 }

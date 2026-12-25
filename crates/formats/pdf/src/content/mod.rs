@@ -30,7 +30,7 @@ use crate::syntax::{Entries, ObjectId, Operator, Update, name, operators, plain_
 use alphabet::Alphabets;
 pub(crate) use redact::{Area, left, plain_properties, redact};
 use show::Work;
-use spare::Spare;
+pub(crate) use spare::Spare;
 use state::State;
 use trace::{Shown, Trace};
 

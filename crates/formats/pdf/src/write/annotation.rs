@@ -61,7 +61,7 @@ pub(super) fn write(
     for annotation in &page.annotations {
         let Some(id) = annotation.origin else {
             if annotation.kind != AnnotationKind::Other {
-                let created = create(place, sheet.link, annotation, update)?;
+                let created = create(place, sheet, annotation, update)?;
                 changes.added.push(created.into_bytes());
             }
             continue;
@@ -141,7 +141,7 @@ pub(super) fn frame(place: Affine, rect: &Rect) -> (String, [f64; 4]) {
 /// ничего не рисует.
 fn create(
     place: Affine,
-    parent: &str,
+    sheet: &Sheet<'_, '_>,
     annotation: &Annotation,
     update: &mut Update,
 ) -> Result<String, PdfError> {
@@ -192,7 +192,10 @@ fn create(
                 return Err(PdfError::Unsupported(STRUCTURE));
             };
             entries.set("Subtype", "/FreeText");
-            look::text(&paper, annotation, text, &color, &mut entries)
+            resources = sheet.text_font.resources();
+            sheet
+                .text_font
+                .draw(&paper, annotation, text, &color, &mut entries)?
         }
         AnnotationKind::Highlight => {
             let quad: Vec<String> = points
@@ -269,7 +272,7 @@ fn create(
     let look = update.add_stream(form, look.as_bytes());
 
     entries.set("Rect", rect);
-    entries.set("P", parent);
+    entries.set("P", sheet.link);
     if annotation.kind == AnnotationKind::TextBox {
         // Для надписи ключ C означал бы заливку, цвет букв хранит DA.
         entries.set("NM", text_string(&format!("{OWN_TEXT}{look}")));
