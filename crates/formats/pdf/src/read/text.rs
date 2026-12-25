@@ -24,6 +24,7 @@ pub(crate) struct TextReader {
 pub(super) struct Extracted {
     pub text: Vec<TextFragment>,
     pub images: Vec<ro_pdf::Rect>,
+    pub angled_images: Vec<usize>,
     pub ocr: Vec<ro_pdf::OcrLayer>,
     pub unknown_layer: bool,
 }
@@ -61,6 +62,7 @@ impl TextReader {
         Extracted {
             text: collector.fragments,
             images: collector.images,
+            angled_images: collector.angled_images,
             unknown_layer: reading.start.is_some() && ocr.is_empty(),
             ocr,
         }
@@ -180,6 +182,7 @@ pub(crate) struct Collector {
     /// Из каких символов сложена каждая строка, если это спрашивали.
     pub parts: Vec<Vec<Part>>,
     pub images: Vec<ro_pdf::Rect>,
+    pub angled_images: Vec<usize>,
 }
 
 impl Collector {
@@ -266,6 +269,9 @@ impl Collector {
         let rect = place.transform_rect_bbox(shape).intersect(self.area);
         let is_seen = rect.width() >= 1.0 && rect.height() >= 1.0;
         if is_seen {
+            if crate::extract::is_angled(place) {
+                self.angled_images.push(self.images.len());
+            }
             self.images.push(bounds(Affine::IDENTITY, rect));
         }
         is_seen

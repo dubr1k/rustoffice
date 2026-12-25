@@ -2,6 +2,7 @@
 //! без сохранения распакованных изображений всех страниц в модели.
 
 mod pixels;
+mod project;
 
 use std::sync::Arc;
 
@@ -23,6 +24,10 @@ use crate::file::guarded;
 use crate::read::geometry::{to_page, turned};
 use crate::read::text::{Collector, page_area};
 use crate::{PdfError, PdfFile};
+
+pub(crate) fn is_angled(place: Affine) -> bool {
+    pixels::orientation(place).is_err()
+}
 
 fn unavailable() -> PdfError {
     PdfError::Picture(Phrase::new(
@@ -54,23 +59,40 @@ impl PdfFile {
         })
     }
 
-    /// Изображение страницы по номеру из `Part::Image`, в исходном разрешении.
-    /// Возвращает весь растр, включая часть за краем страницы или обрезки.
+    /// Для поворотов на четверть оборота и отражений возвращает весь
+    /// исходный растр. Для произвольной матрицы — видимую часть объекта
+    /// в прозрачной рамке без соседних объектов страницы.
     pub fn extract_image(&self, page: &Page, index: usize) -> Result<Pixels, PdfError> {
-        self.image_pixels(page, index, Target::Page(index))
+        self.image_pixels(page, index, Mode::Copy)
+    }
+
+    /// В буфер можно вернуть исходную сетку без поворота, если она целиком
+    /// видна. При обрезке копируется только видимая проекция.
+    pub fn extract_image_for_clipboard(
+        &self,
+        page: &Page,
+        index: usize,
+    ) -> Result<Pixels, PdfError> {
+        self.image_pixels(page, index, Mode::Clipboard)
+    }
+
+    /// При вырезании удаляется целый объект. Не заменяем его проекцией,
+    /// которая могла бы содержать только часть исходного изображения.
+    pub fn extract_image_for_cut(&self, page: &Page, index: usize) -> Result<Pixels, PdfError> {
+        self.image_pixels(page, index, Mode::Cut)
     }
 
     /// Для замены на том же месте. Учитываем собственную маску картинки,
     /// но не непрозрачность внешней группы: её применит сам оператор PDF.
     pub fn extract_image_for_edit(&self, page: &Page, index: usize) -> Result<Pixels, PdfError> {
-        self.image_pixels(page, index, Target::Replacement(index))
+        self.image_pixels(page, index, Mode::Replacement)
     }
 
-    fn image_pixels(&self, page: &Page, index: usize, target: Target) -> Result<Pixels, PdfError> {
+    fn image_pixels(&self, page: &Page, index: usize, mode: Mode) -> Result<Pixels, PdfError> {
         guarded(|| {
             let rect = page.part_rect(Part::Image(index)).ok_or_else(unavailable)?;
             check_area(page, rect)?;
-            extract(self, page, target)
+            extract(self, page, Target::Page(index, mode))
         })
     }
 
@@ -93,9 +115,16 @@ impl PdfFile {
 }
 
 #[derive(Clone, Copy)]
+enum Mode {
+    Copy,
+    Clipboard,
+    Cut,
+    Replacement,
+}
+
+#[derive(Clone, Copy)]
 enum Target {
-    Page(usize),
-    Replacement(usize),
+    Page(usize, Mode),
     Scan,
     Stamp((u32, u16)),
 }
@@ -117,7 +146,7 @@ fn extract(file: &PdfFile, page: &Page, target: Target) -> Result<Pixels, PdfErr
         area,
         collector: Collector::new(area),
         replacement: match target {
-            Target::Page(index) | Target::Replacement(index) => page
+            Target::Page(index, _) => page
                 .image_edits
                 .get(&index)
                 .and_then(|edit| edit.picture.as_ref()),
@@ -125,6 +154,8 @@ fn extract(file: &PdfFile, page: &Page, target: Target) -> Result<Pixels, PdfErr
         },
         turns: page.turns,
         alpha: Vec::new(),
+        clips: Vec::new(),
+        project: matches!(target, Target::Page(index, Mode::Copy | Mode::Clipboard) if !page.image_edits.contains_key(&index)),
         result: None,
         composite: false,
     };
@@ -135,7 +166,7 @@ fn extract(file: &PdfFile, page: &Page, target: Target) -> Result<Pixels, PdfErr
     };
     let base = to_page(source);
     match target {
-        Target::Page(_) | Target::Replacement(_) | Target::Scan => {
+        Target::Page(..) | Target::Scan => {
             let mut context = Context::new(base, area, &cache, source.xref(), settings);
             interpret_page(source, &mut context, &mut reader);
             if matches!(target, Target::Scan) && reader.composite {
@@ -190,14 +221,28 @@ struct Reader<'p> {
     target: Target,
     collector: Collector,
     turns: u8,
-    alpha: Vec<Option<f32>>,
+    alpha: Vec<(Option<f32>, bool)>,
+    clips: Vec<Option<Rect>>,
+    project: bool,
     result: Option<Result<Pixels, PdfError>>,
     composite: bool,
 }
 
 impl Reader<'_> {
-    fn opacity(&self) -> Option<f32> {
-        self.alpha.last().copied().unwrap_or(Some(1.0))
+    fn group(&self) -> (Option<f32>, bool) {
+        self.alpha.last().copied().unwrap_or((Some(1.0), true))
+    }
+
+    fn clip(&self) -> Option<Rect> {
+        self.clips.last().copied().unwrap_or(Some(self.area))
+    }
+
+    fn push_window(&mut self, rect: Option<Rect>) {
+        let next = self
+            .clip()
+            .zip(rect.filter(|rect| rect.is_finite()))
+            .map(|(a, b)| a.intersect(b));
+        self.clips.push(next);
     }
 }
 
@@ -208,15 +253,26 @@ impl<'a> Device<'a> for Reader<'_> {
     fn draw_glyph_run(&mut self, _: &GlyphRun<'_, 'a>, _: DrawProps<'a>, _: &DrawMode) {
         self.composite = true;
     }
-    fn push_clip_path(&mut self, _: &ClipPath) {}
-    fn pop_clip(&mut self) {}
-    fn push_transparency_group(&mut self, alpha: f32, mask: Option<SoftMask<'a>>, _: BlendMode) {
+    fn push_clip_path(&mut self, clip: &ClipPath) {
+        self.push_window(project::rectangle(&clip.path));
+    }
+    fn push_clip_rect(&mut self, rect: &Rect) {
+        self.push_window(Some(*rect));
+    }
+    fn pop_clip(&mut self) {
+        self.clips.pop();
+    }
+    fn push_transparency_group(
+        &mut self,
+        alpha: f32,
+        mask: Option<SoftMask<'a>>,
+        blend: BlendMode,
+    ) {
         // Отдельная маска группы не сводится к маске самого растра.
-        let opacity = self
-            .opacity()
-            .filter(|_| mask.is_none())
-            .map(|value| value * alpha);
-        self.alpha.push(opacity);
+        let (outer, normal) = self.group();
+        let opacity = outer.filter(|_| mask.is_none()).map(|value| value * alpha);
+        self.alpha
+            .push((opacity, normal && blend == BlendMode::Normal));
     }
     fn pop_transparency_group(&mut self) {
         self.alpha.pop();
@@ -234,7 +290,7 @@ impl<'a> Device<'a> for Reader<'_> {
                 f64::from(image.width()),
                 f64::from(image.height()),
             );
-            if let Target::Page(index) | Target::Replacement(index) = self.target {
+            if let Target::Page(index, _) = self.target {
                 let number = self.collector.images.len();
                 if !self.collector.image(props.transform, shape) || number != index {
                     return;
@@ -253,18 +309,33 @@ impl<'a> Device<'a> for Reader<'_> {
                 }
             }
         }
-        let place = turned(props.transform, (0.0, 0.0), self.turns);
-        self.result = Some(self.opacity().ok_or_else(unavailable).and_then(|alpha| {
+        let size = (self.area.width() as f32, self.area.height() as f32);
+        let turn = turned(Affine::IDENTITY, size, self.turns);
+        let (opacity, normal) = self.group();
+        let window = self
+            .clip()
+            .filter(|_| {
+                self.project
+                    && normal
+                    && props.soft_mask.is_none()
+                    && props.blend_mode == BlendMode::Normal
+            })
+            .map(|clip| project::Window {
+                prefer_original: matches!(self.target, Target::Page(_, Mode::Clipboard)),
+                page: turn.transform_rect_bbox(self.area),
+                clip: turn.transform_rect_bbox(clip),
+            });
+        self.result = Some(opacity.ok_or_else(unavailable).and_then(|alpha| {
             let alpha = match self.target {
-                Target::Replacement(_) if alpha <= 0. => return Err(unavailable()),
-                Target::Replacement(_) => 1.,
+                Target::Page(_, Mode::Replacement) if alpha <= 0. => return Err(unavailable()),
+                Target::Page(_, Mode::Replacement) => 1.,
                 _ => alpha,
             };
             // У замены свои пиксели и ориентация, но прежнее окружение оператора Do.
             if let Some(picture) = self.replacement {
                 return pixels::picture(picture, self.turns, alpha);
             }
-            pixels::decode(image, place, alpha)
+            pixels::decode(image, turn * props.transform, alpha, window)
         }));
     }
 }

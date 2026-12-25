@@ -71,6 +71,7 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
             },
             text: content.text,
             images: content.images,
+            angled_images: content.angled_images,
             annotations: annotations::read(page, &mut next),
             has_form_data: form.contains_key("XFA")
                 || !widgets.is_empty()

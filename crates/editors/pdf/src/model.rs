@@ -128,6 +128,9 @@ pub struct Page {
     pub text: Vec<TextFragment>,
     /// Области растровых изображений. У удалённого стороны нулевые.
     pub images: Vec<Rect>,
+    /// Номера исходных растров с наклоном, упорядочены как images.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub angled_images: Vec<usize>,
     /// Правки строк и изображений самой страницы по их номерам.
     pub line_edits: BTreeMap<usize, LineEdit>,
     pub image_edits: BTreeMap<usize, ImageEdit>,

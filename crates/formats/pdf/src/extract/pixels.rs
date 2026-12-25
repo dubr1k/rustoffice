@@ -9,11 +9,11 @@ use ro_i18n::Phrase;
 use ro_paper::Pixels;
 use ro_pdf::Picture;
 
-use super::unavailable;
+use super::{project::Window, unavailable};
 use crate::PdfError;
 use crate::picture::{self, MAX_BYTES, MAX_SIDE};
 
-fn check(width: u32, height: u32) -> Result<(), PdfError> {
+pub(super) fn check(width: u32, height: u32) -> Result<(), PdfError> {
     let sides = 1..=MAX_SIDE;
     if sides.contains(&width)
         && sides.contains(&height)
@@ -48,7 +48,7 @@ pub(super) fn picture(picture: &Picture, turns: u8, opacity: f32) -> Result<Pixe
 
 /// Направление осей изображения в координатах экрана. Произвольный наклон
 /// нельзя представить простым поворотом прямоугольной сетки пикселей.
-fn orientation(place: Affine) -> Result<u8, PdfError> {
+pub(super) fn orientation(place: Affine) -> Result<u8, PdfError> {
     let [a, b, c, d, _, _] = place.as_coeffs();
     let small = |x: f64, y: f64| x.abs() <= y.abs() * 1e-6;
     if !place.is_finite() || place.determinant() == 0.0 {
@@ -78,9 +78,14 @@ pub(super) fn decode(
     image: Image<'_, '_>,
     place: Affine,
     opacity: f32,
+    window: Option<Window>,
 ) -> Result<Pixels, PdfError> {
-    check(image.width(), image.height())?;
-    let code = orientation(place)?;
+    let size = (image.width(), image.height());
+    check(size.0, size.1)?;
+    let code = orientation(place);
+    if code.is_err() && window.is_none() {
+        return Err(unavailable());
+    }
     let mut result = Err(unavailable());
     match image {
         Image::Raster(raster) => {
@@ -95,7 +100,20 @@ pub(super) fn decode(
                     check(side("Width", "W"), side("Height", "H"))?;
                 }
             }
-            raster.with_rgba(|data, mask| result = colors(data, mask), None);
+            // Декодер может вернуть только цвет, если повреждена маска.
+            // Проекция в этом случае открыла бы скрытые участки.
+            let masked = code.is_err()
+                && ["SMask", "Mask", "SMaskInData"]
+                    .iter()
+                    .any(|key| raster.stream().dict().contains_key(*key));
+            raster.with_rgba(
+                |data, mask| {
+                    if !masked || mask.is_some() {
+                        result = colors(data, mask);
+                    }
+                },
+                None,
+            );
         }
         Image::Stencil(stencil) => {
             stencil.with_stencil(
@@ -108,7 +126,17 @@ pub(super) fn decode(
             );
         }
     }
-    pixels(result?.into(), code, opacity)
+    let source = result?;
+    if let Ok(code) = code {
+        return pixels(source.into(), code, opacity);
+    }
+    if source.dimensions() != size {
+        return Err(unavailable());
+    }
+    let image = window
+        .ok_or_else(unavailable)?
+        .render(source, place, opacity)?;
+    Pixels::new(image.width(), image.height(), image.into_raw()).ok_or_else(unavailable)
 }
 
 fn colors(data: ImageData, mask: Option<LumaData>) -> Result<RgbaImage, PdfError> {
