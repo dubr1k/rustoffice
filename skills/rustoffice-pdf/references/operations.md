@@ -2,6 +2,7 @@
 
 Field lists come from `capabilities` with `kind` set to `pdf`. Pages are numbered from 1, `at` is `2` or `2:4`.
 
+- `{"op":"recognize","page":2,"languages":"auto"}` may run Tesseract twice per scan. Requires rus and eng. Check numbers and names in the preview.
 - When `set_text` corrects a recognized word, `changes` may carry `doubts`: changed digits, a word that was read with confidence or an unlike word. Compare it with the scan.
 - `rotate_page` turns pages clockwise by `degrees`: 90, 180 or 270. Annotations and recognized text turn with the page.
 - `move_page` moves pages, `to` is the number the first of them gets.

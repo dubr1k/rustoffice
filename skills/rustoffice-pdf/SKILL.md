@@ -51,7 +51,7 @@ For TXT, select pages with `pages` (e.g. `"1,4"`). Only the page text and confir
 - Pages (`rotate_page`, `move_page`, `add_page`, `import_pages`, `keep_pages`, `delete` with a page address): read the reference below before merging, splitting or reordering.
 - Bookmarks: `add_bookmark`, `set_bookmark`, `move_bookmark`, plus `set_text` and `delete` with `b1`.
 - `set_properties`, `remove_hidden`. Details of all operations: [references/operations.md](references/operations.md).
-- A scan has `has_text: false` and a rectangle in `images`. `recognize` adds an invisible text layer to `rect`, without it to all scans of `page`, without `page` to the whole document. Areas with text are refused.
+- A scan has `has_text: false` and a rectangle in `images`. `recognize` adds an invisible text layer to `rect`, without it to all scans of `page`, without `page` to the whole document. Areas with text are refused. Use `languages: "auto"` to try Russian or English for each region. Both dictionaries are required. The default stays `rus+eng`.
 
 ## Scans
 
