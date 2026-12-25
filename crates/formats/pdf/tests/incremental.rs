@@ -95,6 +95,35 @@ fn near(a: &Rect, b: &Rect) -> bool {
 }
 
 #[test]
+fn inserting_selected_pages_preserves_notes_order_and_undo() {
+    let source = sample(false);
+    let (other, origin) = open(&source);
+    let import = std::sync::Arc::new(other.into_import(origin).unwrap());
+    assert!(matches!(
+        import.check_pages(&[0, 0]),
+        Err(EditError::InvalidImport)
+    ));
+    let (file, document) = open(&source);
+    let mut session = PdfSession::new(document);
+    let edit = session
+        .model()
+        .import_pages(1, &[(import, vec![1, 0])])
+        .unwrap();
+    session.commit(edit).unwrap();
+    assert_eq!(session.selection().pages(), 1..3);
+    let saved = file.write(session.model()).unwrap();
+    let (_, reopened) = open(&saved);
+    assert_eq!(reopened.pages.len(), 4);
+    assert_eq!(reopened.pages[1].plain_text(), "Rotated");
+    let note = &reopened.pages[2].annotations[0];
+    assert_eq!(note.contents, "Old Š note");
+    assert_eq!(note.author, "Anna");
+    assert_ne!(note.id, reopened.pages[0].annotations[0].id);
+    assert!(session.undo());
+    assert_eq!(file.write(session.model()).unwrap(), source);
+}
+
+#[test]
 fn reads_text_geometry_and_annotations() {
     for bytes in [sample(false), sample(true)] {
         let (_, document) = open(&bytes);

@@ -10,6 +10,27 @@ use crate::{
     Selection,
 };
 
+impl Import {
+    /// Номера с нуля в порядке вставки. Форма принадлежит каталогу исходника,
+    /// а не странице: перенос Widget без неё создавал бы неработающие поля.
+    pub fn check_pages(&self, selected: &[usize]) -> Result<(), EditError> {
+        if selected.is_empty() || selected.len() > self.pages.len() {
+            return Err(EditError::InvalidImport);
+        }
+        let mut seen = std::collections::HashSet::with_capacity(selected.len());
+        for &index in selected {
+            let page = self.pages.get(index).ok_or(EditError::InvalidImport)?;
+            if !seen.insert(index) {
+                return Err(EditError::InvalidImport);
+            }
+            if page.has_form_data || !page.widgets.is_empty() {
+                return Err(EditError::ImportForm(index + 1));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Лист A4 в пунктах.
 const A4: (f32, f32) = (595.0, 842.0);
 
@@ -120,6 +141,14 @@ impl Document {
         at: usize,
         sources: &[(Arc<Import>, Vec<usize>)],
     ) -> Result<PdfTransaction, EditError> {
+        let mut total = self.pages.len();
+        for (source, selected) in sources {
+            source.check_pages(selected)?;
+            total = total.saturating_add(selected.len());
+            if total > crate::operation::MAX_PAGES {
+                return Err(EditError::TooManyPages);
+            }
+        }
         let mut next = self.next_annotation().0;
         let mut output = Vec::new();
         let pages = sources

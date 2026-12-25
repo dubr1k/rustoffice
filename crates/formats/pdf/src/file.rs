@@ -107,15 +107,11 @@ impl PdfFile {
     pub fn into_import(self, document: Document) -> Result<Import, PdfError> {
         match document.read_only {
             Some(reason) => Err(PdfError::Unsupported(reason)),
-            None => {
-                let mut pages = document.pages;
-                // Поля вставленных страниц к форме документа не относятся.
-                pages.iter_mut().for_each(|page| page.widgets.clear());
-                Ok(Import {
-                    bytes: self.bytes,
-                    pages,
-                })
-            }
+            // Не убираем поля: их наличие проверяется на выбранных страницах.
+            None => Ok(Import {
+                bytes: self.bytes,
+                pages: document.pages,
+            }),
         }
     }
 

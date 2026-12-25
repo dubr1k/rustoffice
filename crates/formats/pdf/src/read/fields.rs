@@ -334,6 +334,18 @@ fn state(widget: &Dict<'_>) -> Option<String> {
     names.find(|name| name != "Off")
 }
 
+/// Встроенные и повреждённые места полей не всегда обнаруживаются в
+/// каталоге формы. Их перенос без каталога тоже небезопасен.
+pub(super) fn has_widget(page: &Page<'_>) -> bool {
+    let Some(list) = page.raw().get::<Array<'_>>("Annots") else {
+        return false;
+    };
+    resolved(&list).flatten().any(|dict| {
+        dict.get::<Name<'_>>("Subtype")
+            .is_some_and(|kind| kind.as_str() == "Widget")
+    })
+}
+
 impl Form {
     /// Места полей на странице.
     pub fn widgets(&self, page: &Page<'_>) -> Vec<Widget> {

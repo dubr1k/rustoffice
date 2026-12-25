@@ -127,3 +127,19 @@ fn wrong_values_are_refused() {
         Some(EditError::UnknownOption("Omsk".into()))
     );
 }
+
+#[test]
+fn importing_a_form_page_is_refused_before_any_fields_are_lost() {
+    let (file, doc) = open(&sample());
+    let source = file.into_import(doc).unwrap();
+    assert_eq!(source.pages[0].widgets.len(), 5);
+    assert!(matches!(
+        source.check_pages(&[0]),
+        Err(EditError::ImportForm(1))
+    ));
+    let (_, destination) = open(&sample());
+    let edit = destination.import_pages(0, &[(source.into(), vec![0])]);
+    assert!(matches!(edit, Err(EditError::ImportForm(1))));
+    assert_eq!(destination.fields.len(), 4);
+    assert_eq!(destination.pages.len(), 1);
+}

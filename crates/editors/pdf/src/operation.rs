@@ -89,7 +89,7 @@ pub enum Operation {
 }
 
 /// Больше страниц документ не содержит.
-const MAX_PAGES: usize = 20_000;
+pub(crate) const MAX_PAGES: usize = 20_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditError {
@@ -115,6 +115,8 @@ pub enum EditError {
     /// В документе должна остаться хотя бы одна страница.
     LastPage,
     TooManyPages,
+    InvalidImport,
+    ImportForm(usize),
     UnknownBookmark(BookmarkId),
     /// Закладка не может вести на ещё не сохранённую пустую страницу.
     BlankTarget,
@@ -215,6 +217,16 @@ impl Localize for EditError {
                 language,
                 "в документе не может быть больше {MAX_PAGES} страниц",
                 "a document cannot have more than {MAX_PAGES} pages"
+            ),
+            Self::InvalidImport => tr!(
+                language,
+                "выберите существующие страницы источника без повторений",
+                "select existing source pages without repetitions"
+            ),
+            Self::ImportForm(number) => tr!(
+                language,
+                "страница {number} связана с интерактивной формой. При вставке её поля потеряют связь с формой. Исключите эту страницу из диапазона",
+                "page {number} belongs to an interactive form. Its fields would lose their connection to the form. Exclude this page from the range"
             ),
             Self::UnknownBookmark(id) => tr!(language, "нет закладки {id}", "no bookmark {id}"),
             Self::BlankTarget => tr!(

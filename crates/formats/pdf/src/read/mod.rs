@@ -55,6 +55,7 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
         let (width, height) = page.render_dimensions();
         let content = reader.read(page);
         unknown_layer |= content.unknown_layer;
+        let widgets = fields.widgets(page);
         output.push(Page {
             source: PageSource::File(index),
             turns: 0,
@@ -69,8 +70,11 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
             text: content.text,
             images: content.images,
             annotations: annotations::read(page, &mut next),
+            has_form_data: form.contains_key("XFA")
+                || !widgets.is_empty()
+                || fields::has_widget(page),
             links: links::read(page, &targets),
-            widgets: fields.widgets(page),
+            widgets,
             ocr: content.ocr,
             ..Page::default()
         });

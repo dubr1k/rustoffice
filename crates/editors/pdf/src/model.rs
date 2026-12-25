@@ -132,6 +132,9 @@ pub struct Page {
     pub links: Vec<Link>,
     /// Места полей формы.
     pub widgets: Vec<Widget>,
+    /// В том числе XFA и места полей, не распознанные как редактируемые.
+    #[serde(default)]
+    pub has_form_data: bool,
     pub ocr: Vec<OcrLayer>,
 }
 
