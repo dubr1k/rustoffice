@@ -5,7 +5,7 @@ use egui::{Key, Modal, Rect, Sense, Stroke, Ui};
 use ro_i18n::{Localize, Phrase, tr};
 use ro_markdown::{CellAlignment, EditError, GfmEdit, GfmTable, MarkdownSession};
 use ro_session::{DocumentId, Revision};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Cell {
@@ -101,7 +101,7 @@ impl Dialog {
         let Cell { row, column, .. } = self.cell;
         let modal = Modal::new(ui.scope_id().with("GFM edit"));
         let shown = modal.show(ui.ctx(), |ui| {
-            ui.set_width(365.0_f32.min((ui.ctx().content_rect().width() - 60.).max(100.)));
+            ui.set_width(416.0_f32.min((ui.ctx().content_rect().width() - 60.).max(100.)));
             ui.strong(tr!(
                 l,
                 "Строка {row}, столбец {column}",
@@ -116,46 +116,88 @@ impl Dialog {
             ui.add_enabled_ui(self.original == self.text, |ui| {
                 ui.label(l.pick("Выравнивание столбца", "Column alignment"));
                 ui.horizontal_wrapped(|ui| {
-                    for (title, alignment) in [
-                        (l.pick("Авто", "Auto"), CellAlignment::None),
-                        (l.pick("Слева", "Left"), CellAlignment::Left),
-                        (l.pick("По центру", "Center"), CellAlignment::Center),
-                        (l.pick("Справа", "Right"), CellAlignment::Right),
+                    if ui.button(l.pick("Авто", "Auto")).clicked() {
+                        action = Some(GfmEdit::Align {
+                            column,
+                            alignment: CellAlignment::None,
+                        });
+                    }
+                    for (icon, title, alignment) in [
+                        (
+                            Icon::AlignStart,
+                            l.pick("Слева", "Left"),
+                            CellAlignment::Left,
+                        ),
+                        (
+                            Icon::AlignCenter,
+                            l.pick("По центру", "Center"),
+                            CellAlignment::Center,
+                        ),
+                        (
+                            Icon::AlignEnd,
+                            l.pick("Справа", "Right"),
+                            CellAlignment::Right,
+                        ),
                     ] {
-                        if ui.button(title).clicked() {
+                        if ui.add(illustrated(icon, title)).clicked() {
                             action = Some(GfmEdit::Align { column, alignment });
                         }
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label(l.pick("Строка", "Row"));
-                    if row > 1 && ui.button(l.pick("+ выше", "+ above")).clicked() {
+                    if row > 1
+                        && ui
+                            .add(illustrated(Icon::RowAbove, l.pick("+ выше", "+ above")))
+                            .clicked()
+                    {
                         action = Some(GfmEdit::InsertRow { row, before: true });
                     }
-                    if ui.button(l.pick("+ ниже", "+ below")).clicked() {
+                    if ui
+                        .add(illustrated(Icon::RowBelow, l.pick("+ ниже", "+ below")))
+                        .clicked()
+                    {
                         action = Some(GfmEdit::InsertRow { row, before: false });
                     }
-                    if row > 1 && ui.button(l.pick("Удалить строку", "Delete row")).clicked()
+                    if row > 1
+                        && ui
+                            .add(illustrated(
+                                Icon::DeleteRow,
+                                l.pick("Удалить строку", "Delete row"),
+                            ))
+                            .clicked()
                     {
                         action = Some(GfmEdit::DeleteRow { row });
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label(l.pick("Столбец", "Column"));
-                    if ui.button(l.pick("+ слева", "+ left")).clicked() {
+                    if ui
+                        .add(illustrated(Icon::ColumnLeft, l.pick("+ слева", "+ left")))
+                        .clicked()
+                    {
                         action = Some(GfmEdit::InsertColumn {
                             column,
                             before: true,
                         });
                     }
-                    if ui.button(l.pick("+ справа", "+ right")).clicked() {
+                    if ui
+                        .add(illustrated(
+                            Icon::ColumnRight,
+                            l.pick("+ справа", "+ right"),
+                        ))
+                        .clicked()
+                    {
                         action = Some(GfmEdit::InsertColumn {
                             column,
                             before: false,
                         });
                     }
                     if ui
-                        .button(l.pick("Удалить столбец", "Delete column"))
+                        .add(illustrated(
+                            Icon::DeleteColumn,
+                            l.pick("Удалить столбец", "Delete column"),
+                        ))
                         .clicked()
                     {
                         action = Some(GfmEdit::DeleteColumn { column });
