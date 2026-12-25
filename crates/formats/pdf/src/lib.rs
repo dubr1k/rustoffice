@@ -8,6 +8,7 @@
 mod compose;
 mod content;
 mod error;
+mod extract;
 mod file;
 mod picture;
 mod properties;

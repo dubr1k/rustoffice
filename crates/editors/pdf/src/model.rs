@@ -140,6 +140,16 @@ impl Page {
         Rect::new(0.0, 0.0, self.width, self.height)
     }
 
+    /// Встроенную прямо в страницу пометку без собственной ссылки читаем
+    /// как Other. Среди таких пометок может быть и область удаления данных.
+    pub fn may_hide_data(&self, area: &Rect) -> bool {
+        self.annotations.iter().any(|mark| {
+            (mark.kind == AnnotationKind::Redaction
+                || (mark.kind == AnnotationKind::Other && mark.origin.is_none()))
+                && mark.rect.intersects(area)
+        })
+    }
+
     pub fn plain_text(&self) -> String {
         let mut output = String::new();
         let mut previous: Option<&TextFragment> = None;

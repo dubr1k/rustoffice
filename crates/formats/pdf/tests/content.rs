@@ -33,6 +33,10 @@ fn sample() -> Vec<u8> {
             "BT /F 12 Tf 40 50 Td (Shared stamp) Tj ET",
         ),
     ];
+    assemble(&objects)
+}
+
+fn assemble(objects: &[String]) -> Vec<u8> {
     let mut output = b"%PDF-1.5\n".to_vec();
     let size = objects.len() + 1;
     let mut table = format!("xref\n0 {size}\n0000000000 65535 f \n");
@@ -44,6 +48,27 @@ fn sample() -> Vec<u8> {
     let tail = format!("{table}trailer\n<</Size {size}/Root 1 0 R>>\nstartxref\n{start}\n%%EOF");
     output.extend_from_slice(tail.as_bytes());
     output
+}
+
+#[test]
+fn foreign_stamp_uses_active_appearance_and_inline_redaction_blocks_the_photo() {
+    let bytes = assemble(&[
+        "<</Type/Catalog/Pages 2 0 R>>".into(),
+        "<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 300 400]>>".into(),
+        "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</XObject<</P 5 0 R>>>>/Annots[6 0 R <</Subtype/Redact/Rect[100 100 180 140]>>]>>".into(),
+        stream("", "q 80 0 0 40 100 100 cm /P Do Q"),
+        stream("/Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8","z"),
+        "<</Subtype/Stamp/Rect[0 0 50 50]/AS/On/AP<</N<</Off 8 0 R/On 7 0 R>>>>>>".into(),
+        stream("/Type/XObject/Subtype/Form/BBox[0 0 50 50]/Resources<</XObject<</P 5 0 R>>>>", "q 50 0 0 50 0 0 cm /P Do Q"),
+        stream("/Type/XObject/Subtype/Form/BBox[0 0 50 50]", "q Q"),
+    ]);
+    let (file, doc) = PdfFile::open(bytes, Limits::default()).unwrap();
+    let page = &doc.pages[0];
+    assert_eq!(page.images.len(), 1);
+    assert!(page.may_hide_data(&page.images[0]));
+    assert!(file.extract_image(page, 0).is_err());
+    let stamp = file.extract_stamp(page, &page.annotations[0]).unwrap();
+    assert_eq!(stamp.rgba(), [122, 122, 122, 255]);
 }
 
 fn edited(edits: &[&dyn Fn(&Document) -> PdfTransaction]) -> (Document, Vec<u8>) {
@@ -131,4 +156,65 @@ fn images_move_and_disappear() {
     let (document, saved) = edited(&[&remove]);
     assert!(document.pages[0].images.is_empty());
     assert!(!saved.windows(14).any(|part| part == b"/Subtype/Image"));
+}
+
+#[test]
+fn extracts_native_pixels_and_tracks_an_unsaved_replacement() {
+    let (file, document) = PdfFile::open(sample(), Limits::default()).unwrap();
+    let mut session = PdfSession::new(document);
+    let page = &session.model().pages[0];
+    let original = file.extract_image(page, 0).unwrap();
+    assert_eq!(original.size(), (1, 1));
+    assert_eq!(original.rgba(), [120, 120, 120, 255]);
+    assert!(file.extract_image(page, 1).is_err());
+    let edit = session.model().turn_pages(0..1, 1).unwrap();
+    session.commit(edit).unwrap();
+    let image = image::RgbaImage::from_fn(6, 3, |x, y| {
+        image::Rgba([30 * x as u8, 50 * y as u8, 100, 40 * x as u8])
+    });
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    let picture = ro_pdf_format::read_picture(bytes.into_inner()).unwrap();
+    let edit = session.model().swap_image(0, 0, picture, None).unwrap();
+    session.commit(edit).unwrap();
+    let copied = file.extract_image(&session.model().pages[0], 0).unwrap();
+    assert_eq!(copied.rgba(), image.as_raw());
+    let saved = file.write(session.model()).unwrap();
+    let (other, reopened) = PdfFile::open(saved, Limits::default()).unwrap();
+    assert_eq!(other.extract_image(&reopened.pages[0], 0).unwrap(), copied);
+    let edit = session.model().remove_part(0, Part::Image(0)).unwrap();
+    session.commit(edit).unwrap();
+    assert!(file.extract_image(&session.model().pages[0], 0).is_err());
+    assert!(session.undo() && session.undo() && session.undo());
+    assert_eq!(
+        file.extract_image(&session.model().pages[0], 0).unwrap(),
+        original
+    );
+    assert_eq!(file.write(session.model()).unwrap(), sample());
+}
+
+#[test]
+fn reads_the_imported_source_and_refuses_pending_redactions() {
+    let (other, original) = PdfFile::open(sample(), Limits::default()).unwrap();
+    let import = other.into_import(original).unwrap();
+    let mut input = sample();
+    let at = input
+        .windows(5)
+        .position(|bytes| bytes == b"\nx\nen")
+        .unwrap();
+    input[at + 1] = b'y';
+    let (file, document) = PdfFile::open(input, Limits::default()).unwrap();
+    let mut session = PdfSession::new(document);
+    let insert = session.model().import_pages(1, &[(import.into(), vec![0])]);
+    session.commit(insert.unwrap()).unwrap();
+    let page = &session.model().pages[1];
+    let pixels = file.extract_image(page, 0).unwrap();
+    assert_eq!(pixels.rgba(), [120, 120, 120, 255]);
+    let edit = session
+        .model()
+        .redact(1, page.images[0], ro_pdf::Caption::default());
+    session.commit(edit.unwrap()).unwrap();
+    assert!(file.extract_image(&session.model().pages[1], 0).is_err());
+    let other = file.extract_image(&session.model().pages[0], 0).unwrap();
+    assert_eq!(other.rgba(), [121, 121, 121, 255]);
 }

@@ -213,3 +213,42 @@ fn saved_picture_is_moved_and_replaced() {
         assert_ne!(known[0].origin, mark.origin);
     }
 }
+
+#[test]
+fn copies_only_the_selected_stamp_before_and_after_saving() {
+    let image = RgbaImage::from_fn(8, 4, |x, y| {
+        Rgba([22 * x as u8, 50 * y as u8, 40, 35 * x as u8])
+    });
+    let cover = RgbaImage::from_pixel(8, 4, Rgba([40, 70, 90, 255]));
+    for index in 0..4 {
+        let (file, document) = PdfFile::open(blank(), Limits::default()).unwrap();
+        let mut session = PdfSession::new(document);
+        let area = Rect::new(25.0, 50.0, 120.0, 60.0);
+        for source in [&image, &cover] {
+            let picture = read_picture(png(source.clone().into())).unwrap();
+            let edit = session
+                .model()
+                .insert_picture(index, Some(area), picture, "", "");
+            session.commit(edit.unwrap()).unwrap();
+        }
+        let page = &session.model().pages[index];
+        let copied = file.extract_stamp(page, &page.annotations[0]).unwrap();
+        assert_eq!(copied.rgba(), image.as_raw());
+        let saved = file.write(session.model()).unwrap();
+        let (file, document) = PdfFile::open(saved, Limits::default()).unwrap();
+        let mut session = PdfSession::new(document);
+        let page = &session.model().pages[index];
+        assert_eq!(
+            file.extract_stamp(page, &page.annotations[0]).unwrap(),
+            copied
+        );
+        let top = file.extract_stamp(page, &page.annotations[1]).unwrap();
+        assert_eq!(top.rgba(), cover.as_raw());
+        let edit = session.model().turn_pages(index..index + 1, 1).unwrap();
+        session.commit(edit).unwrap();
+        let page = &session.model().pages[index];
+        let rotated = file.extract_stamp(page, &page.annotations[0]).unwrap();
+        assert_eq!(rotated.size(), (4, 8));
+        assert_eq!(rotated.rgba(), image::imageops::rotate90(&image).as_raw());
+    }
+}

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use egui::{Color32, FontId, Key, Margin, Painter, Rect, Stroke, StrokeKind, Ui, Vec2, vec2};
 use ro_i18n::{Language, tr};
-use ro_pdf::{Document, Page, Part, PdfSession, Point, Selection};
+use ro_pdf::{AnnotationKind, Document, Page, Part, PdfSession, Point, Selection};
 use ro_view_kit::Kit;
 
 use crate::form::Spot;
@@ -213,8 +213,35 @@ pub(crate) fn title(page: &Page, part: Part, language: Language) -> Option<Strin
     })
 }
 
-pub(crate) fn part_at(model: &Document, page: usize, point: Point) -> Option<Part> {
-    model.pages.get(page)?.part_at(point)
+/// При чтении над изображением могут быть ссылка, поле формы или текст.
+/// Сначала проверяем рамки изображений, не обходя строки на каждом движении мыши.
+pub(crate) fn image_at(sheet: &Page, point: Point) -> Option<Part> {
+    if !sheet.shown_images().any(|(_, rect)| rect.contains(point))
+        || sheet.link_at(point).is_some()
+        || sheet
+            .widgets
+            .iter()
+            .any(|field| field.is_shown && field.rect.contains(point))
+    {
+        return None;
+    }
+    sheet
+        .part_at(point)
+        .filter(|part| matches!(part, Part::Image(_)))
+}
+
+/// Вставленная картинка остаётся доступна поверх содержимого и в режиме правки.
+pub(crate) fn pick(sheet: &Page, page: usize, point: Point) -> Selection {
+    if let Some(mark) = sheet.annotation_at(point)
+        && mark.kind == AnnotationKind::Stamp
+    {
+        return Selection {
+            page,
+            annotation: Some(mark.id),
+            ..Selection::default()
+        };
+    }
+    chosen(page, sheet.part_at(point))
 }
 
 pub(crate) fn outline(painter: &Painter, rect: Rect, line: Stroke) {

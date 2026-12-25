@@ -1,5 +1,8 @@
 //! Просмотр, выделение и пометки в окне без экрана.
 
+#[path = "reading/images.rs"]
+mod images;
+
 use std::fmt::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -282,6 +285,12 @@ fn inserted_image_is_painted_before_saving() {
     let blue = insert(&mut desk, [0, 0, 200]);
     assert_eq!(desk.session.selection().annotation, id);
     assert_ne!(red, blue);
+
+    desk.view.toggle_content(&desk.session);
+    desk.send(click(x + 200.0, y));
+    assert!(desk.session.selection().annotation.is_none());
+    desk.send(click(x, y));
+    assert_eq!(desk.session.selection().annotation, id);
 }
 
 #[test]

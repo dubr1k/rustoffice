@@ -118,6 +118,17 @@ pub(crate) fn part(chosen: &Chosen, point: Point, scale: f32) -> Option<(i8, i8)
     rect.contains(point).then_some((0, 0))
 }
 
+/// Внутри крупного скана при чтении растягивают область для копирования
+/// или OCR. Для переноса остаётся полоса вдоль рамки и режим правки.
+pub(crate) fn inside_scan(page: &ro_pdf::Page, rect: Rect, point: Point, scale: f32) -> bool {
+    let edge = HANDLE / scale;
+    rect.width * rect.height >= page.width * page.height / 2.0
+        && point.x > rect.x + edge
+        && point.y > rect.y + edge
+        && point.x < rect.right() - edge
+        && point.y < rect.bottom() - edge
+}
+
 pub(crate) fn cursor(side: (i8, i8)) -> CursorIcon {
     match side {
         (0, 0) => CursorIcon::Move,

@@ -9,7 +9,7 @@ use egui::{
 use ro_i18n::{Localize, tr};
 use ro_pdf::{
     Annotation, AnnotationKind, Body, Document, Field, ImageEdit, Ink, LineEdit, LinkTarget,
-    OcrLayer, Page, PagePlace, PdfSession, Point, Reach, Rect, Selection,
+    OcrLayer, Page, PagePlace, Part, PdfSession, Point, Reach, Rect, Selection,
 };
 use ro_session::{DocumentId, Revision};
 use ro_view_kit::{Kit, SCREEN_PER_POINT, rgb};
@@ -68,6 +68,7 @@ pub struct PdfView {
     corner: Option<(usize, Point)>,
     seen: Option<Selection>,
     current: usize,
+    displayed: std::ops::Range<usize>,
     pub(crate) travel: Travel,
     /// Ссылка, которую нажали в этом кадре.
     pressed: Option<LinkTarget>,
@@ -142,6 +143,7 @@ impl PdfView {
             let response = ui.interact(field, id, Sense::click_and_drag());
             let view = viewport.translate(place.origin.to_vec2());
             let visible = self.visible(session.model(), place, view);
+            self.displayed = visible.clone();
             self.others = kit.people.known(session.guests());
             self.follow(session, place, view, visible.clone());
             self.mark_place(session.model(), place, view);
@@ -150,8 +152,12 @@ impl PdfView {
                 self.content.is_on = false;
             }
             let is_content = self.content.is_on && self.pen.is_none();
-            if !is_content && session.selection().part.is_some() {
-                // Вне правки содержимого выбранная часть страницы не видна.
+            if !is_content
+                && let Some(part) = session.selection().part
+                && (matches!(part, Part::Line(_)) || self.pen.is_some() || self.review.is_some())
+            {
+                // Картинку можно выбрать и при чтении. Перо и проверка OCR
+                // работают с самой страницей, без рамки изображения.
                 let next = content::chosen(session.selection().page, None);
                 session.select(next);
                 self.seen = Some(next);
@@ -238,6 +244,22 @@ impl PdfView {
     /// Страница в середине окна, с единицы.
     pub fn current_page(&self) -> usize {
         self.current + 1
+    }
+
+    /// Явное выделение на любой из видимых страниц важнее середины окна.
+    /// После прокрутки оставшееся за экраном выделение не задаёт место вставки.
+    pub fn paste_page(&self, selection: &Selection) -> usize {
+        if self.displayed.is_empty()
+            || (self.displayed.contains(&selection.page)
+                && (selection.region.is_some()
+                    || selection.annotation.is_some()
+                    || selection.part.is_some()
+                    || selection.extent > 0))
+        {
+            selection.page
+        } else {
+            self.current
+        }
     }
 
     /// Изображение страницы готово.
@@ -565,7 +587,7 @@ impl PdfView {
             let rect = on_screen(area, place.scale, &rect);
             let line = Stroke::new(2.0, kit.colors.focus);
             content::outline(&painter, rect, line);
-            if matches!(part, ro_pdf::Part::Image(_)) {
+            if matches!(part, Part::Image(_)) && session.model().read_only.is_none() {
                 let whole = painter.with_clip_rect(ui.clip_rect());
                 grip::paint(&whole, rect, kit.colors.focus);
             }
@@ -703,17 +725,22 @@ impl PdfView {
         let is_content = self.content.is_on;
         let hovered = response.hover_pos().and_then(locate);
         if let Some((page, point)) = hovered.filter(|_| is_content) {
-            let is_found = content::part_at(model, page, point).is_some();
+            let picked = content::pick(&model.pages[page], page, point);
+            let is_found = picked.part.is_some() || picked.annotation.is_some();
             ui.ctx().set_cursor_icon(match is_found {
                 true => CursorIcon::PointingHand,
                 false => CursorIcon::Default,
             });
         } else if let Some((page, point)) = hovered {
-            let found = model.pages[page].annotation_at(point);
-            let link = model.pages[page].link_at(point);
-            let link = link.filter(|_| found.is_none());
-            let is_inside = model.pages[page].bounds().contains(point);
-            let icon = match (found.is_some() || link.is_some(), is_inside) {
+            let sheet = &model.pages[page];
+            let found = sheet.annotation_at(point);
+            let link = sheet.link_at(point).filter(|_| found.is_none());
+            let is_inside = sheet.bounds().contains(point);
+            let is_picture = self.review.is_none()
+                && found.is_none()
+                && link.is_none()
+                && content::image_at(sheet, point).is_some();
+            let icon = match (found.is_some() || link.is_some() || is_picture, is_inside) {
                 (true, _) => CursorIcon::PointingHand,
                 (false, true) => CursorIcon::Crosshair,
                 _ => CursorIcon::Default,
@@ -736,8 +763,7 @@ impl PdfView {
         if is_content {
             if response.clicked() || response.secondary_clicked() || response.double_clicked() {
                 response.request_focus();
-                let part = content::part_at(model, page, point);
-                let next = content::chosen(page, part);
+                let next = content::pick(&model.pages[page], page, point);
                 session.select(next);
                 self.seen = Some(next);
             }
@@ -767,14 +793,18 @@ impl PdfView {
                     .region
                     .is_some_and(|region| region.contains(point));
             if !(response.secondary_clicked() && is_inside) {
+                let part = (annotation.is_none() && self.review.is_none())
+                    .then(|| content::image_at(sheet, point))
+                    .flatten();
                 next = Some(Selection {
                     page,
                     annotation,
+                    part,
                     ..Selection::default()
                 });
             }
         }
-        if response.double_clicked() {
+        if response.double_clicked() && model.pages[page].annotation_at(point).is_none() {
             let fragments = model.pages[page].text.iter();
             let found = fragments
                 .filter(|part| !part.is_blank())
@@ -841,6 +871,19 @@ impl PdfView {
             let Some((side, point)) = found else {
                 return false;
             };
+            if is_pressed
+                && side == (0, 0)
+                && !self.content.is_on
+                && let Held::Part(part @ Part::Image(_)) = chosen.held
+            {
+                let sheet = &session.model().pages[chosen.page];
+                if grip::inside_scan(sheet, chosen.rect, point, place.scale)
+                    || sheet.annotation_at(point).is_some()
+                    || content::image_at(sheet, point) != Some(part)
+                {
+                    return false;
+                }
+            }
             if is_pressed {
                 response.request_focus();
                 self.corner = None;
