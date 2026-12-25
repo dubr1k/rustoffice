@@ -36,6 +36,8 @@ pub enum ExportError {
     Document(DocumentError),
     Edit(ro_pdf::EditError),
     Writer(ro_writer::EditError),
+    Sheets(ro_sheets::EditError),
+    Slides(ro_slides::EditError),
     Render(RenderError),
     Picture,
     /// Таблица в тексте не собрана.
@@ -128,6 +130,8 @@ impl Localize for ExportError {
             Self::Document(error) => error.localize(language),
             Self::Edit(error) => error.localize(language),
             Self::Writer(error) => error.localize(language),
+            Self::Sheets(error) => error.localize(language),
+            Self::Slides(error) => error.localize(language),
             Self::Render(error) => error.localize(language),
             Self::Table(error) => error.localize(language),
             Self::Rtf(error) => error.localize(language),

@@ -13,6 +13,7 @@ mod layout;
 mod names;
 mod numbering;
 mod pages;
+mod pdf_office;
 mod pdf_text;
 mod picture;
 mod table;
@@ -144,6 +145,12 @@ pub fn export(
     if order.layout != Layout::Slides && kind != DocumentKind::Slides {
         return Err(ExportError::Layout(kind));
     }
+    // Выбор страниц DOCX доступен у PDF. У заметок Markdown страниц нет.
+    if kind == DocumentKind::Pdf
+        && matches!(order.format, Format::Docx | Format::Xlsx | Format::Pptx)
+    {
+        return pdf_office::convert(&source.document, order, cancel, progress);
+    }
     if order.pages.is_some() && !order.format.is_paged() {
         return Err(ExportError::NoPages(order.format));
     }
@@ -241,6 +248,8 @@ pub fn export(
         | Format::Txt
         | Format::Html
         | Format::Docx
+        | Format::Xlsx
+        | Format::Pptx
         | Format::Rtf
         | Format::Odt
         | Format::Ods

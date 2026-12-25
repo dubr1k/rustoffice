@@ -20,6 +20,8 @@ pub enum Format {
     /// Одна веб-страница без внешних файлов.
     Html,
     Docx,
+    Xlsx,
+    Pptx,
     Rtf,
     Odt,
     Ods,
@@ -42,7 +44,7 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
         Self::Pdf,
         Self::FlatPdf,
         Self::PdfA,
@@ -51,6 +53,8 @@ impl Format {
         Self::Txt,
         Self::Html,
         Self::Docx,
+        Self::Xlsx,
+        Self::Pptx,
         Self::Rtf,
         Self::Odt,
         Self::Ods,
@@ -120,7 +124,16 @@ impl Format {
                 Self::Keynote,
             ],
             // Готовый PDF к стандарту не приводится: его шрифтов может не быть.
-            DocumentKind::Pdf => &[Self::Pdf, Self::FlatPdf, Self::Png, Self::Jpeg, Self::Txt],
+            DocumentKind::Pdf => &[
+                Self::Pdf,
+                Self::FlatPdf,
+                Self::Png,
+                Self::Jpeg,
+                Self::Txt,
+                Self::Docx,
+                Self::Xlsx,
+                Self::Pptx,
+            ],
         }
     }
 
@@ -135,6 +148,8 @@ impl Format {
             Self::Txt => "txt",
             Self::Html => "html",
             Self::Docx => "docx",
+            Self::Xlsx => "xlsx",
+            Self::Pptx => "pptx",
             Self::Rtf => "rtf",
             Self::Odt => "odt",
             Self::Ods => "ods",
@@ -196,6 +211,8 @@ impl Format {
             Self::Txt => Phrase::new("Текст PDF в UTF-8", "PDF text in UTF-8"),
             Self::Html => Phrase::new("Веб-страница HTML", "HTML web page"),
             Self::Docx => Phrase::new("Документ Word", "Word document"),
+            Self::Xlsx => Phrase::new("Книга Excel", "Excel workbook"),
+            Self::Pptx => Phrase::new("Презентация PowerPoint", "PowerPoint presentation"),
             Self::Rtf => Phrase::new("Документ RTF", "RTF document"),
             Self::Odt => Phrase::new("Текст OpenDocument", "OpenDocument text"),
             Self::Ods => Phrase::new("Таблица OpenDocument", "OpenDocument spreadsheet"),
@@ -225,6 +242,8 @@ impl Format {
                 | Self::Png
                 | Self::Jpeg
                 | Self::Txt
+                | Self::Xlsx
+                | Self::Pptx
                 | Self::Csv
                 | Self::Tsv
         )

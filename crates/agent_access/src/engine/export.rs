@@ -197,7 +197,10 @@ impl From<ExportError> for Failure {
             | ExportError::UnknownPage(..)
             | ExportError::TooManyPages(_)
             | ExportError::Density => ErrorCode::InvalidRequest,
-            ExportError::Edit(_) | ExportError::Writer(_) => ErrorCode::Unsupported,
+            ExportError::Edit(_)
+            | ExportError::Writer(_)
+            | ExportError::Sheets(_)
+            | ExportError::Slides(_) => ErrorCode::Unsupported,
             ExportError::Pdf(_)
             | ExportError::Table(_)
             | ExportError::Rtf(_)
