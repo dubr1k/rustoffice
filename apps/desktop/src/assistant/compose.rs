@@ -6,7 +6,7 @@ use ro_documents::DocumentKind;
 use ro_i18n::{Language, Localize, plural, tr};
 use ro_view_kit::Kit;
 
-use super::{Connection, Preview, Step};
+use super::{Connection, Preview, Step, Talk};
 use crate::dialogs::sentence;
 use crate::request::Request;
 
@@ -17,10 +17,15 @@ pub(super) struct Reach<'a> {
 }
 
 impl Reach<'_> {
-    pub fn show(&mut self, ui: &mut Ui, language: Language) {
+    pub fn show(&mut self, ui: &mut Ui, language: Language, selected: bool) {
+        let local = if selected {
+            language.pick("Выделенное", "Selection")
+        } else {
+            language.pick("Текущая страница", "Current page")
+        };
         ui.horizontal_wrapped(|ui| {
             for (is_all, name) in [
-                (false, language.pick("Выделенное", "Selection")),
+                (false, local),
                 (true, language.pick("Весь документ", "Whole document")),
             ] {
                 ui.selectable_value(self.wants_all, is_all, name);
@@ -33,8 +38,8 @@ impl Reach<'_> {
                     .to_owned(),
                 Some(chosen) if chosen.is_whole() => language
                     .pick(
-                        "Модель увидит все страницы.",
-                        "The model will see every page.",
+                        "Модель увидит все страницы с текстом.",
+                        "The model will see every page with text.",
                     )
                     .to_owned(),
                 Some(chosen) => {
@@ -66,7 +71,7 @@ pub(super) fn show(
     ui: &mut Ui,
     kit: &Kit,
     kind: DocumentKind,
-    instruction: &mut String,
+    talk: &mut Talk,
     preview: Option<&Preview>,
     connection: &Connection,
     output: &mut Vec<Request>,
@@ -81,28 +86,48 @@ pub(super) fn show(
             return;
         }
     };
+    let instruction = &mut talk.instruction;
+    let reading = &mut talk.reading;
+    let before = talk
+        .wants_all
+        .then(|| reading.query(instruction).to_owned());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
         for task in tasks(kind) {
             let text = task.instruction.get(language);
-            let is_on = instruction == text;
+            let is_on = !reading.active() && instruction == text;
             let button = ui.add(egui::Button::new(task.title.get(language)).selected(is_on));
             if button.on_hover_text(text).clicked() {
+                reading.close();
                 text.clone_into(instruction);
             }
         }
+        if kind == DocumentKind::Pdf {
+            reading.buttons(ui, language);
+        }
     });
     ui.add_space(4.0);
-    let label = ui.label(language.pick("Задание", "Instruction"));
-    let field = TextEdit::multiline(instruction)
-        .hint_text(language.pick(
-            "Что сделать с выделенным фрагментом",
-            "What to do with the selected fragment",
-        ))
-        .desired_rows(3)
-        .desired_width(f32::INFINITY);
-    let field = ui.add(field).labelled_by(label.id);
-    let is_ready = !instruction.trim().is_empty();
+    let (mut is_ready, by_key) = if kind == DocumentKind::Pdf && reading.active() {
+        (reading.configure(ui, language), false)
+    } else {
+        let label = ui.label(language.pick("Задание", "Instruction"));
+        let field = TextEdit::multiline(instruction)
+            .hint_text(language.pick(
+                "Что сделать с выделенным фрагментом",
+                "What to do with the selected fragment",
+            ))
+            .desired_rows(3)
+            .desired_width(f32::INFINITY);
+        let field = ui.add(field).labelled_by(label.id);
+        let shortcut = field.has_focus()
+            && ui.input(|input| input.modifiers.command && input.key_pressed(Key::Enter));
+        (!instruction.trim().is_empty(), shortcut)
+    };
+    if before.is_some_and(|previous| previous != reading.query(instruction)) {
+        // Отбор страниц для большого PDF зависит от темы и обновится в следующем кадре.
+        ui.ctx().request_repaint();
+        is_ready = false;
+    }
     let send = match connection.is_external {
         true => {
             let host = host(&connection.address);
@@ -111,8 +136,6 @@ pub(super) fn show(
         false => language.pick("Спросить", "Ask").to_owned(),
     };
     let is_sent = ui.add_enabled(is_ready, egui::Button::new(send)).clicked();
-    let by_key = field.has_focus()
-        && ui.input(|input| input.modifiers.command && input.key_pressed(Key::Enter));
     // Внешней службе фрагмент уходит только по кнопке с её адресом.
     if is_sent || (by_key && is_ready && !connection.is_external) {
         output.push(Step::Ask.into());

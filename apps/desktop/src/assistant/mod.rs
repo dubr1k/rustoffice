@@ -7,6 +7,7 @@
 mod compose;
 mod connect;
 mod local;
+mod reading;
 mod review;
 mod work;
 
@@ -78,6 +79,7 @@ enum Stage {
 #[derive(Default)]
 pub(crate) struct Talk {
     instruction: String,
+    reading: reading::Reading,
     stage: Stage,
     /// Предложение проверили заново, и оно изменилось.
     is_updated: bool,
@@ -222,13 +224,18 @@ impl Assistant {
                             chosen: chosen.as_ref(),
                         };
                         if kind == DocumentKind::Pdf {
-                            reach.show(ui, language);
+                            let previous = *reach.wants_all;
+                            reach.show(ui, language, is_selected(&tab.document));
+                            if *reach.wants_all != previous {
+                                // Сначала обновляем предпросмотр для новой области.
+                                ui.ctx().request_repaint();
+                                return;
+                            }
                         }
                         // Пока документ читается, фрагмента ещё нет.
                         if !talk.wants_all || chosen.is_some() {
-                            let instruction = &mut talk.instruction;
                             let preview = self.preview.as_ref();
-                            compose::show(ui, kit, kind, instruction, preview, connection, output);
+                            compose::show(ui, kit, kind, talk, preview, connection, output);
                         }
                     }
                 }
@@ -248,7 +255,7 @@ impl Assistant {
             .as_ref()
             .filter(|known| known.is_current(&tab.document))
         {
-            Some(known) => Some(known.choose(&talk.instruction)),
+            Some(known) => Some(known.choose(talk.reading.query(&talk.instruction))),
             None => {
                 let is_asking = matches!(talk.stage, Stage::Compose | Stage::Failed(_));
                 if is_asking && !self.is_indexing {
@@ -289,15 +296,24 @@ impl Talk {
     }
 }
 
+fn is_selected(document: &OpenDocument) -> bool {
+    let OpenDocument::Pdf(opened) = document else {
+        return false;
+    };
+    let selection = opened.session.selection();
+    selection.extent > 0
+        || selection.region.is_some()
+        || selection.part.is_some()
+        || selection.annotation.is_some()
+}
+
 /// Без выделения в PDF спрашивают о странице, которая видна на экране.
 fn scope(document: &OpenDocument, view: Option<&View>) -> Vec<String> {
-    if let (OpenDocument::Pdf(opened), Some(view)) = (document, view.and_then(View::pdf)) {
-        let selection = opened.session.selection();
-        let is_chosen = selection.region.is_some() || selection.part.is_some();
-        if !is_chosen && selection.annotation.is_none() {
-            let count = opened.session.model().pages.len();
-            return vec![view.current_page().min(count).to_string()];
-        }
+    if let (OpenDocument::Pdf(opened), Some(view)) = (document, view.and_then(View::pdf))
+        && !is_selected(document)
+    {
+        let count = opened.session.model().pages.len();
+        return vec![view.current_page().min(count).to_string()];
     }
     selected(document)
 }

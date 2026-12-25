@@ -87,6 +87,7 @@ impl App {
                 if let Some(talk) = self.talk() {
                     talk.stop();
                     talk.stage = Stage::Compose;
+                    talk.reading.close();
                 }
                 self.wants_focus = true;
             }
@@ -156,7 +157,8 @@ impl App {
         let (id, document) = (tab.id(), tab.document.clone());
         // Уходит ровно тот фрагмент, который показан в панели.
         let context = self.assistant.preview.as_ref();
-        let context = context.filter(|known| known.key.0 == document.id());
+        let context = context
+            .filter(|known| known.key.0 == document.id() && known.key.1 == document.revision());
         let context = context.map(|known| known.context.clone());
         let ready = self.assistant.talks.get(&id).map(|talk| &talk.stage);
         let ready = match ready {
@@ -169,14 +171,21 @@ impl App {
             None if is_repair => None,
             None => context,
         };
-        let Some(Ok(context)) = context else {
+        let Some(Ok(mut context)) = context else {
             return;
         };
-        let instruction = self.assistant.talks.get(&id);
-        let instruction = instruction.map_or("", |talk| &talk.instruction);
+        let Some(talk) = self.assistant.talks.get(&id) else {
+            return;
+        };
         let prompt = match ready {
-            Some(known) => repair(&context, instruction, &known.suggestions, language),
-            None => prompt(&context, instruction, language),
+            Some(known) => repair(&context, &talk.instruction, &known.suggestions, language),
+            None if talk.reading.active() => {
+                let Some(request) = talk.reading.request(&mut context, language) else {
+                    return;
+                };
+                request
+            }
+            None => prompt(&context, &talk.instruction, language),
         };
         let Some(connection) = &self.shared.settings.assistant else {
             return;
