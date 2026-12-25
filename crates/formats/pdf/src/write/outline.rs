@@ -162,7 +162,7 @@ fn tie(bookmarks: &[Bookmark]) -> (Knot, Vec<Knot>) {
 }
 
 /// Место в координатах файла. `None` — страницы больше нет.
-fn address(
+pub(super) fn address(
     document: &Document,
     place: &Destination,
     leaves: &[Option<Leaf>],

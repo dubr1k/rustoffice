@@ -80,7 +80,7 @@ pub(super) fn read(page: &Page<'_>, next: &mut u32) -> Vec<Annotation> {
 }
 
 /// Словари в том же порядке, что и сырые элементы массива.
-pub(super) fn resolved<'a>(list: &Array<'a>) -> impl Iterator<Item = Option<Dict<'a>>> + use<'a> {
+pub(crate) fn resolved<'a>(list: &Array<'a>) -> impl Iterator<Item = Option<Dict<'a>>> + use<'a> {
     list.iter::<Object<'a>>().map(Object::into_dict)
 }
 

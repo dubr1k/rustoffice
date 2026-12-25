@@ -36,7 +36,7 @@ impl Space<'_, '_> {
     }
 
     /// Значение исходника в записываемом файле.
-    fn value(&mut self, raw: &[u8], update: &mut Update) -> Result<Vec<u8>, PdfError> {
+    pub(super) fn value(&mut self, raw: &[u8], update: &mut Update) -> Result<Vec<u8>, PdfError> {
         match self {
             Self::Own => Ok(raw.to_vec()),
             Self::Import(copier) => copier.value(raw, update),
@@ -61,6 +61,8 @@ pub(super) struct Sheet<'s, 'a> {
     pub link: &'s str,
     /// Страница попадает в новое дерево и должна хранить всё сама.
     pub is_whole: bool,
+    /// None при подготовке растра для окна. Его переходы обрабатывает модель.
+    pub targets: Option<super::links::Targets<'s>>,
 }
 
 impl Sheet<'_, '_> {
@@ -89,10 +91,17 @@ impl Sheet<'_, '_> {
             entries.remove("Parent");
         }
         let mut added = Vec::new();
-        if page.annotations != self.origin.annotations {
+        let links = self.targets.filter(|_| super::links::changed(self));
+        if page.annotations != self.origin.annotations || links.is_some() {
             let place = self.place(page.turns);
             let changes = annotation::write(self, place, space, update)?;
-            if !changes.is_empty() {
+            if let Some(targets) = links {
+                added = super::links::write(self, targets, place, &changes, space, update)?;
+                added.extend(changes.added);
+                // Ссылки уже содержат номера объектов конечного файла.
+                entries.remove("Annots");
+                changed = true;
+            } else if !changes.is_empty() {
                 let known = raw.map(|raw| list(raw, "Annots")).unwrap_or_default();
                 set_list(&mut entries, "Annots", &changes.keep(known));
                 added = changes.added;

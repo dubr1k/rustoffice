@@ -855,10 +855,14 @@ impl PdfView {
                 let part = (annotation.is_none() && self.review.is_none())
                     .then(|| content::image_at(sheet, point))
                     .flatten();
+                let region = (response.secondary_clicked() && annotation.is_none() && !is_checked)
+                    .then(|| sheet.link_at(point).map(|link| link.rect))
+                    .flatten();
                 next = Some(Selection {
                     page,
                     annotation,
                     part,
+                    region,
                     ..Selection::default()
                 });
             }

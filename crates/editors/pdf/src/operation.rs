@@ -62,6 +62,10 @@ pub enum Operation {
         /// Четверти по часовой стрелке.
         quarters: u8,
     },
+    SetLinks {
+        page: usize,
+        links: Vec<crate::Link>,
+    },
     SetBookmarks(Arc<[Bookmark]>),
     /// Сведения о файле целиком.
     SetProperties(Box<ro_properties::Properties>),
@@ -97,6 +101,7 @@ pub enum EditError {
     /// Линий нет, их слишком много или толщина недопустима.
     InvalidDrawing,
     InvalidTextSize,
+    InvalidLink(Phrase),
     InvalidLabel(Phrase),
     /// В шрифте надписи нет этого символа.
     NoSymbol(char),
@@ -168,7 +173,9 @@ impl Localize for EditError {
                 "рисунок пустой, слишком сложный или толщина линии вне пределов 0,25–40 пунктов",
                 "the drawing is empty, too complex or its line width is outside 0.25–40 points"
             ),
-            Self::InvalidLabel(reason) => reason.get(language).to_owned(),
+            Self::InvalidLink(reason) | Self::InvalidLabel(reason) => {
+                reason.get(language).to_owned()
+            }
             Self::InvalidTextSize => tr!(
                 language,
                 "кегль надписи должен быть от 4 до 144 пунктов",
@@ -212,8 +219,8 @@ impl Localize for EditError {
             Self::UnknownBookmark(id) => tr!(language, "нет закладки {id}", "no bookmark {id}"),
             Self::BlankTarget => tr!(
                 language,
-                "закладку на новую пустую страницу можно добавить после сохранения файла",
-                "a bookmark to a new blank page can be added after the file is saved"
+                "ссылку или закладку на новую пустую страницу можно добавить после сохранения файла",
+                "a link or bookmark to a new blank page can be added after the file is saved"
             ),
             Self::NoRoom => tr!(
                 language,
@@ -489,6 +496,13 @@ impl Model for Document {
                     page: *page,
                     line: *line,
                     edit: before.map(Box::new),
+                })
+            }
+            Operation::SetLinks { page, links } => {
+                let old = std::mem::replace(&mut self.page_mut(*page)?.links, links.clone());
+                Ok(Operation::SetLinks {
+                    page: *page,
+                    links: old,
                 })
             }
             Operation::SetImage { page, image, edit } => {

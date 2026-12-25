@@ -33,7 +33,11 @@ impl Document {
 
     /// Место для закладки. У новой пустой страницы нет ничего, по чему её
     /// можно узнать после перестановки.
-    fn destination(&self, page: usize, point: Option<Point>) -> Result<LinkTarget, EditError> {
+    pub(super) fn destination(
+        &self,
+        page: usize,
+        point: Option<Point>,
+    ) -> Result<LinkTarget, EditError> {
         let page = self.page(page)?;
         if page.source == PageSource::Blank {
             return Err(EditError::BlankTarget);

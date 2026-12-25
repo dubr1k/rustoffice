@@ -25,9 +25,12 @@ pub enum LinkTarget {
     Blocked,
 }
 
-/// Ссылка на странице. Она показывается и сохраняется, но не правится.
+/// Переход из области страницы.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Link {
+    /// Индекс в исходном массиве Annots. Ссылок с одной рамкой может быть несколько.
+    #[serde(default)]
+    pub origin: Option<usize>,
     pub rect: Rect,
     /// `None` — ссылка ведёт в никуда.
     pub target: Option<LinkTarget>,

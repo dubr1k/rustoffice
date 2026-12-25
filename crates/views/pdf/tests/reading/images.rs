@@ -12,6 +12,7 @@ fn layered() -> Desk {
     let page = &mut model.pages[0];
     page.images = vec![page.bounds(), Rect::new(30., 120., 80., 40.)];
     page.links.push(Link {
+        origin: None,
         rect: Rect::new(20., 80., 60., 20.),
         target: Some(LinkTarget::Blocked),
         is_named: false,
@@ -123,4 +124,19 @@ fn picture_selection_yields_to_pen_and_ocr_review() {
     let (x, y) = Desk::at(75., 140.);
     desk.send(click(x, y));
     assert!(desk.session.selection().part.is_none());
+}
+
+#[test]
+fn secondary_click_selects_the_link_area_without_following_it() {
+    let mut desk = layered();
+    desk.stage.frame(right(50., 90.), |ui| {
+        let response = desk
+            .view
+            .show(ui, &desk.kit, &mut desk.session, 1., &desk.source);
+        assert!(response.asked.is_none());
+    });
+    assert_eq!(
+        desk.session.selection().region,
+        Some(Rect::new(20., 80., 60., 20.))
+    );
 }

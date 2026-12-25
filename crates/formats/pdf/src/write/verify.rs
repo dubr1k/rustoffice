@@ -12,7 +12,7 @@ pub(crate) fn verify(expected: &Document, actual: &Document) -> Result<(), PdfEr
     let pages = expected.pages.iter().zip(&actual.pages);
     let different = pages
         .enumerate()
-        .find(|(_, (a, b))| !same(a, b))
+        .find(|(_, (a, b))| !same(a, b) || !same_links(expected, actual, a, b))
         .map(|(index, _)| index)
         .or((expected.pages.len() != actual.pages.len()).then_some(expected.pages.len()));
     match different {
@@ -34,7 +34,7 @@ pub(crate) fn verify_rest(before: &Document, after: &Document) -> Result<(), Pdf
     let mut pages = before.pages.iter().zip(&after.pages);
     let different = pages.position(|(a, b)| match is_marked(a) {
         true => is_marked(b),
-        false => !same(a, b),
+        false => !same(a, b) || !same_links(before, after, a, b),
     });
     match different.or((before.pages.len() != after.pages.len()).then_some(before.pages.len())) {
         Some(page) => Err(PdfError::Verification { page }),
@@ -76,6 +76,25 @@ fn same_bookmarks(expected: &Document, actual: &Document) -> bool {
                 && a.level == b.level
                 && web(a) == web(b)
                 && aim(expected, a) == aim(actual, b)
+        })
+}
+
+/// Номера записей в массиве Annots и объектов файла могут поменяться.
+fn same_links(before: &Document, after: &Document, a: &Page, b: &Page) -> bool {
+    let target = |doc: &Document, link: &ro_pdf::Link| match &link.target {
+        Some(LinkTarget::Place(place)) => doc.locate(place).map(|(index, _)| index),
+        _ => None,
+    };
+    a.links.len() == b.links.len()
+        && a.links.iter().zip(&b.links).all(|(left, right)| {
+            near(&left.rect, &right.rect)
+                && match (&left.target, &right.target) {
+                    (Some(LinkTarget::Web(_)) | Some(LinkTarget::Blocked), _)
+                    | (_, Some(LinkTarget::Web(_)) | Some(LinkTarget::Blocked)) => {
+                        left.target == right.target
+                    }
+                    _ => target(before, left) == target(after, right),
+                }
         })
 }
 

@@ -100,6 +100,7 @@ macro_rules! page {
             | Operation::RemoveOcr { page, .. }
             | Operation::SetOcrWord { page, .. }
             | Operation::TurnPage { page, .. }
+            | Operation::SetLinks { page, .. }
             | Operation::SetLine { page, .. }
             | Operation::SetImage { page, .. } => Some(page),
             Operation::InsertPage { .. }
@@ -224,6 +225,8 @@ fn same_page(own: &Edit, over: &Edit) -> Carried<Operation> {
         {
             Carried::over(own.forward.clone())
         }
+        // Номера ссылок на одной странице после чужой правки могли измениться.
+        (O::SetLinks { .. }, O::SetLinks { .. } | O::TurnPage { .. }) => Carried::rejected(),
         // Место новой пометки задано на странице до поворота.
         (
             O::AddAnnotation { .. } | O::SetAnnotation { .. } | O::AddOcr { .. },

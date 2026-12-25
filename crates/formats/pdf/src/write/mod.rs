@@ -8,6 +8,7 @@ mod field_look;
 mod flatten;
 mod form;
 mod labels;
+mod links;
 mod look;
 mod ocr;
 mod outline;
@@ -60,8 +61,15 @@ pub(crate) fn save(file: &PdfFile, document: &Document) -> Result<Option<Vec<u8>
     let mut catalog = Catalog::open(&file.pdf)?;
     let (leaves, leaving) = if is_kept {
         let pages = document.pages.iter().enumerate();
-        change(&file.pdf, &file.origin.pages, pages, &mut update)?;
-        (leaves(file, document), HashSet::new())
+        let leaves = leaves(file, document);
+        change(
+            &file.pdf,
+            &file.origin.pages,
+            pages,
+            Some((document, &leaves)),
+            &mut update,
+        )?;
+        (leaves, HashSet::new())
     } else {
         tree::write(file, document, &mut catalog, &mut update)?
     };
@@ -141,7 +149,7 @@ pub(crate) fn marked(
     let is_own = import.is_none();
     let rewrite = |bytes: &[u8], pdf: &Pdf, origins: &[Page]| {
         let (mut update, trailer) = start(bytes, pdf)?;
-        change(pdf, origins, pages, &mut update)?;
+        change(pdf, origins, pages, None, &mut update)?;
         if is_own {
             form::write(pdf, &file.origin, &document.fields, &mut update)?;
         }
@@ -177,12 +185,14 @@ fn change<'p>(
     pdf: &Pdf,
     origins: &[Page],
     pages: impl Iterator<Item = (usize, &'p Page)>,
+    targets: Option<links::Targets<'_>>,
     update: &mut Update,
 ) -> Result<(), PdfError> {
     let unsupported = || PdfError::Unsupported(STRUCTURE);
     for (index, page) in pages {
         let origin = origins.get(index).ok_or_else(unsupported)?;
         let is_same = page.annotations == origin.annotations
+            && (targets.is_none() || page.links == origin.links)
             && page.ocr == origin.ocr
             && !page.has_content_edits();
         if is_same && page.turns == 0 {
@@ -197,6 +207,7 @@ fn change<'p>(
             page,
             link: &format!("{} {generation} R", id.obj_number),
             is_whole: false,
+            targets,
         };
         if let Some(entries) = sheet.write(&mut Space::Own, update)? {
             update.replace((id.obj_number, generation), entries.to_bytes());

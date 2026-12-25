@@ -90,7 +90,23 @@ pub(super) fn write(
 
     let blank = Page::default();
     let mut kids = Vec::with_capacity(numbers.len());
+    // Ссылка может вести и вперёд. Номера объектов и повороты нужны до записи
+    // первой страницы.
     let mut leaves = Vec::with_capacity(numbers.len());
+    for (page, &id) in document.pages.iter().zip(&numbers) {
+        let source = match &page.source {
+            PageSource::File(index) => sources.get(*index),
+            PageSource::Import(import, index) => {
+                let at = place(&opened, import).ok_or_else(unsupported)?;
+                opened[at].pdf.pages().get(*index)
+            }
+            PageSource::Blank => None,
+        };
+        leaves.push(Some(Leaf {
+            id,
+            to_page: transform(source, page, page.turns),
+        }));
+    }
     for (page, id) in document.pages.iter().zip(numbers) {
         let link = format!("{} {} R", id.0, id.1);
         let mut sheet = Sheet {
@@ -99,6 +115,7 @@ pub(super) fn write(
             page,
             link: &link,
             is_whole: true,
+            targets: Some((document, &leaves)),
         };
         let entries = match &page.source {
             PageSource::File(index) => {
@@ -115,13 +132,11 @@ pub(super) fn write(
             }
             PageSource::Blank => sheet.write(&mut Space::Own, update)?,
         };
-        let to_page = transform(sheet.source, page, page.turns);
         let mut entries = entries.unwrap_or_default();
         entries.set("Type", "/Page");
         entries.set("Parent", parent.as_str());
         update.replace(id, entries.to_bytes());
         kids.push(link);
-        leaves.push(Some(Leaf { id, to_page }));
     }
     for copier in &mut copiers {
         copier.finish(update)?;

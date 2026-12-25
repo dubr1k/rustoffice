@@ -25,7 +25,12 @@ impl Changes {
     }
 
     /// Прежний список без удалённых пометок.
-    pub fn keep(&self, mut list: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    pub fn keep(&self, list: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        self.keep_indexed(list).map(|(_, value)| value).collect()
+    }
+
+    /// Индексы в исходном массиве нужны для правки ссылок вместе с пометками.
+    pub fn keep_indexed(&self, list: Vec<Vec<u8>>) -> impl Iterator<Item = (usize, Vec<u8>)> {
         let words = |value: &[u8]| -> Vec<Vec<u8>> {
             let parts = value.split(u8::is_ascii_whitespace);
             parts
@@ -34,8 +39,9 @@ impl Changes {
                 .collect()
         };
         let removed: Vec<_> = self.removed.iter().map(|value| words(value)).collect();
-        list.retain(|value| !removed.contains(&words(value)));
-        list
+        list.into_iter()
+            .enumerate()
+            .filter(move |(_, value)| removed.is_empty() || !removed.contains(&words(value)))
     }
 }
 
@@ -120,7 +126,7 @@ fn is_moved(sheet: &Sheet<'_, '_>, known: &Annotation, annotation: &Annotation) 
 }
 
 /// Рамка в координатах файла: готовая запись и крайние значения.
-fn frame(place: Affine, rect: &Rect) -> (String, [f64; 4]) {
+pub(super) fn frame(place: Affine, rect: &Rect) -> (String, [f64; 4]) {
     let points = corners(place, rect);
     let xs = points.map(|point| point.x);
     let ys = points.map(|point| point.y);
