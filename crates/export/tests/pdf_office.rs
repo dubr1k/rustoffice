@@ -406,3 +406,54 @@ fn pptx_text_keeps_covered_content_out_of_editable_shapes() {
         assert!(shapes[0].plain_text().is_empty());
     }
 }
+
+fn check_flow(stream: &str, expected: &str) {
+    let input = page_with(stream);
+    let source = Source::new(input.clone(), None, Arc::new(|_, _| None));
+    let order = Order::new(Format::Txt, Language::English);
+    let done = export(source, &order, &Cancel::new(), &|_, _| {}).unwrap();
+    assert_eq!(done.files[0].bytes, expected.as_bytes());
+
+    let OpenDocument::Writer(output) = run(input, Format::Docx, "1").unwrap() else {
+        panic!("не DOCX")
+    };
+    let lines: Vec<_> = output
+        .session
+        .model()
+        .paragraphs()
+        .iter()
+        .map(|p| p.text())
+        .collect();
+    assert_eq!(lines.join("\n"), expected);
+}
+
+#[test]
+fn flow_reads_interleaved_columns_top_to_bottom_in_both_exports() {
+    check_flow(
+        "BT /F 13 Tf 1 0 0 1 25 370 Tm (FIELD NOTES) Tj
+        /F 8 Tf
+        1 0 0 1 25 330 Tm (The river follows the old road.) Tj
+        1 0 0 1 185 330 Tm (Across the hills we saw a lake.) Tj
+        1 0 0 1 25 318 Tm (From the bridge we could see) Tj
+        1 0 0 1 185 318 Tm (A path led us through the trees) Tj
+        1 0 0 1 25 306 Tm (the first light on the far bank.) Tj
+        1 0 0 1 185 306 Tm (and down to the western shore.) Tj
+        1 0 0 1 25 294 Tm (Our boat was still at the pier.) Tj
+        1 0 0 1 185 294 Tm (We left a small marker there.) Tj ET",
+        "FIELD NOTES\nThe river follows the old road.\nFrom the bridge we could see\nthe first light on the far bank.\nOur boat was still at the pier.\nAcross the hills we saw a lake.\nA path led us through the trees\nand down to the western shore.\nWe left a small marker there.",
+    );
+}
+
+#[test]
+fn flow_preserves_grid_rows_and_numeric_pairs_in_both_exports() {
+    check_flow(
+        "BT /F 8 Tf
+        1 0 0 1 25 330 Tm (Item) Tj 1 0 0 1 100 330 Tm (Qty) Tj 1 0 0 1 185 330 Tm (Price) Tj 1 0 0 1 265 330 Tm (Code) Tj
+        1 0 0 1 25 318 Tm (Milk) Tj 1 0 0 1 100 318 Tm (4) Tj 1 0 0 1 185 318 Tm (12.50) Tj 1 0 0 1 265 318 Tm (0012) Tj
+        1 0 0 1 25 306 Tm (Tea) Tj 1 0 0 1 100 306 Tm (3) Tj 1 0 0 1 185 306 Tm (2.75) Tj 1 0 0 1 265 306 Tm (0001) Tj
+        1 0 0 1 25 294 Tm (Sugar) Tj 1 0 0 1 185 294 Tm (18.45) Tj
+        1 0 0 1 25 282 Tm (Honey) Tj 1 0 0 1 185 282 Tm (32.70) Tj
+        1 0 0 1 25 270 Tm (Coffee) Tj 1 0 0 1 185 270 Tm (14.80) Tj ET",
+        "Item Qty Price Code\nMilk 4 12.50 0012\nTea 3 2.75 0001\nSugar 18.45\nHoney 32.70\nCoffee 14.80",
+    );
+}

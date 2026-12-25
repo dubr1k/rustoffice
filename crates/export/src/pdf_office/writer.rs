@@ -122,7 +122,7 @@ pub(super) fn build(
     let mut scans = false;
     for index in 0..input.numbers.len() {
         let page = input.page(index)?;
-        let text = page.plain_text();
+        let text = crate::pdf_text::reading_order(page);
         let scan = text.trim().is_empty();
         let areas = regions(page);
         if !scan {

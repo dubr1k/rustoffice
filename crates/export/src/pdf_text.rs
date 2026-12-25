@@ -1,5 +1,9 @@
 //! Текстовый слой выбранных страниц PDF в одном файле UTF-8.
 
+mod flow;
+
+pub(super) use flow::reading_order;
+
 use ro_i18n::Phrase;
 use ro_pdf::Document;
 use ro_tasks::Cancel;
@@ -30,7 +34,7 @@ pub(super) fn extract(
                 "The selected pages contain pending redactions or unknown annotations. Check them and export text from the redacted copy",
             )));
         }
-        let content = page.plain_text();
+        let content = reading_order(page);
         missing |= content.trim().is_empty();
         if index != 0 {
             text.push_str("\n\n");
