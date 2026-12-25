@@ -317,7 +317,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     entry(
         Command::Edit(Action::Cells(CellAction::Vertical(VerticalAlign::Center))),
-        p("По середине высоты", "Align middle"),
+        p("Посередине по высоте", "Align middle"),
         p("выравнивание ячейка высота", "vertical cell center"),
         None,
     ),

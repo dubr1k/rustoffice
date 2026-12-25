@@ -247,7 +247,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     entry(
         Command::Edit(Action::Slide(SlideAction::Align(Edge::Middle))),
-        p("Выровнять фигуры по середине", "Align shapes middle"),
+        p("Выровнять фигуры посередине", "Align shapes middle"),
         p(
             "выравнивание объекты вертикаль",
             "alignment objects vertical",
