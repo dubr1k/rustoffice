@@ -1,6 +1,6 @@
 //! Изменяем только исходный растр, без повторного рендеринга документа.
 
-use super::{ExportError, PdfProcess, Progress, inside, invalid, skew};
+use super::{ExportError, PdfProcess, Progress, inside, invalid, perspective, skew};
 use image::{
     ExtendedColorType, ImageEncoder, RgbaImage,
     codecs::{jpeg::JpegEncoder, png::PngEncoder},
@@ -76,6 +76,9 @@ pub(super) fn filter(
                 enhance(&mut raster, action == PdfProcess::Mono, cancel)?
             }
             PdfProcess::Deskew => raster = skew::straighten(&raster, cancel)?,
+            PdfProcess::Perspective(corners) => {
+                raster = perspective::correct(raster, corners, cancel)?
+            }
             PdfProcess::Compress(_) => (),
             _ => return Err(invalid()),
         }

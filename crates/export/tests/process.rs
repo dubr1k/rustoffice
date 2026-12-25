@@ -178,3 +178,57 @@ fn rejects_empty_and_out_of_bounds_requests() {
     assert!(process("crop:500,0,0,5", "1").is_err());
     assert!(process("color", "10").is_err());
 }
+
+#[test]
+fn perspective_validates_the_four_ordered_corners() {
+    let valid = "perspective:4, 3.5,96,6,97,96,3,95";
+    assert_eq!(
+        valid.parse::<PdfProcess>().unwrap(),
+        PdfProcess::Perspective([4., 3.5, 96., 6., 97., 96., 3., 95.])
+    );
+    for bad in [
+        "0,0,100,0,100,100,0",
+        "0,0,100,0,100,100,0,100,20",
+        "NaN,0,100,0,100,100,0,100",
+        "0,0,inf,0,100,100,0,100",
+        "-1,0,100,0,100,100,0,100",
+        "0,0,101,0,100,100,0,100",
+        "0,0,100,0,100,0,0,100",
+        "0,0,100,0,50,50,0,100",
+        "0,0,100,0,40,40,0,100",
+        "0,0,100,100,100,0,0,100",
+        "0,0,0,100,100,100,100,0",
+        "100,0,100,100,0,100,0,0",
+    ] {
+        assert!(
+            format!("perspective:{bad}").parse::<PdfProcess>().is_err(),
+            "{bad}"
+        );
+    }
+    assert!(
+        PdfProcess::Perspective([0., 0., 100., 0., 40., 40., 0., 100.])
+            .validate()
+            .is_err()
+    );
+}
+
+#[test]
+fn perspective_keeps_other_pages_and_the_scan_resolution() {
+    let (source, before) = PdfFile::open(PDF, Limits::default()).unwrap();
+    let raster = source.extract_scan(&before.pages[1]).unwrap();
+    let action = "perspective:12,3,94,5,99,97,4,91";
+    assert!(process(action, "1-2").is_err());
+    let bytes = process(action, "2").unwrap();
+    let (file, after) = PdfFile::open(bytes, Limits::default()).unwrap();
+    assert_eq!(before.pages.len(), after.pages.len());
+    assert_eq!(before.pages[0], after.pages[0]);
+    assert_eq!(before.pages[2..], after.pages[2..]);
+    let page = &after.pages[1];
+    assert_eq!(before.pages[1].bounds(), page.bounds());
+    assert_eq!(before.pages[1].images, page.images);
+    assert_eq!(file.extract_scan(page).unwrap().size(), raster.size());
+    let bytes = process("perspective:0,0,100,0,100,100,0,100", "2").unwrap();
+    let (file, after) = PdfFile::open(bytes, Limits::default()).unwrap();
+    let identity = file.extract_scan(&after.pages[1]).unwrap();
+    assert_eq!(identity.rgba(), raster.rgba());
+}

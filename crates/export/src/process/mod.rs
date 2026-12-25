@@ -1,6 +1,7 @@
 //! Изменение выбранных листов в новой копии документа.
 //! До успешной проверки всех страниц результат не выдаётся.
 
+mod perspective;
 mod scan;
 mod skew;
 
@@ -26,6 +27,8 @@ pub enum PdfProcess {
     Color,
     Mono,
     Deskew,
+    /// Проценты по X и Y. Углы от верхнего левого по часовой стрелке.
+    Perspective([f32; 8]),
     Clean([f32; 4]),
     Compress(u8),
 }
@@ -62,6 +65,9 @@ impl FromStr for PdfProcess {
             Some(("size", args)) => Self::Size(dimensions(args)?),
             Some(("split", args)) => Self::Split(dimensions::<1>(args)?[0]),
             Some(("clean", args)) => Self::Clean(dimensions(args)?),
+            Some(("perspective", args)) => {
+                Self::Perspective(dimensions(args).map_err(|_| perspective::invalid())?)
+            }
             Some(("compress", args)) => Self::Compress(args.parse().map_err(|_| invalid())?),
             None if text == "mono" => Self::Mono,
             None if text == "color" => Self::Color,
@@ -74,13 +80,16 @@ impl FromStr for PdfProcess {
 }
 
 impl PdfProcess {
-    fn validate(self) -> Result<(), ExportError> {
+    /// Проверяет параметры без открытия файла. При обработке дополнительно
+    /// учитываются фактические размеры каждого листа и растра.
+    pub fn validate(self) -> Result<(), ExportError> {
         let valid = match self {
             Self::Crop(sides) | Self::Clean(sides) => {
                 sides.iter().all(|v| (0.0..=5080.0).contains(v)) && sides.iter().any(|v| *v > 0.0)
             }
             Self::Size(sides) => sides.iter().all(|v| (1.0..=5080.0).contains(v)),
             Self::Split(percent) => (1.0..=99.0).contains(&percent),
+            Self::Perspective(corners) => return perspective::Quad::new(corners).map(drop),
             Self::Compress(q) => (1..=100).contains(&q),
             _ => true,
         };
@@ -147,6 +156,12 @@ pub(super) fn run(
                 "Изменены пиксели сканов. Проверьте копию перед использованием",
                 "Scan pixels changed. Check the copy before use",
             ));
+            if matches!(action, PdfProcess::Perspective(_)) {
+                outcome.notes.push(Phrase::new(
+                    "Видимая часть листа ограничена четырьмя углами и растянута до размера исходного скана",
+                    "The area inside the four corners fills the original scan dimensions",
+                ));
+            }
             scan::filter(file, doc, &pages, action, cancel, progress)?
         }
     };
