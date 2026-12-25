@@ -143,7 +143,7 @@ record! {
     pub struct ExportRequest {
         path: String = "исходник", "source";
         output: String = "новый файл, серия PNG/JPEG/CSV/TSV с номерами", "new file, numbered for PNG/JPEG/CSV/TSV sets";
-        format: Option<String> = "по расширению. Все → pdf, png. PDF → txt, jpeg/jpg, прочие → pdfa (PDF/A-2b). Markdown → html, docx. Writer → html, rtf, odt, doc. Sheets → ods, xlsb, xls, csv, tsv. Slides → odp, ppt. Apple → pages, numbers, keynote", "by extension. All → pdf, png. PDF → txt, jpeg/jpg, others → pdfa (PDF/A-2b). Markdown → html, docx. Writer → html, rtf, odt, doc. Sheets → ods, xlsb, xls, csv, tsv. Slides → odp, ppt. Apple → pages, numbers, keynote";
+        format: Option<String> = "по расширению. Все → pdf, png. PDF → txt, jpeg/jpg, flat_pdf (свести пометки), прочие → pdfa. Markdown → html, docx. Writer → html, rtf, odt, doc. Sheets → ods, xlsb, xls, csv, tsv. Slides → odp, ppt. Apple → pages, numbers, keynote", "by extension. All → pdf, png. PDF → txt, jpeg/jpg, flat_pdf (flatten annotations), others → pdfa. Markdown → html, docx. Writer → html, rtf, odt, doc. Sheets → ods, xlsb, xls, csv, tsv. Slides → odp, ppt. Apple → pages, numbers, keynote";
         pages: Option<String> = "страницы или листы (1-3,5,8-), обычно все видимые", "pages or sheets (1-3,5,8-), defaults to all visible";
         layout: Option<String> = "слайды slides, с заметками notes, на A4 handout2, handout3, handout4, handout6, handout9", "slides, notes (with notes), A4 handout2, handout3, handout4, handout6, handout9";
         dpi: Option<u32> = "PNG/JPEG 1–600, обычно 150", "PNG/JPEG 1–600, default 150";

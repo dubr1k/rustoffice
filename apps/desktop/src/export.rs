@@ -19,6 +19,7 @@ pub(crate) const TITLE: Phrase = Phrase::new("Экспорт", "Export");
 fn format_of(format: ExportFormat, kind: DocumentKind) -> Format {
     match format {
         ExportFormat::Pdf => Format::Pdf,
+        ExportFormat::FlatPdf => Format::FlatPdf,
         ExportFormat::Archive => Format::PdfA,
         ExportFormat::Images => Format::Png,
         ExportFormat::Jpeg => Format::Jpeg,
@@ -105,6 +106,15 @@ impl App {
             review,
             ..Order::new(format, language)
         };
+        let stem = if format == Format::FlatPdf {
+            tr!(
+                language,
+                "{stem} со сведёнными пометками",
+                "{stem} flattened"
+            )
+        } else {
+            stem
+        };
         let extension = format.extension();
         let extensions: &[&str] = if format == Format::Jpeg {
             &["jpg", "jpeg"]
@@ -150,7 +160,11 @@ impl App {
                     return Report::Picked(Vec::new());
                 }
             }
-            if matches!(format, Format::Ppt | Format::Txt | Format::Jpeg) && cancel.is_cancelled() {
+            if matches!(
+                format,
+                Format::Ppt | Format::Txt | Format::Jpeg | Format::FlatPdf
+            ) && cancel.is_cancelled()
+            {
                 return Report::Picked(Vec::new());
             }
             Report::Exported(done.and_then(|outcome| {

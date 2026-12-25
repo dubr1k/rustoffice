@@ -119,8 +119,8 @@ pub const FLAGS: &[Flag] = &[
         "format",
         Phrase::new("формат", "format"),
         Phrase::new(
-            "pdf, png, txt и jpeg/jpg (из PDF), html или docx",
-            "pdf, png, txt and jpeg/jpg (from PDF), html or docx",
+            "pdf, png, txt, jpeg/jpg и flat_pdf (из PDF), html или docx",
+            "pdf, png, txt, jpeg/jpg and flat_pdf (from PDF), html or docx",
         ),
     ),
     Flag::with(

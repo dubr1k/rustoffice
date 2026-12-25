@@ -229,6 +229,13 @@ pub fn export(
         }
     };
     let files = match order.format {
+        Format::FlatPdf => {
+            cancel.check()?;
+            let (file, _) = ro_pdf_format::PdfFile::open(bytes, ro_codecs::Limits::default())?;
+            let bytes = file.flattened()?;
+            cancel.check()?;
+            vec![Exported { page: None, bytes }]
+        }
         Format::Pdf
         | Format::PdfA
         | Format::Txt

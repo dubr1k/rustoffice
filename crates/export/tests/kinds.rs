@@ -203,6 +203,50 @@ fn mixed_pdf() -> OpenDocument {
     OpenDocument::open(bytes.to_vec(), &OpenOptions::default()).unwrap()
 }
 
+#[test]
+fn pdf_flat_copy_keeps_original_text_and_renders_the_unsaved_mark() {
+    let mut document = mixed_pdf();
+    let OpenDocument::Pdf(opened) = &mut document else {
+        unreachable!()
+    };
+    let region = ro_pdf::Rect::new(72., 40., 100., 54.);
+    let edit = opened
+        .session
+        .model()
+        .annotate(0, ro_pdf::AnnotationKind::Rectangle, region, "", "test")
+        .unwrap();
+    opened.session.commit(edit).unwrap();
+    let render = |document| {
+        let order = Order {
+            pages: Some("1".parse().unwrap()),
+            dpi: 72,
+            ..Order::new(Format::Png, Language::English)
+        };
+        export(source(document), &order, &Cancel::new(), &|_, _| {})
+            .unwrap()
+            .files
+    };
+    assert_ne!(render(mixed_pdf()), render(document.clone()));
+    let order = Order {
+        pages: Some("1".parse().unwrap()),
+        ..Order::new(Format::FlatPdf, Language::English)
+    };
+    let done = export(source(document.clone()), &order, &Cancel::new(), &|_, _| {}).unwrap();
+    let flat = OpenDocument::open(done.files[0].bytes.clone(), &OpenOptions::default()).unwrap();
+    let OpenDocument::Pdf(opened) = &flat else {
+        unreachable!()
+    };
+    let pages = &opened.session.model().pages;
+    assert_eq!(pages.len(), 1);
+    assert!(pages[0].plain_text().contains("Delivery report"));
+    assert!(pages[0].annotations.is_empty());
+    assert_eq!(render(document), render(flat));
+    assert_eq!(
+        Format::of_path(std::path::Path::new("x.pdf")),
+        Some(Format::Pdf)
+    );
+}
+
 fn txt(pages: &str) -> Order {
     Order {
         pages: Some(pages.parse().unwrap()),

@@ -31,6 +31,7 @@ pub enum ExportFormat {
     Images,
     /// Страницы PDF в JPEG.
     Jpeg,
+    FlatPdf,
     /// Текстовый слой и подтверждённое распознавание PDF.
     Txt,
     /// Веб-страница.
@@ -372,6 +373,10 @@ impl Command {
                 !opened.session.model().pages().is_empty()
             }
             (Self::EditMaster, Some(_)) => false,
+            (Self::Export(ExportFormat::FlatPdf), Some(OpenDocument::Pdf(opened))) => {
+                !opened.session.model().is_signed && opened.session.model().read_only.is_none()
+            }
+            (Self::Export(ExportFormat::FlatPdf), _) => false,
             (Self::Export(ExportFormat::Jpeg | ExportFormat::Txt), Some(document)) => {
                 document.kind() == DocumentKind::Pdf
             }

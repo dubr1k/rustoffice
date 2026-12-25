@@ -136,7 +136,14 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
             // В F01 на странице 3 фотография размером 48 × 32 пикселя.
             assert_eq!(&png[16..24], &[0, 0, 0, 48, 0, 0, 0, 32]);
         }
-        if other.tool == "export" && other.arguments["format"] == "jpeg" {
+        if other.tool == "export" && other.arguments["format"] == "flat_pdf" {
+            assert_eq!(found["format"], "flat_pdf", "{found}");
+            assert!(
+                fs::read(folders.write.join("Сведённый.pdf"))
+                    .unwrap()
+                    .starts_with(b"%PDF-")
+            );
+        } else if other.tool == "export" && other.arguments["format"] == "jpeg" {
             assert_eq!(found["format"], "jpeg", "{found}");
             assert_eq!(found["files"][0]["page"], 3);
             let image = fs::read(folders.write.join("Фото.jpg")).expect("страница PDF");
@@ -323,6 +330,19 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         {"id": "ошибка", "path": book, "revision": "00", "output": copy("Нет.xlsx"), "edits": []},
     ]});
     vec![
+        step(
+            "export",
+            json!({"path": source("F01.pdf"), "output": copy("Сведённый.pdf"), "format": "flat_pdf", "pages":"1"}),
+            &[
+                "export",
+                &source("F01.pdf"),
+                &copy("Сведённый.pdf"),
+                "--format",
+                "flat_pdf",
+                "--pages",
+                "1",
+            ],
+        ),
         step(
             "export",
             json!({"path": source("F01.pdf"), "output": copy("Отчёт.txt"), "pages": "1"}),

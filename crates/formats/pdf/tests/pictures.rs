@@ -92,6 +92,40 @@ fn close(a: Rgba<u8>, b: Rgba<u8>) -> bool {
 }
 
 #[test]
+fn flattened_copy_keeps_the_stamp_on_every_rotated_page_as_page_content() {
+    let area = Rect::new(44., 60., 80., 40.);
+    for page in 0..4 {
+        let (drawn, saved) = insert(page, area, png(DynamicImage::from(quarters())));
+        let (file, _) = PdfFile::open(saved.clone(), Limits::default()).unwrap();
+        let bytes = file.flattened().unwrap();
+        assert_eq!(file.bytes().as_ref(), saved);
+        let (flat, doc) = PdfFile::open(bytes.clone(), Limits::default()).unwrap();
+        assert!(doc.pages[page].annotations.is_empty());
+        assert_eq!(flat.flattened().unwrap(), bytes);
+        let rendered = Renderer::open(bytes.into())
+            .unwrap()
+            .region(page, area, 1.)
+            .unwrap();
+        assert_eq!(drawn.as_raw(), &rendered.pixels);
+        let raster = flat.extract_image(&doc.pages[page], 0).unwrap();
+        assert_eq!(raster.size(), (80, 40));
+    }
+}
+
+#[test]
+fn flattening_does_not_cover_up_pending_redactions_or_discard_comments() {
+    let (file, doc) = PdfFile::open(blank(), Limits::default()).unwrap();
+    for kind in [AnnotationKind::Redaction, AnnotationKind::Note] {
+        let mut session = PdfSession::new(doc.clone());
+        let edit = doc.annotate(0, kind, Rect::new(20., 80., 55., 44.), "test", "reviewer");
+        session.commit(edit.unwrap()).unwrap();
+        let bytes = file.write(session.model()).unwrap();
+        let (marked, _) = PdfFile::open(bytes, Limits::default()).unwrap();
+        assert!(marked.flattened().is_err());
+    }
+}
+
+#[test]
 fn every_rotation_is_drawn_upright() {
     for page in 0..4 {
         for orientation in 1..=8 {

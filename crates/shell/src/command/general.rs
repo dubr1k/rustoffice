@@ -148,6 +148,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Export(ExportFormat::FlatPdf),
+        p(
+            "Копия PDF со сведёнными пометками…",
+            "PDF copy with flattened annotations…",
+        ),
+        p(
+            "сохранить включить рисунки пометки штампы в страницу для печати",
+            "save embed pictures annotations stamps on the page for printing",
+        ),
+        None,
+    ),
+    entry(
         Command::Export(ExportFormat::Jpeg),
         p("Экспорт страниц в JPEG…", "Export pages to JPEG…"),
         p(

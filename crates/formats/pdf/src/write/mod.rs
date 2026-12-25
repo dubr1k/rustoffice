@@ -5,6 +5,7 @@ mod catalog;
 mod compact;
 mod copier;
 mod field_look;
+mod flatten;
 mod form;
 mod labels;
 mod look;
@@ -29,6 +30,7 @@ use crate::syntax::{Entries, Trailer, Update, elements};
 use crate::{PdfError, PdfFile, properties};
 
 use catalog::Catalog;
+pub(crate) use flatten::flatten;
 pub(crate) use look::OWN_TEXT;
 pub(crate) use ocr::restore as restore_ocr;
 use outline::Leaf;

@@ -7,6 +7,8 @@ use ro_i18n::Phrase;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Format {
     Pdf,
+    /// Копия PDF, в которой видимые пометки стали частью страницы.
+    FlatPdf,
     /// PDF/A-2b для долгого хранения: шрифты и цвета лежат в самом файле.
     PdfA,
     /// По изображению на страницу.
@@ -40,8 +42,9 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Pdf,
+        Self::FlatPdf,
         Self::PdfA,
         Self::Png,
         Self::Jpeg,
@@ -117,7 +120,7 @@ impl Format {
                 Self::Keynote,
             ],
             // Готовый PDF к стандарту не приводится: его шрифтов может не быть.
-            DocumentKind::Pdf => &[Self::Pdf, Self::Png, Self::Jpeg, Self::Txt],
+            DocumentKind::Pdf => &[Self::Pdf, Self::FlatPdf, Self::Png, Self::Jpeg, Self::Txt],
         }
     }
 
@@ -125,6 +128,7 @@ impl Format {
     pub fn id(self) -> &'static str {
         match self {
             Self::Pdf => "pdf",
+            Self::FlatPdf => "flat_pdf",
             Self::PdfA => "pdfa",
             Self::Png => "png",
             Self::Jpeg => "jpeg",
@@ -158,7 +162,7 @@ impl Format {
     /// Расширение файла без точки.
     pub fn extension(self) -> &'static str {
         match self {
-            Self::PdfA => Self::Pdf.id(),
+            Self::PdfA | Self::FlatPdf => Self::Pdf.id(),
             Self::Jpeg => "jpg",
             Self::Keynote => "key",
             other => other.id(),
@@ -182,6 +186,10 @@ impl Format {
     pub fn name(self) -> Phrase {
         match self {
             Self::Pdf => Phrase::new("PDF", "PDF"),
+            Self::FlatPdf => Phrase::new(
+                "PDF со сведёнными пометками",
+                "PDF with flattened annotations",
+            ),
             Self::PdfA => Phrase::new("PDF/A для архива", "PDF/A for archiving"),
             Self::Png => Phrase::new("Изображения PNG", "PNG images"),
             Self::Jpeg => Phrase::new("Изображения JPEG", "JPEG images"),
@@ -211,7 +219,14 @@ impl Format {
     pub fn is_paged(self) -> bool {
         matches!(
             self,
-            Self::Pdf | Self::PdfA | Self::Png | Self::Jpeg | Self::Txt | Self::Csv | Self::Tsv
+            Self::Pdf
+                | Self::FlatPdf
+                | Self::PdfA
+                | Self::Png
+                | Self::Jpeg
+                | Self::Txt
+                | Self::Csv
+                | Self::Tsv
         )
     }
 }

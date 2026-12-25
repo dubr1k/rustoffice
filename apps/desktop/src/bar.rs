@@ -422,6 +422,7 @@ fn application_menu(
     ui.menu_button(language.pick("Экспорт", "Export"), |ui| {
         for format in [
             ExportFormat::Pdf,
+            ExportFormat::FlatPdf,
             ExportFormat::Archive,
             ExportFormat::Images,
             ExportFormat::Jpeg,

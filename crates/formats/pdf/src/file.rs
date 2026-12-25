@@ -147,6 +147,32 @@ impl PdfFile {
         self.marked(&document, import).map(drop)
     }
 
+    /// Отдельная копия сохранённого файла с рисунками пометок в содержимом страниц.
+    /// Ссылки и элементы форм остаются интерактивными.
+    pub fn flattened(&self) -> Result<Vec<u8>, PdfError> {
+        guarded(|| {
+            if let Some(reason) = self.origin.read_only {
+                return Err(PdfError::Unsupported(reason));
+            }
+            if self.origin.is_signed {
+                return Err(PdfError::Unsupported(Phrase::new(
+                    "сведение пометок нарушит электронную подпись",
+                    "flattening would invalidate the digital signature",
+                )));
+            }
+            let Some(bytes) = write::flatten(self)? else {
+                return Ok(self.bytes.to_vec());
+            };
+            let (_, actual) = Self::open(bytes.clone(), self.limits)?;
+            let mut expected = self.origin.clone();
+            for page in &mut expected.pages {
+                page.annotations.clear();
+            }
+            write::verify(&expected, &actual)?;
+            Ok(bytes)
+        })
+    }
+
     /// Записывает правки и проверяет, что файл читается так же.
     pub fn write(&self, document: &Document) -> Result<Vec<u8>, PdfError> {
         guarded(|| {
