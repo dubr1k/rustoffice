@@ -24,6 +24,8 @@ pub enum Format {
     Docx,
     Xlsx,
     Pptx,
+    /// Презентация с восстановлением редактируемых строк из PDF.
+    PptxText,
     Rtf,
     Odt,
     Ods,
@@ -46,7 +48,7 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Pdf,
         Self::FlatPdf,
         Self::PdfA,
@@ -58,6 +60,7 @@ impl Format {
         Self::Docx,
         Self::Xlsx,
         Self::Pptx,
+        Self::PptxText,
         Self::Rtf,
         Self::Odt,
         Self::Ods,
@@ -137,6 +140,7 @@ impl Format {
                 Self::Docx,
                 Self::Xlsx,
                 Self::Pptx,
+                Self::PptxText,
             ],
         }
     }
@@ -155,6 +159,7 @@ impl Format {
             Self::Docx => "docx",
             Self::Xlsx => "xlsx",
             Self::Pptx => "pptx",
+            Self::PptxText => "pptx_text",
             Self::Rtf => "rtf",
             Self::Odt => "odt",
             Self::Ods => "ods",
@@ -185,6 +190,7 @@ impl Format {
             Self::PdfA | Self::FlatPdf => Self::Pdf.id(),
             Self::Jpeg => "jpg",
             Self::Annotations => Self::Txt.id(),
+            Self::PptxText => Self::Pptx.id(),
             Self::Keynote => "key",
             other => other.id(),
         }
@@ -222,6 +228,10 @@ impl Format {
             Self::Docx => Phrase::new("Документ Word", "Word document"),
             Self::Xlsx => Phrase::new("Книга Excel", "Excel workbook"),
             Self::Pptx => Phrase::new("Презентация PowerPoint", "PowerPoint presentation"),
+            Self::PptxText => Phrase::new(
+                "PowerPoint с правкой текста",
+                "PowerPoint with editable text",
+            ),
             Self::Rtf => Phrase::new("Документ RTF", "RTF document"),
             Self::Odt => Phrase::new("Текст OpenDocument", "OpenDocument text"),
             Self::Ods => Phrase::new("Таблица OpenDocument", "OpenDocument spreadsheet"),
@@ -254,6 +264,7 @@ impl Format {
                 | Self::Annotations
                 | Self::Xlsx
                 | Self::Pptx
+                | Self::PptxText
                 | Self::Csv
                 | Self::Tsv
         )

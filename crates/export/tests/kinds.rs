@@ -12,6 +12,20 @@ fn source(document: OpenDocument) -> Source {
     Source::new(document, None, Arc::new(|_, _| None))
 }
 
+#[test]
+fn editable_powerpoint_uses_the_same_extension_only_by_explicit_request() {
+    let path = std::path::Path::new("presentation.pptx");
+    assert_eq!(Format::of_path(path), Some(Format::Pptx));
+    let editable = Format::from_id("pptx_text").unwrap();
+    assert_eq!(editable, Format::PptxText);
+    assert!(editable.fits(path));
+    assert!(editable.is_paged());
+    assert!(!editable.fits(std::path::Path::new("bad.pptx_text")));
+    assert!(Format::of(DocumentKind::Pdf).contains(&editable));
+    assert!(!Format::of(DocumentKind::Slides).contains(&editable));
+    assert!(!Format::of(DocumentKind::Markdown).contains(&editable));
+}
+
 fn note(text: &str) -> OpenDocument {
     OpenDocument::open(text.as_bytes().to_vec(), &OpenOptions::default()).unwrap()
 }

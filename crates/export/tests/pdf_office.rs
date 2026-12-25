@@ -155,7 +155,7 @@ fn conversion_checks_redaction_and_cancellation_before_exposing_content() {
         .annotate(0, AnnotationKind::Redaction, rect, "", "")
         .unwrap();
     opened.session.commit(edit).unwrap();
-    for format in [Format::Docx, Format::Xlsx, Format::Pptx] {
+    for format in [Format::Docx, Format::Xlsx, Format::Pptx, Format::PptxText] {
         assert!(matches!(
             run(input.clone(), format, "1"),
             Err(ExportError::PdfText(_))
@@ -179,7 +179,7 @@ fn markdown_docx_still_rejects_page_ranges() {
 
 #[test]
 fn same_selection_produces_the_same_copy() {
-    for format in [Format::Docx, Format::Xlsx, Format::Pptx] {
+    for format in [Format::Docx, Format::Xlsx, Format::Pptx, Format::PptxText] {
         let make = || {
             let source = Source::new(pdf(), None, Arc::new(|_, _| None));
             let order = Order {
@@ -272,11 +272,8 @@ fn presentation_embeds_the_unsaved_picture_in_the_rendered_page() {
     );
 }
 
-#[test]
-fn native_pdf_table_recovers_cells_even_when_drawn_by_column() {
+fn page_with(stream: &str) -> OpenDocument {
     use std::fmt::Write;
-    let stream = "BT /F 12 Tf 40 310 Td (Item) Tj 0 -25 Td (A) Tj \
-                  210 25 Td (Cost) Tj 0 -25 Td (=5*2) Tj ET";
     let parts = [
         "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
         "<</Type/Pages/Count 1/Kids[3 0 R]>>".to_owned(),
@@ -297,7 +294,14 @@ fn native_pdf_table_recovers_cells_even_when_drawn_by_column() {
         "{xref}trailer\n<</Size 5/Root 1 0 R>>\nstartxref\n{at}\n%%EOF"
     )
     .unwrap();
-    let input = OpenDocument::open(pdf.into_bytes(), &OpenOptions::default()).unwrap();
+    OpenDocument::open(pdf.into_bytes(), &OpenOptions::default()).unwrap()
+}
+
+#[test]
+fn native_pdf_table_recovers_cells_even_when_drawn_by_column() {
+    let stream = "BT /F 12 Tf 40 310 Td (Item) Tj 0 -25 Td (A) Tj \
+                  210 25 Td (Cost) Tj 0 -25 Td (=5*2) Tj ET";
+    let input = page_with(stream);
     let OpenDocument::Sheets(output) = run(input, Format::Xlsx, "1").unwrap() else {
         panic!("не XLSX")
     };
@@ -309,4 +313,96 @@ fn native_pdf_table_recovers_cells_even_when_drawn_by_column() {
     assert_eq!(cell(1, 0).value, Value::text("A"));
     assert_eq!(cell(1, 1).value, Value::text("=5*2"));
     assert!(cell(1, 1).formula.is_none());
+}
+
+#[test]
+fn pptx_text_separates_graphics_and_edits_real_text_without_a_ghost() {
+    // Красный квадрат внизу остаётся частью фона, буквы с него убираются.
+    let input = page_with("BT /F 24 Tf 40 310 Td (Ready) Tj ET q 1 0 0 rg 20 20 50 50 re f Q");
+    let mut output = run(input, Format::PptxText, "1").unwrap();
+    let OpenDocument::Slides(opened) = &mut output else {
+        panic!("не PPTX")
+    };
+    let deck = opened.session.model();
+    let slide = &deck.slides[0];
+    assert_eq!(slide.shapes.len(), 2);
+    let background = &slide.shapes[0];
+    let bytes = opened
+        .file
+        .resource(background.resource.as_deref().unwrap())
+        .unwrap();
+    let raster = image::load_from_memory(bytes).unwrap().to_rgb8();
+    assert!(
+        raster
+            .rows()
+            .take(110)
+            .flatten()
+            .all(|pixel| pixel.0 == [255; 3])
+    );
+    let [red, green, blue] = raster.get_pixel(30, 240).0;
+    assert!(red > 230 && green < 20 && blue < 20);
+    let label = &slide.shapes[1];
+    assert!(label.is_text_box);
+    assert_eq!(label.plain_text(), "Ready");
+    let left = background.frame.x + background.frame.width * 40 / 350;
+    assert!((label.frame.x - left).abs() < ro_slides::EMU_PER_POINT);
+    assert!(label.frame.y > background.frame.y);
+    assert!(label.frame.y < background.frame.y + background.frame.height / 3);
+    let change = deck.set_text((slide.id, label.id), "Готово").unwrap();
+    opened.session.commit(change).unwrap();
+    let saved = output.write().unwrap();
+    let OpenDocument::Slides(again) = OpenDocument::open(saved, &OpenOptions::default()).unwrap()
+    else {
+        panic!("не PPTX")
+    };
+    assert_eq!(
+        again.session.model().slides[0].shapes[1].plain_text(),
+        "Готово"
+    );
+}
+
+#[test]
+fn pptx_text_preserves_scans_and_rotated_pages_and_warns() {
+    let source = Source::new(pdf(), None, Arc::new(|_, _| None));
+    let order = Order {
+        pages: Some("1,2,4".parse().unwrap()),
+        dpi: 48,
+        ..Order::new(Format::PptxText, Language::English)
+    };
+    let mut result = export(source, &order, &Cancel::new(), &|_, _| {}).unwrap();
+    assert!(
+        result
+            .notes
+            .iter()
+            .any(|note| note.get(Language::English).contains("full-page images"))
+    );
+    let bytes = result.files.pop().unwrap().bytes;
+    let OpenDocument::Slides(opened) = OpenDocument::open(bytes, &OpenOptions::default()).unwrap()
+    else {
+        panic!("не PPTX")
+    };
+    let slides = &opened.session.model().slides;
+    assert_eq!(slides.len(), 3);
+    assert_eq!(slides[0].shapes.len(), 5);
+    assert_eq!(slides[0].shapes[1].plain_text(), "Delivery report");
+    for slide in &slides[1..] {
+        assert_eq!(slide.shapes.len(), 1);
+        assert_eq!(slide.shapes[0].kind, ro_slides::ShapeKind::Picture);
+    }
+}
+
+#[test]
+fn pptx_text_keeps_covered_content_out_of_editable_shapes() {
+    for cover in ["0 g", "1 g"] {
+        let input = page_with(&format!(
+            "BT /F 18 Tf 40 310 Td (Private) Tj ET {cover} 0 280 250 100 re f"
+        ));
+        let OpenDocument::Slides(opened) = run(input, Format::PptxText, "1").unwrap() else {
+            panic!("не PPTX")
+        };
+        let shapes = &opened.session.model().slides[0].shapes;
+        assert_eq!(shapes.len(), 1);
+        assert_eq!(shapes[0].kind, ro_slides::ShapeKind::Picture);
+        assert!(shapes[0].plain_text().is_empty());
+    }
 }

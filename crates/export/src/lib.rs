@@ -158,7 +158,10 @@ pub fn export(
     }
     // Выбор страниц DOCX доступен у PDF. У заметок Markdown страниц нет.
     if kind == DocumentKind::Pdf
-        && matches!(order.format, Format::Docx | Format::Xlsx | Format::Pptx)
+        && matches!(
+            order.format,
+            Format::Docx | Format::Xlsx | Format::Pptx | Format::PptxText
+        )
     {
         return pdf_office::convert(&source.document, order, cancel, progress);
     }
@@ -271,6 +274,7 @@ pub fn export(
         | Format::Docx
         | Format::Xlsx
         | Format::Pptx
+        | Format::PptxText
         | Format::Rtf
         | Format::Odt
         | Format::Ods

@@ -123,7 +123,7 @@ pub(crate) fn pdf(
     let is_open = order.is_printed
         || matches!(
             order.format,
-            Format::Png | Format::Jpeg | Format::Docx | Format::Pptx
+            Format::Png | Format::Jpeg | Format::Docx | Format::Pptx | Format::PptxText
         );
     let mut document = match document {
         OpenDocument::Pdf(opened) if is_open && opened.file.is_locked() => {

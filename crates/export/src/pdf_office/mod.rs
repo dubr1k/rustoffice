@@ -34,11 +34,15 @@ impl Pages<'_> {
     }
 
     fn renderer(&self) -> Result<Renderer, ExportError> {
+        Ok(Renderer::open(self.bytes()?)?)
+    }
+
+    fn bytes(&self) -> Result<Arc<[u8]>, ExportError> {
         self.cancel.check()?;
         // Перезапись учитывает повороты, вставленные страницы и правки
         // содержимого. В картинки берём только видимую часть страницы.
         let (bytes, _) = booklet::pdf(self.source, self.order)?;
-        Ok(Renderer::open(Arc::from(bytes))?)
+        Ok(Arc::from(bytes))
     }
 
     fn label(&self, index: usize) -> String {
@@ -107,7 +111,7 @@ pub(super) fn convert(
     let kind = match order.format {
         Format::Docx => DocumentKind::Writer,
         Format::Xlsx => DocumentKind::Sheets,
-        Format::Pptx => DocumentKind::Slides,
+        Format::Pptx | Format::PptxText => DocumentKind::Slides,
         _ => return Err(unsupported()),
     };
     let mut options = OpenOptions::default();
