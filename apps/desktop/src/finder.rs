@@ -104,7 +104,7 @@ impl Finder {
                 self.step(now, 1, output);
             }
             let count = self.places.len();
-            ui.label(match (is_current && !self.query.is_empty(), now) {
+            let status = match (is_current && !self.query.is_empty(), now) {
                 (false, _) => String::new(),
                 (true, Some(index)) => {
                     let index = index + 1;
@@ -116,7 +116,10 @@ impl Finder {
                     let word = plural(language, count as u64, russian, ["match", "matches"]);
                     format!("{count} {word}")
                 }
-            });
+            };
+            // В строке с переносом пустая подпись возвращает курсор к левому краю.
+            // Отводим счётчику постоянное место и на время фонового поиска.
+            ui.add_sized([132., 28.], egui::Label::new(status).truncate());
             if editable {
                 if stacked {
                     ui.end_row();

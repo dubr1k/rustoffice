@@ -37,6 +37,13 @@ fn tree(desk: &Desk) -> &TreeUpdate {
     desk.stage.accessibility().expect("нет дерева AccessKit")
 }
 
+fn has(desk: &Desk, role: Role, label: &str) -> bool {
+    tree(desk)
+        .nodes
+        .iter()
+        .any(|(_, node)| node.role() == role && node.label() == Some(label))
+}
+
 fn focus(desk: &Desk) -> &Node {
     let tree = tree(desk);
     &tree
@@ -102,12 +109,6 @@ fn tabs_activate_the_named_editor_and_preserve_the_document() {
 #[test]
 fn window_regions_and_splitters_have_names() {
     let mut desk = open_report("accessible-regions");
-    let has = |desk: &Desk, role: Role, label: &str| {
-        let nodes = &tree(desk).nodes;
-        nodes
-            .iter()
-            .any(|(_, node)| node.role() == role && node.label() == Some(label))
-    };
     for (language, names) in [
         (
             "Русский",
@@ -467,6 +468,62 @@ fn narrow_toolbar_reaches_commands_and_restores_the_first_page() {
 }
 
 #[test]
+fn search_fields_do_not_overlap_on_open_or_while_typing() {
+    for width in [560., 728., 935., 936., 1280., 1440.] {
+        let root = folder(&format!("find-layout-{width}"));
+        let file = super::desk::file(&root, ro_documents::DocumentKind::Writer, "test.docx");
+        let mut desk = Desk::sized(width, 560., &root.join("state"), vec![file]);
+        desk.stage.ctx.enable_accesskit();
+        desk.press(Key::F, COMMAND);
+        let find = bounds(&desk, "Найти");
+        let replace = bounds(&desk, "Заменить на");
+        let previous = bounds(&desk, "Предыдущее совпадение");
+        let next = bounds(&desk, "Следующее совпадение");
+        let close = bounds(&desk, "Закрыть поиск");
+        assert!(find.x1 <= previous.x0 && previous.x1 <= next.x0);
+        assert!(
+            next.y1 <= replace.y0 || next.x1 <= replace.x0,
+            "{width} {find:?} {next:?} {replace:?}"
+        );
+        assert!(replace.x1 <= bounds(&desk, "Заменить").x0);
+        assert!(bounds(&desk, "Заменить все").x1 <= close.x0 && close.x1 <= f64::from(width));
+        desk.send(text("тест"));
+        desk.wait("поиск", |desk| desk.sees("Не найдено"));
+        assert_eq!(bounds(&desk, "Заменить на"), replace);
+        assert_eq!(bounds(&desk, "Закрыть поиск"), close);
+        desk.tap((replace.x0 + 12.) as f32, (replace.y0 + 12.) as f32);
+        assert_eq!(focus(&desk).label(), Some("Заменить на"));
+        desk.tap((find.x0 + 12.) as f32, (find.y0 + 12.) as f32);
+        assert_eq!(focus(&desk).label(), Some("Найти"));
+        assert!(!desk.document().is_dirty());
+    }
+}
+
+#[test]
+fn narrow_window_keeps_spelling_actions_in_reach() {
+    let root = folder("narrow-proof");
+    let file = root.join("test.md");
+    fs::write(&file, "опечтка").unwrap();
+    let mut desk = Desk::sized(560., 400., &root.join("state"), vec![file]);
+    desk.stage.ctx.enable_accesskit();
+    desk.press(Key::F7, Modifiers::NONE);
+    desk.wait("орфография", |desk| desk.sees("Пропускать"));
+    for label in [
+        "Заменить на",
+        "Заменить",
+        "Заменить все",
+        "Пропускать",
+        "В словарь",
+        "Закрыть проверку",
+    ] {
+        let b = bounds(&desk, label);
+        assert!(b.x0 >= 0. && b.x1 <= 560. && b.y1 <= 365., "{label} {b:?}");
+    }
+    desk.choose("Закрыть проверку");
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn narrow_window_keeps_search_and_zoom_inside_and_panels_can_close() {
     let root = folder("narrow-search");
     let file = super::desk::file(&root, ro_documents::DocumentKind::Writer, "short.docx");
@@ -503,6 +560,7 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
         for (old, new) in [
             ("Компактный ▾", "Стандартный интерфейс"),
             ("Стандартный ▾", "Вкладочный интерфейс"),
+            ("Вкладочный ▾", "Компактный интерфейс"),
         ] {
             desk.click_on(old);
             desk.click_on(new);
@@ -530,6 +588,25 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
                     zoom |= label == "100 %";
                 }
                 assert!(zoom, "{width} {name}");
+                desk.press(Key::F, COMMAND);
+                let find = focus(&desk);
+                assert_eq!(find.label(), Some("Найти"), "{width} {new} {name}");
+                let find = find.bounds().unwrap();
+                let next = bounds(&desk, "Следующее совпадение");
+                let close = bounds(&desk, "Закрыть поиск");
+                assert!(find.x1 <= next.x0 && close.x1 <= f64::from(width));
+                if name == "invoice.pdf" {
+                    assert!(next.x1 <= close.x0);
+                    assert!(!has(&desk, Role::TextInput, "Заменить на"));
+                } else {
+                    let replace = bounds(&desk, "Заменить на");
+                    assert!(
+                        next.y1 <= replace.y0 || next.x1 <= replace.x0,
+                        "{width} {new} {name}"
+                    );
+                    assert!(replace.x1 <= close.x0);
+                }
+                desk.press(Key::Escape, Modifiers::NONE);
                 assert!(!desk.document().is_dirty());
             }
         }
