@@ -524,6 +524,41 @@ fn narrow_window_keeps_spelling_actions_in_reach() {
 }
 
 #[test]
+fn narrow_print_preview_keeps_page_number_and_actions_visible() {
+    let root = folder("narrow-print");
+    let file = super::desk::file(&root, ro_documents::DocumentKind::Slides, "test.pptx");
+    let mut desk = Desk::sized(560., 400., &root.join("state"), vec![file]);
+    desk.stage.ctx.enable_accesskit();
+    desk.press(Key::P, COMMAND);
+    desk.wait("предпросмотр", |desk| {
+        desk.sees("Страница 1 из 2")
+    });
+    for label in [
+        "Печать «test»",
+        "Страница 1 из 2",
+        "Дальше",
+        "Сохранить в PDF…",
+        "Отмена",
+    ] {
+        let shape = desk.stage.text_shape(label).unwrap();
+        let b = shape.visual_bounding_rect();
+        assert!(
+            b.left() >= 0. && b.right() <= 560. && b.top() >= 0. && b.bottom() <= 400.,
+            "{label} {b:?}"
+        );
+        assert!(!shape.galley.elided, "{label}");
+    }
+    let page = desk.stage.find("Страница 1 из 2").unwrap();
+    assert!(bounds(&desk, "Дальше").y1 <= f64::from(page.top()));
+    desk.click_on("Дальше");
+    desk.wait("вторая страница", |desk| {
+        desk.sees("Страница 2 из 2")
+    });
+    desk.click_on("Отмена");
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn narrow_window_keeps_search_and_zoom_inside_and_panels_can_close() {
     let root = folder("narrow-search");
     let file = super::desk::file(&root, ro_documents::DocumentKind::Writer, "short.docx");

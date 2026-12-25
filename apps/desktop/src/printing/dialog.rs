@@ -38,7 +38,8 @@ impl Printing {
                 }
             }
         }
-        let room = ctx.content_rect().size() - vec2(OPTIONS + 100.0, 170.0);
+        // В узком окне номер страницы занимает отдельную строку под кнопками.
+        let room = ctx.content_rect().size() - vec2(OPTIONS + 100.0, 204.0);
         let preview = PREVIEW.min(room).max(vec2(140.0, 180.0));
         let style = ctx.global_style();
         let frame = egui::Frame::popup(&style).inner_margin(18.0);
@@ -58,7 +59,9 @@ impl Printing {
                 ui.add_space(12.0);
                 ui.vertical(|ui| {
                     ui.set_width(OPTIONS);
-                    self.options(ui, kit);
+                    egui::ScrollArea::vertical()
+                        .max_height(preview.y + 48.)
+                        .show(ui, |ui| self.options(ui, kit));
                 });
             });
             ui.add_space(12.0);
@@ -157,7 +160,7 @@ impl Printing {
 
     fn pager(&mut self, ui: &mut Ui, language: Language) {
         let count = self.count();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let back = Button::new(language.pick("Назад", "Back"));
             if ui.add_enabled(self.shown > 0, back).clicked() {
                 self.turn(-1);
@@ -167,7 +170,7 @@ impl Printing {
                 self.turn(1);
             }
             if count > 0 {
-                ui.label(self.position(language));
+                ui.add(egui::Label::new(self.position(language)).extend());
             }
         });
     }
