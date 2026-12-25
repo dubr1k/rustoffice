@@ -27,7 +27,7 @@ pub(super) fn show(
             output.push(Request::FocusDocument);
             return true;
         }
-        return false;
+        return session.model().read_only.is_none() && super::polygon::start(ui, l, ruler, output);
     }
     heading(ui, l.pick("Измерения", "Measurements"));
     ui.horizontal_wrapped(|ui| {
@@ -145,7 +145,7 @@ pub(super) fn show(
                 ));
             }
         }
-        None => (),
+        Some(MeasureTool::Polygon) | None => (),
     }
     if let Some(label) = label {
         stamp(ui, kit, session, ruler, label, output);

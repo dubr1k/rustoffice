@@ -10,6 +10,7 @@ mod links;
 mod measure;
 mod pen;
 mod place;
+mod polygon;
 mod processing;
 mod redact;
 mod shapes;
@@ -112,7 +113,18 @@ impl Page {
             }
             if let Some(own) = &mut view.pen {
                 pen::pen(ui, language, own);
+                if editable && polygon::start(ui, language, &mut view.measurement, output) {
+                    view.toggle_pen();
+                    if view.is_editing_content() {
+                        view.toggle_content(session);
+                    }
+                    return;
+                }
             } else if !is_content {
+                if view.measurement.tool() == Some(ro_pdf_view::MeasureTool::Polygon) {
+                    polygon::show(ui, kit, session, view, output);
+                    return;
+                }
                 if editable
                     && selection.annotation.is_none()
                     && view.blank_tool.is_none()

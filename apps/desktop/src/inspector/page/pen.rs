@@ -38,6 +38,16 @@ pub(super) fn pen(ui: &mut Ui, language: Language, pen: &mut Pen) {
         ));
         return;
     }
+    appearance(ui, language, pen);
+    let hint = language.pick(
+        "Ведите указателем по странице. Escape откладывает перо.",
+        "Draw on the page. Escape puts the pen away.",
+    );
+    ui.add(egui::Label::new(RichText::new(hint).weak()).wrap());
+}
+
+/// Параметры пера общие у рисования от руки и по вершинам.
+pub(super) fn appearance(ui: &mut Ui, language: Language, pen: &mut Pen) {
     if let Some(color) = swatches::plain(ui, language, 8) {
         pen.color = color;
     }
@@ -53,11 +63,6 @@ pub(super) fn pen(ui: &mut Ui, language: Language, pen: &mut Pen) {
         "Цвет линии #{r:02X}{g:02X}{b:02X}",
         "Line color #{r:02X}{g:02X}{b:02X}"
     ));
-    let hint = language.pick(
-        "Ведите указателем по странице. Escape откладывает перо.",
-        "Draw on the page. Escape puts the pen away.",
-    );
-    ui.add(egui::Label::new(RichText::new(hint).weak()).wrap());
 }
 
 /// Цвет и кегль пометки, которую рисует приложение.
