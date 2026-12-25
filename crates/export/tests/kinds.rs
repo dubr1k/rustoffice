@@ -13,6 +13,17 @@ fn source(document: OpenDocument) -> Source {
 }
 
 #[test]
+fn excel_table_is_opt_in_for_pdf_only() {
+    let path = std::path::Path::new("items.xlsx");
+    assert_eq!(Format::of_path(path), Some(Format::Xlsx));
+    let format = Format::from_id("xlsx_table").unwrap();
+    assert_eq!(format, Format::XlsxTable);
+    assert!(format.fits(path) && format.is_paged());
+    assert!(Format::of(DocumentKind::Pdf).contains(&format));
+    assert!(!Format::of(DocumentKind::Sheets).contains(&format));
+}
+
+#[test]
 fn editable_powerpoint_uses_the_same_extension_only_by_explicit_request() {
     let path = std::path::Path::new("presentation.pptx");
     assert_eq!(Format::of_path(path), Some(Format::Pptx));

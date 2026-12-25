@@ -110,7 +110,7 @@ pub(super) fn convert(
     };
     let kind = match order.format {
         Format::Docx => DocumentKind::Writer,
-        Format::Xlsx => DocumentKind::Sheets,
+        Format::Xlsx | Format::XlsxTable => DocumentKind::Sheets,
         Format::Pptx | Format::PptxText => DocumentKind::Slides,
         _ => return Err(unsupported()),
     };

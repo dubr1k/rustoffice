@@ -23,6 +23,8 @@ pub enum Format {
     Html,
     Docx,
     Xlsx,
+    /// Восстановление простой таблицы с числами по строкам PDF.
+    XlsxTable,
     Pptx,
     /// Презентация с восстановлением редактируемых строк из PDF.
     PptxText,
@@ -48,7 +50,7 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Pdf,
         Self::FlatPdf,
         Self::PdfA,
@@ -59,6 +61,7 @@ impl Format {
         Self::Html,
         Self::Docx,
         Self::Xlsx,
+        Self::XlsxTable,
         Self::Pptx,
         Self::PptxText,
         Self::Rtf,
@@ -139,6 +142,7 @@ impl Format {
                 Self::Annotations,
                 Self::Docx,
                 Self::Xlsx,
+                Self::XlsxTable,
                 Self::Pptx,
                 Self::PptxText,
             ],
@@ -158,6 +162,7 @@ impl Format {
             Self::Html => "html",
             Self::Docx => "docx",
             Self::Xlsx => "xlsx",
+            Self::XlsxTable => "xlsx_table",
             Self::Pptx => "pptx",
             Self::PptxText => "pptx_text",
             Self::Rtf => "rtf",
@@ -190,6 +195,7 @@ impl Format {
             Self::PdfA | Self::FlatPdf => Self::Pdf.id(),
             Self::Jpeg => "jpg",
             Self::Annotations => Self::Txt.id(),
+            Self::XlsxTable => Self::Xlsx.id(),
             Self::PptxText => Self::Pptx.id(),
             Self::Keynote => "key",
             other => other.id(),
@@ -227,6 +233,7 @@ impl Format {
             Self::Html => Phrase::new("Веб-страница HTML", "HTML web page"),
             Self::Docx => Phrase::new("Документ Word", "Word document"),
             Self::Xlsx => Phrase::new("Книга Excel", "Excel workbook"),
+            Self::XlsxTable => Phrase::new("Таблица Excel с числами", "Excel table with numbers"),
             Self::Pptx => Phrase::new("Презентация PowerPoint", "PowerPoint presentation"),
             Self::PptxText => Phrase::new(
                 "PowerPoint с правкой текста",
@@ -263,6 +270,7 @@ impl Format {
                 | Self::Txt
                 | Self::Annotations
                 | Self::Xlsx
+                | Self::XlsxTable
                 | Self::Pptx
                 | Self::PptxText
                 | Self::Csv
