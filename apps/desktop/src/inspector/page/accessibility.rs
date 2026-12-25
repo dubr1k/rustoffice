@@ -47,7 +47,11 @@ fn populated_annotation_and_stamp_have_distinct_names() {
                 Language::Russian,
                 place,
                 Some(&mark),
-                true,
+                &mut super::image::Preview {
+                    page: &ro_pdf::Page::blank(300., 400.),
+                    view: None,
+                    editable: true,
+                },
                 &mut Vec::new(),
             )
         });

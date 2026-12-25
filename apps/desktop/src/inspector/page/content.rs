@@ -27,9 +27,10 @@ impl Content {
         ui: &mut Ui,
         language: Language,
         session: &PdfSession,
-        page: &Page,
+        preview: &mut super::image::Preview<'_>,
         output: &mut Vec<Request>,
     ) {
+        let page = preview.page;
         let selection = session.selection();
         let Some((part, rect)) = selection
             .part
@@ -64,7 +65,7 @@ impl Content {
                 heading(ui, language.pick("Изображение страницы", "Page image"));
                 let editable = session.model().read_only.is_none();
                 ui.push_id((session.id(), selection.page, index), |ui| {
-                    super::image::tools(ui, language, editable, output)
+                    super::image::tools(ui, language, preview, rect, output)
                 });
                 if !editable {
                     return;

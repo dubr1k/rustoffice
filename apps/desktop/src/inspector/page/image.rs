@@ -1,5 +1,9 @@
 //! Одинаковые команды для картинки страницы и растрового штампа.
 
+mod frame;
+#[cfg(test)]
+mod tests;
+
 use egui::{Button, DragValue, Ui};
 use ro_i18n::Language;
 use ro_shell::Command;
@@ -7,6 +11,33 @@ use ro_shell::Command;
 use crate::clipboard::pdf::Task;
 use crate::inspector::grid;
 use crate::request::Request;
+
+pub(super) struct Preview<'a> {
+    pub page: &'a ro_pdf::Page,
+    pub view: Option<&'a mut ro_pdf_view::PdfView>,
+    pub editable: bool,
+}
+
+impl Preview<'_> {
+    /// Используем готовую миниатюру страницы с пометками. В окно не попадают
+    /// исходные пиксели за видимой рамкой листа и данные из зоны удаления.
+    fn paint(&mut self, ui: &mut Ui, region: ro_pdf::Rect, area: egui::Rect) {
+        let Some(view) = &mut self.view else { return };
+        if self.page.may_hide_data(&region) {
+            return;
+        }
+        let scale = area.width() / region.width;
+        let size = egui::vec2(self.page.width, self.page.height) * scale;
+        let start = area.min - egui::vec2(region.x, region.y) * scale;
+        if !size.is_finite() || !start.is_finite() || size.max_elem() > 1_000_000. {
+            return;
+        }
+        let clip = ui.clip_rect();
+        ui.set_clip_rect(clip.intersect(area));
+        view.thumbnail(ui, self.page, egui::Rect::from_min_size(start, size));
+        ui.set_clip_rect(clip);
+    }
+}
 
 pub(super) fn region(ui: &mut Ui, l: Language, output: &mut Vec<Request>) {
     let copy = l.pick("Копировать область как изображение", "Copy area as image");
@@ -21,7 +52,13 @@ pub(super) fn region(ui: &mut Ui, l: Language, output: &mut Vec<Request>) {
     }
 }
 
-pub(super) fn tools(ui: &mut Ui, l: Language, editable: bool, output: &mut Vec<Request>) {
+pub(super) fn tools(
+    ui: &mut Ui,
+    l: Language,
+    preview: &mut Preview<'_>,
+    rect: ro_pdf::Rect,
+    output: &mut Vec<Request>,
+) {
     ui.horizontal_wrapped(|ui| {
         if ui
             .button(l.pick("Копировать изображение", "Copy image"))
@@ -40,7 +77,7 @@ pub(super) fn tools(ui: &mut Ui, l: Language, editable: bool, output: &mut Vec<R
         "Копируется всё изображение, включая части за рамкой обрезки.",
         "Copies the full bitmap, including portions outside the frame.",
     ));
-    if !editable {
+    if !preview.editable {
         return;
     }
     ui.horizontal_wrapped(|ui| {
@@ -59,36 +96,61 @@ pub(super) fn tools(ui: &mut Ui, l: Language, editable: bool, output: &mut Vec<R
             output.push(Command::ReplaceImage.into());
         }
     });
-    ui.collapsing(
-        l.pick("Обрезать изображение", "Crop image"),
-        |ui| {
-            let id = ui.scope_id().with("crop margins");
-            let mut sides = ui.data(|d| d.get_temp::<[u8; 4]>(id)).unwrap_or_default();
-            let names = [
-                l.pick("Слева", "Left"),
-                l.pick("Сверху", "Top"),
-                l.pick("Справа", "Right"),
-                l.pick("Снизу", "Bottom"),
-            ];
-            grid(ui, "crop margins", |ui| {
-                for (i, name) in names.into_iter().enumerate() {
-                    let label = ui.label(name);
-                    let limit = 99 - sides[(i + 2) % 4];
-                    ui.add(DragValue::new(&mut sides[i]).range(0..=limit).suffix(" %"))
-                        .labelled_by(label.id);
-                    ui.end_row();
-                }
-            });
+    ui.collapsing(l.pick("Обрезать изображение", "Crop image"), |ui| {
+        // Внешний push_id различает документы, страницы и выбранные объекты.
+        let size = (rect.width.to_bits(), rect.height.to_bits());
+        let id = ui.scope_id().with(("crop margins", size));
+        let mut draft = ui.data(|d| d.get_temp::<frame::Draft>(id)).unwrap_or_default();
+        if draft.show(ui, rect, |ui, area| preview.paint(ui, rect, area)).is_some() {
             ui.weak(l.pick(
-                "Обрезка не защищает скрытые данные. Для этого используйте удаление областей.",
-                "Cropping does not protect hidden data. Use redaction for that.",
+                "Протяните рамку. Потяните за середину, чтобы сдвинуть её, или за край, чтобы изменить размер.",
+                "Draw a frame. Drag the center to move it or the edges to resize it.",
             ));
-            let apply = Button::new(l.pick("Применить обрезку", "Apply crop"));
-            if ui.add_enabled(sides != [0; 4], apply).clicked() {
-                output.push(Request::PdfImage(Task::Crop(sides)));
-                sides = [0; 4];
+        } else {
+            ui.weak(l.pick(
+                "Изображение слишком узкое для схемы. Задайте поля в процентах.",
+                "The image is too narrow for a diagram. Enter margins as percentages.",
+            ));
+        }
+        margins(ui, l, &mut draft, output);
+        ui.data_mut(|d| d.insert_temp(id, draft));
+    });
+}
+
+fn margins(ui: &mut Ui, l: Language, draft: &mut frame::Draft, output: &mut Vec<Request>) {
+    let names = [
+        l.pick("Слева", "Left"),
+        l.pick("Сверху", "Top"),
+        l.pick("Справа", "Right"),
+        l.pick("Снизу", "Bottom"),
+    ];
+    grid(ui, "crop margins", |ui| {
+        for (i, name) in names.into_iter().enumerate() {
+            let label = ui.label(name);
+            let limit = 99 - draft.sides[(i + 2) % 4];
+            let field = DragValue::new(&mut draft.sides[i])
+                .range(0..=limit)
+                .suffix(" %");
+            if ui.add(field).labelled_by(label.id).changed() {
+                ui.ctx().request_repaint();
             }
-            ui.data_mut(|d| d.insert_temp(id, sides));
-        },
-    );
+            ui.end_row();
+        }
+    });
+    ui.weak(l.pick(
+        "Обрезка не защищает скрытые данные. Для этого используйте удаление областей.",
+        "Cropping does not protect hidden data. Use redaction for that.",
+    ));
+    ui.horizontal_wrapped(|ui| {
+        let apply = Button::new(l.pick("Применить обрезку", "Apply crop"));
+        let reset = Button::new(l.pick("Сбросить рамку", "Reset frame"));
+        let changed = draft.sides != [0; 4];
+        if ui.add_enabled(changed, apply).clicked() {
+            output.push(Request::PdfImage(Task::Crop(draft.sides)));
+            *draft = frame::Draft::default();
+        }
+        if ui.add_enabled(changed, reset).clicked() {
+            *draft = frame::Draft::default();
+        }
+    });
 }

@@ -93,7 +93,7 @@ impl Page {
         ui: &mut Ui,
         kit: &Kit,
         session: &PdfSession,
-        view: Option<&mut PdfView>,
+        mut view: Option<&mut PdfView>,
         ocr: &mut String,
         output: &mut Vec<Request>,
     ) {
@@ -104,8 +104,7 @@ impl Page {
         };
         let editable = session.model().read_only.is_none();
         let mut is_content = false;
-        let mut drawing = None;
-        if let Some(view) = view {
+        if let Some(view) = view.as_deref_mut() {
             is_content = view.is_editing_content();
             if view.review.is_some() {
                 review(ui, kit, view, output);
@@ -163,17 +162,20 @@ impl Page {
                 if measure::show(ui, kit, session, &mut view.measurement, output) {
                     return;
                 }
-                if editable && selection.region.is_some() {
-                    drawing = Some(view.shape_pen());
-                }
             }
         }
         let chosen = selection
             .annotation
             .and_then(|id| page.annotations.iter().find(|mark| mark.id == id));
         let place = (session.id(), selection.page);
-        self.annotation(ui, language, place, chosen, editable, output);
-        self.content.show(ui, language, session, page, output);
+        let mut preview = image::Preview {
+            page,
+            view,
+            editable,
+        };
+        self.annotation(ui, language, place, chosen, &mut preview, output);
+        self.content
+            .show(ui, language, session, &mut preview, output);
         self.links.show(ui, kit, session, output);
         if editable {
             self.headers.show(ui, language, session, output);
@@ -231,8 +233,15 @@ impl Page {
                     output.push(Command::InsertImage.into());
                 }
             });
-            if let Some(pen) = drawing {
-                shapes::show(ui, kit, session, pen, &mut self.direction, output);
+            if let Some(view) = preview.view {
+                shapes::show(
+                    ui,
+                    kit,
+                    session,
+                    view.shape_pen(),
+                    &mut self.direction,
+                    output,
+                );
             }
         } else if chosen.is_none() && selection.part.is_none() && selection.region.is_none() {
             if editable && !page.scans().is_empty() {
@@ -271,9 +280,10 @@ impl Page {
         language: Language,
         (document, page): (DocumentId, usize),
         chosen: Option<&Annotation>,
-        editable: bool,
+        preview: &mut image::Preview<'_>,
         output: &mut Vec<Request>,
     ) {
+        let editable = preview.editable;
         let Some(mark) = chosen else {
             self.note = None;
             return;
@@ -284,7 +294,7 @@ impl Page {
         }
         if mark.kind == AnnotationKind::Stamp {
             ui.push_id((document, page, mark.id), |ui| {
-                image::tools(ui, language, editable, output)
+                image::tools(ui, language, preview, mark.rect, output)
             });
         }
         if mark.kind == AnnotationKind::Other || !editable {
