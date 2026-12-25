@@ -18,6 +18,7 @@ pub enum ExportError {
     Empty,
     /// В выбранных страницах нет доступного для экспорта текста.
     PdfText(ro_i18n::Phrase),
+    Processing(ro_i18n::Phrase),
     /// Выбор страниц записан с ошибкой.
     Pages(String),
     /// В этом формате нет страниц, выбирать не из чего.
@@ -87,7 +88,7 @@ impl Localize for ExportError {
                 "в документе нет страниц для экспорта",
                 "the document has no pages to export"
             ),
-            Self::PdfText(reason) => reason.get(language).to_owned(),
+            Self::PdfText(reason) | Self::Processing(reason) => reason.get(language).to_owned(),
             Self::Pages(text) => tr!(
                 language,
                 "страницы записаны неверно: «{text}». Пример: 1-3, 5",

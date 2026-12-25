@@ -173,6 +173,12 @@ impl PdfFile {
         })
     }
 
+    /// Готовит копию с новыми границами листов. Номера с нуля.
+    /// Обрезка скрывает область за рамкой, но оставляет данные в файле.
+    pub fn reframe(&self, changes: &[(usize, write::PageFrame)]) -> Result<Vec<u8>, PdfError> {
+        guarded(|| write::reframe(self, changes, self.limits))
+    }
+
     /// Записывает правки и проверяет, что файл читается так же.
     pub fn write(&self, document: &Document) -> Result<Vec<u8>, PdfError> {
         guarded(|| {

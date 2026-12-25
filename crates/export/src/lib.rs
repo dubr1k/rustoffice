@@ -16,6 +16,7 @@ mod pages;
 mod pdf_office;
 mod pdf_text;
 mod picture;
+mod process;
 mod table;
 mod tags;
 mod transfer;
@@ -38,6 +39,7 @@ pub use names::paths;
 pub use numbering::surround;
 pub use pages::PageChoice;
 pub use picture::encode_png;
+pub use process::PdfProcess;
 pub use ro_markdown_view::ReadPicture;
 pub use ro_writer::ReviewView;
 pub use typeset::{Allows, Origin, Papers, Remark, Typeset, typeset};
@@ -78,6 +80,8 @@ impl Source {
 #[derive(Debug, Clone)]
 pub struct Order {
     pub format: Format,
+    /// Действие над выбранными листами в полной копии PDF.
+    pub process: Option<PdfProcess>,
     /// Какие страницы нужны. По умолчанию все, а у презентации — все
     /// показываемые слайды.
     pub pages: Option<PageChoice>,
@@ -95,6 +99,7 @@ impl Order {
     pub fn new(format: Format, language: Language) -> Self {
         Self {
             format,
+            process: None,
             pages: None,
             dpi: DEFAULT_DPI,
             layout: Layout::default(),
@@ -144,6 +149,9 @@ pub fn export(
     }
     if order.layout != Layout::Slides && kind != DocumentKind::Slides {
         return Err(ExportError::Layout(kind));
+    }
+    if let Some(action) = order.process {
+        return process::run(source, order, cancel, progress, action);
     }
     // Выбор страниц DOCX доступен у PDF. У заметок Markdown страниц нет.
     if kind == DocumentKind::Pdf

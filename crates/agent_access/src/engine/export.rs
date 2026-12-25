@@ -191,6 +191,7 @@ impl From<ExportError> for Failure {
                 ErrorCode::Unsupported
             }
             ExportError::Empty
+            | ExportError::Processing(_)
             | ExportError::Pages(_)
             | ExportError::NoPages(_)
             | ExportError::Layout(_)

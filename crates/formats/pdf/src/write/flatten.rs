@@ -105,7 +105,21 @@ fn flatten_page(raw: &Dict<'_>, update: &mut Update) -> Result<(), PdfError> {
     entries.set("Resources", resources.to_bytes());
     set_list(&mut entries, "Annots", &keep);
     // Изменения матрицы и отсечения в исходных потоках не должны перейти на пометки.
-    let mut parts = vec![update.add_stream(Entries::default(), b"q\n").into_bytes()];
+    wrap(raw, &mut entries, update, b"q\n", drawing.as_bytes())?;
+    let id = raw.obj_id().ok_or_else(unsupported)?;
+    let generation = u16::try_from(id.gen_number).map_err(|_| unsupported())?;
+    update.replace((id.obj_number, generation), entries.to_bytes());
+    Ok(())
+}
+
+pub(super) fn wrap(
+    raw: &Dict<'_>,
+    entries: &mut Entries,
+    update: &mut Update,
+    prefix: &[u8],
+    suffix: &[u8],
+) -> Result<(), PdfError> {
+    let mut parts = vec![update.add_stream(Entries::default(), prefix).into_bytes()];
     if let Some(value) = entries.get("Contents") {
         if let Some(array) = raw.get::<Array<'_>>("Contents") {
             let contents = list(raw, "Contents");
@@ -119,15 +133,8 @@ fn flatten_page(raw: &Dict<'_>, update: &mut Update) -> Result<(), PdfError> {
             return Err(unsupported());
         }
     }
-    parts.push(
-        update
-            .add_stream(Entries::default(), drawing.as_bytes())
-            .into_bytes(),
-    );
-    set_list(&mut entries, "Contents", &parts);
-    let id = raw.obj_id().ok_or_else(unsupported)?;
-    let generation = u16::try_from(id.gen_number).map_err(|_| unsupported())?;
-    update.replace((id.obj_number, generation), entries.to_bytes());
+    parts.push(update.add_stream(Entries::default(), suffix).into_bytes());
+    set_list(entries, "Contents", &parts);
     Ok(())
 }
 

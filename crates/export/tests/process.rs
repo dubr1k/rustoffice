@@ -1,0 +1,98 @@
+//! Копия меняет только выбранные листы.
+use ro_codecs::Limits;
+use ro_documents::{OpenDocument, OpenOptions};
+use ro_export::{ExportError, Format, Order, PdfProcess, Source, export};
+use ro_i18n::Language;
+use ro_pdf_format::{PageFrame, PdfFile};
+use ro_tasks::Cancel;
+use std::sync::Arc;
+
+const PDF: &[u8] = include_bytes!("../../../fixtures/synthetic/F01.pdf");
+
+fn process(action: &str, pages: &str) -> Result<Vec<u8>, ExportError> {
+    let doc = OpenDocument::open(PDF.to_vec(), &OpenOptions::default())?;
+    let order = Order {
+        process: Some(action.parse()?),
+        pages: Some(pages.parse()?),
+        ..Order::new(Format::Pdf, Language::Russian)
+    };
+    let source = Source::new(doc, None, Arc::new(|_, _| None));
+    let outcome = export(source, &order, &Cancel::new(), &|_, _| {})?;
+    Ok(outcome.files.into_iter().next().unwrap().bytes)
+}
+
+#[test]
+fn crop_keeps_searchable_text_and_other_pages() {
+    let (_, source) = PdfFile::open(PDF, Limits::default()).unwrap();
+    let bytes = process("crop:2,3,4,5", "1").unwrap();
+    let (_, output) = PdfFile::open(bytes, Limits::default()).unwrap();
+    assert_eq!(output.pages[1..], source.pages[1..]);
+    let first = &output.pages[0];
+    assert!(first.plain_text().contains("Delivery report"));
+    assert!((first.width - source.pages[0].width + 6. * 72. / 25.4).abs() < 0.01);
+    assert!((first.height - source.pages[0].height + 8. * 72. / 25.4).abs() < 0.01);
+}
+
+#[test]
+fn fit_preserves_text_and_rotation() {
+    let (file, doc) = PdfFile::open(PDF, Limits::default()).unwrap();
+    let result = file.reframe(&[(0, PageFrame::Fit(300., 420.))]).unwrap();
+    let (_, after) = PdfFile::open(result, Limits::default()).unwrap();
+    assert_eq!((after.pages[0].width, after.pages[0].height), (300., 420.));
+    assert_eq!(doc.pages[0].plain_text(), after.pages[0].plain_text());
+}
+
+#[test]
+fn split_adds_facing_pages_without_changing_neighbors() {
+    let (_, doc) = PdfFile::open(PDF, Limits::default()).unwrap();
+    let bytes = process("split:40", "2").unwrap();
+    let (_, after) = PdfFile::open(bytes, Limits::default()).unwrap();
+    assert_eq!(after.pages.len(), doc.pages.len() + 1);
+    assert_eq!(after.pages[0].plain_text(), doc.pages[0].plain_text());
+    assert_eq!(after.pages[3].plain_text(), doc.pages[2].plain_text());
+    assert!((after.pages[1].width - 238.).abs() < 0.01);
+    assert!((after.pages[2].width - 357.).abs() < 0.01);
+    assert_ne!(after.pages[1].images, after.pages[2].images);
+}
+
+#[test]
+fn scans_reopen_in_place_and_text_pages_are_rejected() {
+    let (_, doc) = PdfFile::open(PDF, Limits::default()).unwrap();
+    for action in ["color", "mono", "clean:10,10,10,10", "compress:65"] {
+        assert!(process(action, "1-2").is_err());
+        let bytes = process(action, "2").unwrap();
+        let (file, after) = PdfFile::open(bytes, Limits::default()).unwrap();
+        assert_eq!(after.pages.len(), doc.pages.len());
+        assert_eq!(after.pages[1].images, doc.pages[1].images);
+        let image = file.extract_image(&after.pages[1], 0).unwrap();
+        if action == "mono" {
+            assert!(
+                image
+                    .rgba()
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|p| *p == [255; 4] || *p == [0, 0, 0, 255])
+            );
+        }
+    }
+}
+
+#[test]
+fn rejects_empty_and_out_of_bounds_requests() {
+    for s in [
+        "crop:0,0,0,0",
+        "crop:-1,2,3,4",
+        "clean:4",
+        "size:0,50",
+        "split:NaN",
+        "split:100",
+        "compress:0",
+        "compress:111",
+        "color:",
+    ] {
+        assert!(s.parse::<PdfProcess>().is_err(), "{s}");
+    }
+    assert!(process("crop:500,0,0,5", "1").is_err());
+    assert!(process("color", "10").is_err());
+}

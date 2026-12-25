@@ -7,6 +7,7 @@ mod copier;
 mod field_look;
 mod flatten;
 mod form;
+mod frame;
 mod labels;
 mod links;
 mod look;
@@ -32,6 +33,8 @@ use crate::{PdfError, PdfFile, properties};
 
 use catalog::Catalog;
 pub(crate) use flatten::flatten;
+pub use frame::PageFrame;
+pub(crate) use frame::reframe;
 pub(crate) use look::OWN_TEXT;
 pub(crate) use ocr::restore as restore_ocr;
 use outline::Leaf;

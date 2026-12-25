@@ -21,3 +21,4 @@ pub use content::Obstacle;
 pub use error::PdfError;
 pub use file::PdfFile;
 pub use picture::read_picture;
+pub use write::PageFrame;
