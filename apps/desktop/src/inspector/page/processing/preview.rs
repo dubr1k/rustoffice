@@ -51,12 +51,18 @@ impl Processing {
                     && ui.ctx().layer_id_at(*p) == Some(ui.layer_id())
             });
         }
-        if self.mode == Mode::Perspective {
-            self.corners.show(ui, paper, self.anchor, end, down);
+        if matches!(self.mode, Mode::Perspective | Mode::Book) {
+            let cursor = if self.mode == Mode::Book {
+                self.book.show(ui, paper, self.anchor, end, down);
+                egui::CursorIcon::ResizeVertical
+            } else {
+                self.corners.show(ui, paper, self.anchor, end, down);
+                egui::CursorIcon::Crosshair
+            };
             if !down {
                 self.anchor = None;
             }
-            response.on_hover_cursor(egui::CursorIcon::Crosshair);
+            response.on_hover_cursor(cursor);
             return;
         }
         if let (Some(anchor), Some(p)) = (self.anchor, end.map(|p| paper.clamp(p))) {

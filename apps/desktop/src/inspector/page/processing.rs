@@ -1,4 +1,5 @@
 //! Параметры отдельной копии PDF. Миниатюра в координатах видимого листа.
+mod book;
 mod perspective;
 mod preview;
 
@@ -22,6 +23,7 @@ enum Mode {
     Mono,
     Deskew,
     Perspective,
+    Book,
     Clean,
     Compress,
 }
@@ -36,6 +38,7 @@ impl Mode {
             Self::Mono => l.pick("Чёрно-белый скан", "Black and white"),
             Self::Deskew => l.pick("Выровнять строки скана", "Deskew scan"),
             Self::Perspective => l.pick("Исправить перспективу", "Correct perspective"),
+            Self::Book => l.pick("Выпрямить у корешка", "Correct book curvature"),
             Self::Clean => l.pick("Очистить поля скана", "Clean scan margins"),
             Self::Compress => l.pick("Сжать скан в JPEG", "Compress scan to JPEG"),
         }
@@ -51,6 +54,7 @@ pub(super) struct Processing {
     sides: [f32; 4],
     anchor: Option<egui::Pos2>,
     corners: perspective::Corners,
+    book: book::Book,
     size: [f32; 2],
     split: f32,
     quality: u8,
@@ -83,6 +87,7 @@ impl Processing {
         if self.place != Some(place) {
             self.anchor = None;
             self.corners = Default::default();
+            self.book = Default::default();
             self.place = Some(place);
             self.first = selected.start + 1;
             self.last = selected.end;
@@ -105,6 +110,7 @@ impl Processing {
                                 Mode::Mono,
                                 Mode::Deskew,
                                 Mode::Perspective,
+                                Mode::Book,
                                 Mode::Clean,
                                 Mode::Compress,
                             ] {
@@ -144,7 +150,7 @@ impl Processing {
                     let mut valid = self.first <= self.last && !session.model().is_signed;
                     if matches!(
                         self.mode,
-                        Mode::Crop | Mode::Clean | Mode::Split | Mode::Perspective
+                        Mode::Crop | Mode::Clean | Mode::Split | Mode::Perspective | Mode::Book
                     ) {
                         self.preview(ui, view, page, l);
                     }
@@ -229,6 +235,11 @@ impl Processing {
                         Mode::Perspective => {
                             let action = self.corners.edit(ui, l);
                             valid &= action.validate().is_ok() && self.corners.changed();
+                            action
+                        }
+                        Mode::Book => {
+                            let action = self.book.edit(ui, l);
+                            valid &= action.validate().is_ok();
                             action
                         }
                         Mode::Deskew => {
