@@ -31,12 +31,17 @@ const MAX_LEVELS: usize = 64;
 type Letters = BTreeMap<String, usize>;
 
 /// Убирает содержимое под отметками и сами отметки. `None` — отметок нет.
-pub(crate) fn redact(bytes: &[u8]) -> Result<Option<Vec<u8>>, PdfError> {
+pub(crate) fn redact(bytes: &[u8], whiteout: bool) -> Result<Option<Vec<u8>>, PdfError> {
     let unsupported = || PdfError::Unsupported(STRUCTURE);
     let data: Arc<[u8]> = bytes.into();
     let pdf = Pdf::new(Arc::new(data)).map_err(|_| PdfError::malformed("invalid structure"))?;
     let pages = pdf.pages();
-    let areas: Vec<Vec<Area>> = pages.iter().map(areas).collect();
+    let mut areas: Vec<Vec<Area>> = pages.iter().map(areas).collect();
+    if whiteout {
+        for area in areas.iter_mut().flatten() {
+            area.color = [255; 3];
+        }
+    }
     if areas.iter().all(Vec::is_empty) {
         return Ok(None);
     }

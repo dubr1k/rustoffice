@@ -74,7 +74,10 @@ pub enum Operation {
         value: Vec<String>,
     },
     /// Удалять ли отмеченное при записи.
-    SetRedacting(bool),
+    SetRedacting {
+        active: bool,
+        white: bool,
+    },
     /// Правка строки страницы. `None` — строка как в файле.
     SetLine {
         page: usize,
@@ -494,10 +497,10 @@ impl Model for Document {
                     value: std::mem::replace(slot, value.clone()),
                 })
             }
-            Operation::SetRedacting(is_on) => {
-                let before = std::mem::replace(&mut self.redacts, *is_on);
-                Ok(Operation::SetRedacting(before))
-            }
+            Operation::SetRedacting { active, white } => Ok(Operation::SetRedacting {
+                active: std::mem::replace(&mut self.redacts, *active),
+                white: std::mem::replace(&mut self.whiteout, *white),
+            }),
             Operation::SetLine { page, line, edit } => {
                 let target = self.page_mut(*page)?;
                 if *line >= target.text.len() {

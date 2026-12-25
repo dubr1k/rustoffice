@@ -56,6 +56,45 @@ fn has(bytes: &[u8], text: &str) -> bool {
 }
 
 #[test]
+fn matching_lines_are_reviewed_together_and_erased_in_white() {
+    let content =
+        "BT /F 20 Tf 30 300 Td (Orlova A) Tj 0 -60 Td (Keep line) Tj 0 -60 Td (Orlova B) Tj ET";
+    let (file, doc) = PdfFile::open(sample(content), Limits::default()).unwrap();
+    let mut session = PdfSession::new(doc);
+    let found = session.model().lines_to_mark("Orlova").unwrap();
+    assert_eq!(found.len(), 2);
+    assert!(session.model().mark_matching_lines("orlova").is_err());
+    session
+        .commit(session.model().mark_matching_lines("Orlova").unwrap())
+        .unwrap();
+    assert_eq!(session.model().count_marks(), 2);
+    assert!(!session.model().redacts);
+    assert!(session.undo());
+    assert_eq!(session.model().count_marks(), 0);
+    assert!(session.redo());
+    session
+        .commit(session.model().apply_redactions_with_fill(true).unwrap())
+        .unwrap();
+    let saved = file.write(session.model()).unwrap();
+    let (_, doc) = PdfFile::open(saved.clone(), Limits::default()).unwrap();
+    assert_eq!(doc.pages[0].plain_text().trim(), "Keep line");
+    assert!(!has(&saved, "Orlova"));
+    let fill = |bytes: Vec<u8>| {
+        let render = ro_render_pdf::Renderer::open(bytes.into()).unwrap();
+        let image = render.page(0, 1.0).unwrap();
+        let pos = (image.width * 94 + 51) * 4;
+        image.pixels[pos..pos + 3].to_vec()
+    };
+    assert_eq!(fill(saved), [255; 3]);
+    assert!(session.undo());
+    assert!(!session.model().whiteout && !session.model().redacts);
+    session
+        .commit(session.model().apply_redactions().unwrap())
+        .unwrap();
+    assert_eq!(fill(file.write(session.model()).unwrap()), [0; 3]);
+}
+
+#[test]
 fn marked_text_links_and_structure_are_gone() {
     let content = "BT /F 20 Tf 30 300 Td (Orlova) Tj 0 -60 Td (Open line) Tj ET";
     let (document, bytes) = redacted(content, Rect::new(25.0, 78.0, 110.0, 28.0)).unwrap();

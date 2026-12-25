@@ -102,19 +102,56 @@ impl Document {
         area: Rect,
         caption: Caption<'_>,
     ) -> Result<PdfTransaction, EditError> {
+        self.redact_with_fill(page, area, caption, self.whiteout)
+    }
+
+    pub fn redact_with_fill(
+        &self,
+        page: usize,
+        area: Rect,
+        caption: Caption<'_>,
+        white: bool,
+    ) -> Result<PdfTransaction, EditError> {
         let kind = AnnotationKind::Redaction;
         let mut edit = self.annotate(page, kind, area, caption.contents, caption.author)?;
         edit.label = LABEL;
-        edit.operations.push(Operation::SetRedacting(true));
+        edit.operations.push(Operation::SetRedacting {
+            active: true,
+            white,
+        });
+        Ok(edit)
+    }
+
+    pub fn redact_matching_lines(
+        &self,
+        query: &str,
+        white: bool,
+    ) -> Result<PdfTransaction, EditError> {
+        let mut edit = self.mark_matching_lines(query)?;
+        edit.label = LABEL;
+        edit.operations.push(Operation::SetRedacting {
+            active: true,
+            white,
+        });
         Ok(edit)
     }
 
     /// Включает удаление по отметкам, которые уже стоят.
     pub fn apply_redactions(&self) -> Result<PdfTransaction, EditError> {
+        self.apply_redactions_with_fill(self.whiteout)
+    }
+
+    pub fn apply_redactions_with_fill(&self, white: bool) -> Result<PdfTransaction, EditError> {
         if self.count_marks() == 0 {
             return Err(EditError::NothingMarked);
         }
-        Ok(PdfTransaction::single(LABEL, Operation::SetRedacting(true)))
+        Ok(PdfTransaction::single(
+            LABEL,
+            Operation::SetRedacting {
+                active: true,
+                white,
+            },
+        ))
     }
 
     /// Те же слова в других местах файла: их отметки не затрагивают.

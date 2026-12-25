@@ -34,7 +34,9 @@ impl Concurrent for Document {
                 Carried::merged(O::SetBookmarks(all.into()), has_clash)
             }
             (O::SetProperties(_), O::SetProperties(_))
-            | (O::SetRedacting(_), O::SetRedacting(_)) => Carried::over(own.forward.clone()),
+            | (O::SetRedacting { .. }, O::SetRedacting { .. }) => {
+                Carried::over(own.forward.clone())
+            }
             (O::SetField { id: a, .. }, O::SetField { id: b, .. }) if a == b => {
                 Carried::over(own.forward.clone())
             }
@@ -109,7 +111,7 @@ macro_rules! page {
             | Operation::SetBookmarks(_)
             | Operation::SetProperties(_)
             | Operation::SetField { .. }
-            | Operation::SetRedacting(_) => None,
+            | Operation::SetRedacting { .. } => None,
         }
     };
 }

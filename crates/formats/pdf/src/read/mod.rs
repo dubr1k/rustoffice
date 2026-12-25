@@ -125,6 +125,7 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
             fields: fields.fields,
             properties,
             redacts: false,
+            whiteout: false,
             is_signed: has_flag || !signatures.is_empty(),
             read_only: read_only(trailer),
             ..Document::default()

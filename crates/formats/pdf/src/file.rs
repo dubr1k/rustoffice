@@ -186,7 +186,7 @@ impl PdfFile {
             if !document.redacts {
                 return Ok(bytes);
             }
-            let Some(bytes) = write::redact(&bytes)? else {
+            let Some(bytes) = write::redact(&bytes, document.whiteout)? else {
                 return Ok(bytes);
             };
             let (_, redacted) = Self::open(bytes.clone(), self.limits)?;

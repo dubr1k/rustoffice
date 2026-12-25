@@ -1,6 +1,5 @@
 //! Колонтитулы — текстовые пометки в координатах видимой страницы.
 
-use std::collections::HashSet;
 use std::fmt::Alignment;
 use std::ops::Range;
 
@@ -209,20 +208,7 @@ impl Document {
         if let Some(reason) = self.read_only {
             return Err(EditError::ReadOnly(reason));
         }
-        // Операции ещё не применены, поэтому следующий номер не ищем заново
-        // для каждой страницы. В конце участка участника используем пробелы.
-        let used: HashSet<_> = self
-            .pages
-            .iter()
-            .flat_map(|page| &page.annotations)
-            .map(|mark| mark.id.0)
-            .filter(|id| self.lane.owns(*id))
-            .collect();
-        let range = self.lane.range();
-        let first = used.iter().max().map_or(range.start, |last| last + 1);
-        let mut ids = (first..range.end)
-            .chain(range.start..first)
-            .filter(|id| *id != 0 && !used.contains(id));
+        let mut ids = self.annotation_ids();
         let style = TextBox {
             size: 10.0,
             turns: 0,
