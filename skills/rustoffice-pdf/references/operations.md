@@ -10,6 +10,7 @@ Field lists come from `capabilities` with `kind` set to `pdf`. Pages are numbere
 - `add_page` inserts a blank page. `size` is `[width, height]` in points, without it the page next to it is copied in size.
 - `import_pages` inserts pages of another PDF. `document` must be readable, `source_revision` is its `inspect` revision. `pages` lists source pages in the order of insertion, without it all pages are taken. Password-protected files are refused.
 - `to` in `add_page` and `import_pages` is the number the first new page gets. Without it pages are appended.
+- After reordering a complete set of numbered pages, use `{"op":"add_page_labels","at":"1:3","prefix":"R-","renumber":true}` with the same range, format and position as the original labels. Missing or edited labels block the whole change.
 
 Edits run one after another, and every edit sees the page numbers left by the previous ones. To avoid mistakes, delete from the end of the file to the beginning. `changes` lists the new numbers.
 
@@ -34,7 +35,7 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 
 - `underline` and `strikeout` follow the text lines inside `rect`: take `rect` from `read`. On a scan without text the whole `rect` gets one line.
 - `text` prints `text` over the page in `size` points, 12 by default. The box grows down to fit. Latin, Cyrillic and Greek letters are available, other characters are refused.
-- `draw` takes `strokes`: lines of `[x, y]` points in the same units as `rect`. `width` is 1.5 by default.
+- `draw` takes `strokes`: lines of `[x, y]` points in the same units as `rect`. `width` is 1.5 by default. Use `opacity` for an integer percentage from 1 to 100 (default 100).
 - `color` is `#RRGGBB`. `set_annotation` changes `color` and `size` of an annotation added in the same request, or of text that RustOffice wrote earlier.
 - `set_annotation` with `rect` moves an annotation. Images, text written by RustOffice and annotations added in the same request also change size; an image is fitted into `rect` with its proportions kept. Saved frames and notes only move, saved highlights, lines and drawings stay where they are.
 - `set_annotation` with `image` replaces a placed picture with a PNG or JPEG file and keeps its place and description. The old picture is no longer shown but stays inside the file: tell the user if it was confidential.
