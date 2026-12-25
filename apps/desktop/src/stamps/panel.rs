@@ -6,7 +6,7 @@ use ro_i18n::{Language, tr};
 use ro_pdf_view::PdfView;
 use ro_shell::Tab;
 
-use super::{BLOCKED, Entry, Graphic, Stamps, owned};
+use super::{BLOCKED, Entry, Graphic, Stamps, imprint, owned};
 use crate::request::Request;
 
 impl Stamps {
@@ -37,46 +37,46 @@ impl Stamps {
             .filter(|_| selection.page == current && editable)
             .and_then(|id| page.annotations.iter().find(|mark| mark.id == id))
             .filter(|mark| owned(mark));
-        if chosen.is_none() && self.saved.is_empty() {
-            self.warning = None;
+        if !editable && self.saved.is_empty() {
             return;
         }
         let title = l.pick("Подписи и штампы", "Signatures and stamps");
-        ui.label(RichText::new(title).strong());
-        ui.weak(l.pick(
-            "Рисунок без цифрового сертификата. Список хранится только в памяти до выхода из RustOffice.",
-            "A drawing without a digital certificate. This list stays in memory only until you quit RustOffice.",
-        ));
-        if let Some(mark) = chosen {
-            let blocked = page.may_hide_data(&mark.rect);
-            let remember = l.pick("Запомнить рисунок", "Remember drawing");
-            if ui.add_enabled(!blocked, Button::new(remember)).clicked() {
-                self.warning = self.remember(page, mark, l).err();
-            }
-            if let Some(warning) = blocked.then_some(BLOCKED).or(self.warning) {
-                ui.add(
-                    Label::new(RichText::new(warning.get(l)).color(ui.visuals().error_fg_color))
-                        .wrap(),
-                );
-            }
-        } else {
-            self.warning = None;
-        }
-        if self.saved.is_empty() {
-            ui.separator();
-            return;
-        }
-        let count = self.saved.len();
-        let label = tr!(l, "Мои рисунки ({count})", "My drawings ({count})");
         let mut remove = None;
-        egui::CollapsingHeader::new(label)
-            .id_salt(("pdf stamps", tab.id()))
-            .default_open(true)
+        egui::CollapsingHeader::new(title)
+            .id_salt(("pdf signatures", tab.id()))
+            .default_open(false)
             .show(ui, |ui| {
                 ui.weak(l.pick(
-                    "Выделите место на странице или вставьте по центру. Название можно изменить.",
-                    "Select an area or insert at page center. You can rename each drawing.",
+                    "Рисунки без цифрового сертификата. Список хранится в памяти до выхода из RustOffice.",
+                    "Drawings without a digital certificate. The list stays in memory until you quit RustOffice.",
                 ));
+                if editable {
+                    ui.weak(l.pick(
+                        "Выделите место на странице или вставьте по центру.",
+                        "Select an area or insert at page center.",
+                    ));
+                    if let Some(id) = self.templates(ui, l) {
+                        output.push(Request::InsertStamp(tab.target(), current, id));
+                    }
+                    self.signature_field(ui, l);
+                    if let Some(mark) = chosen {
+                        let blocked = page.may_hide_data(&mark.rect);
+                        let remember = l.pick("Запомнить рисунок", "Remember drawing");
+                        if ui.add_enabled(!blocked, Button::new(remember)).clicked() {
+                            self.warning = self.remember(page, mark, l).err();
+                        }
+                        if blocked {
+                            warning(ui, BLOCKED.get(l));
+                        }
+                    }
+                    if let Some(reason) = self.warning {
+                        warning(ui, reason.get(l));
+                    }
+                }
+                let count = self.saved.len();
+                if count > 0 {
+                    ui.strong(tr!(l, "Мои рисунки ({count})", "My drawings ({count})"));
+                }
                 for (index, entry) in self.saved.iter_mut().enumerate() {
                     ui.push_id(entry.id, |ui| {
                         ui.separator();
@@ -106,13 +106,58 @@ impl Stamps {
             self.saved.remove(index);
             self.warning = None;
         }
-        ui.separator();
     }
+
+    fn templates(&mut self, ui: &mut Ui, l: Language) -> Option<u64> {
+        let mut selected = None;
+        ui.horizontal_wrapped(|ui| {
+            for (title, color) in imprint::TEMPLATES {
+                let name = title.get(l);
+                let frame = egui::Stroke::new(1.0, ro_view_kit::rgb(color));
+                let button = Button::new(name).stroke(frame);
+                let tip = l.pick("Вставить штамп", "Insert stamp");
+                if ui.add(button).on_hover_text(tip).clicked() {
+                    let result = self.prepare(name, color);
+                    self.warning = result.err();
+                    selected = result.ok();
+                }
+            }
+        });
+        selected
+    }
+
+    fn signature_field(&mut self, ui: &mut Ui, l: Language) {
+        let title = l.pick("Подпись с клавиатуры", "Typed signature");
+        let hint = l.pick("Имя или инициалы", "Name or initials");
+        ui.label(title);
+        // Лишний знак оставляем для проверки, чтобы не создать обрезанную подпись.
+        let field = ro_view_kit::singleline(&mut self.typed)
+            .hint_text(hint)
+            .char_limit(imprint::MAX_CHARS + 1)
+            .desired_width(f32::INFINITY);
+        if ui.add(field).accessible_name(title).changed() {
+            self.warning = None;
+        }
+        let remember = Button::new(l.pick("Добавить подпись в список", "Add signature to list"));
+        if ui
+            .add_enabled(!self.typed.trim().is_empty(), remember)
+            .clicked()
+        {
+            self.warning = self.save_signature().err();
+        }
+    }
+}
+
+fn warning(ui: &mut Ui, text: &str) {
+    ui.add(Label::new(RichText::new(text).color(ui.visuals().error_fg_color)).wrap());
 }
 
 impl Entry {
     fn preview(&self, ui: &mut Ui, l: Language) {
         match &self.graphic {
+            Graphic::Signature(_, text) => {
+                ui.label(RichText::new(text).italics().size(17.));
+            }
             Graphic::Image(picture) => {
                 let (w, h) = (picture.width, picture.height);
                 ui.weak(tr!(l, "Изображение · {w} × {h}", "Image · {w} × {h}"));

@@ -1,7 +1,8 @@
 //! Библиотека рисунков живёт в Shared до завершения приложения.
-//! Храним только геометрию, цвет и данные собственных растровых штампов.
+//! Храним геометрию, цвет, данные картинок и введённые пользователем подписи.
 //! Ссылок на документ, автора, описание и пути к файлам в ней нет.
 
+mod imprint;
 mod panel;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,9 @@ const SMALL: Phrase = Phrase::new(
 pub(crate) struct Stamps {
     next: u64,
     saved: Vec<Entry>,
+    /// Последний готовый оттиск можно использовать повторно без отрисовки.
+    prepared: Option<Entry>,
+    typed: String,
     warning: Option<Phrase>,
 }
 
@@ -51,6 +55,7 @@ struct Entry {
 enum Graphic {
     Ink(Ink, [u8; 3]),
     Image(Picture),
+    Signature(Picture, String),
 }
 
 fn visible(rect: Rect, page: &Page) -> bool {
@@ -131,26 +136,74 @@ impl Stamps {
             }
             _ => return Err(INVALID),
         };
-        let used: usize = self.saved.iter().map(|item| item.bytes).sum();
-        if self.saved.len() >= LIMIT || bytes + used > MAX_BYTES {
-            return Err(Phrase::new(
-                "В списке помещается 12 рисунков до 16 МиБ суммарно. Удалите ненужные рисунки.",
-                "The list holds 12 drawings and up to 16 MiB in total. Remove unused drawings.",
-            ));
-        }
-        self.next += 1;
-        let id = self.next;
-        let name = match graphic {
+        let id = self.next + 1;
+        let name = match &graphic {
             Graphic::Ink(..) => tr!(l, "Подпись {id}", "Signature {id}"),
-            Graphic::Image(_) => tr!(l, "Штамп {id}", "Stamp {id}"),
+            _ => tr!(l, "Штамп {id}", "Stamp {id}"),
         };
-        self.saved.push(Entry {
+        self.save(Entry {
             id,
             name,
             size: (bounds.width, bounds.height),
             graphic,
             bytes,
-        });
+        })
+    }
+
+    fn text_entry(&self, text: &str, color: [u8; 3], framed: bool) -> Result<Entry, Phrase> {
+        let picture = imprint::render(text, color, framed)?;
+        let text = text.trim();
+        let bytes = picture.data.len();
+        if bytes > MAX_IMAGE {
+            return Err(TOO_LARGE);
+        }
+        // При обычной вставке надпись соответствует кеглю 18 пт.
+        let scale = (18.0_f32 / 64.).min(240. / picture.width as f32);
+        let size = (picture.width as f32 * scale, picture.height as f32 * scale);
+        let graphic = if framed {
+            Graphic::Image(picture)
+        } else {
+            Graphic::Signature(picture, text.to_owned())
+        };
+        Ok(Entry {
+            id: self.next + 1,
+            name: text.to_owned(),
+            size,
+            graphic,
+            bytes,
+        })
+    }
+
+    fn prepare(&mut self, title: &str, color: [u8; 3]) -> Result<u64, Phrase> {
+        let name = title.to_uppercase();
+        if let Some(entry) = &self.prepared
+            && entry.name == name
+        {
+            return Ok(entry.id);
+        }
+        let entry = self.text_entry(&name, color, true)?;
+        self.next = entry.id;
+        self.prepared = Some(entry);
+        Ok(self.next)
+    }
+
+    fn save_signature(&mut self) -> Result<(), Phrase> {
+        let entry = self.text_entry(&self.typed, imprint::SIGNATURE, false)?;
+        self.save(entry)?;
+        self.typed.clear();
+        Ok(())
+    }
+
+    fn save(&mut self, entry: Entry) -> Result<(), Phrase> {
+        let used: usize = self.saved.iter().map(|item| item.bytes).sum();
+        if self.saved.len() >= LIMIT || entry.bytes + used > MAX_BYTES {
+            return Err(Phrase::new(
+                "В списке помещается 12 рисунков до 16 МиБ суммарно. Удалите ненужные рисунки.",
+                "The list holds 12 drawings and up to 16 MiB in total. Remove unused drawings.",
+            ));
+        }
+        self.next = entry.id;
+        self.saved.push(entry);
         Ok(())
     }
 
@@ -175,6 +228,7 @@ impl Stamps {
         let entry = self
             .saved
             .iter()
+            .chain(&self.prepared)
             .find(|item| item.id == id)
             .ok_or_else(stale)?;
         let tab = window.resolve(&target).map_err(|_| stale())?;
@@ -213,7 +267,7 @@ impl Stamps {
             return Err(BLOCKED.localize(l));
         }
         match &entry.graphic {
-            Graphic::Image(picture) => actions::insert_picture(
+            Graphic::Image(picture) | Graphic::Signature(picture, _) => actions::insert_picture(
                 &mut tab.document,
                 PicturePlace::Page(index, Some(area)),
                 picture.clone(),
