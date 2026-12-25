@@ -52,7 +52,7 @@ impl Chooser {
         } else if self.list.is_none() {
             self.refresh(ui);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.strong(l.pick("Установленные агенты", "Installed agents"));
             if self.pending.is_some() {
                 ui.spinner();
@@ -128,7 +128,7 @@ impl Chooser {
             notice(ui, kit);
         }
         if busy {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spinner();
                 if let Some(run) = &activity.run {
                     ui.strong(run.name);

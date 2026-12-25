@@ -332,7 +332,7 @@ fn person(ui: &mut Ui, kit: &Kit, tab: TabId, lead: &Lead, index: usize) -> Opti
     let language = kit.language;
     let own = &lead.people[index];
     let mut wish = None;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if own.is_admitted {
             dot(ui, own.lane);
         }
@@ -429,7 +429,7 @@ fn follows(ui: &mut Ui, kit: &Kit, tab: TabId, follow: &Follow) -> Option<Wish> 
     ui.separator();
     for (lane, name) in follow.roster.here().filter(|own| own.0 != follow.lane()) {
         ui.push_id(lane.number(), |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 dot(ui, lane);
                 let name = match lane == Lane::HOST {
                     true => tr!(language, "{name} (ведущий)", "{name} (host)"),
