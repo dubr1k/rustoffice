@@ -1,5 +1,7 @@
 //! Пометки страницы.
 
+mod report;
+
 use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, Rect, String};
 use hayro_interpret::hayro_syntax::page::Page;
 use hayro_interpret::kurbo;

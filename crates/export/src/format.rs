@@ -17,6 +17,8 @@ pub enum Format {
     Jpeg,
     /// Текст страниц PDF в UTF-8.
     Txt,
+    /// Отдельный текстовый отчёт о видимых пометках PDF.
+    Annotations,
     /// Одна веб-страница без внешних файлов.
     Html,
     Docx,
@@ -44,13 +46,14 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Pdf,
         Self::FlatPdf,
         Self::PdfA,
         Self::Png,
         Self::Jpeg,
         Self::Txt,
+        Self::Annotations,
         Self::Html,
         Self::Docx,
         Self::Xlsx,
@@ -130,6 +133,7 @@ impl Format {
                 Self::Png,
                 Self::Jpeg,
                 Self::Txt,
+                Self::Annotations,
                 Self::Docx,
                 Self::Xlsx,
                 Self::Pptx,
@@ -146,6 +150,7 @@ impl Format {
             Self::Png => "png",
             Self::Jpeg => "jpeg",
             Self::Txt => "txt",
+            Self::Annotations => "annotations",
             Self::Html => "html",
             Self::Docx => "docx",
             Self::Xlsx => "xlsx",
@@ -179,6 +184,7 @@ impl Format {
         match self {
             Self::PdfA | Self::FlatPdf => Self::Pdf.id(),
             Self::Jpeg => "jpg",
+            Self::Annotations => Self::Txt.id(),
             Self::Keynote => "key",
             other => other.id(),
         }
@@ -209,6 +215,9 @@ impl Format {
             Self::Png => Phrase::new("Изображения PNG", "PNG images"),
             Self::Jpeg => Phrase::new("Изображения JPEG", "JPEG images"),
             Self::Txt => Phrase::new("Текст PDF в UTF-8", "PDF text in UTF-8"),
+            Self::Annotations => {
+                Phrase::new("Отчёт о пометках PDF в TXT", "PDF annotation report in TXT")
+            }
             Self::Html => Phrase::new("Веб-страница HTML", "HTML web page"),
             Self::Docx => Phrase::new("Документ Word", "Word document"),
             Self::Xlsx => Phrase::new("Книга Excel", "Excel workbook"),
@@ -242,6 +251,7 @@ impl Format {
                 | Self::Png
                 | Self::Jpeg
                 | Self::Txt
+                | Self::Annotations
                 | Self::Xlsx
                 | Self::Pptx
                 | Self::Csv

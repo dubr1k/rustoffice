@@ -13,6 +13,7 @@ mod layout;
 mod names;
 mod numbering;
 mod pages;
+mod pdf_annotations;
 mod pdf_office;
 mod pdf_text;
 mod picture;
@@ -162,6 +163,15 @@ pub fn export(
     if order.pages.is_some() && !order.format.is_paged() {
         return Err(ExportError::NoPages(order.format));
     }
+    if let (OpenDocument::Pdf(opened), Format::Annotations) = (&source.document, order.format) {
+        return pdf_annotations::report(
+            &opened.file,
+            opened.session.model(),
+            order,
+            cancel,
+            progress,
+        );
+    }
     if let (OpenDocument::Pdf(opened), Format::Txt) = (&source.document, order.format) {
         return pdf_text::extract(opened.session.model(), order, cancel, progress);
     }
@@ -254,6 +264,7 @@ pub fn export(
         Format::Pdf
         | Format::PdfA
         | Format::Txt
+        | Format::Annotations
         | Format::Html
         | Format::Docx
         | Format::Xlsx
