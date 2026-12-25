@@ -139,6 +139,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Edit(Action::Page(PageAction::Reverse)),
+        p(
+            "Обратить порядок выделенных страниц",
+            "Reverse selected pages",
+        ),
+        p("переставить наоборот pdf", "reorder reverse pdf"),
+        None,
+    ),
+    entry(
         Command::Edit(Action::Page(PageAction::AddBlank)),
         p("Добавить пустую страницу", "Add a blank page"),
         p("новая вставить чистая pdf", "new insert empty pdf"),

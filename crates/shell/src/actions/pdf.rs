@@ -30,6 +30,8 @@ pub enum PageAction {
     Shift(isize),
     /// Страницы диапазона встают так, что первая оказывается на этом месте.
     Move(Range<usize>, usize),
+    /// Обратный порядок внутри выделения, без удаления соседних страниц.
+    Reverse,
     Remove,
     /// Пустая страница после выделенных.
     AddBlank,
@@ -204,6 +206,17 @@ pub(super) fn run(
                     None => return Err(unsuitable(language)),
                 },
                 PageAction::Move(pages, to) => document.move_pages(pages.clone(), *to),
+                PageAction::Reverse => {
+                    let mut order: Vec<_> = (0..document.pages.len()).collect();
+                    let Some(range) = order.get_mut(pages.clone()).filter(|range| range.len() > 1)
+                    else {
+                        return Err(unsuitable(language));
+                    };
+                    range.reverse();
+                    document
+                        .keep_pages(&order)
+                        .map(|edit| edit.select(Selection::of_pages(pages)))
+                }
                 PageAction::Remove => document.remove_pages(pages),
                 PageAction::AddBlank => document.add_page(pages.end, None),
             }
@@ -283,6 +296,7 @@ pub(super) fn is_available(session: &PdfSession, action: &Action) -> bool {
             let count = session.model().pages.len();
             match action {
                 PageAction::Shift(step) => shifted(session, *step).is_some(),
+                PageAction::Reverse => selection.extent > 0 && selection.pages().end <= count,
                 PageAction::Remove => selection.pages().len() < count,
                 _ => count > 0,
             }

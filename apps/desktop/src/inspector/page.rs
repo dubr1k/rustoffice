@@ -2,6 +2,7 @@
 
 #[cfg(test)]
 mod accessibility;
+mod annotations;
 mod content;
 mod image;
 mod pen;
@@ -29,6 +30,7 @@ type Mark = (DocumentId, usize, AnnotationId);
 #[derive(Default)]
 pub struct Page {
     note: Option<(Mark, String)>,
+    annotations: annotations::List,
     content: content::Content,
     words: words::Words,
     /// Поставить курсор в поле текста: надпись только что добавили.
@@ -137,27 +139,15 @@ impl Page {
             ui.add(
                 egui::Label::new(
                     RichText::new(language.pick(
-                        "Протяните указатель по странице, чтобы выделить область для пометки или распознавания.",
-                        "Drag across the page to select a region for an annotation or text recognition.",
+                        "Щёлкните по изображению, чтобы скопировать его. Протяните указатель по странице, чтобы выделить область для копирования, пометки или OCR.",
+                        "Click an image to copy it. Drag on the page to select an area to copy, annotate or recognize.",
                     ))
                     .weak(),
                 )
                 .wrap(),
             );
         }
-        if !page.annotations.is_empty() {
-            heading(
-                ui,
-                language.pick("Пометки на странице", "Annotations on this page"),
-            );
-            for mark in &page.annotations {
-                let text = match mark.contents.trim() {
-                    "" => kind(mark.kind, language).to_owned(),
-                    text => format!("{}: {text}", kind(mark.kind, language)),
-                };
-                ui.add(egui::Label::new(text).truncate());
-            }
-        }
+        self.annotations.show(ui, language, session, output);
         links(ui, kit, session.model(), page, output);
         self.words.show(ui, kit, session, output);
         if !page.ocr.is_empty() {

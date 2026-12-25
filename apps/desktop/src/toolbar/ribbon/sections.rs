@@ -282,6 +282,13 @@ impl Tools<'_> {
                 self.tile(ui, Icon::Layers, SplitPages, "Разделить", "Split");
                 self.tile(
                     ui,
+                    Icon::Sorter,
+                    ro_shell::actions::PageAction::Reverse.into(),
+                    "Обратный порядок",
+                    "Reverse order",
+                );
+                self.tile(
+                    ui,
                     Icon::Rewrite,
                     EditPage,
                     "Изменить страницу",
@@ -305,7 +312,14 @@ impl Tools<'_> {
                             "Распознать всё",
                             "Recognize All",
                         );
-                        self.tile(ui, Icon::Hidden, Redact, "Скрыть данные", "Redact");
+                        self.tile(
+                            ui,
+                            Icon::Frame,
+                            Edit(Action::Annotate(ro_pdf::AnnotationKind::Redaction)),
+                            "Отметить к удалению",
+                            "Mark for redaction",
+                        );
+                        self.tile(ui, Icon::Hidden, Redact, "Удалить в копии", "Redact copy");
                     } else {
                         self.tile(ui, Icon::Check, Spelling, "Правописание", "Spelling");
                         if kind != K::Latex {

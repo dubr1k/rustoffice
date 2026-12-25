@@ -26,6 +26,7 @@ impl App {
         match request {
             Request::ReplacePicture(fit) => self.pick_image(Some(fit)),
             Request::PdfImage(task) => self.pdf_image(task),
+            Request::RecognizePages => self.recognize_pages(true),
             Request::Command(command) => self.run(ctx, command),
             Request::Scrub(action, key) => {
                 let language = self.window.language;
@@ -89,6 +90,40 @@ impl App {
                     opened.session.select(ro_pdf::Selection::of_pages(pages));
                 }
                 self.wants_focus = true;
+            }
+            Request::PickAnnotation(document, page, id) => {
+                if let Some(tab) = self.window.active_mut()
+                    && let Some(view) = self.views.get_mut(&tab.id()).and_then(View::pdf_mut)
+                    && let OpenDocument::Pdf(opened) = &mut tab.document
+                    && opened.session.id() == document
+                    && let Some(sheet) = opened.session.model().pages.get(page)
+                    && let Some(mark) = sheet.annotations.iter().find(|mark| mark.id == id)
+                {
+                    if view.pen.is_some() {
+                        view.toggle_pen();
+                    }
+                    // Явный переход возвращает к пометке и после ручной прокрутки.
+                    // Пустые страницы имеют общее происхождение, их различает номер.
+                    let point = ro_pdf::Point {
+                        x: mark.rect.x,
+                        y: mark.rect.y,
+                    };
+                    let place = ro_pdf::Destination::new(sheet, Some(point));
+                    if opened
+                        .session
+                        .model()
+                        .locate(&place)
+                        .is_some_and(|(at, _)| at == page)
+                    {
+                        view.go_to(&mut opened.session, &place);
+                    }
+                    opened.session.select(ro_pdf::Selection {
+                        page,
+                        annotation: Some(id),
+                        ..Default::default()
+                    });
+                    self.wants_focus = true;
+                }
             }
             Request::StartShow(id) => self.start_show(ctx, Opening::Custom(id)),
             Request::GoTo(target) => self.go_to(ctx, target),
@@ -326,7 +361,7 @@ impl App {
             Command::EditPage => self.toggle_content(),
             Command::Redact => self.ask_redact(ctx),
             Command::Recognize => self.recognize(),
-            Command::RecognizeAll => self.recognize_all(),
+            Command::RecognizeAll => self.recognize_pages(false),
             Command::InsertPages => self.pick_pages(),
             Command::ExtractPages => self.extract_pages(),
             Command::SplitPages => self.split_pages(),

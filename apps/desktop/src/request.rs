@@ -18,6 +18,7 @@ pub enum Request {
     Command(Command),
     ReplacePicture(ro_writer::shapes::PictureFit),
     PdfImage(crate::clipboard::pdf::Task),
+    RecognizePages,
     /// Правка из поля панели. Применяется раньше щелчков того же кадра.
     Commit(Action),
     Scrub(Action, ro_session::MergeKey),
@@ -47,6 +48,8 @@ pub enum Request {
     TraceRoute(SlideId, Vec<ShapeId>),
     /// Выделить страницы PDF подряд.
     ShowPages(std::ops::Range<usize>),
+    /// Выбрать пометку из списка документа и показать её на странице.
+    PickAnnotation(ro_session::DocumentId, usize, ro_pdf::AnnotationId),
     /// Перейти по ссылке или закладке PDF.
     GoTo(LinkTarget),
     /// Вернуться туда, откуда перешли.

@@ -285,7 +285,11 @@ pub fn page(ui: &mut Ui, language: Language, document: &OpenDocument, output: &m
     let mut menu = Menu::new(language, document);
     let groups: [&[Command]; 4] = [
         &[PageAction::Turn(1).into(), PageAction::Turn(3).into()],
-        &[PageAction::Shift(-1).into(), PageAction::Shift(1).into()],
+        &[
+            PageAction::Shift(-1).into(),
+            PageAction::Shift(1).into(),
+            PageAction::Reverse.into(),
+        ],
         &[
             PageAction::AddBlank.into(),
             Command::InsertPages,

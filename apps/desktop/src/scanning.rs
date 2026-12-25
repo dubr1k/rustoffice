@@ -24,7 +24,7 @@ pub struct Scanned {
 }
 
 impl App {
-    pub(crate) fn recognize_all(&mut self) {
+    pub(crate) fn recognize_pages(&mut self, selected_only: bool) {
         let Some(tab) = self.window.active() else {
             return;
         };
@@ -33,7 +33,14 @@ impl App {
         };
         let (target, language) = (tab.target(), self.window.language);
         let model = opened.session.model();
-        let scans = model.scans().into_iter();
+        if tab.document.read_only().is_some() {
+            return;
+        }
+        let selected = opened.session.selection().pages();
+        let scans = model
+            .scans()
+            .into_iter()
+            .filter(|(index, _)| !selected_only || selected.contains(index));
         let scans = scans.map(|(page, region)| (model.pages[page].place(), region));
         let scans: Vec<_> = scans.collect();
         if scans.is_empty() {

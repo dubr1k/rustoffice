@@ -2,6 +2,7 @@
 
 pub(crate) mod measure;
 mod ocr;
+mod page;
 
 use egui::{Align, Layout, Popup, RichText, Spinner, Ui};
 use ro_i18n::{Language, tr};
@@ -153,7 +154,9 @@ fn status_items(
     let language = kit.language;
     if let Some(tab) = tab {
         let summary = text(tab, view, language);
-        if small {
+        if let ro_documents::OpenDocument::Pdf(opened) = &tab.document {
+            page::show(ui, language, &opened.session, &summary, small, output);
+        } else if small {
             ui.add_sized([115., 26.], egui::Label::new(&summary).truncate())
                 .on_hover_text(&summary);
         } else {

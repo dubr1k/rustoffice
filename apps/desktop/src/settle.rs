@@ -79,6 +79,7 @@ fn needs_text(request: &Request) -> bool {
         | Request::AcceptOcr(..)
         | Request::ReplacePicture(_)
         | Request::PdfImage(_)
+        | Request::RecognizePages
         | Request::PreviewRange(_)
         | Request::ApplyRange(..)
         | Request::Agent(crate::agents::Verdict::Accept)

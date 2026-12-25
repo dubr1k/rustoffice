@@ -39,6 +39,21 @@ pub(super) fn show(ui: &mut Ui, tab: &Tab, language: Language, output: &mut Vec<
         let doc = &tab.document;
         let region = Command::Recognize.is_available(Some(doc));
         let all = Command::RecognizeAll.is_available(Some(doc));
+        if let ro_documents::OpenDocument::Pdf(opened) = doc {
+            let session = &opened.session;
+            let pages = session.selection().pages();
+            let can_read = doc.read_only().is_none()
+                && session
+                    .model()
+                    .pages
+                    .get(pages)
+                    .is_some_and(|pages| pages.iter().any(|page| !page.scans().is_empty()));
+            let name = language.pick("Распознать выбранные страницы", "Recognize selected pages");
+            if ui.add_enabled(can_read, Button::new(name)).clicked() {
+                output.push(Request::RecognizePages);
+                ui.close();
+            }
+        }
         for (command, enabled) in [(Command::Recognize, region), (Command::RecognizeAll, all)] {
             let name = hint(&command, language, ui.ctx().os().is_mac());
             if ui.add_enabled(enabled, Button::new(name)).clicked() {
