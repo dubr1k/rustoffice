@@ -9,7 +9,7 @@ use ro_pdf::{Page, PageSource, Point, Rect};
 use crate::marks::Sheet;
 
 /// Проверка простоты контура попарно сравнивает его стороны.
-pub const MAX_VERTICES: usize = 256;
+pub const MAX_VERTICES: usize = ro_pdf::Dimension::MAX_VERTICES;
 const MM_PER_POINT: f64 = 25.4 / 72.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +158,47 @@ impl Measurement {
         }
     }
 
+    /// Точки в текущем повороте страницы. Калибровочный отрезок сам
+    /// размером не становится, пересекающийся контур тоже не наносим.
+    pub fn dimension(
+        &self,
+        index: usize,
+        page: &Page,
+        label: String,
+    ) -> Result<ro_pdf::Dimension, ro_pdf::EditError> {
+        let valid = match self.tool {
+            Some(MeasureTool::Distance) => self
+                .distance()
+                .is_some_and(|length| length.is_finite() && length > 0.0),
+            Some(MeasureTool::Contour) => {
+                matches!(self.contour(), Some((p, Some(a))) if p.is_finite() && a.is_finite() && a > 0.0)
+            }
+            _ => false,
+        };
+        if !valid
+            || !self
+                .sheet
+                .as_ref()
+                .is_some_and(|(at, source)| *at == index && *source == page.source)
+        {
+            return Err(ro_pdf::EditError::InvalidRegion);
+        }
+        let points: Vec<_> = self.projected(page).collect();
+        ro_pdf::Dimension::new(page, &points, label)
+    }
+
+    fn projected(&self, page: &Page) -> impl Iterator<Item = Point> + '_ {
+        let turns = page.turns;
+        let size = if page.turns.is_multiple_of(2) {
+            (page.width, page.height)
+        } else {
+            (page.height, page.width)
+        };
+        self.points
+            .iter()
+            .map(move |&point| turned(point, turns, size))
+    }
+
     pub(crate) fn paint(
         &self,
         painter: &Painter,
@@ -172,16 +213,7 @@ impl Measurement {
         {
             return;
         }
-        let size = if page.turns.is_multiple_of(2) {
-            (page.width, page.height)
-        } else {
-            (page.height, page.width)
-        };
-        let points: Vec<_> = self
-            .points
-            .iter()
-            .map(|&point| sheet.point(turned(point, page.turns, size)))
-            .collect();
+        let points: Vec<_> = self.projected(page).map(|p| sheet.point(p)).collect();
         let line = |a, b| {
             painter.line_segment([a, b], Stroke::new(4.0, Color32::WHITE));
             painter.line_segment([a, b], Stroke::new(2.0, color));

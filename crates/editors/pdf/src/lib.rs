@@ -18,7 +18,8 @@ mod signature;
 
 pub use bookmark::{Bookmark, BookmarkId, BookmarkStep};
 pub use commands::{
-    Caption, Echo, LineChange, LinkAddress, LinkEdit, MarkStyle, Numbering, PageLabel, Reach,
+    Caption, Dimension, Echo, LineChange, LinkAddress, LinkEdit, MarkStyle, Numbering, PageLabel,
+    Reach,
 };
 pub use content::{ImageEdit, LineEdit, Part};
 pub use field::{Field, FieldId, FieldKind, FieldOption, Widget};

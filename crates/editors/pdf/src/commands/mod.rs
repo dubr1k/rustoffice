@@ -1,5 +1,6 @@
 mod bookmarks;
 mod content;
+mod dimension;
 mod fields;
 mod labels;
 mod links;
@@ -11,6 +12,7 @@ mod redaction;
 mod scans;
 
 pub use content::LineChange;
+pub use dimension::Dimension;
 pub use labels::{Numbering, PageLabel};
 pub use links::{LinkAddress, LinkEdit};
 pub use marks::{Caption, MarkStyle};
