@@ -1,6 +1,7 @@
 //! Изменение выбранных листов в новой копии документа.
 //! До успешной проверки всех страниц результат не выдаётся.
 
+mod book;
 mod perspective;
 mod scan;
 mod skew;
@@ -29,6 +30,11 @@ pub enum PdfProcess {
     Deskew,
     /// Проценты по X и Y. Углы от верхнего левого по часовой стрелке.
     Perspective([f32; 8]),
+    /// Сторона корешка и изгиб исходных строк в процентах высоты, вниз со знаком плюс.
+    Book {
+        right: bool,
+        bend: f32,
+    },
     Clean([f32; 4]),
     Compress(u8),
 }
@@ -68,6 +74,7 @@ impl FromStr for PdfProcess {
             Some(("perspective", args)) => {
                 Self::Perspective(dimensions(args).map_err(|_| perspective::invalid())?)
             }
+            Some(("book", args)) => book::parse(args)?,
             Some(("compress", args)) => Self::Compress(args.parse().map_err(|_| invalid())?),
             None if text == "mono" => Self::Mono,
             None if text == "color" => Self::Color,
@@ -90,6 +97,7 @@ impl PdfProcess {
             Self::Size(sides) => sides.iter().all(|v| (1.0..=5080.0).contains(v)),
             Self::Split(percent) => (1.0..=99.0).contains(&percent),
             Self::Perspective(corners) => return perspective::Quad::new(corners).map(drop),
+            Self::Book { bend, .. } => return book::validate(bend),
             Self::Compress(q) => (1..=100).contains(&q),
             _ => true,
         };
@@ -160,6 +168,12 @@ pub(super) fn run(
                 outcome.notes.push(Phrase::new(
                     "Видимая часть листа ограничена четырьмя углами и растянута до размера исходного скана",
                     "The area inside the four corners fills the original scan dimensions",
+                ));
+            }
+            if matches!(action, PdfProcess::Book { .. }) {
+                outcome.notes.push(Phrase::new(
+                    "Изгиб исправлен вручную. Проверьте строки у корешка на каждой обработанной странице",
+                    "Book curvature was corrected manually. Check the lines near the spine on each processed page",
                 ));
             }
             scan::filter(file, doc, &pages, action, cancel, progress)?

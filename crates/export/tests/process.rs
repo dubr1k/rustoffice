@@ -232,3 +232,69 @@ fn perspective_keeps_other_pages_and_the_scan_resolution() {
     let identity = file.extract_scan(&after.pages[1]).unwrap();
     assert_eq!(identity.rgba(), raster.rgba());
 }
+
+#[test]
+fn book_requires_a_spine_and_a_nonzero_bounded_bend() {
+    for (text, right, bend) in [
+        ("book:left,8", false, 8.),
+        ("book:right, -4.5", true, -4.5),
+        ("book:right,15", true, 15.),
+        ("book:left,-0.1", false, -0.1),
+    ] {
+        assert_eq!(
+            text.parse::<PdfProcess>().unwrap(),
+            PdfProcess::Book { right, bend }
+        );
+    }
+    for bad in [
+        "book",
+        "book:",
+        "book:8",
+        "book:middle,1",
+        "book:right,0",
+        "book:left,-0",
+        "book:left,0.01",
+        "book:right,-15.1",
+        "book:left,16",
+        "book:right,1,2",
+        "book:left,NaN",
+        "book:right,inf",
+        "book:left,",
+    ] {
+        assert!(bad.parse::<PdfProcess>().is_err(), "{bad}");
+    }
+    let invalid = PdfProcess::Book {
+        right: true,
+        bend: f32::NAN,
+    };
+    assert!(invalid.validate().is_err());
+    assert_eq!(invalid.book_source_y(0.5, 0.5), None);
+}
+
+#[test]
+fn book_reopens_with_spine_corrected_and_other_pages_intact() {
+    let (source, before) = PdfFile::open(PDF, Limits::default()).unwrap();
+    let raster = source.extract_scan(&before.pages[1]).unwrap();
+    let action = "book:left,8";
+    assert!(process(action, "1-2").is_err());
+    assert!(process(action, "3").is_err());
+    let bytes = process(action, "2").unwrap();
+    let (file, after) = PdfFile::open(bytes, Limits::default()).unwrap();
+    assert_eq!(before.pages[0], after.pages[0]);
+    assert_eq!(before.pages[2..], after.pages[2..]);
+    let page = &after.pages[1];
+    assert_eq!(before.pages[1].bounds(), page.bounds());
+    assert_eq!(before.pages[1].images, page.images);
+    let output = file.extract_scan(page).unwrap();
+    assert_eq!(output.size(), raster.size());
+    assert_ne!(output, raster);
+    let width = output.size().0 as usize;
+    for (old, new) in raster
+        .rgba()
+        .chunks_exact(width * 4)
+        .zip(output.rgba().chunks_exact(width * 4))
+    {
+        let boundary = width / 2 * 4;
+        assert_eq!(&old[boundary..], &new[boundary..]);
+    }
+}
