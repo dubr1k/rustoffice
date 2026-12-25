@@ -120,7 +120,7 @@ pub(crate) fn pdf(
     order: &Order,
 ) -> Result<(Vec<u8>, Vec<usize>), ExportError> {
     // Точкам и бумаге пароль не нужен. Файл PDF остаётся защищённым.
-    let is_open = order.is_printed || order.format == Format::Png;
+    let is_open = order.is_printed || matches!(order.format, Format::Png | Format::Jpeg);
     let mut document = match document {
         OpenDocument::Pdf(opened) if is_open && opened.file.is_locked() => {
             let bytes = Arc::clone(opened.file.bytes());

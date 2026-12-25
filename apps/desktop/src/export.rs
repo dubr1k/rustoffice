@@ -21,6 +21,7 @@ fn format_of(format: ExportFormat, kind: DocumentKind) -> Format {
         ExportFormat::Pdf => Format::Pdf,
         ExportFormat::Archive => Format::PdfA,
         ExportFormat::Images => Format::Png,
+        ExportFormat::Jpeg => Format::Jpeg,
         ExportFormat::Txt => Format::Txt,
         ExportFormat::Web => Format::Html,
         ExportFormat::Word => Format::Docx,
@@ -104,10 +105,16 @@ impl App {
             review,
             ..Order::new(format, language)
         };
+        let extension = format.extension();
+        let extensions: &[&str] = if format == Format::Jpeg {
+            &["jpg", "jpeg"]
+        } else {
+            std::slice::from_ref(&extension)
+        };
         let mut dialog = AsyncFileDialog::new()
             .set_title(TITLE.get(language))
-            .set_file_name(format!("{stem}.{}", format.extension()))
-            .add_filter(format.name().get(language), &[format.extension()]);
+            .set_file_name(format!("{stem}.{extension}"))
+            .add_filter(format.name().get(language), extensions);
         if let Some(folder) = origin.as_deref().and_then(Path::parent) {
             dialog = dialog.set_directory(folder);
         }
@@ -143,7 +150,7 @@ impl App {
                     return Report::Picked(Vec::new());
                 }
             }
-            if matches!(format, Format::Ppt | Format::Txt) && cancel.is_cancelled() {
+            if matches!(format, Format::Ppt | Format::Txt | Format::Jpeg) && cancel.is_cancelled() {
                 return Report::Picked(Vec::new());
             }
             Report::Exported(done.and_then(|outcome| {

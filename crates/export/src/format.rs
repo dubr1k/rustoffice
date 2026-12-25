@@ -11,6 +11,8 @@ pub enum Format {
     PdfA,
     /// По изображению на страницу.
     Png,
+    /// По изображению JPEG на страницу PDF.
+    Jpeg,
     /// Текст страниц PDF в UTF-8.
     Txt,
     /// Одна веб-страница без внешних файлов.
@@ -38,10 +40,11 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Pdf,
         Self::PdfA,
         Self::Png,
+        Self::Jpeg,
         Self::Txt,
         Self::Html,
         Self::Docx,
@@ -114,7 +117,7 @@ impl Format {
                 Self::Keynote,
             ],
             // Готовый PDF к стандарту не приводится: его шрифтов может не быть.
-            DocumentKind::Pdf => &[Self::Pdf, Self::Png, Self::Txt],
+            DocumentKind::Pdf => &[Self::Pdf, Self::Png, Self::Jpeg, Self::Txt],
         }
     }
 
@@ -124,6 +127,7 @@ impl Format {
             Self::Pdf => "pdf",
             Self::PdfA => "pdfa",
             Self::Png => "png",
+            Self::Jpeg => "jpeg",
             Self::Txt => "txt",
             Self::Html => "html",
             Self::Docx => "docx",
@@ -144,6 +148,9 @@ impl Format {
     }
 
     pub fn from_id(id: &str) -> Option<Self> {
+        if id.eq_ignore_ascii_case("jpg") {
+            return Some(Self::Jpeg);
+        }
         let mut all = Self::ALL.into_iter();
         all.find(|format| format.id().eq_ignore_ascii_case(id))
     }
@@ -152,6 +159,7 @@ impl Format {
     pub fn extension(self) -> &'static str {
         match self {
             Self::PdfA => Self::Pdf.id(),
+            Self::Jpeg => "jpg",
             Self::Keynote => "key",
             other => other.id(),
         }
@@ -165,7 +173,10 @@ impl Format {
     /// Подходит ли расширение файла к формату.
     pub fn fits(self, path: &Path) -> bool {
         let own = path.extension();
-        own.is_some_and(|own| own.eq_ignore_ascii_case(self.extension()))
+        own.is_some_and(|own| {
+            own.eq_ignore_ascii_case(self.extension())
+                || (self == Self::Jpeg && own.eq_ignore_ascii_case("jpeg"))
+        })
     }
 
     pub fn name(self) -> Phrase {
@@ -173,6 +184,7 @@ impl Format {
             Self::Pdf => Phrase::new("PDF", "PDF"),
             Self::PdfA => Phrase::new("PDF/A для архива", "PDF/A for archiving"),
             Self::Png => Phrase::new("Изображения PNG", "PNG images"),
+            Self::Jpeg => Phrase::new("Изображения JPEG", "JPEG images"),
             Self::Txt => Phrase::new("Текст PDF в UTF-8", "PDF text in UTF-8"),
             Self::Html => Phrase::new("Веб-страница HTML", "HTML web page"),
             Self::Docx => Phrase::new("Документ Word", "Word document"),
@@ -199,7 +211,7 @@ impl Format {
     pub fn is_paged(self) -> bool {
         matches!(
             self,
-            Self::Pdf | Self::PdfA | Self::Png | Self::Txt | Self::Csv | Self::Tsv
+            Self::Pdf | Self::PdfA | Self::Png | Self::Jpeg | Self::Txt | Self::Csv | Self::Tsv
         )
     }
 }

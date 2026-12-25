@@ -119,8 +119,8 @@ pub const FLAGS: &[Flag] = &[
         "format",
         Phrase::new("формат", "format"),
         Phrase::new(
-            "pdf, png, txt (из PDF), html или docx",
-            "pdf, png, txt (from PDF), html or docx",
+            "pdf, png, txt и jpeg/jpg (из PDF), html или docx",
+            "pdf, png, txt and jpeg/jpg (from PDF), html or docx",
         ),
     ),
     Flag::with(
@@ -164,7 +164,7 @@ pub const FLAGS: &[Flag] = &[
     Flag::with(
         "dpi",
         Phrase::new("число", "number"),
-        Phrase::new("точек на дюйм в PNG", "dots per inch in PNG"),
+        Phrase::new("точек на дюйм в PNG/JPEG", "dots per inch in PNG/JPEG"),
     ),
     Flag::with(
         "changes",

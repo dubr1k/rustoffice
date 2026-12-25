@@ -249,7 +249,9 @@ pub fn export(
         | Format::Tsv => {
             vec![Exported { page: None, bytes }]
         }
-        Format::Png => picture::pages(Arc::from(bytes), &numbers, order.dpi, cancel, progress)?,
+        Format::Png | Format::Jpeg => {
+            picture::pages(Arc::from(bytes), &numbers, order, cancel, progress)?
+        }
     };
     Ok(Outcome {
         files,

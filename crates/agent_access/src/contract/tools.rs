@@ -150,8 +150,8 @@ static TOOLS: [Tool; 16] = [
         name: "export",
         title: Phrase::new("Экспорт", "Export"),
         about: Phrase::new(
-            "Новые файлы PDF, PNG, из PDF также TXT, из Markdown HTML и DOCX.",
-            "Creates PDF or PNG files, also TXT from PDF, HTML and DOCX from Markdown.",
+            "PDF, PNG. Из PDF ещё TXT, JPEG. Из Markdown HTML, DOCX.",
+            "PDF, PNG. PDF also to TXT, JPEG. Markdown to HTML, DOCX.",
         ),
         writes: true,
         request: ExportRequest::schema,

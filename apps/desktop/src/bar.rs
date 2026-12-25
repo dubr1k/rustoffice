@@ -424,6 +424,7 @@ fn application_menu(
             ExportFormat::Pdf,
             ExportFormat::Archive,
             ExportFormat::Images,
+            ExportFormat::Jpeg,
             ExportFormat::Txt,
             ExportFormat::Web,
             ExportFormat::Word,

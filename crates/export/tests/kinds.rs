@@ -290,3 +290,63 @@ fn pdf_text_never_exposes_pending_redactions() {
     ));
     assert!(run(document, "4").is_ok());
 }
+
+#[test]
+fn pdf_jpeg_keeps_page_numbers_and_white_background() {
+    let order = Order {
+        pages: Some("1,3".parse().unwrap()),
+        dpi: 36,
+        ..Order::new(Format::Jpeg, Language::Russian)
+    };
+    let done = export(
+        source(mixed_pdf()),
+        &order,
+        &Cancel::new(),
+        &|index, count| {
+            assert_eq!(count, 2);
+            assert!(index < count);
+        },
+    )
+    .unwrap();
+    let target = std::path::Path::new("Счёт.jpeg");
+    let paths = ro_export::paths(target, &done.files);
+    assert_eq!(
+        paths,
+        [
+            target.with_file_name("Счёт-1.jpeg"),
+            target.with_file_name("Счёт-3.jpeg")
+        ]
+    );
+    for file in &done.files {
+        let image = image::load_from_memory_with_format(&file.bytes, image::ImageFormat::Jpeg)
+            .unwrap()
+            .into_rgb8();
+        assert_eq!(image.dimensions(), (298, 421));
+        assert!(image.get_pixel(0, 0).0.iter().all(|&value| value >= 250));
+        assert!(image.as_raw().iter().any(|&value| value < 180));
+    }
+}
+
+#[test]
+fn pdf_jpeg_accepts_both_extensions_and_checks_the_order() {
+    assert_eq!(Format::Jpeg.id(), "jpeg");
+    for extension in ["jpeg", "JPG"] {
+        let target = std::path::Path::new("страница").with_extension(extension);
+        assert_eq!(Format::from_id(extension), Some(Format::Jpeg));
+        assert_eq!(Format::of_path(&target), Some(Format::Jpeg));
+    }
+    for kind in DocumentKind::ALL {
+        assert_eq!(
+            Format::of(kind).contains(&Format::Jpeg),
+            kind == DocumentKind::Pdf
+        );
+    }
+    let mut order = Order::new(Format::Jpeg, Language::Russian);
+    let cancel = Cancel::new();
+    let run = |order: &Order| export(source(mixed_pdf()), order, &cancel, &|_, _| {});
+    order.dpi = ro_export::MAX_DPI + 1;
+    assert!(matches!(run(&order), Err(ExportError::Density)));
+    order.dpi = 36;
+    cancel.cancel();
+    assert!(matches!(run(&order), Err(ExportError::Cancelled)));
+}

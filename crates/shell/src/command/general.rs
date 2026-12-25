@@ -148,6 +148,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Export(ExportFormat::Jpeg),
+        p("Экспорт страниц в JPEG…", "Export pages to JPEG…"),
+        p(
+            "сохранить PDF изображения картинки JPG",
+            "save PDF images pictures JPG",
+        ),
+        None,
+    ),
+    entry(
         Command::Export(ExportFormat::Txt),
         p("Экспорт текста PDF в TXT…", "Export PDF text to TXT…"),
         p(

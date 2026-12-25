@@ -136,7 +136,12 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
             // В F01 на странице 3 фотография размером 48 × 32 пикселя.
             assert_eq!(&png[16..24], &[0, 0, 0, 48, 0, 0, 0, 32]);
         }
-        if other.tool == "export" {
+        if other.tool == "export" && other.arguments["format"] == "jpeg" {
+            assert_eq!(found["format"], "jpeg", "{found}");
+            assert_eq!(found["files"][0]["page"], 3);
+            let image = fs::read(folders.write.join("Фото.jpg")).expect("страница PDF");
+            assert!(image.starts_with(b"\xff\xd8\xff"));
+        } else if other.tool == "export" {
             assert_eq!(found["format"], "txt", "{found}");
             let text = fs::read_to_string(folders.write.join("Отчёт.txt")).expect("текст PDF");
             assert!(text.contains("Delivery report"));
@@ -327,6 +332,21 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
                 &copy("Отчёт.txt"),
                 "--pages",
                 "1",
+            ],
+        ),
+        step(
+            "export",
+            json!({"path": source("F01.pdf"), "output": copy("Фото.jpg"), "format": "jpeg", "pages": "3", "dpi": 24}),
+            &[
+                "export",
+                &source("F01.pdf"),
+                &copy("Фото.jpg"),
+                "--format",
+                "jpeg",
+                "--pages",
+                "3",
+                "--dpi",
+                "24",
             ],
         ),
         step(
