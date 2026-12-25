@@ -18,6 +18,7 @@ use crate::content::{self, Content, Typed};
 use crate::form::{Filled, Form, Spot};
 use crate::grip::{self, Grip, Held, Placed};
 use crate::marks::{self, Sheet};
+use crate::measure::Measurement;
 use crate::pen::{Drawn, Pen};
 use crate::raster::{ImageKey, Job, PdfSource, Raster};
 use crate::stamp::Stamps;
@@ -43,6 +44,8 @@ pub struct PdfView {
     pub review: Option<Review>,
     /// Перо. Пока оно есть, указатель рисует, а не выделяет.
     pub pen: Option<Pen>,
+    /// Измерения на чертеже не входят ни в документ, ни в историю правок.
+    pub measurement: Measurement,
     /// Правка строк и изображений самой страницы.
     content: Content,
     /// Правки содержимого, с которыми нарисованы страницы.
@@ -162,9 +165,15 @@ impl PdfView {
                 session.select(next);
                 self.seen = Some(next);
             }
-            match self.pen.is_some() {
-                true => self.write(ui, session, &response, place),
-                false => self.pointer(ui, kit, session, &response, place),
+            if self.pen.is_some() || self.review.is_some() || is_content {
+                self.measurement.select(None);
+            }
+            if self.measurement.tool().is_some() {
+                self.measure(ui, session, &response, place);
+            } else if self.pen.is_some() {
+                self.write(ui, session, &response, place);
+            } else {
+                self.pointer(ui, kit, session, &response, place);
             }
             if let Some(LinkTarget::Place(target)) = &self.pressed {
                 let target = target.clone();
@@ -195,7 +204,11 @@ impl PdfView {
             for page in visible {
                 self.page(ui, kit, session, place, page);
                 let is_open = session.model().read_only.is_none();
-                if is_open && self.pen.is_none() && self.review.is_none() {
+                if is_open
+                    && self.pen.is_none()
+                    && self.review.is_none()
+                    && self.measurement.tool().is_none()
+                {
                     let area = self.area(session.model(), place, page);
                     let scale = place.scale;
                     let spot = Spot { page, area, scale };
@@ -323,6 +336,7 @@ impl PdfView {
             self.grip = None;
             self.form = Form::default();
             self.content = Content::default();
+            self.measurement = Measurement::default();
             self.origins.clone_from(&origins);
             // Восстановленный черновик может отличаться от файла с самого начала.
             self.rebase(model);
@@ -409,7 +423,11 @@ impl PdfView {
             && selection.annotation.is_none()
             && selection.part.is_none()
             && selection.extent == 0;
-        if is_settled && is_free && selection.page != self.current {
+        // Начало отрезка на краю соседнего листа остаётся на этом листе.
+        let measuring = self.measurement.tool().is_some()
+            && self.measurement.count() > 0
+            && self.displayed.contains(&selection.page);
+        if is_settled && is_free && !measuring && selection.page != self.current {
             let next = Selection {
                 page: self.current,
                 ..Selection::default()
@@ -603,6 +621,8 @@ impl PdfView {
         }
         self.people(ui, &painter, sheet, (area, place.scale), page);
         self.words(&painter, kit, area, place.scale, page, sheet);
+        self.measurement
+            .paint(&painter, own, page, sheet, kit.colors.focus);
     }
 
     /// Что выделили на странице другие участники.
@@ -671,6 +691,45 @@ impl PdfView {
                 (false, false) => Stroke::new(1.0, Color32::from_rgb(0x1E, 0x7A, 0x45)),
             };
             painter.rect_stroke(rect, 2.0, line, StrokeKind::Outside);
+        }
+    }
+
+    /// Снимает точку на листе без перехода по ссылке или захвата объекта.
+    fn measure(&mut self, ui: &Ui, session: &mut PdfSession, response: &Response, place: Place) {
+        self.grip = None;
+        self.corner = None;
+        if ui.is_enabled()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            self.measurement.select(None);
+            return;
+        }
+        let mut page = session.selection().page;
+        let model = session.model();
+        let hovered = ro_view_kit::pointer_pos(ui, response)
+            .or_else(|| response.hover_pos())
+            .and_then(|at| self.locate(model, place, at, None));
+        if let Some((at, point)) = hovered.filter(|(at, p)| model.pages[*at].bounds().contains(*p))
+        {
+            ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            if response.clicked() {
+                response.request_focus();
+                page = at;
+                self.measurement.attach(page, &model.pages[page]);
+                self.measurement.add(&model.pages[page], point);
+                ui.ctx().request_repaint();
+            }
+        }
+        if let Some(sheet) = model.pages.get(page) {
+            self.measurement.attach(page, sheet);
+        }
+        let chosen = Selection {
+            page,
+            ..Selection::default()
+        };
+        if session.selection() != &chosen {
+            session.select(chosen);
+            self.seen = Some(chosen);
         }
     }
 
@@ -963,7 +1022,8 @@ impl PdfView {
             self.go_back(session);
             return;
         }
-        let is_free = self.pen.is_none() && self.review.is_none();
+        let is_free =
+            self.pen.is_none() && self.review.is_none() && self.measurement.tool().is_none();
         // Пометку на прокрученной странице стрелки не трогают: сдвига не видно.
         let chosen = grip::chosen(session).filter(|one| is_free && one.page == self.current);
         let is_held = chosen.is_some();

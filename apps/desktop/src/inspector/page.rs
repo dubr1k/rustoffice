@@ -6,6 +6,7 @@ mod annotations;
 mod content;
 mod headers;
 mod image;
+mod measure;
 mod pen;
 mod place;
 mod words;
@@ -69,6 +70,8 @@ impl Page {
             }
             if let Some(own) = &mut view.pen {
                 pen::pen(ui, language, own);
+            } else if !is_content && measure::show(ui, kit, &mut view.measurement, output) {
+                return;
             }
         }
         let chosen = selection

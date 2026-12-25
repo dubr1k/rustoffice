@@ -2,6 +2,8 @@
 
 #[path = "reading/images.rs"]
 mod images;
+#[path = "reading/measure.rs"]
+mod measure;
 
 use std::fmt::Write;
 use std::sync::Arc;

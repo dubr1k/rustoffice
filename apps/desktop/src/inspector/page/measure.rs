@@ -1,0 +1,206 @@
+//! Измерение отрезка и контура по точкам чертежа на текущем листе.
+
+use egui::{Button, Key, Ui};
+use ro_i18n::{Language, tr};
+use ro_pdf_view::{MAX_VERTICES, MeasureTool, MeasureUnit, Measurement};
+use ro_view_kit::Kit;
+
+use super::heading;
+use crate::request::Request;
+
+pub(super) fn show(
+    ui: &mut Ui,
+    kit: &Kit,
+    ruler: &mut Measurement,
+    output: &mut Vec<Request>,
+) -> bool {
+    let l = kit.language;
+    if ruler.tool().is_none() {
+        if ui
+            .button(l.pick("Измерить на чертеже", "Measure drawing"))
+            .clicked()
+        {
+            ruler.select(Some(MeasureTool::Distance));
+            output.push(Request::FocusDocument);
+            return true;
+        }
+        return false;
+    }
+    heading(ui, l.pick("Измерения", "Measurements"));
+    ui.horizontal_wrapped(|ui| {
+        for (tool, name) in [
+            (MeasureTool::Distance, l.pick("Расстояние", "Distance")),
+            (MeasureTool::Contour, l.pick("Контур", "Contour")),
+            (MeasureTool::Calibrate, l.pick("Калибровка", "Calibrate")),
+        ] {
+            if ui
+                .selectable_label(ruler.tool() == Some(tool), name)
+                .clicked()
+            {
+                ruler.select(Some(tool));
+                output.push(Request::FocusDocument);
+            }
+        }
+    });
+    let label = |unit| match unit {
+        MeasureUnit::Millimeter => l.pick("мм", "mm"),
+        MeasureUnit::Centimeter => l.pick("см", "cm"),
+        MeasureUnit::Meter => l.pick("м", "m"),
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.label(l.pick("Единицы", "Units"));
+        for unit in [
+            MeasureUnit::Millimeter,
+            MeasureUnit::Centimeter,
+            MeasureUnit::Meter,
+        ] {
+            ui.selectable_value(&mut ruler.unit, unit, label(unit));
+        }
+    });
+    let unit = label(ruler.unit);
+    let ratio = number(l, ruler.ratio());
+    ui.label(tr!(
+        l,
+        "Масштаб листа 1 : {ratio}",
+        "Sheet scale 1 : {ratio}"
+    ));
+    let count = ruler.count();
+    match ruler.tool() {
+        Some(MeasureTool::Calibrate) => calibration(ui, kit, ruler, unit, output),
+        Some(MeasureTool::Contour) => {
+            if count == MAX_VERTICES {
+                ui.colored_label(
+                    kit.colors.warning,
+                    tr!(
+                        l,
+                        "Достигнут предел в {count} точек.",
+                        "Reached the limit of {count} points."
+                    ),
+                );
+            } else {
+                ui.label(l.pick(
+                    "Щёлкайте по вершинам по порядку. Контур замкнётся автоматически.",
+                    "Click the vertices in order. The contour closes automatically.",
+                ));
+            }
+            if let Some((perimeter, area)) = ruler.contour() {
+                let perimeter = number(l, perimeter);
+                ui.strong(tr!(
+                    l,
+                    "Периметр {perimeter} {unit}",
+                    "Perimeter {perimeter} {unit}"
+                ));
+                if let Some(area) = area {
+                    let area = number(l, area);
+                    ui.strong(tr!(l, "Площадь {area} {unit}²", "Area {area} {unit}²"));
+                } else {
+                    ui.colored_label(
+                        kit.colors.warning,
+                        l.pick(
+                            "Контур пересекает себя или вырожден. Проверьте вершины.",
+                            "The contour crosses itself or has zero area. Check the vertices.",
+                        ),
+                    );
+                }
+            }
+        }
+        Some(MeasureTool::Distance) => {
+            if let Some(value) = ruler.distance() {
+                let value = number(l, value);
+                ui.strong(tr!(l, "Длина {value} {unit}", "Length {value} {unit}"));
+                ui.weak(l.pick(
+                    "Следующий щелчок начнёт новый отрезок.",
+                    "Click again to start a new segment.",
+                ));
+            } else {
+                ui.label(l.pick(
+                    "Щёлкните по началу и концу отрезка.",
+                    "Click the start and end of a segment.",
+                ));
+            }
+        }
+        None => (),
+    }
+    ui.label(tr!(
+        l,
+        "Точек на листе — {count}",
+        "Points on sheet — {count}"
+    ));
+    ui.horizontal_wrapped(|ui| {
+        let back = Button::new(l.pick("Убрать точку", "Remove point"));
+        if ui.add_enabled(count > 0, back).clicked() {
+            ruler.remove_point();
+        }
+        let clear = Button::new(l.pick("Очистить", "Clear"));
+        if ui.add_enabled(count > 0, clear).clicked() {
+            ruler.clear();
+        }
+        if ui
+            .button(l.pick("Сбросить масштаб", "Reset scale"))
+            .clicked()
+        {
+            ruler.reset();
+        }
+    });
+    ui.weak(l.pick(
+        "Точки и калибровка действуют только на этой странице и не записываются в PDF.",
+        "Points and calibration apply to this page only and are not saved to the PDF.",
+    ));
+    if ui
+        .button(l.pick("Закончить измерения · Esc", "Finish measuring · Esc"))
+        .clicked()
+    {
+        ruler.select(None);
+        output.push(Request::FocusDocument);
+    }
+    true
+}
+
+fn calibration(
+    ui: &mut Ui,
+    kit: &Kit,
+    ruler: &mut Measurement,
+    unit: &str,
+    output: &mut Vec<Request>,
+) {
+    let l = kit.language;
+    ui.label(l.pick(
+        "Отметьте две точки с известным расстоянием между ними.",
+        "Click two points a known distance apart.",
+    ));
+    let name = tr!(l, "Известная длина, {unit}", "Known length, {unit}");
+    ui.label(&name);
+    let edit = ro_view_kit::singleline(&mut ruler.reference)
+        .char_limit(32)
+        .desired_width(140.);
+    let field = ui.add(edit).accessible_name(name);
+    let enter = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+    let valid = ruler.can_calibrate();
+    if ruler.count() == 2 && !valid && !ruler.reference.is_empty() {
+        ui.colored_label(
+            kit.colors.warning,
+            l.pick(
+                "Введите положительное конечное число.",
+                "Enter a finite positive number.",
+            ),
+        );
+    }
+    let apply = Button::new(l.pick("Задать масштаб", "Set scale"));
+    if ui.add_enabled(valid, apply).clicked() || (enter && valid) {
+        ruler.calibrate();
+        output.push(Request::FocusDocument);
+    }
+}
+
+fn number(language: Language, value: f64) -> String {
+    let result = if (0.001..1e8).contains(&value) {
+        let text = format!("{value:.3}");
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        format!("{value:.3e}")
+    };
+    match language {
+        Language::Russian => result.replace('.', ","),
+        Language::English => result,
+    }
+}

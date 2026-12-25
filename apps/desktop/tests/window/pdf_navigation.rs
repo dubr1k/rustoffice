@@ -167,3 +167,43 @@ fn selected_ocr_skips_the_other_scan_and_undo_removes_the_layer() {
             .all(|page| page.ocr.is_empty())
     );
 }
+
+#[test]
+fn calibrated_measurements_stay_in_their_pdf_tab() {
+    let root = folder("pdf-drawing-scale");
+    let one = copy(&root, "one.pdf");
+    let two = copy(&root, "two.pdf");
+    let mut desk = open(&root, vec![one, two]);
+    let first = desk.app.window().active().unwrap().name.clone();
+    let other = if first == "one.pdf" {
+        "two.pdf"
+    } else {
+        "one.pdf"
+    };
+    desk.click_on("Измерить на чертеже");
+    desk.click_on("Калибровка");
+    let page = desk
+        .stage
+        .pictures()
+        .into_iter()
+        .find(|(_, rect)| rect.size().min_elem() > 400.)
+        .unwrap()
+        .1;
+    let a = page.min + egui::vec2(100., 100.);
+    desk.tap(a.x, a.y);
+    desk.tap(a.x + 120., a.y);
+    click_named(&mut desk, Role::TextInput, "Известная длина, мм");
+    desk.send(text("100"));
+    desk.click_on("Задать масштаб");
+    desk.tap(a.x, a.y);
+    desk.tap(a.x + 60., a.y);
+    assert!(desk.sees("Длина 50 мм"), "{}", desk.stage.text());
+    desk.click_on(other);
+    assert!(desk.sees("Измерить на чертеже"));
+    assert!(!desk.document().is_dirty());
+    desk.click_on(&first);
+    assert!(desk.sees("Длина 50 мм"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    assert!(desk.sees("Измерить на чертеже"));
+    assert!(!desk.document().is_dirty());
+}
