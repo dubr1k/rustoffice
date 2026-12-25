@@ -45,10 +45,24 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         name: "redact",
         kinds: &[Pdf],
         about: Phrase::new(
-            "Безвозвратно удаляет из копии текст, рисунки и пометки внутри области и закрашивает её чёрным. Без page и rect удаляет содержимое под всеми отметками redaction.",
-            "Permanently removes text, pictures and annotations inside an area from the copy and paints it black. Without page and rect it applies all redaction marks.",
+            "Безвозвратно удаляет из копии содержимое указанной области или найденных строк и применяет все отметки redaction. Обычная заливка чёрная, у внешних отметок возможен другой цвет.",
+            "Permanently removes the area or matching lines from a copy and applies all redaction marks. Default fill is black unless an imported mark specifies another colour.",
         ),
         fields: &[
+            field(
+                "matching_lines",
+                FieldType::Text,
+                false,
+                "вместо page и rect удалить целые строки или слова OCR с указанным текстом по всему PDF, с учётом регистра",
+                "instead of page and rect remove whole lines or OCR words containing this case-sensitive text throughout the PDF",
+            ),
+            field(
+                "white_fill",
+                FieldType::Flag,
+                false,
+                "белая заливка после удаления под всеми отметками",
+                "fill all marked areas with white after removal",
+            ),
             field(
                 "page",
                 FieldType::Integer,
@@ -130,6 +144,48 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
             ),
         ],
         example: same(r#"{"op":"set_annotation","at":"a1","rect":[72,100,200,60]}"#),
+    },
+    OperationInfo {
+        name: "set_paragraph",
+        kinds: &[Pdf],
+        about: Phrase::new(
+            "Заменяет соседние строки PDF одним абзацем. Переносит слова в пределах исходных строк, сохраняет явные переносы и отклоняет весь шаг при переполнении. Неиспользованные строки очищаются.",
+            "Replaces adjacent PDF lines as one paragraph. Wraps words into the existing lines, respects explicit line breaks and rejects overflow. Unused lines are cleared.",
+        ),
+        fields: &[
+            field(
+                "at",
+                FieldType::Text,
+                true,
+                "адрес первой строки, например 1/2",
+                "first line address, e.g. 1/2",
+            ),
+            field(
+                "lines",
+                FieldType::IntegerRange(2, ro_pdf::Paragraph::MAX_LINES),
+                true,
+                "число соседних строк одного столбца, от 2 до 100",
+                "number of adjacent lines in the same column, 2 to 100",
+            ),
+            TEXT,
+            field(
+                "width",
+                FieldType::Number,
+                false,
+                "ширина в пунктах, по умолчанию ширина исходного блока",
+                "width in points, defaults to the width of the original block",
+            ),
+            field(
+                "font",
+                FieldType::Choice(&["original", "ubuntu_light"]),
+                false,
+                "исходный шрифт строки (по умолчанию) или встроенный Ubuntu Light",
+                "original line font (default) or bundled Ubuntu Light",
+            ),
+        ],
+        example: same(
+            r#"{"op":"set_paragraph","at":"1/2","lines":3,"text":"Price: 4\nTotal: 8","width":120,"font":"original"}"#,
+        ),
     },
     OperationInfo {
         name: "set_content",
@@ -264,6 +320,42 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     },
     OperationInfo {
+        name: "add_pdf_link",
+        kinds: &[Pdf],
+        about: Phrase::new(
+            "Добавляет область перехода в PDF. Укажите url или to_page. Удалить ссылку можно через delete по адресу 2/l1.",
+            "Adds a PDF link region. Provide url or to_page. Use delete with an address like 2/l1 to remove it.",
+        ),
+        fields: &[PAGE, RECT, LINK_URL, LINK_PAGE],
+        example: same(
+            r#"{"op":"add_pdf_link","page":1,"rect":[50,90,120,18],"url":"https://example.org/"}"#,
+        ),
+    },
+    OperationInfo {
+        name: "set_pdf_link",
+        kinds: &[Pdf],
+        about: Phrase::new(
+            "Меняет область ссылки PDF или её цель. Без url и to_page прежний переход сохраняется.",
+            "Changes a PDF link region or destination. Omit url and to_page to keep the current destination.",
+        ),
+        fields: &[
+            field(
+                "at",
+                FieldType::Text,
+                true,
+                "адрес ссылки из read, например 2/l1",
+                "link address from read, e.g. 2/l1",
+            ),
+            Field {
+                required: false,
+                ..RECT
+            },
+            LINK_URL,
+            LINK_PAGE,
+        ],
+        example: same(r#"{"op":"set_pdf_link","at":"1/l1","to_page":2}"#),
+    },
+    OperationInfo {
         name: "add_page_labels",
         kinds: &[Pdf],
         about: Phrase::new(
@@ -278,6 +370,27 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 false,
                 "сверху, по умолчанию снизу",
                 "at the top, defaults to bottom",
+            ),
+            field(
+                "align",
+                FieldType::Choice(&["left", "center", "right"]),
+                false,
+                "выравнивание колонтитула, по умолчанию по центру",
+                "header or footer alignment, centered by default",
+            ),
+            field(
+                "edge_margin",
+                FieldType::Number,
+                false,
+                "отступ от верхнего или нижнего края в пунктах, по умолчанию до 18",
+                "distance from the top or bottom edge in points, defaults to up to 18",
+            ),
+            field(
+                "side_margin",
+                FieldType::Number,
+                false,
+                "отступ в пунктах от выбранного бокового края, только для left и right, по умолчанию до 18",
+                "distance from the selected side in points, left or right alignment only, defaults to up to 18",
             ),
             field(
                 "numbering",
@@ -322,7 +435,9 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "text after the number",
             ),
         ],
-        example: same(r#"{"op":"add_page_labels","at":"1:3","prefix":"A-","start":17,"digits":5}"#),
+        example: same(
+            r#"{"op":"add_page_labels","at":"1:3","prefix":"A-","start":17,"digits":5,"align":"right","side_margin":24,"edge_margin":12}"#,
+        ),
     },
     OperationInfo {
         name: "rotate_page",
@@ -528,4 +643,19 @@ const TO: Field = field(
     false,
     "номер, который получит первая новая страница, по умолчанию в конец",
     "the number the first new page gets, appended by default",
+);
+
+const LINK_URL: Field = field(
+    "url",
+    FieldType::Text,
+    false,
+    "адрес http:// или https:// без пароля",
+    "http:// or https:// address without credentials",
+);
+const LINK_PAGE: Field = field(
+    "to_page",
+    FieldType::Integer,
+    false,
+    "целевая страница с единицы",
+    "destination page starting from 1",
 );

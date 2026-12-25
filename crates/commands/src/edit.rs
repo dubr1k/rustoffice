@@ -974,6 +974,10 @@ pub enum Edit {
         page: Option<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rect: Option<[f32; 4]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        matching_lines: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        white_fill: Option<bool>,
     },
     /// Рисует на странице PDF линии через точки.
     Draw {
@@ -1002,6 +1006,16 @@ pub enum Edit {
         image: Option<String>,
         #[serde(skip)]
         picture: Option<ro_pdf::Picture>,
+    },
+    /// Меняет единым абзацем несколько соседних строк PDF, начиная с at.
+    SetParagraph {
+        at: String,
+        lines: usize,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<f32>,
+        #[serde(default)]
+        font: ro_pdf::ParagraphFont,
     },
     /// Меняет место и вид строки или изображения самой страницы PDF.
     SetContent {
@@ -1040,11 +1054,36 @@ pub enum Edit {
         at: String,
         value: FieldValue,
     },
+    /// Область перехода на сайт или страницу этого же PDF.
+    AddPdfLink {
+        page: usize,
+        rect: [f32; 4],
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_page: Option<usize>,
+    },
+    /// Меняет область или цель ссылки PDF по адресу из read.
+    SetPdfLink {
+        at: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rect: Option<[f32; 4]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_page: Option<usize>,
+    },
     /// Добавляет видимые колонтитулы в PDF. Метки дерева страниц не меняются.
     AddPageLabels {
         at: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         top: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        align: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge_margin: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        side_margin: Option<f32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         start: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1314,6 +1353,7 @@ impl Edit {
     pub fn name(&self) -> &'static str {
         match self {
             Self::ReplaceText { .. } => "replace_text",
+            Self::SetParagraph { .. } => "set_paragraph",
             Self::SetText { .. } => "set_text",
             Self::InsertAfter { .. } => "insert_after",
             Self::Delete { .. } => "delete",
@@ -1432,6 +1472,8 @@ impl Edit {
             Self::EditBand { .. } => "edit_band",
             Self::AddPageNumber { .. } => "add_page_number",
             Self::FillField { .. } => "fill_field",
+            Self::AddPdfLink { .. } => "add_pdf_link",
+            Self::SetPdfLink { .. } => "set_pdf_link",
             Self::AddPageLabels { .. } => "add_page_labels",
             Self::RotatePage { .. } => "rotate_page",
             Self::MovePage { .. } => "move_page",

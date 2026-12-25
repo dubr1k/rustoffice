@@ -81,6 +81,44 @@ pub(super) fn set_text(
     Ok(vec![report(&before, scratch.model(), at, (page, part))])
 }
 
+/// Протокол с отдельным адресом для каждой изменённой строки, включая удалённые.
+pub(super) fn paragraph(
+    scratch: &mut Scratch<Document>,
+    at: &str,
+    lines: usize,
+    text: &str,
+    width: Option<f32>,
+    font: ro_pdf::ParagraphFont,
+) -> Result<Vec<Change>, CommandError> {
+    let Some(Ok((page, Part::Line(first)))) = part(scratch.model(), at) else {
+        return Err(CommandError::unknown_address(at));
+    };
+    let end = first
+        .checked_add(lines)
+        .ok_or_else(|| CommandError::unknown_address(at))?;
+    let input = ro_pdf::Paragraph {
+        lines: first..end,
+        text: text.to_owned(),
+        width,
+        font,
+    };
+    let edit = scratch
+        .model()
+        .change_paragraph(page, &input)
+        .map_err(|error| message(&error))?;
+    let before = scratch.model().clone();
+    scratch.commit(edit)?;
+    let changed = input.lines.filter(|line| {
+        before.pages[page].line_edits.get(line) != scratch.model().pages[page].line_edits.get(line)
+    });
+    Ok(changed
+        .map(|line| {
+            let address = format!("{}/{}", page + 1, line + 1);
+            report(&before, scratch.model(), &address, (page, Part::Line(line)))
+        })
+        .collect())
+}
+
 pub(super) fn remove(
     scratch: &mut Scratch<Document>,
     at: &str,

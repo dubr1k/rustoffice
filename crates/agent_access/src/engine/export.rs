@@ -152,6 +152,7 @@ fn order(request: &ExportRequest, target: &Path, scope: Scope) -> Result<Order, 
     };
     let pages = request.pages.as_deref().map(str::parse).transpose()?;
     Ok(Order {
+        process: request.process.as_deref().map(str::parse).transpose()?,
         pages,
         layout,
         dpi: request.dpi.unwrap_or(DEFAULT_DPI),

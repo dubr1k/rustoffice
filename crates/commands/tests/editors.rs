@@ -119,6 +119,25 @@ fn change(at: &str, before: &str, after: &str) -> (String, String, String) {
 }
 
 #[test]
+fn pdf_header_position_is_reported_in_preview_and_invalid_offsets_are_refused() {
+    let document = pdf();
+    let request = edits(
+        json!([{"op":"add_page_labels","at":"1","top":true,"align":"left","edge_margin":0,"side_margin":23.25}]),
+    );
+    let prepared = plan(&document, &request, LABEL, RU).unwrap();
+    let rect = prepared.changes[0].rect.unwrap();
+    assert_eq!([rect[0], rect[1]], [23.25, 0.0]);
+    for request in [
+        json!({"op":"add_page_labels","at":"1","align":"middle"}),
+        json!({"op":"add_page_labels","at":"1","side_margin":2}),
+        json!({"op":"add_page_labels","at":"1","edge_margin":500}),
+    ] {
+        assert!(plan(&document, &edits(json!([request])), LABEL, RU).is_err());
+    }
+    assert!(!document.is_dirty());
+}
+
+#[test]
 fn every_operation_is_described_and_parsed() {
     let variants = operations().iter().flat_map(|info| {
         let kinds = info.kinds.iter();
@@ -2223,4 +2242,33 @@ fn gfm_create_then_edit() {
             .unwrap()
             .contains("да")
     );
+}
+
+#[test]
+fn pdf_link_commands_validate_targets_and_round_trip() {
+    let mut doc = pdf();
+    for invalid in [
+        json!({"op":"add_pdf_link", "page":1, "rect":[10,20,50,12]}),
+        json!({"op":"add_pdf_link", "page":1, "rect":[10,20,50,12], "url":"https://example.org/", "to_page":1}),
+        json!({"op":"add_pdf_link", "page":1, "rect":[10,20,50,12], "to_page":0}),
+        json!({"op":"add_pdf_link", "page":1, "rect":[10,20,50,12], "url":"file:///tmp/x"}),
+        json!({"op":"set_pdf_link", "at":"1/l100", "to_page":1}),
+    ] {
+        assert!(plan(&doc, &edits(json!([invalid])), LABEL, RU).is_err());
+    }
+    run(
+        &mut doc,
+        json!([
+            {"op":"add_pdf_link", "page":1, "rect":[10,20,50,12], "url":"https://example.org/"},
+            {"op":"set_pdf_link", "at":"1/l1", "rect":[15,30,70,20]},
+        ]),
+        RU,
+    )
+    .unwrap();
+    let found = items(&doc, Some("1/l1"), RU).unwrap();
+    let value = serde_json::to_value(&found[0]).unwrap();
+    assert_eq!(value["url"], "https://example.org/");
+    assert_eq!(value["rect"], json!([15.0, 30.0, 70.0, 20.0]));
+    run(&mut doc, json!([{"op":"delete","at":"1/l1"}]), RU).unwrap();
+    assert!(items(&doc, Some("1/l1"), RU).is_err());
 }

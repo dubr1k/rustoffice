@@ -149,10 +149,7 @@ static TOOLS: [Tool; 16] = [
     Tool {
         name: "export",
         title: Phrase::new("Экспорт", "Export"),
-        about: Phrase::new(
-            "PDF, PNG. Из PDF ещё TXT, JPEG. Из Markdown HTML, DOCX.",
-            "PDF, PNG. PDF also to TXT, JPEG. Markdown to HTML, DOCX.",
-        ),
+        about: Phrase::new("Экспорт в новый файл.", "Export to a new file."),
         writes: true,
         request: ExportRequest::schema,
         result: ExportResult::schema,

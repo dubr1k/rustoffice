@@ -70,7 +70,9 @@ pub fn build(tool: &Tool, arguments: &Arguments, language: Language) -> Result<V
     }
     if tool.name == "export" {
         set("output", values.next().cloned().map(Value::from));
-        for name in ["format", "pages", "layout", "changes", "revision"] {
+        for name in [
+            "format", "pages", "process", "layout", "changes", "revision",
+        ] {
             set(name, one(name)?.map(Value::from));
         }
         set("dpi", number(one("dpi")?, "dpi")?);

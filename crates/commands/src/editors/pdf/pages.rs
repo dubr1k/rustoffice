@@ -47,6 +47,7 @@ pub(super) fn labels(
     scratch: &mut Scratch<Document>,
     at: &str,
     top: bool,
+    (align, edge_margin, side_margin): (Option<&str>, Option<f32>, Option<f32>),
     (start, digits): (Option<u32>, Option<u8>),
     (prefix, suffix): (&str, &str),
     numbering: Option<&str>,
@@ -75,8 +76,22 @@ pub(super) fn labels(
             "digits needs decimal numbering and start requires a number",
         )));
     }
+    let align = match align.unwrap_or("center") {
+        "left" => std::fmt::Alignment::Left,
+        "center" => std::fmt::Alignment::Center,
+        "right" => std::fmt::Alignment::Right,
+        _ => {
+            return Err(CommandError::invalid(&Phrase::new(
+                "для колонтитула укажите align left, center или right",
+                "set header or footer alignment to left, center or right",
+            )));
+        }
+    };
     let label = PageLabel {
         top,
+        align,
+        edge_margin,
+        side_margin,
         start: start.unwrap_or(1),
         digits: digits.unwrap_or(1),
         prefix: prefix.to_owned(),
@@ -215,20 +230,14 @@ pub(super) fn import(
     let count = source.pages.len();
     let wanted: Vec<usize> = match wanted {
         None => (0..count).collect(),
-        Some(wanted) => {
-            let mut output = Vec::with_capacity(wanted.len());
-            for page in wanted {
-                let index = page.checked_sub(1).filter(|index| *index < count);
-                let index = index.filter(|index| !output.contains(index));
-                output.push(index.ok_or_else(|| {
-                    CommandError::invalid(&Phrase::new(
-                        "номера страниц источника должны существовать и не повторяться",
-                        "source page numbers must exist and must not repeat",
-                    ))
-                })?);
-            }
-            output
-        }
+        // Проверка диапазона, повторений и интерактивных форм едина с окном.
+        Some(wanted) => wanted
+            .iter()
+            .map(|page| {
+                page.checked_sub(1)
+                    .ok_or_else(|| message(&ro_pdf::EditError::InvalidImport))
+            })
+            .collect::<Result<Vec<_>, _>>()?,
     };
     let at = place(scratch.model(), to)?;
     let count = wanted.len();

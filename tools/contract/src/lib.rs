@@ -55,6 +55,10 @@ pub fn prepare(name: &str) -> Folders {
     let engine = engine(&folders.read, &folders.read, &folders.state);
     let path = |file: &str| folders.read.join(file).display().to_string();
     let documents = [
+        json!({"path":path("F01.pdf"),"output":path("Отзыв.pdf"),"key":"пометки",
+            "revision":Fingerprint::of(include_bytes!("../../../fixtures/synthetic/F01.pdf")).to_string(),
+            "edits":[{"op":"annotate","page":1,"shape":"highlight","rect":[70,72,160,20],
+            "author":"Анна","text":"Уточнить дату"}]}),
         json!({"new":"slides","output":path("Итоги.pptx"),"edits":[
             {"op":"add_section","at":"#2","name":"Планы"}]}),
         json!({"new": "sheets", "output": path("Расчёт.xlsx"), "edits": [{"op": "set_cells",
@@ -128,11 +132,18 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
                     | "преобразование"
                     | "замена рисунка"
                     | "номера PDF"
+                    | "ссылки PDF"
             )
         ) {
             assert!(wanted.get("error").is_none(), "{wanted}");
         }
         let found = call(&other);
+        if other.tool == "read" && other.arguments["at"] == "1/l1" {
+            let item = &found["items"][0];
+            assert_eq!(item["to_page"], 2, "{found}");
+            assert_eq!(item["rect"], json!([10.0, 40.0, 130.0, 24.0]));
+            assert!(item.get("url").is_none());
+        }
         if other.tool == "snapshot" {
             assert_eq!(found["image"], "3/i1", "{found}");
             assert_eq!(found["page"], 3);
@@ -143,23 +154,50 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
             // В F01 на странице 3 фотография размером 48 × 32 пикселя.
             assert_eq!(&png[16..24], &[0, 0, 0, 48, 0, 0, 0, 32]);
         }
-        if other.tool == "export" && other.arguments["format"] == "flat_pdf" {
+        if other.arguments["key"] == "отступы PDF" {
+            assert!(folders.write.join("Отступы.pdf").is_file(), "{found}");
+        }
+        if other.tool == "export" && !other.arguments["process"].is_null() {
+            assert_eq!(found["format"], "pdf", "{found}");
+            let bytes = fs::read(folders.write.join("Рамка.pdf")).unwrap();
+            assert!(bytes.windows(8).any(|p| p == b"/CropBox"));
+        } else if other.tool == "export" && other.arguments["format"] == "flat_pdf" {
             assert_eq!(found["format"], "flat_pdf", "{found}");
             assert!(
                 fs::read(folders.write.join("Сведённый.pdf"))
                     .unwrap()
                     .starts_with(b"%PDF-")
             );
+        } else if other.tool == "export" && other.arguments["format"] == "annotations" {
+            assert_eq!(found["format"], "annotations", "{found}");
+            let report = fs::read_to_string(folders.write.join("Пометки.txt")).unwrap();
+            assert!(report.contains("Анна") && report.contains("Уточнить дату"));
+            assert!(!report.contains("Delivery report"));
         } else if other.tool == "export" && other.arguments["format"] == "jpeg" {
             assert_eq!(found["format"], "jpeg", "{found}");
             assert_eq!(found["files"][0]["page"], 3);
             let image = fs::read(folders.write.join("Фото.jpg")).expect("страница PDF");
             assert!(image.starts_with(b"\xff\xd8\xff"));
+        } else if other.tool == "export"
+            && let Some(format @ ("docx" | "xlsx" | "pptx")) = other.arguments["format"].as_str()
+        {
+            assert_eq!(found["format"], format, "{found}");
+            assert!(
+                found["warnings"]
+                    .as_array()
+                    .is_some_and(|notes| !notes.is_empty())
+            );
+            let target = folders.write.join(format!("Страница.{format}"));
+            assert!(fs::read(target).unwrap().starts_with(b"PK"));
         } else if other.tool == "export" {
             assert_eq!(found["format"], "txt", "{found}");
             let text = fs::read_to_string(folders.write.join("Отчёт.txt")).expect("текст PDF");
             assert!(text.contains("Delivery report"));
             assert!(!text.contains("Attachment"));
+        }
+        if other.tool == "apply" && other.arguments["edits"][0]["op"] == "set_paragraph" {
+            let path = folders.write.join("Абзац.pdf");
+            assert!(path.is_file(), "{found}");
         }
         let (tool, command) = (other.tool, &other.command);
         assert_eq!(plain(&wanted), plain(&found), "{tool} {command:?}");
@@ -336,7 +374,47 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
          "edits": [{"op": "set_text", "at": "1", "text": "- [x] Отчёт"}]},
         {"id": "ошибка", "path": book, "revision": "00", "output": copy("Нет.xlsx"), "edits": []},
     ]});
+    let office = |format: &str| {
+        let path = source("F01.pdf");
+        let target = copy(&format!("Страница.{format}"));
+        step(
+            "export",
+            json!({"path": path,"output": target,"format":format,"pages":"1","dpi":48}),
+            &[
+                "export", &path, &target, "--format", format, "--pages", "1", "--dpi", "48",
+            ],
+        )
+    };
     vec![
+        office("docx"),
+        office("xlsx"),
+        office("pptx"),
+        step(
+            "export",
+            json!({"path":source("F01.pdf"),"output":copy("Рамка.pdf"),"process":"crop:6,8,6,8","pages":"1"}),
+            &[
+                "export",
+                &source("F01.pdf"),
+                &copy("Рамка.pdf"),
+                "--process",
+                "crop:6,8,6,8",
+                "--pages",
+                "1",
+            ],
+        ),
+        step(
+            "export",
+            json!({"path":source("Отзыв.pdf"),"output":copy("Пометки.txt"),"format":"annotations","pages":"1"}),
+            &[
+                "export",
+                &source("Отзыв.pdf"),
+                &copy("Пометки.txt"),
+                "--format",
+                "annotations",
+                "--pages",
+                "1",
+            ],
+        ),
         step(
             "export",
             json!({"path": source("F01.pdf"), "output": copy("Сведённый.pdf"), "format": "flat_pdf", "pages":"1"}),
@@ -430,6 +508,24 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
                 "edits":[{"op":"add_page_labels","at":"1:3","prefix":"Дело-","start":17,"digits":5}]
             }),
         ),
+        edit(
+            "apply",
+            json!({
+                "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+                "output":copy("Ссылки.pdf"), "key":"ссылки PDF",
+                "edits":[
+                    {"op":"add_pdf_link","page":1,"rect":[10,20,120,24],"url":"https://example.org/a"},
+                    {"op":"set_pdf_link","at":"1/l1","to_page":2,"rect":[10,40,130,24]},
+                    {"op":"add_pdf_link","page":2,"rect":[10,50,120,24],"to_page":1},
+                    {"op":"delete","at":"2/l1"}
+                ]
+            }),
+        ),
+        step(
+            "read",
+            json!({"path":copy("Ссылки.pdf"), "at":"1/l1"}),
+            &["read", &copy("Ссылки.pdf"), "--at", "1/l1"],
+        ),
         edit("preview", stale),
         edit("preview", outside),
         edit("preview", chart.clone()),
@@ -444,12 +540,36 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         edit("preview", transform.clone()),
         edit("apply", transform.clone()),
         edit("apply", transform),
+        edit(
+            "apply",
+            json!({
+                "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+                "output":copy("Удалено.pdf"), "key":"очистка PDF",
+                "edits":[{"op":"redact","matching_lines":"Quantity","white_fill":true}]
+            }),
+        ),
+        edit(
+            "apply",
+            json!({
+                "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+                "output":copy("Абзац.pdf"), "key":"абзац PDF",
+                "edits":[{"op":"set_paragraph","at":"1/2","lines":3,"text":"Раз Два Три Четыре","width":51,"font":"ubuntu_light"}]
+            }),
+        ),
         edit("preview", calculation.clone()),
         edit("apply", calculation.clone()),
         // Повтор отвечает по журналу и не пишет второй раз.
         edit("apply", calculation),
         edit("apply", structure),
         edit("apply", filter),
+        edit(
+            "apply",
+            json!({
+                "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+                "output":copy("Отступы.pdf"), "key":"отступы PDF",
+                "edits":[{"op":"add_page_labels","at":"1:3","prefix":"Дело-","align":"right","side_margin":24.5,"edge_margin":12}]
+            }),
+        ),
         edit("preview", clear),
         edit("preview", columns),
         edit("preview", misspelt),

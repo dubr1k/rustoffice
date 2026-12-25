@@ -33,6 +33,8 @@ pub(super) fn redact(
     scratch: &mut Scratch<Document>,
     page: Option<usize>,
     area: Option<[f32; 4]>,
+    matching_lines: Option<&str>,
+    white_fill: Option<bool>,
 ) -> Result<Vec<Change>, CommandError> {
     let model = scratch.model();
     // Прежние отметки применяются вместе с первой же областью.
@@ -40,18 +42,39 @@ pub(super) fn redact(
         true => Vec::new(),
         false => marked(model),
     };
-    let edit = match (page, area) {
-        (None, None) => model.apply_redactions(),
-        (Some(page), Some(area)) => {
+    let white = white_fill.unwrap_or(model.whiteout);
+    if model.redacts && white != model.whiteout {
+        return Err(CommandError::invalid(&Phrase::new(
+            "выберите одну заливку на всю копию",
+            "choose one redaction fill for the entire copy",
+        )));
+    }
+    let edit = match (page, area, matching_lines) {
+        (None, None, Some(query)) => {
+            let edit = model
+                .redact_matching_lines(query, white)
+                .map_err(|error| message(&error))?;
+            for operation in &edit.operations {
+                if let ro_pdf::Operation::AddAnnotation {
+                    page, annotation, ..
+                } = operation
+                {
+                    changes.push(removed(model, *page, &annotation.rect));
+                }
+            }
+            Ok(edit)
+        }
+        (None, None, None) => model.apply_redactions_with_fill(white),
+        (Some(page), Some(area), None) => {
             let index = page_index(model, page)?;
-            let edit = model.redact(index, rect(area), Caption::default());
+            let edit = model.redact_with_fill(index, rect(area), Caption::default(), white);
             changes.push(removed(model, index, &rect(area)));
             edit
         }
         _ => {
             return Err(CommandError::invalid(&Phrase::new(
-                "нужны и page, и rect. Без обоих применяются отметки, которые уже стоят",
-                "both page and rect are needed. Without both the existing marks are applied",
+                "укажите либо page и rect вместе, либо matching_lines. Без них применяются отметки, которые уже стоят",
+                "specify both page and rect or only matching_lines. With neither, existing marks are applied",
             )));
         }
     };

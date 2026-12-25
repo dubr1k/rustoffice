@@ -30,6 +30,7 @@ pub enum FieldType {
     Text,
     Number,
     Integer,
+    IntegerRange(usize, usize),
     Flag,
     /// `x, y, ширина, высота` в пунктах.
     Rect,
@@ -76,6 +77,9 @@ impl FieldType {
             Self::Text => json!({"type": "string"}),
             Self::Number => json!({"type": "number"}),
             Self::Integer => json!({"type": "integer", "minimum": 1}),
+            Self::IntegerRange(min, max) => {
+                json!({"type": "integer","minimum": min, "maximum": max})
+            }
             Self::Flag => json!({"type": "boolean"}),
             Self::PictureFit => json!({"type":"string","enum":["keep","fit","fill"]}),
             Self::Transform => transform::schema(),
@@ -375,11 +379,20 @@ pub fn operation_schema(info: &OperationInfo, language: Language) -> Value {
             required.push(field.name);
         }
     }
-    json!({
+    let mut schema = json!({
         "type": "object",
         "description": info.about.get(language),
         "properties": properties,
         "required": required,
         "additionalProperties": false,
-    })
+    });
+    if matches!(info.name, "add_pdf_link" | "set_pdf_link") {
+        let mut choices = vec![json!({"required":["url"]}), json!({"required":["to_page"]})];
+        if info.name == "set_pdf_link" {
+            choices.push(json!({"required":["rect"]}));
+        }
+        schema["anyOf"] = Value::Array(choices);
+        schema["not"] = json!({"required":["url", "to_page"]});
+    }
+    schema
 }

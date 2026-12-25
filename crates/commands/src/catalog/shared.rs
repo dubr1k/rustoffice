@@ -98,8 +98,8 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         name: "delete",
         kinds: &[Writer, Sheets, Slides, Markdown, Latex, Pdf],
         about: Phrase::new(
-            "Удаляет абзацы, таблицу DOCX с адресом t1, примечание, строки Markdown и LaTeX, содержимое ячеек, слайд, фигуру, пометку или страницы PDF.",
-            "Deletes paragraphs, a DOCX table named t1, a comment, Markdown and LaTeX lines, cell contents, a slide, a shape, a PDF annotation or PDF pages.",
+            "Удаляет абзацы, таблицу DOCX с адресом t1, примечание, строки Markdown и LaTeX, содержимое ячеек, слайд, фигуру, пометку, ссылку (2/l1) или страницы PDF.",
+            "Deletes paragraphs, a DOCX table named t1, a comment, Markdown and LaTeX lines, cell contents, a slide, a shape, a PDF annotation, a PDF link (2/l1) or PDF pages.",
         ),
         fields: &[AT],
         example: same(r#"{"op":"delete","at":"p4"}"#),

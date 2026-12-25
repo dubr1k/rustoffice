@@ -18,6 +18,7 @@ mod content;
 mod doubts;
 pub use doubts::find as ocr_doubts;
 mod forms;
+mod links;
 mod marks;
 mod pages;
 mod recognition;
@@ -309,6 +310,13 @@ impl Surface for Document {
     }
 
     fn place(&self, at: &str) -> Option<ro_pdf::Selection> {
+        if let Some((page, index)) = links::find(self, at) {
+            return Some(ro_pdf::Selection {
+                page,
+                region: Some(self.pages[page].links[index].rect),
+                ..Default::default()
+            });
+        }
         if let Some(found) = word(self, at) {
             let layer = &self.pages[found.page].ocr[found.layer];
             return Some(ro_pdf::Selection {
@@ -340,11 +348,23 @@ impl Surface for Document {
     }
 
     fn covers(&self, scope: &str, edit: &Edit) -> bool {
+        if let Edit::AddPdfLink { page, .. } = edit {
+            return scope == page.to_string();
+        }
+        if let Edit::SetPdfLink { at, .. } | Edit::Delete { at } = edit
+            && let Some((page, _)) = links::find(self, at)
+        {
+            return scope == at || scope == (page + 1).to_string();
+        }
         if let Edit::FillField { at, .. } = edit {
             let field = forms::find(self, at).map(|field| field.id);
             return field.is_some_and(|id| {
                 scope == at || scope == id.to_string() || forms::is_on_page(self, id, scope)
             });
+        }
+        // Разрешение на одну строку не распространяется на соседние.
+        if let Edit::SetParagraph { at, .. } = edit {
+            return matches!(content::part(self, at), Some(Ok((page, ro_pdf::Part::Line(_)))) if scope == (page + 1).to_string());
         }
         let (Edit::SetText { at, .. }
         | Edit::Delete { at }
@@ -446,7 +466,18 @@ impl Surface for Document {
                 let look = (color.as_deref(), *size);
                 marks::annotate(scratch, *page, (*shape, *sides), caption, look)
             }
-            Edit::Redact { page, rect: sides } => redaction::redact(scratch, *page, *sides),
+            Edit::Redact {
+                page,
+                rect: sides,
+                matching_lines,
+                white_fill,
+            } => redaction::redact(
+                scratch,
+                *page,
+                *sides,
+                matching_lines.as_deref(),
+                *white_fill,
+            ),
             Edit::Draw {
                 page,
                 strokes,
@@ -538,6 +569,13 @@ impl Surface for Document {
             Edit::Delete { at } if let Some(id) = bookmarks::id(scratch.model(), at) => {
                 bookmarks::remove(scratch, id?)
             }
+            Edit::SetParagraph {
+                at,
+                lines,
+                text,
+                width,
+                font,
+            } => content::paragraph(scratch, at, *lines, text, *width, *font),
             Edit::SetContent {
                 at,
                 color,
@@ -566,9 +604,25 @@ impl Surface for Document {
             }
             Edit::SetText { at, text } => marks::set_text(scratch, at, text),
             Edit::FillField { at, value } => forms::fill(scratch, at, value),
+            Edit::AddPdfLink {
+                page,
+                rect: area,
+                url,
+                to_page,
+            } => links::add(scratch, *page, rect(*area), url.as_deref(), *to_page),
+            Edit::SetPdfLink {
+                at,
+                rect: area,
+                url,
+                to_page,
+            } => links::change(scratch, at, area.map(rect), url.as_deref(), *to_page),
+            Edit::Delete { at } if at.contains("/l") => links::remove(scratch, at),
             Edit::AddPageLabels {
                 at,
                 top,
+                align,
+                edge_margin,
+                side_margin,
                 start,
                 digits,
                 prefix,
@@ -578,6 +632,7 @@ impl Surface for Document {
                 scratch,
                 at,
                 *top,
+                (align.as_deref(), *edge_margin, *side_margin),
                 (*start, *digits),
                 (prefix, suffix),
                 numbering.as_deref(),

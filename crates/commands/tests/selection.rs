@@ -179,3 +179,28 @@ fn rewritten_paragraph_keeps_formatting_around_the_change() {
     assert_eq!(bold[0], ("Итог".len(), Some(true)));
     assert_ne!(bold[1].1, Some(true));
 }
+
+#[test]
+fn pdf_paragraph_needs_page_scope_and_reports_all_three_source_addresses() {
+    let source = include_bytes!("../../../fixtures/synthetic/F01.pdf");
+    let mut doc = OpenDocument::open(source.as_slice(), &OpenOptions::default()).unwrap();
+    let change = json!([{"op":"set_paragraph","at":"1/2","lines":3,"text":"Price: 4\nTotal: 8"}]);
+    assert_eq!(within(&doc, &["1/2"], change.clone()), [false]);
+    assert_eq!(within(&doc, &["1"], change.clone()), [true]);
+    let changes: Vec<Edit> = serde_json::from_value(change).unwrap();
+    let prepared = plan(&doc, &changes, LABEL, RU).unwrap();
+    let details: Vec<_> = prepared
+        .changes
+        .iter()
+        .map(|change| (change.at.as_str(), change.after.as_str()))
+        .collect();
+    assert_eq!(
+        details,
+        [("1/2", "Price: 4"), ("1/3", "Total: 8"), ("1/4", "")]
+    );
+    assert!(!doc.is_dirty());
+    prepared.apply(&mut doc).unwrap();
+    assert!(doc.is_dirty());
+    assert!(doc.undo());
+    assert!(!doc.is_dirty());
+}

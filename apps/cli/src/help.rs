@@ -119,8 +119,16 @@ pub const FLAGS: &[Flag] = &[
         "format",
         Phrase::new("формат", "format"),
         Phrase::new(
-            "pdf, png, txt, jpeg/jpg и flat_pdf (из PDF), html или docx",
-            "pdf, png, txt, jpeg/jpg and flat_pdf (from PDF), html or docx",
+            "pdf, png, html, docx. Из PDF также txt, jpeg/jpg, flat_pdf, xlsx, pptx, annotations (отчёт о пометках в .txt)",
+            "pdf, png, html, docx. From PDF also txt, jpeg/jpg, flat_pdf, xlsx, pptx, annotations (annotation report in .txt)",
+        ),
+    ),
+    Flag::with(
+        "process",
+        Phrase::new("действие", "action"),
+        Phrase::new(
+            "полная копия PDF, мм слева, сверху, справа, снизу: crop:5,5,5,5 size:210,297 split:50 color mono deskew clean:5,5,5,5 compress:75",
+            "full PDF copy, mm left, top, right, bottom: crop:5,5,5,5 size:210,297 split:50 color mono deskew clean:5,5,5,5 compress:75",
         ),
     ),
     Flag::with(
@@ -164,7 +172,10 @@ pub const FLAGS: &[Flag] = &[
     Flag::with(
         "dpi",
         Phrase::new("число", "number"),
-        Phrase::new("точек на дюйм в PNG/JPEG", "dots per inch in PNG/JPEG"),
+        Phrase::new(
+            "точек на дюйм для PNG/JPEG и страниц PDF в DOCX/PPTX",
+            "dots per inch in PNG/JPEG and PDF pages in DOCX/PPTX",
+        ),
     ),
     Flag::with(
         "changes",
@@ -265,7 +276,9 @@ fn usage(name: &str) -> (Phrase, &'static [&'static str]) {
         "verify" => (Phrase::new("<файл>", "<file>"), &["expect", "source"]),
         "export" => (
             Phrase::new("<файл> <новый файл>", "<file> <new file>"),
-            &["format", "pages", "layout", "dpi", "changes", "revision"],
+            &[
+                "format", "pages", "process", "layout", "dpi", "changes", "revision",
+            ],
         ),
         "compare" => (
             Phrase::new(

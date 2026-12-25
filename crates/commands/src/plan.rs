@@ -126,6 +126,8 @@ pub fn plan(
 // таблицы. Вложенная замена рисунка тоже требует прежней ревизии.
 fn needs_snapshot(edits: &[Edit]) -> bool {
     edits.iter().any(|edit| match edit {
+        // Абзац занимает соседние строки. Новая ревизия могла изменить их места.
+        Edit::SetParagraph { .. } => true,
         Edit::TransformRange { .. } | Edit::ReplacePicture { .. } => true,
         Edit::EditBand { edits, .. } => needs_snapshot(edits),
         _ => crate::editors::is_table_edit(edit),
