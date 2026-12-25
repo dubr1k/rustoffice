@@ -2,6 +2,7 @@
 //! страницы и не зависят от масштаба окна или плотности экрана.
 
 mod geometry;
+mod scale;
 
 use egui::{Color32, Painter, Stroke};
 use ro_pdf::{Page, PageSource, Point, Rect};
@@ -44,6 +45,7 @@ pub struct Measurement {
     points: Vec<Point>,
     /// Физическая длина одного пункта чертежа после калибровки.
     calibrated: Option<f64>,
+    suggestion: Option<scale::Suggestion>,
     pub unit: MeasureUnit,
     pub reference: String,
 }
