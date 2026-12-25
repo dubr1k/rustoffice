@@ -27,7 +27,13 @@ Use absolute paths. Report `access_denied` and never bypass it. Set `language` t
 
 Restart on `conflict`. For uncertain writes retry with the same `key` and check `repeated: true`. Query `capabilities` by `kind`.
 
-Use `export` for a new PDF or PNG, `snapshot` for a `page` image, `folder` for batches, `tabs` and `propose` for open documents.
+Use `export` for a new PDF, PNG, JPEG or UTF-8 TXT, `snapshot` for a `page` image, `folder` for batches, `tabs` and `propose` for open documents.
+Use `snapshot` with `image` from `read` for one complete bitmap, including cropped edges. For example, `rustoffice snapshot /input/report.pdf --image 3/i1 --json` returns the page image and `office_snapshot` with `{"path":"/input/report.pdf","image":"a1"}` reads a stamp. Omit `page`, `dpi` and `changes`. The PNG limit is 4 MiB. CLI returns Base64 in `data`, MCP returns an image block. Only request the full object when the user has authorized it.
+
+For a print copy, set `format` to `flat_pdf` with a fresh `.pdf` output only when the user requests merging annotations into the page. Links and form widgets stay interactive. Ordinary PDF export keeps editable annotations. For JPEG, choose `.jpg` or `.jpeg` and an optional `dpi`.
+Use `{"op":"add_page_labels","at":"1:3","prefix":"R-","start":17,"digits":5}` for visible, fixed page numbers. Check the range and preview first. Use `top` for headers and `numbering:"none"` for text alone.
+
+For TXT, select pages with `pages` (e.g. `"1,4"`). Only the page text and confirmed OCR are included. Apply pending redactions to a separate copy before exporting its text.
 
 ## Addresses and operations
 

@@ -25,10 +25,10 @@
 | `rustoffice apply` | `office_apply` | Проверенная копия, новая ревизия, список применённых изменений и предупреждения |
 | `rustoffice batch` | `office_batch` | Результаты по каждому элементу пакета, включая пропущенные, ошибочные и отменённые задания |
 | `rustoffice verify` | `office_verify` | Независимое повторное открытие результата и проверка ожидаемых значений, объектов и сохранности документа |
-| `rustoffice export` | `office_export` | [Документ в PDF](decisions/0051-export.md) или его страницы в PNG, Markdown ещё в HTML и DOCX, документ Writer в HTML, RTF, ODT и DOC, книга в ODS, XLSB, XLS, CSV и TSV, презентация в ODP и PPT, документ iWork в копию своего файла: пути, размеры и предупреждения. Реализовано, не проверено |
+| `rustoffice export` | `office_export` | [Документ в PDF](decisions/0051-export.md) или его страницы в PNG, PDF ещё в TXT, JPEG или копию со сведёнными пометками, Markdown в HTML и DOCX, документ Writer в HTML, RTF, ODT и DOC, книга в ODS, XLSB, XLS, CSV и TSV, презентация в ODP и PPT, документ iWork в копию своего файла: пути, размеры и предупреждения. Реализовано, не проверено |
 | `rustoffice merge` | `office_merge` | [Рассылка](decisions/0070-mail-merge.md): по документу DOCX или PDF на каждую строку XLSX. Реализовано, не проверено |
 | `rustoffice compare` | `office_compare` | [Сравнение и объединение](decisions/0071-document-comparison.md) двух DOCX: новый файл с исправлениями. Реализовано, не проверено |
-| `rustoffice snapshot` | `office_snapshot` | [Снимок](decisions/0096-agent-folder-snapshot.md) страницы, слайда или листа в PNG без записи файлов. Реализовано, не проверено |
+| `rustoffice snapshot` | `office_snapshot` | [Снимок](decisions/0096-agent-folder-snapshot.md) страницы, слайда, листа или одного изображения PDF в PNG без записи файлов |
 | `rustoffice folder` | `office_folder` | [Одна работа для всех документов папки](decisions/0096-agent-folder-snapshot.md): перечень, одинаковые правки или экспорт, статус каждого файла. Реализовано, не проверено |
 | `rustoffice tabs` | `office_tabs` | [Вкладки окна](decisions/0097-agent-open-tab.md), которые пользователь открыл агенту. Проверили CLI и закрытый доступ через MCP |
 | `rustoffice propose` | `office_propose` | [Правки открытой вкладки](decisions/0097-agent-open-tab.md): показывает их пользователю и возвращает его решение. [Проверили с Codex на Mac](decisions/0121-harnesses.md) |
@@ -68,6 +68,10 @@ rustoffice export "input/Планы.pptx" "output/Раздатка.pdf" --layout
 rustoffice merge "input/Письмо.docx" "input/Клиенты.xlsx" "output/Письмо {Имя}.docx" --json
 rustoffice compare "input/Договор.docx" "input/Договор 2.docx" "output/Отличия.docx" --author "Юрист" --json
 rustoffice snapshot "output/Отчёт.docx" --page 2 --json
+rustoffice snapshot "input/Отчёт.pdf" --image 3/i1 --json
+rustoffice export "input/Отчёт.pdf" "output/Отчёт.txt" --pages 1,4 --json
+rustoffice export "input/Отчёт.pdf" "output/Лист.jpg" --pages 3 --dpi 150 --json
+rustoffice export "input/Отчёт.pdf" "output/Для печати.pdf" --format flat_pdf --json
 rustoffice folder "input" --match "*.docx" --json
 rustoffice folder "input" "output/pdf" --match "*.docx, *.xlsx" --recursive --format pdf --json
 ```
@@ -79,6 +83,14 @@ rustoffice folder "input" "output/pdf" --match "*.docx, *.xlsx" --recursive --fo
 `compare` принимает `path`, `with`, `output` и необязательные `mode`, `author`, `revision`, `with_revision`. `mode` `compare` отмечает отличия второго DOCX от первого, `combine` собирает исправления и примечания двух рецензентов. Ответ содержит число вставок и удалений, а `warnings` называет то, что отметить не удалось. Повтор с тем же `output` отклоняется: файл уже есть.
 
 `export` принимает `path`, `output` и необязательные `format`, `pages`, `layout`, `dpi`, `changes`, `revision`. Формат определяет расширение `output`: `.pdf`, `.png`, для Markdown ещё `.html` и `.docx`. Для таблиц есть `.csv` и `.tsv`: по файлу на каждый видимый лист, `pages` выбирает листы по номерам. `"format":"pdfa"` записывает `.pdf` по стандарту [PDF/A-2b](decisions/0086-pdf-archive.md) для архива. Список для вида документа — в поле `exports` ответа `capabilities`. Нескольким страницам PNG к имени добавляется номер: `Планы-01.png`. `pages` перечисляет страницы, а у презентации — слайды: `1-3, 5, 8-`. `layout` раскладывает слайды по листам A4: `notes` — слайд с заметками, `handout2`, `handout3`, `handout4`, `handout6`, `handout9` — [раздаточные материалы](decisions/0051-export.md#раздаточные-материалы). Для исправлений DOCX `changes` принимает `final`, `original` или `markup`. Готовые файлы новые: существующий файл не заменяется, а на точно такой же приходит `repeated: true`. Экспорт выполняется без графического сеанса, шрифты берутся из системы.
+
+Для PDF `export` с расширением `.txt` выдаёт текст и подтверждённый слой OCR в UTF-8. Инструмент `office_export` принимает, например, `{"path":"/input/report.pdf","output":"/output/report.txt","pages":"1,4"}`. Страницы без текста вызывают предупреждение, полностью пустая выборка или страница с пометкой удаления данных — отказ.
+
+Экспорт в JPEG принимает расширения `.jpg` и `.jpeg`. Для нескольких листов в именах будут их номера. Чтобы включить внешний вид пометок в сами страницы, передайте `office_export` аргументы `{"path":"/input/report.pdf","output":"/output/print.pdf","format":"flat_pdf"}`. [Ограничения сведения](decisions/0122-pdf-images.md) применяются и в окне. Обычный экспорт в PDF оставляет пометки отдельными.
+
+Для видимого [колонтитула](../crates/editors/pdf/src/commands/labels.rs) передайте в `edits` операции `preview` и `apply` или `office_preview` и `office_apply` объект `{"op":"add_page_labels","at":"1:3","prefix":"Дело-","start":17,"digits":5}`. Получатся надписи «Дело-00017» по «Дело-00019». Параметр `top` помещает строку сверху, `suffix` добавляет текст в конце. Варианты `numbering` включают `decimal`, `roman_upper`, `roman_lower`, `letters_upper`, `letters_lower` и `none`. Измерения курсором живут только в окне и не создают объектов в файле.
+
+Для [отдельного изображения PDF](decisions/0122-pdf-images.md) передайте в `office_snapshot` запрос вида `{"path":"/input/report.pdf","image":"3/i1"}`. Адрес из `read` обозначает изображение страницы (`3/i1`) или штамп (`a1`). Параметр `image` несовместим с `page`, `dpi` и `changes`. Возвращается **весь** растр, включая часть за границей обрезки. В CLI поле `data` содержит PNG в Base64. MCP выдаёт его блоком `image`. Предел PNG равен 4 МиБ. Без `image` формат запроса и ответа для снимка страницы остаётся прежним.
 
 `snapshot` принимает `path` и необязательные `page`, `dpi` (до 200), `changes`, `revision`. Им проверяют вид готовой копии. `folder` принимает `path`, `match`, `recursive` и для записи `output` вместе с `edits` или `format`. Правки в `edits` одинаковы для всех файлов, поэтому удобны `replace_text` без `at` и `set_properties`. Пустой список `edits` переводит чужие форматы в Office. В CLI правки папки передаются через `--request`.
 
