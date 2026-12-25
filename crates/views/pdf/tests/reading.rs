@@ -1,9 +1,15 @@
 //! Просмотр, выделение и пометки в окне без экрана.
 
+#[path = "reading/blank.rs"]
+mod blank;
+#[path = "reading/eraser.rs"]
+mod eraser;
 #[path = "reading/images.rs"]
 mod images;
 #[path = "reading/measure.rs"]
 mod measure;
+#[path = "reading/shapes.rs"]
+mod shapes;
 
 use std::fmt::Write;
 use std::sync::Arc;

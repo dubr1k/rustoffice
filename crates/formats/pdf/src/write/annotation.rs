@@ -260,6 +260,9 @@ fn create(
         // Для надписи ключ C означал бы заливку, цвет букв хранит DA.
         entries.set("NM", text_string(&format!("{OWN_TEXT}{look}")));
     } else {
+        if annotation.kind == AnnotationKind::Ink {
+            entries.set("NM", text_string(&format!("{}{look}", look::OWN_INK)));
+        }
         entries.set("C", format!("[{color}]"));
     }
     entries.set("F", "4");

@@ -1,7 +1,7 @@
 //! Рисование пером: указатель оставляет линию, а не выделяет область.
 
 use egui::{Event, Pos2, Response, Ui};
-use ro_pdf::{Ink, PdfSession, Point};
+use ro_pdf::{AnnotationId, Ink, PdfSession, Point};
 
 /// Линии, между которыми прошло меньше этого, — одна пометка.
 const PAUSE: f64 = 1.5;
@@ -9,6 +9,8 @@ const PAUSE: f64 = 1.5;
 /// Перо и линия, которую сейчас ведут.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pen {
+    erasing: bool,
+    pub(crate) target: Option<(usize, AnnotationId)>,
     pub color: [u8; 3],
     /// Толщина в пунктах.
     pub width: f32,
@@ -20,6 +22,8 @@ pub struct Pen {
 impl Default for Pen {
     fn default() -> Self {
         Self {
+            erasing: false,
+            target: None,
             color: [31, 95, 196],
             width: 1.5,
             line: None,
@@ -39,6 +43,18 @@ pub struct Drawn {
 }
 
 impl Pen {
+    pub fn erasing(&self) -> bool {
+        self.erasing
+    }
+
+    /// Смена инструмента завершает группу штрихов.
+    pub fn set_eraser(&mut self, enabled: bool) {
+        self.erasing = enabled;
+        self.target = None;
+        self.last = None;
+        self.line = None;
+    }
+
     /// Ведёт линию за указателем. `locate` переводит место на экране в точку
     /// страницы, номер страницы у линии не меняется.
     pub(crate) fn follow(

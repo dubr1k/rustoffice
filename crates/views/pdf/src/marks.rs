@@ -103,20 +103,7 @@ pub(crate) fn ink(painter: &Painter, own: &Ink, color: Color32, sheet: Sheet) {
             }
             continue;
         };
-        let mut from = sheet.point(*first);
-        let mut path = vec![from];
-        for part in curve(stroke) {
-            let [one, two, to] = part.map(|point| sheet.point(point));
-            let part = [from, one, two, to];
-            let shape = CubicBezierShape::from_points_stroke(
-                part,
-                false,
-                Color32::TRANSPARENT,
-                Stroke::NONE,
-            );
-            path.extend(shape.flatten(Some(0.2)).into_iter().skip(1));
-            from = to;
-        }
+        let path = stroke_path(*first, stroke, sheet);
         painter.add(PathShape::line(path, line));
         for end in [first, last] {
             painter.circle_filled(sheet.point(*end), radius, color);
@@ -165,4 +152,19 @@ fn family(ctx: &Context) -> FontFamily {
     ctx.add_font(FontInsert::new(FAMILY, data, vec![place]));
     ctx.request_repaint();
     FontFamily::Proportional
+}
+
+/// Ластик и перо работают по одной и той же сглаженной кривой.
+pub(crate) fn stroke_path(first: Point, stroke: &[Point], sheet: Sheet) -> Vec<Pos2> {
+    let mut from = sheet.point(first);
+    let mut path = vec![from];
+    for part in curve(stroke) {
+        let [one, two, to] = part.map(|point| sheet.point(point));
+        let part = [from, one, two, to];
+        let shape =
+            CubicBezierShape::from_points_stroke(part, false, Color32::TRANSPARENT, Stroke::NONE);
+        path.extend(shape.flatten(Some(0.2)).into_iter().skip(1));
+        from = to;
+    }
+    path
 }

@@ -11,6 +11,8 @@ use crate::syntax::Entries;
 /// Имя надписи начинается с этих слов. По нему видно, что её рисунок можно
 /// построить заново.
 pub(crate) const OWN_TEXT: &str = "RustOffice text ";
+/// Штрихи пера, для которых известен способ сглаживания InkList.
+pub(crate) const OWN_INK: &str = "RustOffice ink ";
 
 /// Перевод точек страницы в координаты файла.
 pub(super) struct Paper {

@@ -5,11 +5,11 @@ mod report;
 use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, Rect, String};
 use hayro_interpret::hayro_syntax::page::Page;
 use hayro_interpret::kurbo;
-use ro_pdf::{Annotation, AnnotationId, AnnotationKind, Body, TextBox};
+use ro_pdf::{Annotation, AnnotationId, AnnotationKind, Body, Ink, Point, TextBox};
 
 use super::geometry::{bounds, to_page};
 use super::string::decode;
-use crate::write::OWN_TEXT;
+use crate::write::{OWN_INK, OWN_TEXT};
 
 /// Ссылки, поля форм и всплывающие окна пометками не считаются: ими управляют
 /// другие части файла.
@@ -21,6 +21,8 @@ pub(super) fn read(page: &Page<'_>, next: &mut u32) -> Vec<Annotation> {
     };
     let transform = to_page(page);
     let mut output = Vec::new();
+    // Повторные ссылки на большие массивы не должны раздувать модель страницы.
+    let mut ink_budget = 10 * Ink::MAX_POINTS;
     for (raw, dict) in list.raw_iter().zip(resolved(&list)) {
         let Some(dict) = dict else { continue };
         let subtype = dict.get::<Name<'_>>("Subtype");
@@ -66,10 +68,18 @@ pub(super) fn read(page: &Page<'_>, next: &mut u32) -> Vec<Annotation> {
                 body = Body::Text(lettering(transform, &dict, size));
             }
         }
+        let rect = bounds(transform, rect);
+        if kind == AnnotationKind::Ink
+            && text("NM").starts_with(OWN_INK)
+            && dict.get::<i32>("F") == Some(4)
+            && let Some(data) = drawing(transform, &dict, &rect, &mut ink_budget)
+        {
+            body = Body::Ink(data);
+        }
         output.push(Annotation {
             id: AnnotationId(*next),
             kind,
-            rect: bounds(transform, rect),
+            rect,
             contents: text("Contents"),
             author: text("T"),
             color,
@@ -142,4 +152,56 @@ pub(super) fn quarters(transform: kurbo::Affine, angle: i32) -> (u8, f32) {
     let quarters = way.y.atan2(way.x) / std::f64::consts::FRAC_PI_2;
     let turns = (quarters.round() as i64).rem_euclid(4) as u8;
     (turns, way.hypot() as f32)
+}
+
+/// Восстанавливаем только свои линии с целой геометрией. Чужой рисунок
+/// может совершенно иначе соединять точки или быть растянутым по рамке.
+fn drawing(
+    transform: kurbo::Affine,
+    dict: &Dict<'_>,
+    rect: &ro_pdf::Rect,
+    budget: &mut usize,
+) -> Option<Ink> {
+    let width = dict.get::<Dict<'_>>("BS")?.get::<f32>("W")? * quarters(transform, 0).1;
+    if !(0.24..=40.01).contains(&width) {
+        return None;
+    }
+    let list = dict.get::<Array<'_>>("InkList")?;
+    let mut strokes = Vec::new();
+    let mut left = Ink::MAX_POINTS;
+    for raw in list.iter::<Object<'_>>() {
+        let Object::Array(array) = raw else {
+            return None;
+        };
+        let mut values = array.iter::<Object<'_>>();
+        let mut stroke = Vec::new();
+        while let Some(x) = values.next() {
+            *budget = budget.checked_sub(1)?;
+            left = left.checked_sub(1)?;
+            let x = f64::from(x.into_f32()?);
+            let y = f64::from(values.next()?.into_f32()?);
+            let p = transform * kurbo::Point::new(x, y);
+            let point = Point {
+                x: p.x as f32,
+                y: p.y as f32,
+            };
+            if !point.x.is_finite() || !point.y.is_finite() || !rect.contains(point) {
+                return None;
+            }
+            stroke.push(point);
+        }
+        if stroke.is_empty() {
+            return None;
+        }
+        strokes.push(stroke);
+    }
+    let ink = Ink { strokes, width };
+    let area = ink.bounds()?;
+    let shifts = [
+        area.x - rect.x,
+        area.y - rect.y,
+        area.width - rect.width,
+        area.height - rect.height,
+    ];
+    shifts.iter().all(|d| d.abs() < 0.02).then_some(ink)
 }

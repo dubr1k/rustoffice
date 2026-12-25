@@ -1,3 +1,5 @@
+mod blank;
+pub use blank::BlankTool;
 mod thumbnail;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,6 +43,9 @@ pub struct Review {
 pub struct PdfView {
     /// Ночной режим для чтения в этой вкладке. В документ не записывается.
     pub night_mode: bool,
+    /// Инструмент заполнения плоского бланка.
+    pub blank_tool: Option<BlankTool>,
+    blank: blank::Blank,
     /// Где работают другие участники.
     others: Vec<(ro_pdf::Selection, ro_view_kit::Person)>,
     /// Результат распознавания, который сейчас проверяют.
@@ -102,12 +107,16 @@ pub struct PdfShown {
     pub asked: Option<LinkTarget>,
     /// Линия пера, которую нужно записать в документ.
     pub drawn: Option<Drawn>,
+    /// Рисунок под ластиком в момент щелчка.
+    pub erased: Option<(usize, ro_pdf::AnnotationId)>,
     /// Новая рамка выбранной пометки, строки или изображения.
     pub placed: Option<Placed>,
     /// Новый текст строки страницы.
     pub typed: Option<Typed>,
     /// Новые значения полей формы.
     pub filled: Vec<Filled>,
+    /// Введённая надпись для выбранной области бланка.
+    pub blank_text: Option<(usize, String)>,
 }
 
 /// Положение страниц на экране.
@@ -141,6 +150,7 @@ impl PdfView {
         let total = self.tops.last().copied().unwrap_or(0.0) * scale;
         let height = total + GAP * (pages.len() as f32 + 1.0);
         let area = ScrollArea::both().id_salt(id).auto_shrink(false);
+        let mut erased = None;
         let shown = area.show_viewport(ui, |ui, viewport| {
             let size = vec2(widest * scale + 2.0 * GAP, height).max(viewport.size());
             ui.set_min_size(size);
@@ -162,9 +172,20 @@ impl PdfView {
                 self.content.is_on = false;
             }
             let is_content = self.content.is_on && self.pen.is_none();
+            if is_content
+                || self.review.is_some()
+                || self.pen.is_some()
+                || self.measurement.tool().is_some()
+                || session.model().read_only.is_some()
+            {
+                self.blank_tool = None;
+            }
             if !is_content
                 && let Some(part) = session.selection().part
-                && (matches!(part, Part::Line(_)) || self.pen.is_some() || self.review.is_some())
+                && (matches!(part, Part::Line(_))
+                    || self.pen.is_some()
+                    || self.review.is_some()
+                    || self.blank_tool.is_some())
             {
                 // Картинку можно выбрать и при чтении. Перо и проверка OCR
                 // работают с самой страницей, без рамки изображения.
@@ -178,7 +199,7 @@ impl PdfView {
             if self.measurement.tool().is_some() {
                 self.measure(ui, session, &response, place);
             } else if self.pen.is_some() {
-                self.write(ui, session, &response, place);
+                erased = self.write(ui, session, &response, place);
             } else {
                 self.pointer(ui, kit, session, &response, place);
             }
@@ -221,7 +242,10 @@ impl PdfView {
                     let spot = Spot { page, area, scale };
                     match is_content {
                         true => self.content.show(ui, kit, session, spot),
-                        false => self.form.show(ui, kit, session, spot),
+                        false => {
+                            self.blank.show(ui, kit, spot);
+                            self.form.show(ui, kit, session, spot);
+                        }
                     }
                 }
             }
@@ -232,9 +256,11 @@ impl PdfView {
             response: shown.inner,
             asked: self.pressed.take(),
             drawn: self.drawn.take(),
+            erased,
             placed: self.placed.take(),
             typed: self.content.finish(session.model()),
             filled: self.form.finish(session),
+            blank_text: self.blank.finish(session),
         }
     }
 
@@ -242,7 +268,11 @@ impl PdfView {
     pub fn toggle_pen(&mut self) {
         match self.pen.take() {
             Some(pen) => self.spare = Some(pen),
-            None => self.pen = Some(self.spare.take().unwrap_or_default()),
+            None => {
+                let mut pen = self.spare.take().unwrap_or_default();
+                pen.set_eraser(false);
+                self.pen = Some(pen);
+            }
         }
     }
 
@@ -257,13 +287,26 @@ impl PdfView {
         }
     }
 
+    /// Фигуры используют цвет и толщину пера этой вкладки, даже если
+    /// сейчас указатель выделяет область.
+    pub fn shape_pen(&mut self) -> &mut Pen {
+        match &mut self.pen {
+            Some(pen) => pen,
+            None => self.spare.get_or_insert_default(),
+        }
+    }
+
     pub fn is_editing_content(&self) -> bool {
         self.content.is_on && self.pen.is_none()
     }
 
     /// При редактировании, вводе пером и проверке OCR нужны настоящие цвета.
     fn reads_at_night(&self) -> bool {
-        self.night_mode && self.pen.is_none() && self.review.is_none() && !self.content.is_on
+        self.night_mode
+            && self.blank_tool.is_none()
+            && self.pen.is_none()
+            && self.review.is_none()
+            && !self.content.is_on
     }
 
     /// Страница в середине окна, с единицы.
@@ -300,6 +343,7 @@ impl PdfView {
         let model = session.model();
         let is_new = self.document != Some(session.id());
         if is_new {
+            self.blank = blank::Blank::default();
             self.raster = Some(Raster::start(ui.ctx(), source));
         }
         let mut origins = BTreeSet::new();
@@ -601,6 +645,17 @@ impl PdfView {
                 Body::Picture(picture) => self.stamps.paint(&painter, rect, picture),
                 _ => marks::paint(&painter, annotation, own, dark),
             }
+            if self.pen.as_ref().and_then(|pen| pen.target) == Some((page, annotation.id))
+                && let Body::Ink(ink) = &annotation.body
+            {
+                marks::ink(&painter, ink, Color32::from_rgb(220, 48, 62), own);
+                painter.rect_stroke(
+                    rect.expand(2.0),
+                    2.0,
+                    Stroke::new(1.0, kit.colors.focus),
+                    StrokeKind::Outside,
+                );
+            }
             // Рамка вокруг рисунка мешала бы писать дальше.
             let is_chosen = selection.annotation == Some(annotation.id) && self.pen.is_none();
             if selection.page == page && is_chosen {
@@ -753,18 +808,47 @@ impl PdfView {
         }
     }
 
-    /// Ведёт линию пера.
-    fn write(&mut self, ui: &Ui, session: &PdfSession, response: &Response, place: Place) {
-        let Some(mut pen) = self.pen.take() else {
-            return;
-        };
+    /// Ведёт линию пера или показывает весь удаляемый рисунок.
+    fn write(
+        &mut self,
+        ui: &Ui,
+        session: &PdfSession,
+        response: &Response,
+        place: Place,
+    ) -> Option<(usize, ro_pdf::AnnotationId)> {
+        let mut pen = self.pen.take()?;
         if response.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
         }
         let model = session.model();
         let locate = |at: Pos2, page: Option<usize>| self.locate(model, place, at, page);
-        self.drawn = pen.follow(ui, response, session, &locate);
+        let mut erased = None;
+        if pen.erasing() {
+            pen.target = response
+                .interact_pointer_pos()
+                .or_else(|| response.hover_pos())
+                .and_then(|at| {
+                    let (page, _) = locate(at, None)?;
+                    let area = self.area(model, place, page);
+                    let sheet = Sheet {
+                        area,
+                        scale: place.scale,
+                    };
+                    crate::eraser::hit(&model.pages[page], sheet, at).map(|id| (page, id))
+                });
+            if pen.target.is_some() {
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                if response.clicked() {
+                    response.request_focus();
+                    erased = pen.target.take();
+                    ui.ctx().request_repaint();
+                }
+            }
+        } else {
+            self.drawn = pen.follow(ui, response, session, &locate);
+        }
         self.pen = Some(pen);
+        erased
     }
 
     /// Страница под указателем и точка на ней. Для известной страницы точка
@@ -796,6 +880,11 @@ impl PdfView {
         response: &Response,
         place: Place,
     ) {
+        if let Some(tool) = self.blank_tool
+            && self.blank_pointer(tool, ui, session, response, place)
+        {
+            return;
+        }
         if self.carry(ui, session, response, place) {
             return;
         }
@@ -1017,6 +1106,10 @@ impl PdfView {
         let pressed = |key: Key| ui.input(|input| input.key_pressed(key));
         let selection = *session.selection();
         let last = session.model().pages.len().saturating_sub(1);
+        if pressed(Key::Escape) && self.blank_tool.take().is_some() {
+            self.blank = blank::Blank::default();
+            return;
+        }
         if pressed(Key::Escape) && self.grip.is_some() {
             // Пометка возвращается на прежнее место, выделение остаётся.
             self.grip = None;

@@ -152,6 +152,9 @@ impl Document {
     ) -> Result<PdfTransaction, EditError> {
         let target = self.page(page)?;
         let mut annotation = target.annotations[target.position(id)?].clone();
+        if annotation.origin.is_some() {
+            return Err(EditError::Unsupported(FOREIGN_LOOK));
+        }
         let Body::Ink(ink) = &mut annotation.body else {
             return Err(EditError::Unsupported(FOREIGN_LOOK));
         };
