@@ -116,6 +116,9 @@ impl OcrLayer {
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Page {
     pub source: PageSource,
+    /// Отношение реальной длины к длине на бумаге до проверки надписей.
+    #[serde(default)]
+    pub drawing_scale: DrawingScale,
     /// Четверти поворота по часовой стрелке, добавленные к исходной странице.
     pub turns: u8,
     pub width: f32,
@@ -136,6 +139,18 @@ pub struct Page {
     #[serde(default)]
     pub has_form_data: bool,
     pub ocr: Vec<OcrLayer>,
+}
+
+/// Подсказка калибровки не меняет единицы страницы или настройки линейки.
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum DrawingScale {
+    #[default]
+    Unknown,
+    Ratio(f64),
+    /// Разные участки листа или ненадёжная запись масштаба.
+    Manual,
+    /// Надписи остались прежними, но размер рисунка на бумаге изменился.
+    Resized,
 }
 
 impl Page {

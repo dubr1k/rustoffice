@@ -101,6 +101,7 @@ fn same_links(before: &Document, after: &Document, a: &Page, b: &Page) -> bool {
 fn same(a: &Page, b: &Page) -> bool {
     let close = |a: f32, b: f32| (a - b).abs() < 0.5;
     a.rotation == b.rotation
+        && a.drawing_scale == b.drawing_scale
         && close(a.width, b.width)
         && close(a.height, b.height)
         && a.annotations.len() == b.annotations.len()

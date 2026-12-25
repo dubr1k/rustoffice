@@ -44,9 +44,11 @@ impl MeasureUnit {
 pub struct Measurement {
     tool: Option<MeasureTool>,
     sheet: Option<(usize, PageSource)>,
+    paper: (f32, f32),
     points: Vec<Point>,
     /// Физическая длина одного пункта чертежа после калибровки.
     calibrated: Option<f64>,
+    from_hint: bool,
     suggestion: Option<scale::Suggestion>,
     pub unit: MeasureUnit,
     pub reference: String,
@@ -80,6 +82,7 @@ impl Measurement {
     pub fn reset(&mut self) {
         self.clear();
         self.calibrated = None;
+        self.from_hint = false;
     }
 
     /// Отношение реальной длины к длине на листе.
@@ -129,6 +132,7 @@ impl Measurement {
     pub fn calibrate(&mut self) {
         if let Some(scale) = self.calibration() {
             self.calibrated = Some(scale);
+            self.from_hint = false;
             self.select(Some(MeasureTool::Distance));
         }
     }
@@ -138,8 +142,15 @@ impl Measurement {
             .sheet
             .as_ref()
             .is_some_and(|(at, source)| *at == index && *source == page.source);
-        if !same {
+        let paper = if page.turns.is_multiple_of(2) {
+            (page.width, page.height)
+        } else {
+            (page.height, page.width)
+        };
+        if !same || self.paper != paper {
             self.reset();
+            self.paper = paper;
+            self.suggestion = None;
             self.sheet = Some((index, page.source.clone()));
         }
     }

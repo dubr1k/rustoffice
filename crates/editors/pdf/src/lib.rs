@@ -27,8 +27,8 @@ pub use geometry::{PageView, Point, Rect};
 pub use link::{Destination, Link, LinkTarget};
 pub use mark::{Body, Frame, Ink, Lines, Strip, TextBox, TextLine, curve};
 pub use model::{
-    Annotation, AnnotationId, AnnotationKind, Document, OcrLayer, OcrWord, Page, Selection,
-    TextFragment,
+    Annotation, AnnotationId, AnnotationKind, Document, DrawingScale, OcrLayer, OcrWord, Page,
+    Selection, TextFragment,
 };
 pub use operation::{EditError, Operation};
 pub use page::{Import, PagePlace, PageSource};

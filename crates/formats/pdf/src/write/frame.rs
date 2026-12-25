@@ -116,6 +116,10 @@ pub(crate) fn reframe(
                 );
                 flatten::wrap(raw, &mut entries, &mut update, prefix.as_bytes(), b"\nQ\n")
                     .map_err(|_| invalid())?;
+                // Текст «М 1:50» на уменьшенном чертеже уже не достоверен.
+                if (scale - 1.).abs() > 1e-8 {
+                    entries.set("RustOfficeDrawingResized", "1");
+                }
                 let target = box_string(BoxRect::new(0., 0., tw, th));
                 entries.set("CropBox", target.clone());
                 entries.set("MediaBox", target);

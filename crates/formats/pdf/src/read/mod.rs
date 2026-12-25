@@ -5,6 +5,7 @@ mod fields;
 pub(crate) mod geometry;
 mod links;
 mod outline;
+mod scale;
 mod signatures;
 mod string;
 mod target;
@@ -58,6 +59,7 @@ pub(crate) fn read(pdf: &Pdf, data: &[u8], trailer: Option<&Trailer>) -> Result<
         let widgets = fields.widgets(page);
         output.push(Page {
             source: PageSource::File(index),
+            drawing_scale: scale::read(page),
             turns: 0,
             width,
             height,
