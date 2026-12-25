@@ -198,7 +198,7 @@ impl Tools<'_> {
                     ui,
                     l.pick("Параметры листа", "Sheet Options"),
                     |ui| {
-                        self.menu_tile(ui, Icon::Table, l.pick("Печать", "Print"), |ui, _| {
+                        self.menu_tile(ui, Icon::Print, l.pick("Печать", "Print"), |ui, _| {
                             print::flags(ui, l, &mut setup)
                         })
                     },

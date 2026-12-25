@@ -5,7 +5,7 @@ use ro_i18n::{Language, tr};
 use ro_sheets::charts::{Chart, ChartChange, ChartKind, Grouping, Scheme, SeriesChange, Side};
 use ro_shell::Action;
 use ro_shell::actions::ChartAction;
-use ro_view_kit::{Kit, rgb};
+use ro_view_kit::{Icon, Kit, illustrated, rgb};
 
 use super::heading;
 use crate::request::Request;
@@ -13,6 +13,20 @@ use crate::swatches;
 
 /// Больше рядов в панели не помещается с пользой.
 const MAX_SERIES: usize = 24;
+
+pub(crate) fn kind_icon(kind: ChartKind) -> Icon {
+    match kind {
+        ChartKind::Column => Icon::Chart,
+        ChartKind::Bar => Icon::ChartBars,
+        ChartKind::Line => Icon::ChartLine,
+        ChartKind::Area => Icon::ChartArea,
+        ChartKind::Pie => Icon::ChartPie,
+        ChartKind::Scatter => Icon::ChartScatter,
+        ChartKind::Bubble => Icon::ChartBubble,
+        ChartKind::Radar => Icon::ChartRadar,
+        ChartKind::Stock => Icon::ChartStock,
+    }
+}
 
 pub(crate) fn kind_title(kind: ChartKind, language: Language) -> &'static str {
     match kind {
@@ -48,6 +62,7 @@ pub(super) fn choice<T: Copy + PartialEq>(
     current: T,
     known: impl IntoIterator<Item = T>,
     name: impl Fn(T) -> &'static str,
+    icon: Option<fn(T) -> Icon>,
 ) -> Option<T> {
     let mut picked = None;
     let label = ui.label(title);
@@ -57,7 +72,11 @@ pub(super) fn choice<T: Copy + PartialEq>(
         .show_ui(ui, |ui| {
             for own in known {
                 let is_on = own == current;
-                if ui.selectable_label(is_on, name(own)).clicked() && !is_on {
+                let button = match icon {
+                    Some(icon) => ui.add(illustrated(icon(own), name(own)).selected(is_on)),
+                    None => ui.selectable_label(is_on, name(own)),
+                };
+                if button.clicked() && !is_on {
                     picked = Some(own);
                 }
             }
@@ -88,7 +107,14 @@ fn look(ui: &mut Ui, kit: &Kit, chart: &Chart, set: &mut impl FnMut(ChartChange)
     let l = kit.language;
     let title = l.pick("Вид", "Kind");
     let name = |kind| kind_title(kind, l);
-    if let Some(kind) = choice(ui, ("chart kind", title), chart.kind, ChartKind::ALL, name) {
+    if let Some(kind) = choice(
+        ui,
+        ("chart kind", title),
+        chart.kind,
+        ChartKind::ALL,
+        name,
+        Some(kind_icon),
+    ) {
         set(ChartChange {
             kind: Some(kind),
             ..ChartChange::default()
@@ -103,7 +129,7 @@ fn look(ui: &mut Ui, kit: &Kit, chart: &Chart, set: &mut impl FnMut(ChartChange)
             Grouping::Percent => l.pick("Доли от суммы", "Shares of the total"),
         };
         let current = chart.grouping;
-        if let Some(grouping) = choice(ui, ("chart grouping", title), current, all, name) {
+        if let Some(grouping) = choice(ui, ("chart grouping", title), current, all, name, None) {
             set(ChartChange {
                 grouping: Some(grouping),
                 ..ChartChange::default()
@@ -145,7 +171,7 @@ fn look(ui: &mut Ui, kit: &Kit, chart: &Chart, set: &mut impl FnMut(ChartChange)
         Some(Side::Top) => l.pick("Сверху", "Top"),
         Some(Side::Bottom) => l.pick("Снизу", "Bottom"),
     };
-    if let Some(legend) = choice(ui, ("chart legend", title), chart.legend, sides, name) {
+    if let Some(legend) = choice(ui, ("chart legend", title), chart.legend, sides, name, None) {
         set(ChartChange {
             legend: Some(legend),
             ..ChartChange::default()
@@ -331,7 +357,7 @@ fn series(ui: &mut Ui, kit: &Kit, chart: &Chart, set: &mut impl FnMut(ChartChang
                 let all = [ChartKind::Column, ChartKind::Line, ChartKind::Area];
                 let title = l.pick("Вид ряда", "Series kind");
                 let name = |kind| kind_title(kind, l);
-                change.kind = choice(ui, ("series kind", title), kind, all, name);
+                change.kind = choice(ui, ("series kind", title), kind, all, name, Some(kind_icon));
                 let mut is_second = own.is_secondary;
                 let others = chart.series.iter().filter(|own| !own.is_secondary).count();
                 let can_change = is_second || others > 1;

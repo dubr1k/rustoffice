@@ -4,11 +4,16 @@ use egui::{Align2, Area, Frame, Id, Key, Modifiers, Order, ScrollArea, Sense, Ui
 use ro_documents::OpenDocument;
 use ro_i18n::Language;
 use ro_shell::{Entry, search};
-use ro_view_kit::Kit;
+use ro_view_kit::{Kit, paint_icon};
 
 use crate::request::Request;
 
 const ROW: f32 = 30.0;
+const ICON_COLUMN: i8 = 26;
+
+fn icon_rect(row: egui::Rect) -> egui::Rect {
+    egui::Rect::from_center_size(row.left_center() + vec2(19., 0.), vec2(18., 18.))
+}
 
 #[derive(Default)]
 pub struct Palette {
@@ -51,9 +56,18 @@ impl Palette {
                 let hint = language.pick("Найти команду", "Search commands");
                 let field = ro_view_kit::singleline(&mut self.query)
                     .hint_text(hint)
-                    .margin(egui::Margin::symmetric(10, 7))
+                    .margin(egui::Margin {
+                        left: 10 + ICON_COLUMN,
+                        ..egui::Margin::symmetric(10, 7)
+                    })
                     .desired_width(f32::INFINITY);
                 let field = ui.add(field).accessible_name(hint);
+                paint_icon(
+                    ui.painter(),
+                    icon_rect(field.rect),
+                    ro_view_kit::Icon::Search,
+                    kit.colors.weak,
+                );
                 let reset = !self.is_ready || field.changed();
                 if !self.is_ready {
                     field.request_focus();
@@ -143,22 +157,33 @@ fn row(
     let font = egui::TextStyle::Body.resolve(ui.style());
     let inner = rect.shrink2(vec2(10.0, 0.0));
     let painter = ui.painter();
-    painter.text(
-        inner.left_center(),
-        Align2::LEFT_CENTER,
-        title,
-        font.clone(),
-        colors.text,
-    );
-    if let Some(keys) = entry.keys {
+    // Сочетания остаются у правого края даже в узком окне.
+    let right = if let Some(keys) = entry.keys {
         let keys = keys.label(ui.ctx().os().is_mac());
-        painter.text(
+        let keys = painter.text(
             inner.right_center(),
             Align2::RIGHT_CENTER,
             keys,
-            font,
+            font.clone(),
             colors.weak,
         );
+        keys.left() - 10.
+    } else {
+        inner.right()
+    };
+    let left = inner.left() + f32::from(ICON_COLUMN);
+    if let Some(icon) = crate::bar::symbol::command(&entry.command) {
+        paint_icon(painter, icon_rect(rect), icon, colors.text);
     }
-    response
+    let mut job = egui::text::LayoutJob::simple_singleline(title.to_owned(), font, colors.text);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((right - left).max(0.));
+    let caption = painter.layout_job(job);
+    let at = egui::pos2(left, inner.center().y - caption.size().y / 2.);
+    let clipped = caption.elided;
+    painter.galley(at, caption, colors.text);
+    if clipped {
+        response.on_hover_text(title)
+    } else {
+        response
+    }
 }

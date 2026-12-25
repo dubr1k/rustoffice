@@ -10,7 +10,7 @@ use ro_shell::actions::{
 };
 use ro_shell::{Action, Command, Line};
 use ro_slides::{HolderKind, LayoutId};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 use ro_writer::{LayoutEdit, ListEdit, NoteEdit, NoteKind};
 
 use crate::bar;
@@ -133,28 +133,32 @@ pub fn document(
         let picture = ro_shell::actions::pdf_picture(&opened.session).is_some();
         let region = opened.session.selection().region.is_some();
         if picture || region {
-            let mut item = |name, task| {
-                if ui.button(name).clicked() {
+            let mut item = |icon, name, task| {
+                if ui.add(illustrated(icon, name)).clicked() {
                     output.push(Request::PdfImage(task));
                     ui.close();
                 }
             };
             if region {
                 item(
+                    Icon::Copy,
                     language.pick("Копировать область как изображение", "Copy area as image"),
                     Task::Copy,
                 );
             }
             item(
+                Icon::Save,
                 language.pick("Сохранить в PNG…", "Save as PNG…"),
                 Task::Export,
             );
             if picture && document.read_only().is_none() {
                 item(
+                    Icon::TurnLeft,
                     language.pick("Повернуть изображение влево", "Rotate image left"),
                     Task::Rotate { clockwise: false },
                 );
                 item(
+                    Icon::Turn,
                     language.pick("Повернуть изображение вправо", "Rotate image right"),
                     Task::Rotate { clockwise: true },
                 );
@@ -313,7 +317,10 @@ pub fn section(
 ) {
     let nonempty = matches!(document, OpenDocument::Slides(opened)
         if opened.session.model().section_range(section).is_some_and(|range| !range.is_empty()));
-    let copy = egui::Button::new(language.pick("Копировать секцию", "Copy section"));
+    let copy = illustrated(
+        Icon::Copy,
+        language.pick("Копировать секцию", "Copy section"),
+    );
     if ui.add_enabled(nonempty, copy).clicked() {
         output.push(Request::CopySection(section));
         ui.close();
@@ -343,7 +350,7 @@ pub fn section(
             _ => document.read_only().is_none(),
         };
         let Some(entry) = entry else { continue };
-        let button = egui::Button::new(entry.title.get(language));
+        let button = illustrated(bar::symbol::command(&command), entry.title.get(language));
         if ui.add_enabled(is_enabled, button).clicked() {
             output.push(request);
             ui.close();

@@ -3,11 +3,20 @@
 use egui::{TextEdit, Ui};
 use ro_sheets::figures::{Diagram, DiagramKind, FigureChange};
 use ro_sheets::shapes::{Fill, Theme};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit};
 
 use super::chart::choice;
 use super::look::color;
 use super::{grid, heading};
+
+pub(crate) fn kind_icon(kind: DiagramKind) -> Icon {
+    match kind {
+        DiagramKind::List => Icon::Bullets,
+        DiagramKind::Process => Icon::Process,
+        DiagramKind::Cycle => Icon::Cycle,
+        DiagramKind::Hierarchy => Icon::Hierarchy,
+    }
+}
 
 /// Показывает поля. Возвращает правку, если её сделали в этом кадре.
 pub(crate) fn show(
@@ -22,9 +31,15 @@ pub(crate) fn show(
     if let (Some(kind), Some(own)) = (diagram.kind(), diagram.color()) {
         grid(ui, "diagram", |ui| {
             let title = l.pick("Вид", "Kind");
-            ui.label(title);
             let name = |kind: DiagramKind| kind.title().get(l);
-            if let Some(kind) = choice(ui, ("diagram kind", title), kind, DiagramKind::ALL, name) {
+            if let Some(kind) = choice(
+                ui,
+                ("diagram kind", title),
+                kind,
+                DiagramKind::ALL,
+                name,
+                Some(kind_icon),
+            ) {
                 found = Some(FigureChange {
                     geometry: Some(kind.name().to_owned()),
                     ..FigureChange::default()

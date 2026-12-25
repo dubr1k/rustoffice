@@ -262,7 +262,12 @@ impl Tools<'_> {
             true => CellAction::Split,
             false => CellAction::Merge { discard: false },
         };
-        self.toggle(ui, Icon::Merge, action.into(), is_merged);
+        let icon = if is_merged {
+            Icon::SplitCell
+        } else {
+            Icon::Merge
+        };
+        self.toggle(ui, icon, action.into(), is_merged);
     }
 
     fn font(&mut self, ui: &mut Ui, fonts: &Arc<[String]>, action: impl Fn(String) -> Action) {
@@ -582,9 +587,8 @@ fn tools(
             } else {
                 kit.language.pick("Изменить PDF", "Edit PDF")
             };
-            let button = egui::Button::new(label)
-                .selected(editing)
-                .min_size(vec2(0., 28.));
+            let icon = if editing { Icon::Check } else { Icon::Rewrite };
+            let button = ro_view_kit::illustrated(icon, label).selected(editing);
             if ui
                 .add_enabled(Command::EditPage.is_available(Some(&tab.document)), button)
                 .on_hover_text(title)

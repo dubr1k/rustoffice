@@ -185,14 +185,14 @@ impl Tools<'_> {
                     |ui| {
                         self.tile(
                             ui,
-                            Icon::Numbers,
+                            Icon::SortAscending,
                             Edit(Action::Sort { descending: false }),
                             "По возрастанию",
                             "Sort Ascending",
                         );
                         self.tile(
                             ui,
-                            Icon::Numbers,
+                            Icon::SortDescending,
                             Edit(Action::Sort { descending: true }),
                             "По убыванию",
                             "Sort Descending",

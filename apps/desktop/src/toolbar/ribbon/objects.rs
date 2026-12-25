@@ -16,7 +16,7 @@ use ro_shell::{
     actions::{ChartAction, FigureAction, SlideAction},
 };
 use ro_slides::{Order, ShapeKind};
-use ro_view_kit::{Icon, Kit};
+use ro_view_kit::{Icon, Kit, illustrated};
 use ro_writer::LayoutEdit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -176,7 +176,10 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, t: &mut Tools<'_>, kind: Kind) {
                                 ),
                                 (Order::Back, l.pick("На задний план", "Send to Back")),
                             ] {
-                                if ui.button(title).clicked() {
+                                if ui
+                                    .add(illustrated(crate::bar::symbol::order(order), title))
+                                    .clicked()
+                                {
                                     t.output
                                         .push(Request::Commit(SlideAction::Order(order).into()));
                                     ui.close();
@@ -228,10 +231,9 @@ fn design(ui: &mut Ui, kit: &Kit, t: &mut Tools<'_>, item: &Chart, editable: boo
                 l.pick("Изменить тип диаграммы", "Change Chart Type"),
                 |ui, t| {
                     for kind in ChartKind::ALL {
-                        if ui
-                            .selectable_label(kind == item.kind, chart::kind_title(kind, l))
-                            .clicked()
-                        {
+                        let button =
+                            illustrated(chart::kind_icon(kind), chart::kind_title(kind, l));
+                        if ui.add(button.selected(kind == item.kind)).clicked() {
                             if kind != item.kind {
                                 apply(
                                     t,

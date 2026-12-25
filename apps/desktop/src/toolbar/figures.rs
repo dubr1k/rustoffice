@@ -5,9 +5,10 @@ use ro_i18n::Language;
 use ro_sheets::figures::DiagramKind;
 use ro_shell::actions::{self, FigureAction};
 use ro_shell::{Action, Command};
-use ro_view_kit::{Icon, icon_button, shape_gallery};
+use ro_view_kit::{Icon, icon_button, illustrated, shape_gallery};
 
 use super::Tools;
+use crate::inspector::diagram::kind_icon;
 
 /// Подменю видов схемы.
 pub(super) fn diagrams(ui: &mut Ui, language: Language) -> Option<FigureAction> {
@@ -15,7 +16,8 @@ pub(super) fn diagrams(ui: &mut Ui, language: Language) -> Option<FigureAction> 
     let shown = ui.menu_button(title, |ui| {
         let kinds = DiagramKind::ALL.into_iter();
         kinds.fold(None, |wanted, kind| {
-            let is_picked = ui.button(kind.title().get(language)).clicked();
+            let button = illustrated(kind_icon(kind), kind.title().get(language));
+            let is_picked = ui.add(button).clicked();
             is_picked.then_some(FigureAction::Diagram(kind)).or(wanted)
         })
     });
@@ -46,7 +48,8 @@ impl Tools<'_> {
         };
         let mut wanted = None;
         Popup::menu(&button).show(|ui| {
-            if ui.button(language.pick("Стрелка", "Arrow")).clicked() {
+            let arrow = illustrated(Icon::Arrow, language.pick("Стрелка", "Arrow"));
+            if ui.add(arrow).clicked() {
                 wanted = Some(FigureAction::Arrow);
             }
             wanted = diagrams(ui, language).or(wanted.take());

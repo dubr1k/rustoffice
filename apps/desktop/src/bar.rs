@@ -1,5 +1,7 @@
 //! Верхняя полоса: вкладки, новый документ и меню приложения.
 
+pub(crate) mod symbol;
+
 use egui::{Align, Layout, Popup, Rect, Response, ScrollArea, Sense, Stroke, StrokeKind, Ui, vec2};
 use ro_documents::DocumentKind;
 use ro_i18n::{Language, tr};
@@ -371,7 +373,9 @@ fn menu_item(
 ) {
     let is_mac = ui.ctx().os().is_mac();
     let keys = entry.keys.map(|keys| keys.label(is_mac));
-    let mut button = egui::Button::new(entry.title.get(language)).selected(is_on);
+    let mut button =
+        ro_view_kit::illustrated(symbol::command(&entry.command), entry.title.get(language))
+            .selected(is_on);
     if let Some(keys) = keys {
         button = button.shortcut_text(keys);
     }
@@ -522,4 +526,40 @@ fn application_menu(
     });
     ui.separator();
     item(ui, language, &Command::Quit, false, output);
+}
+
+#[test]
+fn menu_item_keeps_caption_shortcut_and_single_action() {
+    use egui::{Key, Modifiers};
+    use ro_stage::{Stage, click, key};
+    let entry = catalog()
+        .iter()
+        .find(|e| e.command == Command::Copy)
+        .unwrap();
+    for lang in Language::ALL {
+        let mut stage = Stage::new(280., 92.);
+        ro_view_kit::apply(&stage.ctx, &ro_view_kit::Colors::dark());
+        let keys = entry.keys.unwrap().label(stage.ctx.os().is_mac());
+        let draw = |stage: &mut Stage, events, enabled| {
+            let mut out = Vec::new();
+            stage.frame(events, |ui| {
+                menu_item(ui, lang, entry, enabled, false, &mut out)
+            });
+            out
+        };
+        draw(&mut stage, vec![], true);
+        let label = stage.find(entry.title.get(lang)).unwrap();
+        let shortcut = stage.find(&keys).unwrap();
+        assert!(label.right() < shortcut.left());
+        let icon = label.left_center() - vec2(14., 0.);
+        for point in [icon, label.center()] {
+            let out = draw(&mut stage, click(point.x, point.y), true);
+            assert!(matches!(out.as_slice(), [Request::Command(Command::Copy)]));
+        }
+        draw(&mut stage, key(Key::Tab, Modifiers::NONE), true);
+        let out = draw(&mut stage, key(Key::Enter, Modifiers::NONE), true);
+        assert!(matches!(out.as_slice(), [Request::Command(Command::Copy)]));
+        draw(&mut stage, vec![], false);
+        assert!(draw(&mut stage, click(icon.x, icon.y), false).is_empty());
+    }
 }

@@ -4,10 +4,10 @@ use egui::{Popup, Ui};
 use ro_sheets::charts::ChartKind;
 use ro_shell::actions::{self, ChartAction};
 use ro_shell::{Action, Command};
-use ro_view_kit::{Icon, icon_button};
+use ro_view_kit::{Icon, icon_button, illustrated};
 
 use super::Tools;
-use crate::inspector::kind_title;
+use crate::inspector::{chart::kind_icon, kind_title};
 
 impl Tools<'_> {
     pub(super) fn charts(&mut self, ui: &mut Ui) {
@@ -27,7 +27,8 @@ impl Tools<'_> {
         };
         Popup::menu(&button).show(|ui| {
             for kind in ChartKind::ALL {
-                if ui.button(kind_title(kind, language)).clicked() {
+                let button = illustrated(kind_icon(kind), kind_title(kind, language));
+                if ui.add(button).clicked() {
                     self.output.push(Command::Edit(action(kind)).into());
                     ui.close();
                 }
