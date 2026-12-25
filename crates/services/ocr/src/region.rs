@@ -33,11 +33,11 @@ pub fn recognize_region(
         gray: &image.to_gray(),
         dots_per_inch: (scale * 72.0).round() as u32,
     };
-    let words = engine.recognize(scan, languages, cancel)?;
+    let (resolved, words) = engine.recognize_as(scan, languages, cancel)?;
     let point = |pixels: u32| pixels as f32 / scale;
     Ok(OcrLayer {
         region,
-        language: languages.to_owned(),
+        language: resolved.to_owned(),
         words: words
             .into_iter()
             .map(|word| OcrWord {

@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use ro_tasks::Cancel;
 
-use crate::OcrError;
 use crate::dictionaries::Dictionaries;
 use crate::table::{Word, parse};
+use crate::{AUTO_LANGUAGES, DEFAULT_LANGUAGES, OcrError, auto};
 
 /// Переменная с путём к программе, если она стоит в необычном месте.
 const VARIABLE: &str = "RUSTOFFICE_TESSERACT";
@@ -98,6 +98,17 @@ impl Engine {
         languages: &str,
         cancel: &Cancel,
     ) -> Result<Vec<Word>, OcrError> {
+        self.recognize_as(scan, languages, cancel)
+            .map(|(_, words)| words)
+    }
+
+    /// Возвращает также словари, которыми прочитан принятый текст.
+    pub(crate) fn recognize_as<'a>(
+        &self,
+        scan: Scan<'_>,
+        languages: &'a str,
+        cancel: &Cancel,
+    ) -> Result<(&'a str, Vec<Word>), OcrError> {
         let is_name = |name: &str| {
             let plain = |symbol: char| symbol.is_ascii_alphanumeric() || "_/".contains(symbol);
             !name.is_empty() && name.len() < 40 && name.chars().all(plain)
@@ -109,7 +120,33 @@ impl Engine {
         }
         cancel.check()?;
         let dictionaries = self.dictionaries(cancel)?;
-        let selected = dictionaries.select(languages)?;
+        let automatic = languages == AUTO_LANGUAGES;
+        let first = if automatic {
+            DEFAULT_LANGUAGES
+        } else {
+            languages
+        };
+        // Оба прохода используют один каталог, в том числе в пакете macOS.
+        let selected = dictionaries.select(first)?;
+        let words = self.read_words(scan, first, cancel, selected)?;
+        cancel.check()?;
+        if automatic && let Some(language) = auto::single(&words) {
+            let retry = self.read_words(scan, language, cancel, selected)?;
+            cancel.check()?;
+            if auto::accept(language, &words, &retry) {
+                return Ok((language, retry));
+            }
+        }
+        Ok((first, words))
+    }
+
+    fn read_words(
+        &self,
+        scan: Scan<'_>,
+        languages: &str,
+        cancel: &Cancel,
+        selected: Option<&Path>,
+    ) -> Result<Vec<Word>, OcrError> {
         cancel.check()?;
         let mut image = format!("P5\n{} {}\n255\n", scan.width, scan.height).into_bytes();
         image.extend_from_slice(scan.gray);

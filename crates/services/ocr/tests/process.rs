@@ -171,3 +171,66 @@ fn installed_program_reads_only_the_region() {
     let stopped = recognize_region(&engine, &renderer, 0, region, DEFAULT_LANGUAGES, &cancel);
     assert!(matches!(stopped, Err(OcrError::Cancelled)));
 }
+
+#[test]
+fn auto_reruns_the_chosen_dictionary_and_records_the_real_language() {
+    let renderer = Renderer::open(page().into()).unwrap();
+    let region = Rect::new(30., 60., 200., 60.);
+    let cancel = Cancel::new();
+    for (name, sample, expected) in [
+        ("ru", "Пример", "rus"),
+        ("en", "Report", "eng"),
+        ("mixed", "Счёт USD", "rus+eng"),
+        ("digits", "12345", "rus+eng"),
+    ] {
+        let body = format!(
+            r#"cat >/dev/null
+case "$6" in
+  rus+eng) confidence=82 ;;
+  {expected}) confidence=99 ;;
+  *) exit 9 ;;
+esac
+printf '5\t1\t1\t1\t1\t1\t10\t10\t65\t18\t%s\t{sample}\n' "$confidence""#
+        );
+        let fake = Fake::new(&format!("auto-{name}"), &body);
+        let read = |languages: &str| {
+            recognize_region(&fake.engine(), &renderer, 0, region, languages, &cancel).unwrap()
+        };
+        let layer = read(ro_ocr::AUTO_LANGUAGES);
+        assert_eq!(layer.language, expected);
+        assert_eq!(layer.words[0].text, sample);
+        let confidence = if expected == DEFAULT_LANGUAGES {
+            82.
+        } else {
+            99.
+        };
+        assert_eq!(layer.words[0].confidence, confidence);
+        let manual = read(DEFAULT_LANGUAGES);
+        assert_eq!(manual.language, DEFAULT_LANGUAGES);
+        assert_eq!(manual.words[0].confidence, 82.);
+    }
+}
+
+#[test]
+fn auto_keeps_the_first_pass_when_numbers_change() {
+    let body = r#"cat >/dev/null
+case "$6" in
+  rus+eng) word='Report 159' ;;
+  eng) word='Report 519' ;;
+  *) exit 9 ;;
+esac
+printf '5\t1\t1\t1\t1\t1\t10\t10\t65\t18\t91\t%s\n' "$word""#;
+    let fake = Fake::new("auto-figures", body);
+    let cancel = Cancel::new();
+    let words = fake
+        .engine()
+        .recognize(SCAN, ro_ocr::AUTO_LANGUAGES, &cancel)
+        .unwrap();
+    assert_eq!(words[0].text, "Report 159");
+    cancel.cancel();
+    assert!(matches!(
+        fake.engine()
+            .recognize(SCAN, ro_ocr::AUTO_LANGUAGES, &cancel),
+        Err(OcrError::Cancelled)
+    ));
+}
