@@ -36,6 +36,8 @@ pub(crate) struct ImageKey {
     sheet: Sheet,
     /// Отдельный ключ защищает полноразмерный растр от замены миниатюрой.
     thumbnail: bool,
+    /// Разные цвета хранятся в пределах общего лимита кэша.
+    night: bool,
 }
 
 impl ImageKey {
@@ -43,6 +45,8 @@ impl ImageKey {
     pub fn straight(self) -> Self {
         Self {
             sheet: self.sheet.index.into(),
+            // Цвет экрана не меняет ни пометки, ни основу документа.
+            night: false,
             ..self
         }
     }
@@ -95,6 +99,7 @@ pub(crate) struct Picture {
 }
 
 pub(crate) struct Raster {
+    pub night: bool,
     shared: Arc<Shared>,
     done: Receiver<Done>,
     epoch: u64,
@@ -122,6 +127,7 @@ impl Raster {
         shared.lock().is_closed = started.is_err();
         Self {
             shared,
+            night: false,
             thumbnails: Vec::new(),
             done,
             epoch: 0,
@@ -163,13 +169,14 @@ impl Raster {
             import,
             sheet: Sheet { index, turns },
             thumbnail: false,
+            night: self.night,
         })
     }
 
     pub fn receive(&mut self, ctx: &Context) {
         self.frame += 1;
         while let Ok(done) = self.done.try_recv() {
-            if done.epoch != self.epoch {
+            if done.epoch != self.epoch || done.job.page.night != self.night {
                 continue;
             }
             let page = done.job.page;
@@ -365,7 +372,27 @@ fn work(shared: &Shared, sender: &Sender<Done>, ctx: &Context, source: &PdfSourc
             }
         }
         let image = match files.get(&job.page.import).map(|file| &file.renderer) {
-            Some(Ok(renderer)) => draw(renderer, job),
+            Some(Ok(renderer)) => {
+                let page = if job.page.night {
+                    base.as_deref().and_then(|document| {
+                        let same = |page: &Page| match (&page.source, &import) {
+                            (PageSource::File(index), None) => *index == job.page.sheet.index,
+                            (PageSource::Import(file, index), Some(source)) => {
+                                *index == job.page.sheet.index && Arc::ptr_eq(file, source)
+                            }
+                            _ => false,
+                        };
+                        document
+                            .pages
+                            .get(job.page.sheet.index)
+                            .filter(|page| same(page))
+                            .or_else(|| document.pages.iter().find(|page| same(page)))
+                    })
+                } else {
+                    None
+                };
+                draw(renderer, job, page)
+            }
             Some(Err(error)) => Err(*error),
             None => Err(RenderError::Unreadable),
         };
@@ -376,11 +403,20 @@ fn work(shared: &Shared, sender: &Sender<Done>, ctx: &Context, source: &PdfSourc
     }
 }
 
-fn draw(renderer: &Renderer, job: Job) -> Result<ColorImage, RenderError> {
+fn draw(renderer: &Renderer, job: Job, page: Option<&Page>) -> Result<ColorImage, RenderError> {
     let image = match job.region {
         Some(region) => renderer.region(job.page.sheet, region, job.scale)?,
         None => renderer.page(job.page.sheet, job.scale)?,
     };
+    if job.page.night {
+        return Ok(crate::night::image(
+            &image,
+            page,
+            job.page.sheet.turns,
+            job.region,
+            job.scale,
+        ));
+    }
     let size = [image.width, image.height];
     Ok(ColorImage::from_rgba_premultiplied(size, &image.pixels))
 }

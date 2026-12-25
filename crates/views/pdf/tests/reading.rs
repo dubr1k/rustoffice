@@ -369,3 +369,28 @@ fn chosen_mark_is_dragged_and_escape_returns_it() {
     };
     assert!((placed.rect.x - 130.0).abs() < 0.5 && (placed.rect.width - 50.0).abs() < 0.1);
 }
+
+#[test]
+fn night_mode_changes_only_the_view_and_returns_to_day_colors_in_the_editor() {
+    let mut desk = Desk::new();
+    let before = desk.session.model().clone();
+    let revision = desk.session.revision();
+    let texture = |desk: &mut Desk| {
+        desk.send(Vec::new());
+        desk.wait(0);
+        painted(desk, Rect::new(0., 0., 300., 400.)).expect("изображение первой страницы")
+    };
+    let day = texture(&mut desk);
+    desk.view.night_mode = true;
+    let night = texture(&mut desk);
+    assert_ne!(day, night);
+    desk.view.toggle_content(&desk.session);
+    assert_eq!(texture(&mut desk), day);
+    desk.view.toggle_content(&desk.session);
+    assert_eq!(texture(&mut desk), night);
+    desk.view.night_mode = false;
+    assert_eq!(texture(&mut desk), day);
+    assert_eq!(desk.session.revision(), revision);
+    assert_eq!(desk.session.model(), &before);
+    assert_eq!(desk.session.undo_depth(), 0);
+}

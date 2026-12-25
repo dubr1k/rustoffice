@@ -5,11 +5,16 @@ use ro_pdf::{Body, Page};
 
 impl PdfView {
     pub fn thumbnail(&mut self, ui: &Ui, page: &Page, area: Rect) {
+        let dark = self.reads_at_night();
         let Some(raster) = &mut self.raster else {
             ui.ctx().request_repaint();
             return;
         };
         let painter = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+        raster.night = dark;
+        if dark {
+            painter.rect_filled(area, 0., crate::night::PAPER);
+        }
         match raster.thumbnail(page) {
             Ok(Some(texture)) => {
                 painter.image(
@@ -39,7 +44,7 @@ impl PdfView {
                 Body::Picture(picture) => {
                     self.stamps.paint(&painter, sheet.rect(&mark.rect), picture)
                 }
-                _ => marks::paint(&painter, mark, sheet),
+                _ => marks::paint(&painter, mark, sheet, dark),
             }
         }
     }

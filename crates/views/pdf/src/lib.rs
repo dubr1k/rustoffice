@@ -6,6 +6,7 @@ mod form;
 mod grip;
 mod marks;
 mod measure;
+mod night;
 mod pen;
 mod raster;
 mod stamp;

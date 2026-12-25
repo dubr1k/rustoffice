@@ -34,9 +34,17 @@ impl Sheet {
     }
 }
 
-pub(crate) fn paint(painter: &Painter, annotation: &Annotation, sheet: Sheet) {
+pub(crate) fn paint(painter: &Painter, annotation: &Annotation, sheet: Sheet, dark: bool) {
     let rect = sheet.rect(&annotation.rect);
-    let color = rgb(annotation.color);
+    let color = if dark
+        && !matches!(
+            annotation.kind,
+            AnnotationKind::Note | AnnotationKind::Highlight | AnnotationKind::Redaction
+        ) {
+        crate::night::color(annotation.color)
+    } else {
+        rgb(annotation.color)
+    };
     // Значок заметки без собственного рисунка на странице не виден, поэтому
     // рисуется всегда.
     if annotation.kind == AnnotationKind::Note {
@@ -72,7 +80,7 @@ pub(crate) fn paint(painter: &Painter, annotation: &Annotation, sheet: Sheet) {
             );
         }
         (_, Body::Ink(own)) => ink(painter, own, color, sheet),
-        (_, Body::Text(own)) => text(painter, annotation, own, sheet),
+        (_, Body::Text(own)) => text(painter, annotation, own, sheet, color),
         _ => {}
     }
 }
@@ -116,8 +124,7 @@ pub(crate) fn ink(painter: &Painter, own: &Ink, color: Color32, sheet: Sheet) {
     }
 }
 
-fn text(painter: &Painter, annotation: &Annotation, own: &TextBox, sheet: Sheet) {
-    let color = rgb(annotation.color);
+fn text(painter: &Painter, annotation: &Annotation, own: &TextBox, sheet: Sheet, color: Color32) {
     let frame = Frame::new(&annotation.rect, own.turns);
     if annotation.contents.is_empty() {
         // Пустую надпись иначе не найти на странице.

@@ -19,6 +19,7 @@ use crate::form::{Filled, Form, Spot};
 use crate::grip::{self, Grip, Held, Placed};
 use crate::marks::{self, Sheet};
 use crate::measure::Measurement;
+use crate::night;
 use crate::pen::{Drawn, Pen};
 use crate::raster::{ImageKey, Job, PdfSource, Raster};
 use crate::stamp::Stamps;
@@ -38,6 +39,8 @@ pub struct Review {
 /// Вид одного документа.
 #[derive(Default)]
 pub struct PdfView {
+    /// Ночной режим для чтения в этой вкладке. В документ не записывается.
+    pub night_mode: bool,
     /// Где работают другие участники.
     others: Vec<(ro_pdf::Selection, ro_view_kit::Person)>,
     /// Результат распознавания, который сейчас проверяют.
@@ -125,8 +128,12 @@ impl PdfView {
         source: &PdfSource,
     ) -> PdfShown {
         self.update(ui, session, source);
-        ui.painter()
-            .rect_filled(ui.max_rect(), 0.0, kit.colors.canvas);
+        let canvas = if self.reads_at_night() {
+            night::CANVAS
+        } else {
+            kit.colors.canvas
+        };
+        ui.painter().rect_filled(ui.max_rect(), 0.0, canvas);
         let id = ui.scope_id().with("pdf");
         let scale = zoom * SCREEN_PER_POINT;
         let pages = &session.model().pages;
@@ -254,6 +261,11 @@ impl PdfView {
         self.content.is_on && self.pen.is_none()
     }
 
+    /// При редактировании, вводе пером и проверке OCR нужны настоящие цвета.
+    fn reads_at_night(&self) -> bool {
+        self.night_mode && self.pen.is_none() && self.review.is_none() && !self.content.is_on
+    }
+
     /// Страница в середине окна, с единицы.
     pub fn current_page(&self) -> usize {
         self.current + 1
@@ -344,7 +356,9 @@ impl PdfView {
             self.origins = origins;
             self.rebase(model);
         }
+        let night = self.reads_at_night();
         if let Some(raster) = &mut self.raster {
+            raster.night = night;
             raster.receive(ui.ctx());
         }
     }
@@ -521,7 +535,9 @@ impl PdfView {
         let area = self.area(session.model(), place, page);
         let sheet = &session.model().pages[page];
         let painter = ui.painter();
-        painter.rect_filled(area, 0.0, Color32::WHITE);
+        let dark = self.reads_at_night();
+        let paper = if dark { night::PAPER } else { Color32::WHITE };
+        painter.rect_filled(area, 0.0, paper);
         let key = self.raster.as_mut().and_then(|raster| raster.key(sheet));
         if let (Some(raster), Some(key)) = (&mut self.raster, key) {
             let pixels = ui.ctx().pixels_per_point();
@@ -536,7 +552,11 @@ impl PdfView {
             } else if let Some(error) = raster.failure(key) {
                 let text = error.localize(kit.language);
                 let font = FontId::proportional(14.0);
-                let color = Color32::from_gray(0x50);
+                let color = if dark {
+                    night::INK
+                } else {
+                    Color32::from_gray(0x50)
+                };
                 painter.text(area.center(), Align2::CENTER_CENTER, text, font, color);
             }
             let detail = raster.detail(key);
@@ -579,7 +599,7 @@ impl PdfView {
             let rect = on_screen(area, place.scale, &annotation.rect);
             match &annotation.body {
                 Body::Picture(picture) => self.stamps.paint(&painter, rect, picture),
-                _ => marks::paint(&painter, annotation, own),
+                _ => marks::paint(&painter, annotation, own, dark),
             }
             // Рамка вокруг рисунка мешала бы писать дальше.
             let is_chosen = selection.annotation == Some(annotation.id) && self.pen.is_none();
