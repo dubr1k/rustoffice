@@ -218,3 +218,41 @@ fn reads_the_imported_source_and_refuses_pending_redactions() {
     let other = file.extract_image(&session.model().pages[0], 0).unwrap();
     assert_eq!(other.rgba(), [121, 121, 121, 255]);
 }
+
+#[test]
+fn edit_keeps_the_external_opacity_on_the_page_only_once() {
+    let bytes = assemble(&[
+        "<</Type/Catalog/Pages 2 0 R>>".into(),
+        "<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 300 400]>>".into(),
+        "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</ExtGState<</Half<</Type/ExtGState/ca 0.5>>>>/XObject<</P 5 0 R>>>>>>".into(),
+        stream("", "q /Half gs 80 0 0 80 100 100 cm /P Do Q"),
+        stream("/Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8","z"),
+    ]);
+    let (file, doc) = PdfFile::open(bytes, Limits::default()).unwrap();
+    let page = &doc.pages[0];
+    assert_eq!(file.extract_image(page, 0).unwrap().rgba()[3], 128);
+    assert_eq!(file.extract_image_for_edit(page, 0).unwrap().rgba()[3], 255);
+    let mut png = std::io::Cursor::new(Vec::new());
+    let image = image::RgbaImage::from_pixel(1, 1, image::Rgba([90, 120, 110, 128]));
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let picture = ro_pdf_format::read_picture(png.into_inner()).unwrap();
+    let mut session = PdfSession::new(doc);
+    let edit = session.model().swap_image(0, 0, picture, None).unwrap();
+    session.commit(edit).unwrap();
+    let pending = &session.model().pages[0];
+    let copied = file.extract_image(pending, 0).unwrap();
+    assert_eq!(copied.rgba(), [90, 120, 110, 64]);
+    assert_eq!(
+        file.extract_image_for_edit(pending, 0).unwrap().rgba(),
+        image.as_raw()
+    );
+    let saved = file.write(session.model()).unwrap();
+    let (file, doc) = PdfFile::open(saved, Limits::default()).unwrap();
+    assert_eq!(file.extract_image(&doc.pages[0], 0).unwrap(), copied);
+    assert_eq!(
+        file.extract_image_for_edit(&doc.pages[0], 0)
+            .unwrap()
+            .rgba()[3],
+        128
+    );
+}

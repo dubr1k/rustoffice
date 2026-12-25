@@ -28,17 +28,22 @@ fn check(width: u32, height: u32) -> Result<(), PdfError> {
     }
 }
 
-fn pixels(mut image: DynamicImage, orientation: u8) -> Result<Pixels, PdfError> {
+fn pixels(mut image: DynamicImage, orientation: u8, opacity: f32) -> Result<Pixels, PdfError> {
     image.apply_orientation(Orientation::from_exif(orientation).ok_or_else(unavailable)?);
-    let image = image.into_rgba8();
+    let mut image = image.into_rgba8();
+    if opacity < 1.0 {
+        for pixel in image.pixels_mut() {
+            pixel[3] = (f32::from(pixel[3]) * opacity).round() as u8;
+        }
+    }
     Pixels::new(image.width(), image.height(), image.into_raw()).ok_or_else(unavailable)
 }
 
-pub(super) fn picture(picture: &Picture, turns: u8) -> Result<Pixels, PdfError> {
+pub(super) fn picture(picture: &Picture, turns: u8, opacity: f32) -> Result<Pixels, PdfError> {
     let (_, _, mut image) = picture::decode(&picture.data)?;
     check(image.width(), image.height())?;
     image.apply_orientation(Orientation::from_exif(picture.orientation).ok_or_else(unavailable)?);
-    pixels(image, [1, 6, 3, 8][usize::from(turns % 4)])
+    pixels(image, [1, 6, 3, 8][usize::from(turns % 4)], opacity)
 }
 
 /// Направление осей изображения в координатах экрана. Произвольный наклон
@@ -103,13 +108,7 @@ pub(super) fn decode(
             );
         }
     }
-    let mut image = result?;
-    if opacity < 1.0 {
-        for pixel in image.pixels_mut() {
-            pixel[3] = (f32::from(pixel[3]) * opacity).round() as u8;
-        }
-    }
-    pixels(image.into(), code)
+    pixels(result?.into(), code, opacity)
 }
 
 fn colors(data: ImageData, mask: Option<LumaData>) -> Result<RgbaImage, PdfError> {

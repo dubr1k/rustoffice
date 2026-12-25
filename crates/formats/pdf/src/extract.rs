@@ -57,17 +57,20 @@ impl PdfFile {
     /// Изображение страницы по номеру из `Part::Image`, в исходном разрешении.
     /// Возвращает весь растр, включая часть за краем страницы или обрезки.
     pub fn extract_image(&self, page: &Page, index: usize) -> Result<Pixels, PdfError> {
+        self.image_pixels(page, index, Target::Page(index))
+    }
+
+    /// Для замены на том же месте. Учитываем собственную маску картинки,
+    /// но не непрозрачность внешней группы: её применит сам оператор PDF.
+    pub fn extract_image_for_edit(&self, page: &Page, index: usize) -> Result<Pixels, PdfError> {
+        self.image_pixels(page, index, Target::Replacement(index))
+    }
+
+    fn image_pixels(&self, page: &Page, index: usize, target: Target) -> Result<Pixels, PdfError> {
         guarded(|| {
             let rect = page.part_rect(Part::Image(index)).ok_or_else(unavailable)?;
             check_area(page, rect)?;
-            if let Some(picture) = page
-                .image_edits
-                .get(&index)
-                .and_then(|edit| edit.picture.as_ref())
-            {
-                return pixels::picture(picture, page.turns);
-            }
-            extract(self, page, Target::Page(index))
+            extract(self, page, target)
         })
     }
 
@@ -81,7 +84,7 @@ impl PdfFile {
             check_area(page, mark.rect)?;
             if let Body::Picture(picture) = &mark.body {
                 // Новая пометка уже повёрнута вместе со страницей.
-                return pixels::picture(picture, 0);
+                return pixels::picture(picture, 0, 1.);
             }
             let id = mark.origin.ok_or_else(unavailable)?;
             extract(self, page, Target::Stamp(id))
@@ -92,6 +95,7 @@ impl PdfFile {
 #[derive(Clone, Copy)]
 enum Target {
     Page(usize),
+    Replacement(usize),
     Scan,
     Stamp((u32, u16)),
 }
@@ -112,6 +116,13 @@ fn extract(file: &PdfFile, page: &Page, target: Target) -> Result<Pixels, PdfErr
         target,
         area,
         collector: Collector::new(area),
+        replacement: match target {
+            Target::Page(index) | Target::Replacement(index) => page
+                .image_edits
+                .get(&index)
+                .and_then(|edit| edit.picture.as_ref()),
+            _ => None,
+        },
         turns: page.turns,
         alpha: Vec::new(),
         result: None,
@@ -124,7 +135,7 @@ fn extract(file: &PdfFile, page: &Page, target: Target) -> Result<Pixels, PdfErr
     };
     let base = to_page(source);
     match target {
-        Target::Page(_) | Target::Scan => {
+        Target::Page(_) | Target::Replacement(_) | Target::Scan => {
             let mut context = Context::new(base, area, &cache, source.xref(), settings);
             interpret_page(source, &mut context, &mut reader);
             if matches!(target, Target::Scan) && reader.composite {
@@ -173,7 +184,8 @@ fn appearance<'a>(page: &Source<'a>, (number, generation): (u32, u16)) -> Option
     states.get::<Stream<'a>>(state.as_ref())
 }
 
-struct Reader {
+struct Reader<'p> {
+    replacement: Option<&'p ro_pdf::Picture>,
     area: Rect,
     target: Target,
     collector: Collector,
@@ -183,13 +195,13 @@ struct Reader {
     composite: bool,
 }
 
-impl Reader {
+impl Reader<'_> {
     fn opacity(&self) -> Option<f32> {
         self.alpha.last().copied().unwrap_or(Some(1.0))
     }
 }
 
-impl<'a> Device<'a> for Reader {
+impl<'a> Device<'a> for Reader<'_> {
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
         self.composite = true;
     }
@@ -222,7 +234,7 @@ impl<'a> Device<'a> for Reader {
                 f64::from(image.width()),
                 f64::from(image.height()),
             );
-            if let Target::Page(index) = self.target {
+            if let Target::Page(index) | Target::Replacement(index) = self.target {
                 let number = self.collector.images.len();
                 if !self.collector.image(props.transform, shape) || number != index {
                     return;
@@ -242,10 +254,17 @@ impl<'a> Device<'a> for Reader {
             }
         }
         let place = turned(props.transform, (0.0, 0.0), self.turns);
-        self.result = Some(
-            self.opacity()
-                .ok_or_else(unavailable)
-                .and_then(|alpha| pixels::decode(image, place, alpha)),
-        );
+        self.result = Some(self.opacity().ok_or_else(unavailable).and_then(|alpha| {
+            let alpha = match self.target {
+                Target::Replacement(_) if alpha <= 0. => return Err(unavailable()),
+                Target::Replacement(_) => 1.,
+                _ => alpha,
+            };
+            // У замены свои пиксели и ориентация, но прежнее окружение оператора Do.
+            if let Some(picture) = self.replacement {
+                return pixels::picture(picture, self.turns, alpha);
+            }
+            pixels::decode(image, place, alpha)
+        }));
     }
 }
