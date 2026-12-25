@@ -1,4 +1,5 @@
 mod blank;
+mod book;
 pub use blank::BlankTool;
 mod region;
 mod thumbnail;
@@ -232,15 +233,14 @@ impl PdfView {
             self.describe(&response, session, kit);
             self.request(ui, session.model(), place, view, visible.clone());
             for page in visible {
-                self.page(ui, kit, session, place, page);
+                let area = self.area(session.model(), place, page);
+                self.page(ui, kit, session, Sheet { area, scale }, page, false);
                 let is_open = session.model().read_only.is_none();
                 if is_open
                     && self.pen.is_none()
                     && self.review.is_none()
                     && self.measurement.tool().is_none()
                 {
-                    let area = self.area(session.model(), place, page);
-                    let scale = place.scale;
                     let spot = Spot { page, area, scale };
                     match is_content {
                         true => self.content.show(ui, kit, session, spot),
@@ -578,8 +578,16 @@ impl PdfView {
         }
     }
 
-    fn page(&mut self, ui: &Ui, kit: &Kit, session: &PdfSession, place: Place, page: usize) {
-        let area = self.area(session.model(), place, page);
+    fn page(
+        &mut self,
+        ui: &Ui,
+        kit: &Kit,
+        session: &PdfSession,
+        own: Sheet,
+        page: usize,
+        reading: bool,
+    ) {
+        let Sheet { area, scale } = own;
         let sheet = &session.model().pages[page];
         let painter = ui.painter();
         let dark = self.reads_at_night();
@@ -610,7 +618,7 @@ impl PdfView {
             if let Some((picture, region)) =
                 detail.and_then(|picture| Some((picture, picture.job.region?)))
             {
-                let part = on_screen(area, place.scale, &region);
+                let part = on_screen(area, scale, &region);
                 painter.image(
                     picture.texture.id(),
                     raster_rect(part, pixels),
@@ -623,10 +631,7 @@ impl PdfView {
         painter.rect_stroke(area, 0.0, border, StrokeKind::Outside);
         let painter = painter.with_clip_rect(area.intersect(ui.clip_rect()));
         let selection = session.selection();
-        let own = Sheet {
-            area,
-            scale: place.scale,
-        };
+
         if let Some(pen) = &self.pen
             && let Some((_, points)) = pen.line.as_ref().filter(|(at, _)| *at == page)
         {
@@ -643,7 +648,7 @@ impl PdfView {
                 grip.filter(|grip| (grip.page, grip.held) == (page, Held::Mark(annotation.id)));
             let moved = grip.and_then(|grip| sheet.placed(annotation, grip.now?).ok());
             let annotation = moved.as_ref().unwrap_or(annotation);
-            let rect = on_screen(area, place.scale, &annotation.rect);
+            let rect = on_screen(area, scale, &annotation.rect);
             match &annotation.body {
                 Body::Picture(picture) => self.stamps.paint(&painter, rect, picture),
                 _ => marks::paint(&painter, annotation, own, dark),
@@ -661,7 +666,7 @@ impl PdfView {
             }
             // Рамка вокруг рисунка мешала бы писать дальше.
             let is_chosen = selection.annotation == Some(annotation.id) && self.pen.is_none();
-            if selection.page == page && is_chosen {
+            if !reading && selection.page == page && is_chosen {
                 let line = Stroke::new(2.0, kit.colors.focus);
                 let is_editable = session.model().read_only.is_none() && self.review.is_none();
                 if is_editable && annotation.reach() == Reach::Resize {
@@ -674,13 +679,16 @@ impl PdfView {
                 }
             }
         }
+        if reading {
+            return;
+        }
         if let Some(part) = selection.part.filter(|_| selection.page == page)
             && let Some(known) = sheet.part_rect(part)
         {
             let grip = self.grip.as_ref();
             let grip = grip.filter(|grip| (grip.page, grip.held) == (page, Held::Part(part)));
             let rect = grip.and_then(|grip| grip.now).unwrap_or(known);
-            let rect = on_screen(area, place.scale, &rect);
+            let rect = on_screen(area, scale, &rect);
             let line = Stroke::new(2.0, kit.colors.focus);
             content::outline(&painter, rect, line);
             if matches!(part, Part::Image(_)) && session.model().read_only.is_none() {
@@ -689,7 +697,7 @@ impl PdfView {
             }
         }
         if let Some(region) = selection.region.filter(|_| selection.page == page) {
-            let rect = on_screen(area, place.scale, &region);
+            let rect = on_screen(area, scale, &region);
             painter.rect_filled(
                 rect,
                 0.0,
@@ -697,8 +705,8 @@ impl PdfView {
             );
             dashed(&painter, rect, kit.colors.focus);
         }
-        self.people(ui, &painter, sheet, (area, place.scale), page);
-        self.words(&painter, kit, area, place.scale, page, sheet);
+        self.people(ui, &painter, sheet, (area, scale), page);
+        self.words(&painter, kit, area, scale, page, sheet);
         self.measurement
             .paint(&painter, own, page, sheet, kit.colors.focus);
     }
