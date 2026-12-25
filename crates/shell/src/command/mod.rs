@@ -42,6 +42,7 @@ pub enum ExportFormat {
     Word,
     /// Книга по тексту страниц PDF.
     Excel,
+    ExcelTable,
     /// Слайды с изображениями страниц PDF.
     PowerPoint,
     /// Восстановление редактируемых строк PDF на слайдах.
@@ -391,6 +392,7 @@ impl Command {
                     | ExportFormat::Txt
                     | ExportFormat::Annotations
                     | ExportFormat::Excel
+                    | ExportFormat::ExcelTable
                     | ExportFormat::PowerPoint
                     | ExportFormat::PowerPointText,
                 ),

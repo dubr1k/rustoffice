@@ -431,6 +431,7 @@ fn application_menu(
             ExportFormat::Web,
             ExportFormat::Word,
             ExportFormat::Excel,
+            ExportFormat::ExcelTable,
             ExportFormat::PowerPoint,
             ExportFormat::PowerPointText,
             ExportFormat::Rtf,

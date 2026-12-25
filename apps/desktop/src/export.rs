@@ -28,6 +28,7 @@ fn format_of(format: ExportFormat, kind: DocumentKind) -> Format {
         ExportFormat::Web => Format::Html,
         ExportFormat::Word => Format::Docx,
         ExportFormat::Excel => Format::Xlsx,
+        ExportFormat::ExcelTable => Format::XlsxTable,
         ExportFormat::PowerPoint => Format::Pptx,
         ExportFormat::PowerPointText => Format::PptxText,
         ExportFormat::Rtf => Format::Rtf,
@@ -130,6 +131,8 @@ impl App {
             )
         } else if format == Format::Annotations {
             tr!(language, "{stem} — пометки", "{stem} — annotations")
+        } else if format == Format::XlsxTable {
+            tr!(language, "{stem} — таблица", "{stem} — table")
         } else if format == Format::PptxText {
             tr!(language, "{stem} — текст", "{stem} — editable")
         } else {
@@ -161,7 +164,12 @@ impl App {
                 && (outcome.before_compression.is_some()
                     || matches!(
                         format,
-                        Format::Ppt | Format::Docx | Format::Xlsx | Format::Pptx | Format::PptxText
+                        Format::Ppt
+                            | Format::Docx
+                            | Format::Xlsx
+                            | Format::XlsxTable
+                            | Format::Pptx
+                            | Format::PptxText
                     ))
                 && !outcome.notes.is_empty()
                 && !cancel.is_cancelled()

@@ -214,6 +214,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Export(ExportFormat::ExcelTable),
+        p("Таблица Excel с числами…", "Excel table with numbers…"),
+        p(
+            "сохранить xlsx PDF строки столбцы цены суммы фильтр",
+            "export save xlsx PDF rows columns prices sum filter",
+        ),
+        None,
+    ),
+    entry(
         Command::Export(ExportFormat::PowerPoint),
         p("Экспорт в PowerPoint…", "Export to PowerPoint…"),
         p(
