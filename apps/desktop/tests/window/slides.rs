@@ -55,6 +55,33 @@ fn slide_is_built_with_buttons_and_copied_to_another_file() {
 }
 
 #[test]
+fn single_shape_has_no_gaps_for_unavailable_arrangement_groups() {
+    let root = folder("slides-single-arrangement");
+    let path = file(&root, DocumentKind::Slides, "a.pptx");
+    let mut desk = Desk::new(&root.join("state"), vec![path]);
+    desk.choose("Вставить надпись");
+    desk.choose("Расположение");
+    desk.send(Vec::new());
+    let y = |name| {
+        desk.stage
+            .find(name)
+            .unwrap_or_else(|| panic!("нет строки «{name}»"))
+            .center()
+            .y
+    };
+    let left = y("Выровнять фигуры по левому краю");
+    let step = y("Выровнять фигуры по центру") - left;
+    let gap = y("Текст в фигуре") - y("Выровнять фигуры по нижнему краю");
+    // У одной надписи нет распределения и группировки. Перед подменю
+    // остаётся один разделитель независимо от высоты строки темы.
+    assert!(!desk.sees("Разгруппировать"));
+    assert!(
+        gap > step && gap < 1.8 * step,
+        "интервал {gap}, строка {step}"
+    );
+}
+
+#[test]
 fn slide_is_cut_and_pasted_from_the_strip() {
     let folder = folder("slides-cutting");
     let path = file(&folder, DocumentKind::Slides, "a.pptx");

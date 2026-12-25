@@ -322,13 +322,17 @@ impl Tools<'_> {
         let button = icon_button(ui, Icon::Layers, title, enabled);
         Popup::menu(&button).show(|ui| {
             for group in arrangement() {
+                let mut shown = false;
                 for action in group {
                     let command = Command::from(action);
                     if command.is_available(Some(self.document)) {
                         bar::item(ui, language, &command, false, self.output);
+                        shown = true;
                     }
                 }
-                ui.separator();
+                if shown {
+                    ui.separator();
+                }
             }
             ui.menu_button(
                 language.pick("Текст в фигуре", "Text in shape"),
