@@ -22,7 +22,9 @@ impl App {
             return;
         };
         let language = self.window.language;
-        if !matches!(task, Task::Copy | Task::Export) && tab.document.read_only().is_some() {
+        if !matches!(task, Task::Copy | Task::CopyAsShown | Task::Export)
+            && tab.document.read_only().is_some()
+        {
             return;
         }
         let session = &opened.session;
@@ -65,6 +67,8 @@ impl App {
             };
             let raw = match place {
                 PicturePlace::Content(_, n) => match task {
+                    Task::Copy => file.extract_image_for_clipboard(&page, n),
+                    Task::Cut => file.extract_image_for_cut(&page, n),
                     Task::Rotate { .. } | Task::Adjust { .. } | Task::Crop(_) => {
                         file.extract_image_for_edit(&page, n)
                     }
@@ -136,7 +140,7 @@ impl App {
             return;
         }
         let token = Arc::new(());
-        if matches!(task, Task::Copy | Task::Cut) {
+        if matches!(task, Task::Copy | Task::CopyAsShown | Task::Cut) {
             self.shared.board.clip = None;
             self.shared.board.waiting = None;
             self.shared.board.requested = None;
@@ -144,7 +148,7 @@ impl App {
         }
         self.jobs.start(title, None, move || {
             let output = match task {
-                Task::Copy | Task::Cut => Output::Clipboard(
+                Task::Copy | Task::CopyAsShown | Task::Cut => Output::Clipboard(
                     token,
                     task == Task::Cut,
                     read().map(|image| {

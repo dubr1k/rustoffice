@@ -65,6 +65,11 @@ impl Content {
                 heading(ui, language.pick("Изображение страницы", "Page image"));
                 let editable = session.model().read_only.is_none();
                 ui.push_id((session.id(), selection.page, index), |ui| {
+                    if page.angled_images.binary_search(&index).is_ok()
+                        && !page.image_edits.contains_key(&index)
+                    {
+                        super::image::angled(ui, language, output);
+                    }
                     super::image::tools(ui, language, preview, rect, output)
                 });
                 if !editable {

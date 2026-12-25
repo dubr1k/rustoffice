@@ -21,6 +21,7 @@ use crate::app::App;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Task {
     Copy,
+    CopyAsShown,
     Cut,
     Export,
     Rotate {

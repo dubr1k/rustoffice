@@ -180,8 +180,8 @@ static TOOLS: [Tool; 16] = [
         name: "snapshot",
         title: Phrase::new("Снимок", "Snapshot"),
         about: Phrase::new(
-            "PNG до 4 МиБ. Страница, слайд, лист или по image весь растр PDF с обрезанными краями.",
-            "PNG up to 4 MiB. Page, slide, sheet or, with image, a full PDF bitmap including cropped edges.",
+            "PNG до 4 МиБ. Страница, слайд, лист или по image растр PDF. При наклоне видимая часть, иначе возможны скрытые края.",
+            "PNG up to 4 MiB. Page, slide, sheet or PDF bitmap by image. Angled images use the visible area. Others may include cropped edges.",
         ),
         writes: false,
         request: |language| {

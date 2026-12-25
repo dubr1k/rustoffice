@@ -53,6 +53,19 @@ pub(super) fn region(ui: &mut Ui, l: Language, output: &mut Vec<Request>) {
     }
 }
 
+pub(super) fn angled(ui: &mut Ui, l: Language, output: &mut Vec<Request>) {
+    if ui
+        .button(l.pick("Копировать с наклоном", "Copy with rotation"))
+        .clicked()
+    {
+        output.push(Request::PdfImage(Task::CopyAsShown));
+    }
+    ui.weak(l.pick(
+        "Обычное копирование снимает поворот целого рисунка. PNG и копия с наклоном сохраняют его вид на странице.",
+        "Regular copy removes rotation from a fully visible picture. PNG and Copy with rotation preserve its angle on the page."
+    ));
+}
+
 pub(super) fn tools(
     ui: &mut Ui,
     l: Language,
@@ -75,8 +88,8 @@ pub(super) fn tools(
         }
     });
     ui.weak(l.pick(
-        "Копируется всё изображение, включая части за рамкой обрезки.",
-        "Copies the full bitmap, including portions outside the frame.",
+        "В копию могут попасть края за рамкой обрезки.",
+        "Cropped edges may be included.",
     ));
     if !preview.editable {
         return;
