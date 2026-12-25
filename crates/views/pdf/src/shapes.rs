@@ -132,7 +132,11 @@ impl Area {
                 }
             }
         };
-        let ink = Ink { strokes, width };
+        let ink = Ink {
+            strokes,
+            width,
+            opacity: pen.opacity,
+        };
         let bounds = ink.bounds()?;
         if !bounds.is_finite()
             || bounds.x < self.region.x

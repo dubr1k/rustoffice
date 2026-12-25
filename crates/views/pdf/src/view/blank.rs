@@ -112,6 +112,7 @@ impl PdfView {
             let ink = Ink {
                 strokes,
                 width: 1.55,
+                opacity: 100,
             };
             if let Some(area) = ink.bounds()
                 && !sheet.may_hide_data(&area)

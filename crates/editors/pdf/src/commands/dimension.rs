@@ -51,6 +51,7 @@ impl Dimension {
         let lines = Ink {
             strokes,
             width: WIDTH,
+            opacity: 100,
         };
         let area = lines.bounds().ok_or(EditError::InvalidDrawing)?;
         if !inside(bounds, area) {

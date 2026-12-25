@@ -171,6 +171,7 @@ impl Measurement {
         session: &ro_pdf::PdfSession,
         color: [u8; 3],
         width: f32,
+        opacity: u8,
     ) -> Result<crate::Drawn, crate::shapes::Unavailable> {
         use crate::shapes::Unavailable::{NoSelection, Protected};
         let index = session.selection().page;
@@ -180,6 +181,7 @@ impl Measurement {
             || model.read_only.is_some()
             || session.selection().extent != 0
             || !(0.25..=40.).contains(&width)
+            || !(1..=100).contains(&opacity)
             || !self
                 .sheet
                 .as_ref()
@@ -194,7 +196,11 @@ impl Measurement {
             .zip(points.iter().cycle().skip(1))
             .map(|(&from, &to)| vec![from, to])
             .collect();
-        let ink = ro_pdf::Ink { strokes, width };
+        let ink = ro_pdf::Ink {
+            strokes,
+            width,
+            opacity,
+        };
         let area = ink.bounds().ok_or(NoSelection)?;
         if !area.is_finite()
             || area.x < 0.

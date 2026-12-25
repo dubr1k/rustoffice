@@ -94,6 +94,7 @@ fn lines(painter: &Painter, own: &Lines, is_under: bool, color: Color32, sheet: 
 }
 
 pub(crate) fn ink(painter: &Painter, own: &Ink, color: Color32, sheet: Sheet) {
+    let color = color.gamma_multiply(f32::from(own.opacity) / 100.);
     let line = Stroke::new(own.width * sheet.scale, color);
     let radius = line.width / 2.0;
     for stroke in &own.strokes {

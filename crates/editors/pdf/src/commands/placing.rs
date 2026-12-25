@@ -208,6 +208,7 @@ mod tests {
         let ink = Ink {
             strokes: vec![vec![point(20.0, 20.0), point(60.0, 40.0)]],
             width: 2.0,
+            opacity: 60,
         };
         let mut drawing = mark(AnnotationKind::Ink, Body::Ink(ink), None);
         drawing.rect = Rect::new(18.0, 18.0, 44.0, 24.0);

@@ -175,8 +175,8 @@ impl Localize for EditError {
             ),
             Self::InvalidDrawing => tr!(
                 language,
-                "рисунок пустой, слишком сложный или толщина линии вне пределов 0,25–40 пунктов",
-                "the drawing is empty, too complex or its line width is outside 0.25–40 points"
+                "проверьте точки рисунка, толщину линии от 0,25 до 40 пунктов и непрозрачность от 1 до 100%",
+                "check drawing points, line width (0.25–40 points) and opacity (1–100%)"
             ),
             Self::InvalidLink(reason) | Self::InvalidLabel(reason) => {
                 reason.get(language).to_owned()

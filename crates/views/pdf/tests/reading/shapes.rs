@@ -185,7 +185,7 @@ fn polygon_closes_with_straight_sides_and_reopens_as_one_drawing() {
     let line = desk
         .view
         .measurement
-        .polygon(&desk.session, color, width)
+        .polygon(&desk.session, color, width, 57)
         .unwrap();
     assert_eq!(line.page, 0);
     assert!(!line.is_more);
@@ -216,6 +216,7 @@ fn polygon_closes_with_straight_sides_and_reopens_as_one_drawing() {
         panic!("нет рисунка")
     };
     assert_eq!(ink.width, width);
+    assert_eq!(ink.opacity, 57);
     assert_eq!(ink.strokes.len(), 4);
 }
 
@@ -225,7 +226,7 @@ fn polygon_rejects_crossings_clipping_and_protected_content() {
     let draw = |desk: &super::Desk| {
         desk.view
             .measurement
-            .polygon(&desk.session, [12, 72, 182], 4.)
+            .polygon(&desk.session, [12, 72, 182], 4., 100)
     };
     assert_eq!(draw(&desk), Err(Unavailable::NoSelection));
     desk.view.measurement.remove_point();

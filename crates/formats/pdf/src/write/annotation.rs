@@ -171,7 +171,21 @@ fn create(
                 return Err(PdfError::Unsupported(STRUCTURE));
             };
             entries.set("Subtype", "/Ink");
-            look::ink(&paper, ink, &color, &mut entries)
+            let path = look::ink(&paper, ink, &color, &mut entries);
+            if ink.opacity == 100 {
+                path
+            } else {
+                if !(1..=100).contains(&ink.opacity) {
+                    return Err(PdfError::Unsupported(STRUCTURE));
+                }
+                // CA аннотации сохраняет параметр для редакторов. Для печати и
+                // сведения пометок непрозрачность нужна и в потоке внешнего вида.
+                let alpha = format!("{:.2}", f32::from(ink.opacity) / 100.);
+                entries.set("CA", alpha.as_str());
+                resources =
+                    format!("<</ExtGState<</G<</Type/ExtGState/CA {alpha}/ca {alpha}>>>>>>");
+                format!("/G gs {path}")
+            }
         }
         AnnotationKind::TextBox => {
             let Body::Text(text) = &annotation.body else {

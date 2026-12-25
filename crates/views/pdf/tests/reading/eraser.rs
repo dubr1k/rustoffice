@@ -14,6 +14,7 @@ fn drawing() -> Ink {
             vec![point(160., 125.)],
         ],
         width: 3.,
+        opacity: 100,
     }
 }
 

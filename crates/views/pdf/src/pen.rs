@@ -14,6 +14,7 @@ pub struct Pen {
     pub color: [u8; 3],
     /// Толщина в пунктах.
     pub width: f32,
+    pub opacity: u8,
     pub(crate) line: Option<(usize, Vec<Point>)>,
     /// Когда закончена прошлая линия.
     last: Option<f64>,
@@ -26,6 +27,7 @@ impl Default for Pen {
             target: None,
             color: [31, 95, 196],
             width: 1.5,
+            opacity: 100,
             line: None,
             last: None,
         }
@@ -104,7 +106,10 @@ impl Pen {
         self.last = Some(now);
         Some(Drawn {
             page,
-            ink: Ink::stroke(&points, self.width),
+            ink: Ink {
+                opacity: self.opacity,
+                ..Ink::stroke(&points, self.width)
+            },
             color: self.color,
             is_more: is_soon && selection.page == page && selection.annotation.is_some(),
         })

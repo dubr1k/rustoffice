@@ -168,9 +168,16 @@ pub struct Ink {
     pub strokes: Vec<Vec<Point>>,
     /// Толщина в пунктах.
     pub width: f32,
+    /// Непрозрачность штрихов в целых процентах. Старые рисунки полностью непрозрачны.
+    #[serde(default = "Ink::opaque")]
+    pub opacity: u8,
 }
 
 impl Ink {
+    fn opaque() -> u8 {
+        100
+    }
+
     /// Больше точек одна пометка не хранит.
     pub const MAX_POINTS: usize = 50_000;
 
@@ -179,6 +186,7 @@ impl Ink {
         Self {
             strokes: vec![simplified(points)],
             width,
+            opacity: Self::opaque(),
         }
     }
 

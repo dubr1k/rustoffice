@@ -639,6 +639,7 @@ impl PdfView {
             let ink = Ink {
                 strokes: vec![points.clone()],
                 width: pen.width,
+                opacity: pen.opacity,
             };
             marks::ink(&painter, &ink, rgb(pen.color), own);
         }
@@ -710,7 +711,10 @@ impl PdfView {
         self.words(&painter, kit, area, scale, page, sheet);
         let stroke = if self.measurement.tool() == Some(MeasureTool::Polygon) {
             let pen = self.shape_pen();
-            Stroke::new(pen.width * scale, rgb(pen.color))
+            Stroke::new(
+                pen.width * scale,
+                rgb(pen.color).gamma_multiply(f32::from(pen.opacity) / 100.),
+            )
         } else {
             Stroke::new(2.0, kit.colors.focus)
         };

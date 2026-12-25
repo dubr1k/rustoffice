@@ -195,7 +195,20 @@ fn drawing(
         }
         strokes.push(stroke);
     }
-    let ink = Ink { strokes, width };
+    let opacity = if dict.contains_key("CA") {
+        let alpha = dict.get::<f32>("CA")?;
+        if !(0.01..=1.).contains(&alpha) {
+            return None;
+        }
+        (alpha * 100.).round() as u8
+    } else {
+        100
+    };
+    let ink = Ink {
+        strokes,
+        width,
+        opacity,
+    };
     let area = ink.bounds()?;
     let shifts = [
         area.x - rect.x,

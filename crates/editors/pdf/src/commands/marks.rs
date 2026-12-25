@@ -158,6 +158,9 @@ impl Document {
         let Body::Ink(ink) = &mut annotation.body else {
             return Err(EditError::Unsupported(FOREIGN_LOOK));
         };
+        if more.opacity != ink.opacity {
+            return Err(EditError::InvalidDrawing);
+        }
         ink.strokes.extend(more.strokes);
         annotation.rect = target.drawn(ink)?;
         Ok(replace(page, annotation, DRAWING))
@@ -366,7 +369,11 @@ impl Page {
     fn drawn(&self, ink: &Ink) -> Result<Rect, EditError> {
         let mut points = ink.strokes.iter().flatten();
         let is_known = points.all(|point| point.x.is_finite() && point.y.is_finite());
-        if !is_known || !WIDTHS.contains(&ink.width) || ink.count() > Ink::MAX_POINTS {
+        if !is_known
+            || !WIDTHS.contains(&ink.width)
+            || !(1..=100).contains(&ink.opacity)
+            || ink.count() > Ink::MAX_POINTS
+        {
             return Err(EditError::InvalidDrawing);
         }
         let area = ink.bounds().ok_or(EditError::InvalidDrawing)?;
