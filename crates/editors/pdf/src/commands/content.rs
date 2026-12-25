@@ -3,6 +3,7 @@
 use ro_i18n::Phrase;
 
 use super::MIN_SIDE;
+use crate::content::MAX_TEXT;
 use crate::{
     Document, EditError, ImageEdit, LineEdit, Operation, Page, Part, PdfTransaction, Picture,
     Point, Rect,
@@ -20,7 +21,6 @@ pub struct LineChange {
 
 /// Пределы кегля в пунктах.
 const SIZES: std::ops::RangeInclusive<f32> = 1.0..=1000.0;
-const MAX_TEXT: usize = 2000;
 
 impl Page {
     /// Правка строки после изменения. Новое место держит строку на странице.
@@ -38,6 +38,10 @@ impl Page {
                 return Err(EditError::TextTooLong);
             }
             edit.text = text.trim().to_owned();
+        }
+        // После отдельной правки геометрии строка не привязана к прежней правой границе.
+        if change.text.is_some() || change.size.is_some() || change.corner.is_some() {
+            edit.paragraph_width = None;
         }
         if let Some(size) = change.size {
             if !SIZES.contains(&size) {

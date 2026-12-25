@@ -1,0 +1,278 @@
+//! Перенос по словам между соседними базовыми линиями исходного PDF.
+
+use std::ops::Range;
+
+use ro_i18n::Phrase;
+
+use super::content::MAX_TEXT;
+use crate::{
+    Document, EditError, LineEdit, Operation, Page, Part, PdfTransaction, Rect, Selection,
+};
+
+const MAX_CHARS: usize = 20_000;
+
+/// Шрифт для замены строк в содержимом PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParagraphFont {
+    #[default]
+    Original,
+    UbuntuLight,
+}
+
+/// Номера исходных строк с нуля, правая граница диапазона не включается.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paragraph {
+    pub lines: Range<usize>,
+    pub text: String,
+    /// Ширина блока в пунктах с учётом отступов. По умолчанию — исходная.
+    pub width: Option<f32>,
+    pub font: ParagraphFont,
+}
+
+impl Paragraph {
+    pub const MAX_LINES: usize = 100;
+}
+
+fn unrelated() -> EditError {
+    EditError::InvalidParagraph(Phrase::new(
+        "выберите от 2 до 100 соседних строк одного столбца с похожим кеглем",
+        "select 2–100 adjacent lines of similar size in one column",
+    ))
+}
+
+fn overflow() -> EditError {
+    EditError::InvalidParagraph(Phrase::new(
+        "текст не помещается в абзаце. Увеличьте ширину, выберите больше строк или сократите текст",
+        "the paragraph overflows. Increase the width, select more lines or shorten the text",
+    ))
+}
+
+impl Page {
+    /// Номера строк и отступы не зависят от поворота, добавленного при правке.
+    /// Пустое место, оставшееся после сокращения абзаца, можно занять снова.
+    fn paragraph_rect(&self, index: usize) -> Option<Rect> {
+        let line = self.text.get(index)?;
+        let edit = self.line_edits.get(&index);
+        let mut rect = self.straight(&line.rect);
+        if let Some(width) = edit.and_then(|edit| edit.paragraph_width) {
+            rect.width = width;
+        } else if line.is_blank() {
+            return None;
+        }
+        let source = edit.map_or(line, |edit| &edit.origin);
+        let original = edit.map_or(rect, |edit| edit.origin.rect);
+        if !rect.is_finite()
+            || !(1.0..=1000.0).contains(&rect.height)
+            || rect.width <= 0.0
+            || (original.height > original.width * 1.5 && source.text.chars().count() > 2)
+        {
+            return None;
+        }
+        Some(rect)
+    }
+
+    fn follows(&self, index: usize) -> bool {
+        let (Some(a), Some(b)) = (self.paragraph_rect(index), self.paragraph_rect(index + 1))
+        else {
+            return false;
+        };
+        let size = a.height.max(b.height);
+        let step = b.y - a.y;
+        (a.height - b.height).abs() <= 0.1 * size
+            && (a.x - b.x).abs() <= size * 2.0
+            && (0.8 * size..=2.1 * size).contains(&step)
+    }
+
+    /// Предлагает связный диапазон вокруг выбранной строки.
+    pub fn paragraph_lines(&self, line: usize) -> Option<Range<usize>> {
+        self.part_rect(Part::Line(line))?;
+        let mut lines = line..line + 1;
+        while lines.len() < Paragraph::MAX_LINES && lines.start > 0 && self.follows(lines.start - 1)
+        {
+            lines.start -= 1;
+        }
+        while lines.len() < Paragraph::MAX_LINES && self.follows(lines.end - 1) {
+            lines.end += 1;
+        }
+        (lines.len() > 1).then_some(lines)
+    }
+
+    fn edges(&self, lines: &Range<usize>) -> Result<(f32, f32), EditError> {
+        if !(2..=Paragraph::MAX_LINES).contains(&lines.len())
+            || lines.end > self.text.len()
+            || !(lines.start..lines.end - 1).all(|line| self.follows(line))
+        {
+            return Err(unrelated());
+        }
+        let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+        for index in lines.clone() {
+            let rect = self.paragraph_rect(index).ok_or_else(unrelated)?;
+            left = left.min(rect.x);
+            right = right.max(rect.right());
+        }
+        Ok((left, right))
+    }
+
+    pub fn paragraph_width(&self, lines: &Range<usize>) -> Result<f32, EditError> {
+        self.edges(lines).map(|(left, right)| right - left)
+    }
+
+    /// Разбивка на строки для просмотра и для единственной транзакции.
+    /// Точную ширину кодов исходного шрифта дополнительно проверяет запись PDF.
+    pub fn wrap_paragraph(&self, input: &Paragraph) -> Result<Vec<LineEdit>, EditError> {
+        let (left, original) = self.edges(&input.lines)?;
+        let right = input.width.map_or(original, |width| left + width);
+        if !right.is_finite()
+            || right <= left
+            || left < 0.0
+            || right > self.straight_size().0 + 0.01
+        {
+            return Err(EditError::InvalidRegion);
+        }
+        // При расширении не заходим в соседний столбец на той же высоте.
+        if right > original + 0.01 {
+            let top = self
+                .paragraph_rect(input.lines.start)
+                .ok_or_else(unrelated)?
+                .y;
+            let bottom = self
+                .paragraph_rect(input.lines.end - 1)
+                .ok_or_else(unrelated)?
+                .bottom();
+            let extra = Rect::new(original, top, right - original, bottom - top);
+            if self.text.iter().enumerate().any(|(index, line)| {
+                !input.lines.contains(&index)
+                    && !line.is_blank()
+                    && self.straight(&line.rect).intersects(&extra)
+            }) {
+                return Err(EditError::InvalidParagraph(Phrase::new(
+                    "на этой ширине абзац перекроет соседний текст",
+                    "the paragraph would overlap adjacent text at this width",
+                )));
+            }
+        }
+        if input.text.chars().take(MAX_CHARS + 1).count() > MAX_CHARS {
+            return Err(overflow());
+        }
+        let text = input.text.replace("\r\n", "\n").replace('\r', "\n");
+        if text.is_empty()
+            || text.starts_with('\n')
+            || text.ends_with('\n')
+            || text
+                .split('\n')
+                .any(|line| line.trim() != line || line.chars().any(char::is_control))
+        {
+            return Err(EditError::InvalidParagraph(Phrase::new(
+                "уберите управляющие символы, пробелы по краям строк и пустые строки по краям абзаца",
+                "remove control characters, spaces at line edges and empty lines at paragraph edges",
+            )));
+        }
+        if input.font == ParagraphFont::UbuntuLight
+            && let Some(symbol) = ro_lettering::missing(&text)
+        {
+            return Err(EditError::NoSymbol(symbol));
+        }
+
+        let mut rows = Vec::with_capacity(input.lines.len());
+        let mut rest = Some(text.as_str());
+        for index in input.lines.clone() {
+            let mut edit = self.line_edit(index).ok_or_else(unrelated)?;
+            let room = right - self.paragraph_rect(index).ok_or_else(unrelated)?.x;
+            if room <= 0.0 {
+                return Err(overflow());
+            }
+            let row = if let Some(pending) = rest {
+                let (hard, following) = pending
+                    .split_once('\n')
+                    .map_or((pending, None), |(line, rest)| (line, Some(rest)));
+                let split = fit(hard, &edit, input.font, room)?;
+                rest = if split < hard.len() {
+                    Some(&hard[split + 1..])
+                } else {
+                    following
+                };
+                &hard[..split]
+            } else {
+                ""
+            };
+            if row.chars().count() > MAX_TEXT {
+                return Err(overflow());
+            }
+            row.clone_into(&mut edit.text);
+            edit.font = input.font;
+            edit.paragraph_width = Some(room);
+            rows.push(edit);
+        }
+        if rest.is_some() {
+            return Err(overflow());
+        }
+        Ok(rows)
+    }
+}
+
+/// Переносим только на одиночном пробеле. Не обрезаем длинные слова,
+/// не разбиваем неразрывные пробелы и не теряем цепочки пробелов.
+fn fit(text: &str, edit: &LineEdit, font: ParagraphFont, room: f32) -> Result<usize, EditError> {
+    let source = &edit.origin;
+    let size = match font {
+        ParagraphFont::Original => {
+            source.rect.width / ro_lettering::width(&source.text, 1.0).max(0.1)
+        }
+        ParagraphFont::UbuntuLight => source.rect.height,
+    } * edit.scale;
+    let mut filled = 0.0;
+    let mut split = None;
+    for (at, symbol) in text.char_indices() {
+        if symbol == ' '
+            && !text[..at].ends_with(char::is_whitespace)
+            && !text[at + 1..].starts_with(char::is_whitespace)
+        {
+            split = Some(at);
+        }
+        filled += ro_lettering::width(symbol.encode_utf8(&mut [0; 4]), size);
+        if !filled.is_finite() || filled > room + 0.01 {
+            return split.ok_or_else(overflow);
+        }
+    }
+    Ok(text.len())
+}
+
+impl Document {
+    /// Все строки заменяются вместе, отмена восстанавливает и очищенные места.
+    pub fn change_paragraph(
+        &self,
+        page: usize,
+        input: &Paragraph,
+    ) -> Result<PdfTransaction, EditError> {
+        let sheet = self.page(page)?;
+        let rows = sheet.wrap_paragraph(input)?;
+        let mut operations = Vec::new();
+        for (line, mut edit) in input.lines.clone().zip(rows) {
+            let known = sheet.line_edit(line).ok_or_else(unrelated)?;
+            if edit.text == known.text && edit.font == known.font && known.paragraph_width.is_none()
+            {
+                continue;
+            }
+            if edit.text == edit.origin.text && edit.font == ParagraphFont::Original {
+                edit.paragraph_width = None;
+            }
+            if edit != known {
+                let edit = (!edit.is_idle()).then(|| Box::new(edit));
+                operations.push(Operation::SetLine { page, line, edit });
+            }
+        }
+        if operations.is_empty() {
+            return Err(EditError::InvalidParagraph(Phrase::new(
+                "абзац не изменился",
+                "the paragraph is unchanged",
+            )));
+        }
+        let name = Phrase::new("Правка абзаца PDF", "Edit PDF paragraph");
+        Ok(PdfTransaction::new(name, operations).select(Selection {
+            page,
+            part: Some(Part::Line(input.lines.start)),
+            ..Selection::default()
+        }))
+    }
+}

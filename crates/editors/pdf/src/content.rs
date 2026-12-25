@@ -3,7 +3,7 @@
 //! Правка хранит исходный вид и координаты страницы без поворота,
 //! добавленного в документе, поэтому поворот её не меняет.
 
-use crate::{Page, Picture, Point, Rect, TextFragment};
+use crate::{Page, ParagraphFont, Picture, Point, Rect, TextFragment};
 
 /// Строка или изображение страницы по номеру.
 #[derive(
@@ -13,6 +13,8 @@ pub enum Part {
     Line(usize),
     Image(usize),
 }
+
+pub(crate) const MAX_TEXT: usize = 2000;
 
 /// Новый вид строки.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -26,6 +28,11 @@ pub struct LineEdit {
     pub scale: f32,
     /// `None` — прежний цвет.
     pub color: Option<[u8; 3]>,
+    #[serde(default)]
+    pub font: ParagraphFont,
+    /// Доступное место от начала этой строки до правой границы абзаца.
+    #[serde(default)]
+    pub paragraph_width: Option<f32>,
 }
 
 /// Новый вид изображения.
@@ -47,6 +54,8 @@ impl LineEdit {
             shift: Point::default(),
             scale: 1.0,
             color: None,
+            font: ParagraphFont::Original,
+            paragraph_width: None,
         }
     }
 
@@ -70,7 +79,11 @@ impl LineEdit {
             true => (from.height, from.width),
             false => (from.width, from.height),
         };
-        let (along, across) = (along * stretch * self.scale, across * self.scale);
+        let along = match self.font {
+            ParagraphFont::Original => along * stretch,
+            ParagraphFont::UbuntuLight => width(&self.text) * across,
+        };
+        let (along, across) = (along * self.scale, across * self.scale);
         let rect = match is_upright {
             true => Rect::new(from.x, from.y, across, along),
             false => {

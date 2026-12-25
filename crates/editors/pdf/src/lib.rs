@@ -12,6 +12,7 @@ mod mark;
 mod model;
 mod operation;
 mod page;
+mod paragraph;
 mod picture;
 mod signature;
 
@@ -28,6 +29,7 @@ pub use model::{
 };
 pub use operation::{EditError, Operation};
 pub use page::{Import, PagePlace, PageSource};
+pub use paragraph::{Paragraph, ParagraphFont};
 pub use picture::Picture;
 pub use ro_properties as properties;
 pub use signature::{Coverage, Integrity, Signature};

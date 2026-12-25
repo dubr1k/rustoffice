@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use hayro_interpret::kurbo::{Affine, Point, Rect, Vec2};
-use ro_pdf::LineEdit;
+use ro_pdf::{LineEdit, ParagraphFont};
 
 use super::alphabet::Alphabets;
 use super::spare::Spare;
@@ -197,6 +197,12 @@ pub(super) fn plan(
         }
         let (along, up) = state.axes();
         let size = state.font.as_ref().ok_or_else(foreign_font)?.1;
+        if edit.paragraph_width.is_some() && (along.x <= 0.0 || along.y.abs() > along.x * 0.02) {
+            return Err(reason(
+                "абзац должен состоять из горизонтальных строк",
+                "a paragraph requires horizontal lines",
+            ));
+        }
         let turn = along.cross(up) * size * state.stretch;
         if !turn.is_finite() || turn.abs() < 1e-9 {
             return Err(reason("буквы вырождены", "the letters are degenerate"));
@@ -218,7 +224,11 @@ pub(super) fn plan(
         });
     }
     let old = edit.origin.text.as_str();
-    let mut bounds = difference(old, new, parts);
+    let mut bounds = match edit.font {
+        ParagraphFont::Original => difference(old, new, parts),
+        // При явной смене шрифта переписываются даже совпавшие символы.
+        ParagraphFont::UbuntuLight => (0, old.len(), new.len()),
+    };
     let host = |(start, old_end, _): (usize, usize, usize)| {
         let mut inside = parts.iter();
         let removed = inside.find(|(_, range)| range.start >= start && range.end <= old_end);
@@ -232,7 +242,9 @@ pub(super) fn plan(
     let mut fresh: Option<(Vec<u8>, Codes)> = None;
     if bounds.0 < bounds.2 {
         let text = &new[bounds.0..bounds.2];
-        fresh = line.own_codes(alphabets, host(bounds).0, text)?;
+        if edit.font == ParagraphFont::Original {
+            fresh = line.own_codes(alphabets, host(bounds).0, text)?;
+        }
         if fresh.is_none() {
             // Одна чужая буква посреди слова заметнее, чем целое слово.
             bounds = words(old, new, bounds);
@@ -308,6 +320,16 @@ pub(super) fn plan(
     let kept = parts.iter().filter(|(_, range)| range.start >= old_end);
     pieces.extend(kept.map(|(letter, _)| piece(*letter, None, line.origin(*letter) + moved)));
 
+    if let Some(width) = edit.paragraph_width {
+        let area = reach(trace, &pieces);
+        let left = f64::from(edit.origin.rect.x + edit.shift.x);
+        if !width.is_finite() || area.x0 < left - 0.5 || area.x1 > left + f64::from(width) + 0.5 {
+            return Err(reason(
+                "с точной шириной букв строка выходит за границы абзаца. Увеличьте ширину, перенесите слово или выберите Ubuntu Light",
+                "the actual glyphs exceed the paragraph bounds. Increase the width, move a word to the next line or select Ubuntu Light",
+            ));
+        }
+    }
     let is_loose = !fits(&line, &pieces)?;
     Ok(Plan {
         letters,

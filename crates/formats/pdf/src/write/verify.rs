@@ -120,7 +120,22 @@ fn symbols(page: &Page) -> BTreeMap<char, usize> {
 fn has_changed_text(expected: &Page, actual: &Page) -> bool {
     let known = symbols(actual);
     let images = expected.shown_images().count();
-    known == symbols(expected) && images == actual.images.len()
+    // Для переноса абзаца важны также порядок букв, пробелы и принадлежность
+    // к исходной строке. Номер после очистки соседней строки мог измениться.
+    let mut paragraphs = expected
+        .line_edits
+        .iter()
+        .filter(|(_, edit)| edit.paragraph_width.is_some() && !edit.text.is_empty());
+    known == symbols(expected)
+        && images == actual.images.len()
+        && paragraphs.all(|(index, edit)| {
+            expected.text.get(*index).is_some_and(|row| {
+                actual
+                    .text
+                    .iter()
+                    .any(|found| found.text == edit.text && found.rect.intersects(&row.rect))
+            })
+        })
 }
 
 fn same_mark(a: &Annotation, b: &Annotation) -> bool {

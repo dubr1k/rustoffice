@@ -1,0 +1,178 @@
+//! Правка группы строк без надписей поверх страницы.
+use ro_codecs::Limits;
+use ro_pdf::{Document, Paragraph, ParagraphFont, Part, PdfSession};
+use ro_pdf_format::PdfFile;
+
+fn sample() -> (PdfFile, PdfSession) {
+    let source = include_bytes!("../../../../fixtures/synthetic/F01.pdf");
+    let (file, doc) = PdfFile::open(source.to_vec(), Limits::default()).unwrap();
+    (file, PdfSession::new(doc))
+}
+
+fn change(text: &str) -> Paragraph {
+    Paragraph {
+        lines: 1..4,
+        text: text.into(),
+        width: None,
+        font: ParagraphFont::Original,
+    }
+}
+
+fn save(file: &PdfFile, session: &PdfSession) -> (Document, Vec<u8>) {
+    file.check(&session.model().pages[0]).unwrap();
+    let bytes = file.write(session.model()).unwrap();
+    let (_, doc) = PdfFile::open(bytes.clone(), Limits::default()).unwrap();
+    (doc, bytes)
+}
+
+fn lines(doc: &Document) -> Vec<&str> {
+    doc.pages[0]
+        .text
+        .iter()
+        .filter(|row| !row.is_blank())
+        .map(|row| row.text.trim())
+        .collect()
+}
+
+#[test]
+fn original_font_and_one_undo_for_all_lines_including_the_cleared_one() {
+    let (file, mut session) = sample();
+    let original = session.model().clone();
+    let page = &original.pages[0];
+    assert_eq!(page.paragraph_lines(0), None);
+    assert_eq!(page.paragraph_lines(2), Some(1..4));
+    let input = change("Price: 4\r\nTotal: 8");
+    let edit = original.change_paragraph(0, &input).unwrap();
+    session.commit(edit).unwrap();
+    assert_eq!(session.selection().part, Some(Part::Line(1)));
+    assert_eq!(session.model().pages[0].paragraph_lines(1), Some(1..4));
+    assert!(session.undo());
+    assert_eq!(session.model(), &original);
+    assert!(session.redo());
+    let (reopened, bytes) = save(&file, &session);
+    assert_eq!(
+        lines(&reopened),
+        ["Delivery report", "Price: 4", "Total: 8"]
+    );
+    assert_eq!(reopened.pages[0].annotations, page.annotations);
+    for index in 1..=2 {
+        let row = &reopened.pages[0].text[index];
+        assert_eq!(row.size(), page.text[index].size());
+        assert!((row.rect.y - page.text[index].rect.y).abs() < 0.01);
+        assert!((row.rect.x - page.text[index].rect.x).abs() < 0.01);
+    }
+    assert!(!String::from_utf8_lossy(&bytes).contains("+Ubuntu-Light"));
+    let edit = session
+        .model()
+        .change_paragraph(0, &change("One\nTwo\nThree"))
+        .unwrap();
+    session.commit(edit).unwrap();
+    assert_eq!(
+        lines(&save(&file, &session).0),
+        ["Delivery report", "One", "Two", "Three"]
+    );
+}
+
+#[test]
+fn words_wrap_and_the_selected_font_covers_unchanged_letters_too() {
+    let (file, mut session) = sample();
+    let input = Paragraph {
+        font: ParagraphFont::UbuntuLight,
+        width: Some(51.0),
+        ..change("Раз Два Три Четыре")
+    };
+    let edit = session.model().change_paragraph(0, &input).unwrap();
+    session.commit(edit).unwrap();
+    let (reopened, bytes) = save(&file, &session);
+    assert_eq!(
+        lines(&reopened),
+        ["Delivery report", "Раз Два", "Три", "Четыре"]
+    );
+    assert!(String::from_utf8_lossy(&bytes).contains("+Ubuntu-Light"));
+    let (file, mut session) = sample();
+    let input = Paragraph {
+        width: Some(90.0),
+        font: ParagraphFont::UbuntuLight,
+        ..change("Quantity: 4\nPrice: 12.5\nTotal: 50")
+    };
+    session
+        .commit(session.model().change_paragraph(0, &input).unwrap())
+        .unwrap();
+    let (reopened, bytes) = save(&file, &session);
+    assert_eq!(lines(&reopened), lines(session.model()));
+    assert!(String::from_utf8_lossy(&bytes).contains("+Ubuntu-Light"));
+}
+
+#[test]
+fn no_truncation_or_crossing_into_the_heading_or_another_column() {
+    let (_, session) = sample();
+    let doc = session.model();
+    for input in [
+        change("one\ntwo\nthree\nfour"),
+        change("unbreakableunbreakableunbreakable"),
+        change(" \n "),
+        change("foo\tbar"),
+        Paragraph {
+            width: Some(f32::NAN),
+            ..change("ok")
+        },
+        Paragraph {
+            width: Some(600.0),
+            ..change("ok")
+        },
+        Paragraph {
+            lines: 0..3,
+            ..change("ok")
+        },
+        Paragraph {
+            lines: 1..usize::MAX,
+            ..change("ok")
+        },
+    ] {
+        assert!(doc.change_paragraph(0, &input).is_err(), "{input:?}");
+    }
+    let mut doc = doc.clone();
+    let mut other = doc.pages[0].text[2].clone();
+    other.rect.x += 120.0;
+    doc.pages[0].text.push(other);
+    let wide = Paragraph {
+        width: Some(180.0),
+        ..change("wide")
+    };
+    assert!(doc.change_paragraph(0, &wide).is_err());
+    doc.pages[0].text[2].rect.x += 120.0;
+    assert!(doc.change_paragraph(0, &change("ok")).is_err());
+    assert_eq!(session.undo_depth(), 0);
+}
+
+#[test]
+fn turns_do_not_change_the_choice_or_wrapping() {
+    let (file, mut session) = sample();
+    session
+        .commit(session.model().turn_pages(0..1, 1).unwrap())
+        .unwrap();
+    assert_eq!(session.model().pages[0].paragraph_lines(2), Some(1..4));
+    let edit = session
+        .model()
+        .change_paragraph(0, &change("Red\nGreen\nBlue"))
+        .unwrap();
+    session.commit(edit).unwrap();
+    let (reopened, _) = save(&file, &session);
+    let text = reopened.pages[0].plain_text();
+    for word in ["Red", "Green", "Blue"] {
+        assert!(text.contains(word), "{text}");
+    }
+}
+
+#[test]
+fn actual_glyph_bounds_are_checked_again_before_writing() {
+    let (file, mut session) = sample();
+    let input = change("One\nTwo\nThree");
+    let edit = session.model().change_paragraph(0, &input).unwrap();
+    session.commit(edit).unwrap();
+    let mut doc = session.model().clone();
+    // Даже при заниженной оценке ширины в модели запись не должна пройти.
+    doc.pages[0].line_edits.get_mut(&1).unwrap().paragraph_width = Some(2.0);
+    assert!(file.check(&doc.pages[0]).is_err());
+    assert!(file.write(&doc).is_err());
+}

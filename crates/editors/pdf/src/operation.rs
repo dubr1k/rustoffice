@@ -135,6 +135,7 @@ pub enum EditError {
     /// Строка страницы не переносится.
     OneLine,
     InvalidLineSize,
+    InvalidParagraph(Phrase),
     /// Изображений без текста нет.
     NoScans,
     /// Удалять нечего: отметок нет.
@@ -294,6 +295,7 @@ impl Localize for EditError {
                 "в документе нет отметок к удалению",
                 "the document has no redaction marks"
             ),
+            Self::InvalidParagraph(reason) => reason.get(language).to_owned(),
             Self::InvalidLineSize => tr!(
                 language,
                 "кегль строки должен быть от 1 до 1000 пунктов",
