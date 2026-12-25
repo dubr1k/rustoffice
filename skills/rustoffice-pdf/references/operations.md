@@ -44,6 +44,7 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 ## Page content
 
 - `{"op":"set_paragraph","at":"1/2","lines":3,"width":120,"font":"original","text":"Three short lines of text"}` wraps words within the available line positions. Use 2–100 adjacent horizontal lines of one column. Width in points is optional. Choose `ubuntu_light` to replace the font. Preview every line and allow page scope for a proposal.
+- `{"op":"set_paragraph","at":"1/2","column":true,"lines":4,"text":"New paragraph"}` counts four lines down from the anchor by position in one column, e.g. 1/2, 1/4, 1/6 and 1/8. Omitting `column` keeps consecutive numbering. Verify the list of changed and cleared addresses.
 
 - `read` returns lines `2/5` with `rect` and page images `2/i1` as `image`. `{"op":"set_text","at":"2/5","text":"Total: 75"}` rewrites one line. A line does not wrap: keep the new text about as long as the old one, or split it between existing lines.
 - `set_content` changes `rect`, `size` and `color` of a line. Only the top left corner of `rect` matters. For an image it takes `rect` (proportions are kept) and `image`, a path to a PNG or JPEG that replaces it.
