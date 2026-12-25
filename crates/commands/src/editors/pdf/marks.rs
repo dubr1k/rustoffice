@@ -59,7 +59,7 @@ pub(super) fn draw(
     scratch: &mut Scratch<Document>,
     page: usize,
     strokes: &[Vec<[f32; 2]>],
-    (color, width): (Option<&str>, Option<f32>),
+    (color, width, opacity): (Option<&str>, Option<f32>, Option<u8>),
     caption: Caption<'_>,
 ) -> Result<Vec<Change>, CommandError> {
     let index = page_index(scratch.model(), page)?;
@@ -71,6 +71,7 @@ pub(super) fn draw(
             .map(|stroke| stroke.iter().map(point).collect())
             .collect(),
         width: width.unwrap_or(PEN.1),
+        opacity: opacity.unwrap_or(100),
     };
     let edit = scratch.model().draw(index, ink, color, caption);
     scratch.commit(edit.map_err(|e| message(&e))?)?;

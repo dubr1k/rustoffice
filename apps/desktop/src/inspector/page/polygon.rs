@@ -41,7 +41,7 @@ pub(super) fn show(
     ));
     let pen = view.shape_pen();
     pen::appearance(ui, l, pen);
-    let (color, width) = (pen.color, pen.width);
+    let (color, width, opacity) = (pen.color, pen.width, pen.opacity);
     let ruler = &mut view.measurement;
     let count = ruler.count();
     ui.label(tr!(
@@ -66,7 +66,7 @@ pub(super) fn show(
             ruler.clear();
         }
     });
-    let drawing = ruler.polygon(session, color, width);
+    let drawing = ruler.polygon(session, color, width, opacity);
     if ruler.count() >= 3
         && let Err(reason) = &drawing
     {

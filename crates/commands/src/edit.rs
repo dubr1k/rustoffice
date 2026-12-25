@@ -986,6 +986,8 @@ pub enum Edit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         width: Option<f32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        opacity: Option<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         color: Option<String>,
         #[serde(default)]
         text: String,

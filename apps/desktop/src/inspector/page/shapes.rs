@@ -62,7 +62,10 @@ pub(super) fn show(
         let (rect, _) = ui.allocate_exact_size(egui::vec2(34., 16.), egui::Sense::hover());
         ui.painter().line_segment(
             [rect.left_center(), rect.right_center()],
-            egui::Stroke::new(width, rgb(pen.color)),
+            egui::Stroke::new(
+                width,
+                rgb(pen.color).gamma_multiply(f32::from(pen.opacity) / 100.),
+            ),
         );
         ui.label(tr!(
             l,
@@ -71,7 +74,10 @@ pub(super) fn show(
         ));
     });
     ui.collapsing(
-        l.pick("Цвет и толщина пера", "Pen color and width"),
+        l.pick(
+            "Цвет, толщина и непрозрачность",
+            "Pen color, width and opacity",
+        ),
         |ui| {
             if let Some(color) = swatches::plain(ui, l, 8) {
                 pen.color = color;
@@ -81,6 +87,7 @@ pub(super) fn show(
                     .step_by(0.5)
                     .text(l.pick("Толщина, пт", "Width, pt")),
             );
+            super::pen::opacity(ui, l, pen);
         },
     );
     let mut small = false;

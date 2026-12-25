@@ -482,6 +482,7 @@ impl Surface for Document {
                 page,
                 strokes,
                 width,
+                opacity,
                 color,
                 text,
                 author,
@@ -490,7 +491,13 @@ impl Surface for Document {
                     contents: text,
                     author,
                 };
-                marks::draw(scratch, *page, strokes, (color.as_deref(), *width), caption)
+                marks::draw(
+                    scratch,
+                    *page,
+                    strokes,
+                    (color.as_deref(), *width, *opacity),
+                    caption,
+                )
             }
             Edit::SetAnnotation {
                 at,

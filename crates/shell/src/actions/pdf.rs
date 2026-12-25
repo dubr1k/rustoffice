@@ -65,7 +65,11 @@ fn unfinished(session: &PdfSession, line: &PenLine) -> Option<AnnotationId> {
     let mut known = session.model().pages.get(line.page)?.annotations.iter();
     let mark = known.find(|mark| mark.id == id)?;
     let is_same = match &mark.body {
-        Body::Ink(ink) => ink.width == line.ink.width && mark.color == line.color,
+        Body::Ink(ink) => {
+            ink.width == line.ink.width
+                && ink.opacity == line.ink.opacity
+                && mark.color == line.color
+        }
         _ => false,
     };
     (is_same && mark.origin.is_none()).then_some(id)

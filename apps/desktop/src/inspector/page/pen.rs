@@ -57,12 +57,21 @@ pub(super) fn appearance(ui: &mut Ui, language: Language, pen: &mut Pen) {
             .step_by(0.5)
             .text(name),
     );
+    opacity(ui, language, pen);
     let [r, g, b] = pen.color;
     ui.weak(tr!(
         language,
         "Цвет линии #{r:02X}{g:02X}{b:02X}",
         "Line color #{r:02X}{g:02X}{b:02X}"
     ));
+}
+
+pub(super) fn opacity(ui: &mut Ui, language: Language, pen: &mut Pen) {
+    ui.add(
+        Slider::new(&mut pen.opacity, 1..=100)
+            .suffix("%")
+            .text(language.pick("Непрозрачность", "Opacity")),
+    );
 }
 
 /// Цвет и кегль пометки, которую рисует приложение.

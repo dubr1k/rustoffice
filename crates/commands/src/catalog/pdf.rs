@@ -103,6 +103,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "толщина в пунктах, по умолчанию 1.5",
                 "width in points, 1.5 by default",
             ),
+            field(
+                "opacity",
+                FieldType::IntegerRange(1, 100),
+                false,
+                "непрозрачность пера в процентах, по умолчанию 100",
+                "pen opacity in percent, default 100",
+            ),
             COLOR,
             field(
                 "text",
@@ -114,7 +121,7 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
             AUTHOR,
         ],
         example: same(
-            r##"{"op":"draw","page":1,"strokes":[[[72,100],[80,110],[100,84]]],"color":"#38761D"}"##,
+            r##"{"op":"draw","page":1,"strokes":[[[72,100],[80,110],[100,84]]],"color":"#38761D","opacity":70}"##,
         ),
     },
     OperationInfo {
