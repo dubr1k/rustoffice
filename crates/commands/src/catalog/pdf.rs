@@ -287,8 +287,8 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "languages",
                 FieldType::Text,
                 false,
-                "языки Tesseract, по умолчанию rus+eng",
-                "Tesseract languages, rus+eng by default",
+                "языки Tesseract, по умолчанию rus+eng. auto выбирает rus, eng или оба для каждой области, нужны оба словаря",
+                "Tesseract languages, rus+eng by default. auto selects rus, eng or both per region and needs both models",
             ),
         ],
         example: same(

@@ -348,19 +348,31 @@ fn languages(ui: &mut Ui, language: Language, ocr: &mut String) {
         ),
         ("rus", language.pick("Русский", "Russian")),
         ("eng", language.pick("Английский", "English")),
+        (
+            ro_ocr::AUTO_LANGUAGES,
+            language.pick("Авто (рус/англ)", "Auto (RU/EN)"),
+        ),
     ];
     let name = choices.iter().find(|(code, _)| code == ocr);
     let name = name.map_or_else(|| ocr.clone(), |(_, name)| (*name).to_owned());
-    ui.horizontal(|ui| {
-        ui.label(language.pick("Язык скана", "Scan language"));
+    ui.horizontal_wrapped(|ui| {
+        let title = ui.label(language.pick("Язык скана", "Scan language"));
         ComboBox::from_id_salt("ocr language")
             .selected_text(name)
             .show_ui(ui, |ui| {
                 for (code, name) in choices {
                     ui.selectable_value(ocr, code.to_owned(), name);
                 }
-            });
+            })
+            .response
+            .labelled_by(title.id);
     });
+    if ocr.as_str() == ro_ocr::AUTO_LANGUAGES {
+        ui.weak(language.pick(
+            "Нужны словари rus и eng. Для каждой области выполняется до двух проходов. Если текст смешанный или язык неясен, используются оба словаря.",
+            "Requires rus and eng. Each region takes up to two passes. Mixed or uncertain text uses both dictionaries.",
+        ));
+    }
 }
 
 /// Текст слоя по строкам скана.
@@ -389,6 +401,14 @@ fn review(ui: &mut Ui, kit: &Kit, view: &mut PdfView, output: &mut Vec<Request>)
         ui,
         language.pick("Проверка распознавания", "Check the recognized text"),
     );
+    let used = &review.layer.language;
+    if !used.is_empty() {
+        ui.weak(tr!(
+            language,
+            "Словари OCR — {used}",
+            "OCR dictionaries — {used}"
+        ));
+    }
     let words = &mut review.layer.words;
     let doubtful = words.iter().filter(|word| word.is_doubtful()).count();
     let count = words.len();

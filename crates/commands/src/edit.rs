@@ -1331,7 +1331,7 @@ pub enum Edit {
         page: Option<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rect: Option<[f32; 4]>,
-        /// Языки в записи Tesseract: `rus+eng`.
+        /// Языки Tesseract, например rus+eng, либо auto для выбора по области.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         languages: Option<String>,
         /// Прочитанные слои и страницы с нуля.
