@@ -61,6 +61,7 @@ impl Dimension {
         let style = TextBox {
             size: SIZE,
             turns: 0,
+            page_number: None,
         };
         let size = style.single_line(&label);
         let rect = position(bounds, area, &lines, size).ok_or(EditError::TextTooLong)?;

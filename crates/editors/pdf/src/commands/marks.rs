@@ -101,7 +101,14 @@ impl Document {
             }
             AnnotationKind::TextBox => {
                 let size = checked_size(style.size.unwrap_or(SIZE))?;
-                ([0, 0, 0], Body::Text(TextBox { size, turns: 0 }))
+                (
+                    [0, 0, 0],
+                    Body::Text(TextBox {
+                        size,
+                        turns: 0,
+                        page_number: None,
+                    }),
+                )
             }
             AnnotationKind::Ink | AnnotationKind::Stamp | AnnotationKind::Other => {
                 return Err(EditError::Unsupported(FOREIGN_KIND));
@@ -293,6 +300,10 @@ const DRAWING: Phrase = Phrase::new("Рисунок пером", "Pen drawing");
 /// Пометка с новым рисунком. Объект файла она заменяет целиком, поэтому связь
 /// с ним теряет.
 fn replace(page: usize, mut annotation: Annotation, label: Phrase) -> PdfTransaction {
+    // Ручное исправление текста или оформления выводит номер из серии.
+    if let Body::Text(text) = &mut annotation.body {
+        text.page_number = None;
+    }
     annotation.origin = None;
     let annotation = Box::new(annotation);
     PdfTransaction::single(label, Operation::SetAnnotation { page, annotation })

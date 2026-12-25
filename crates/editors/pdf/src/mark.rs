@@ -77,6 +77,9 @@ impl Lines {
 /// Вид надписи. Сам текст хранит пометка.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TextBox {
+    /// Исходное число только у автоматически пронумерованных колонтитулов.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_number: Option<u32>,
     pub size: f32,
     /// Четверти поворота текста по часовой стрелке.
     pub turns: u8,

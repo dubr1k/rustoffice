@@ -205,3 +205,118 @@ fn explicit_margins_must_fit_the_whole_range_without_clamping() {
     };
     assert!(small.add_page_labels(0..1, &explicit).is_err());
 }
+
+#[test]
+fn renumber_preserves_other_marks_and_ids_and_is_one_undo() {
+    let mut session = PdfSession::new(document());
+    let mut label = PageLabel {
+        prefix: "Лист ".into(),
+        numbering: Numbering::RomanUpper,
+        start: 8,
+        align: std::fmt::Alignment::Right,
+        ..PageLabel::default()
+    };
+    session
+        .commit(session.model().add_page_labels(0..3, &label).unwrap())
+        .unwrap();
+    let note = session
+        .model()
+        .annotate(
+            0,
+            AnnotationKind::TextBox,
+            Rect::new(20., 40., 110., 40.),
+            "Лист VIII",
+            "",
+        )
+        .unwrap();
+    session.commit(note).unwrap();
+    session
+        .commit(session.model().move_pages(0..1, 2).unwrap())
+        .unwrap();
+    let before = session.model().clone();
+    assert_eq!(before.pages[2].annotations[0].contents, "Лист VIII");
+    label.renumber = true;
+    session
+        .commit(before.add_page_labels(0..3, &label).unwrap())
+        .unwrap();
+    let after = session.model().clone();
+    for (offset, page) in after.pages.iter().enumerate() {
+        let mark = &page.annotations[0];
+        let old = &before.pages[offset].annotations;
+        assert_eq!(mark.id, old[0].id);
+        assert_eq!(mark.contents, label.text(offset).unwrap());
+        assert_eq!(page.annotations[1..], old[1..]);
+        assert!((mark.rect.right() + 18. - page.width).abs() < 0.02);
+    }
+    assert!(
+        after
+            .add_page_labels(0..3, &label)
+            .unwrap()
+            .operations
+            .is_empty()
+    );
+    assert!(session.undo());
+    assert_eq!(session.model(), &before);
+    assert!(session.redo());
+    assert_eq!(session.model(), &after);
+}
+
+#[test]
+fn incomplete_ambiguous_moved_or_untagged_numbers_fail_closed() {
+    let mut session = PdfSession::new(document());
+    let mut label = PageLabel::default();
+    session
+        .commit(session.model().add_page_labels(0..3, &label).unwrap())
+        .unwrap();
+    session
+        .commit(session.model().move_pages(0..1, 1).unwrap())
+        .unwrap();
+    let before = session.model().clone();
+    label.renumber = true;
+    assert!(before.add_page_labels(0..1, &label).is_err());
+    let wrong = PageLabel {
+        top: true,
+        ..label.clone()
+    };
+    assert!(before.add_page_labels(0..3, &wrong).is_err());
+    let plain = PageLabel {
+        numbering: Numbering::None,
+        prefix: "3".into(),
+        ..label.clone()
+    };
+    assert!(before.add_page_labels(0..3, &plain).is_err());
+    for variant in 0..7 {
+        let mut damaged = before.clone();
+        let other = damaged.pages[0].annotations[0].clone();
+        let marks = &mut damaged.pages[2].annotations;
+        match variant {
+            0 => marks.clear(),
+            1 => marks.push(marks[0].clone()),
+            2 => {
+                marks[0].contents = other.contents;
+                marks[0].body = other.body;
+            }
+            3 => marks[0].rect.y -= 2.,
+            4 => marks[0].contents = "Чужой текст".into(),
+            _ => {
+                // Та же строка, кегль и точная позиция у обычной надписи.
+                if variant == 6 {
+                    marks.push(marks[0].clone());
+                }
+                let ro_pdf::Body::Text(style) = &mut marks[0].body else {
+                    panic!()
+                };
+                style.page_number = None;
+            }
+        }
+        assert!(damaged.add_page_labels(0..3, &label).is_err(), "{variant}");
+    }
+    let id = before.pages[2].annotations[0].id;
+    session
+        .commit(before.set_contents(2, id, "Новый текст").unwrap())
+        .unwrap();
+    session
+        .commit(session.model().set_contents(2, id, "3").unwrap())
+        .unwrap();
+    assert!(session.model().add_page_labels(0..3, &label).is_err());
+}

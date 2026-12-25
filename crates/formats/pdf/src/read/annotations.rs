@@ -65,7 +65,14 @@ pub(super) fn read(page: &Page<'_>, next: &mut u32) -> Vec<Annotation> {
             // Формат отдельных слов другой программы новый рисунок потерял бы.
             let is_own = text("NM").starts_with(OWN_TEXT) && !dict.contains_key("RC");
             if let Some(size) = size.filter(|_| is_own) {
-                body = Body::Text(lettering(transform, &dict, size));
+                let mut style = lettering(transform, &dict, size);
+                if dict.get::<i32>("F") == Some(4)
+                    && !dict.contains_key("Popup")
+                    && !dict.contains_key("IRT")
+                {
+                    style.page_number = text("RustOfficePageNumber").parse().ok();
+                }
+                body = Body::Text(style);
             }
         }
         let rect = bounds(transform, rect);
@@ -138,6 +145,7 @@ pub(crate) fn text_style(text: &str) -> ([u8; 3], Option<f32>) {
 fn lettering(transform: kurbo::Affine, dict: &Dict<'_>, size: f32) -> TextBox {
     let (turns, unit) = quarters(transform, dict.get::<i32>("Rotate").unwrap_or(0));
     TextBox {
+        page_number: None,
         size: size * unit,
         turns,
     }

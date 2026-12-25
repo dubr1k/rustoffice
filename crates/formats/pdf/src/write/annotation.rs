@@ -273,6 +273,11 @@ fn create(
     if annotation.kind == AnnotationKind::TextBox {
         // Для надписи ключ C означал бы заливку, цвет букв хранит DA.
         entries.set("NM", text_string(&format!("{OWN_TEXT}{look}")));
+        if let Body::Text(text) = &annotation.body
+            && let Some(number) = text.page_number
+        {
+            entries.set("RustOfficePageNumber", text_string(&number.to_string()));
+        }
     } else {
         if annotation.kind == AnnotationKind::Ink {
             entries.set("NM", text_string(&format!("{}{look}", look::OWN_INK)));

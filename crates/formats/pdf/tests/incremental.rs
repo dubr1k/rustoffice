@@ -731,3 +731,51 @@ fn side_and_edge_margins_survive_reopening_on_rotated_pages() {
         assert!((page.height - mark.rect.bottom() - 11.25).abs() < 0.6);
     }
 }
+
+#[test]
+fn renumber_after_reopening_and_moving_pages_keeps_the_foreign_note() {
+    let (file, document) = open(&sample(false));
+    let mut session = PdfSession::new(document);
+    let mut label = ro_pdf::PageLabel {
+        prefix: "Дело-".into(),
+        start: 9,
+        ..ro_pdf::PageLabel::default()
+    };
+    session
+        .commit(session.model().add_page_labels(0..2, &label).unwrap())
+        .unwrap();
+    let saved = file.write(session.model()).unwrap();
+    let (file, document) = open(&saved);
+    let mut session = PdfSession::new(document);
+    session
+        .commit(session.model().move_pages(0..1, 1).unwrap())
+        .unwrap();
+    label.renumber = true;
+    let edit = session.model().add_page_labels(0..2, &label).unwrap();
+    session.commit(edit).unwrap();
+    let saved = file.write(session.model()).unwrap();
+    let (_, reopened) = open(&saved);
+    assert_eq!(reopened.pages[0].annotations.len(), 1);
+    assert_eq!(reopened.pages[0].annotations[0].contents, "Дело-9");
+    assert_eq!(reopened.pages[1].annotations.len(), 2);
+    assert_eq!(reopened.pages[1].annotations[0].contents, "Old Š note");
+    assert_eq!(reopened.pages[1].annotations[1].contents, "Дело-10");
+    assert!(
+        reopened
+            .add_page_labels(0..2, &label)
+            .unwrap()
+            .operations
+            .is_empty()
+    );
+
+    // Без специального признака даже идентичная надпись не считается номером.
+    let mut old = saved;
+    let key = b"RustOfficePageNumber";
+    for i in 0..=old.len() - key.len() {
+        if old[i..].starts_with(key) {
+            old[i] = b'X';
+        }
+    }
+    let (_, reopened) = open(&old);
+    assert!(reopened.add_page_labels(0..2, &label).is_err());
+}

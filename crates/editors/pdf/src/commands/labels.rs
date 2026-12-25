@@ -22,6 +22,8 @@ pub enum Numbering {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageLabel {
+    /// Явная замена ранее проставленных номеров вместо добавления надписей.
+    pub renumber: bool,
     pub top: bool,
     pub align: Alignment,
     /// От верхнего или нижнего края в пунктах. Без значения — до 18 пт.
@@ -39,6 +41,7 @@ pub struct PageLabel {
 impl Default for PageLabel {
     fn default() -> Self {
         Self {
+            renumber: false,
             top: false,
             align: Alignment::Center,
             edge_margin: None,
@@ -97,12 +100,9 @@ impl PageLabel {
                 "a header or footer must be a single line",
             )));
         }
-        let number = if self.numbering == Numbering::None {
-            String::new()
-        } else {
-            let offset = u32::try_from(offset).map_err(|_| OVERFLOW)?;
-            let n = self.start.checked_add(offset).ok_or(OVERFLOW)?;
-            self.format(n)?
+        let number = match self.number(offset)? {
+            None => String::new(),
+            Some(n) => self.format(n)?,
         };
         let text = format!("{}{number}{}", self.prefix, self.suffix);
         if text.trim().is_empty() {
@@ -112,6 +112,14 @@ impl PageLabel {
             )));
         }
         Ok(text)
+    }
+
+    fn number(&self, offset: usize) -> Result<Option<u32>, EditError> {
+        if self.numbering == Numbering::None {
+            return Ok(None);
+        }
+        let offset = u32::try_from(offset).map_err(|_| OVERFLOW)?;
+        self.start.checked_add(offset).map(Some).ok_or(OVERFLOW)
     }
 
     fn format(&self, n: u32) -> Result<String, EditError> {
@@ -208,17 +216,42 @@ impl Document {
         if let Some(reason) = self.read_only {
             return Err(EditError::ReadOnly(reason));
         }
-        let mut ids = self.annotation_ids();
-        let style = TextBox {
-            size: 10.0,
-            turns: 0,
-        };
+        if label.renumber && label.numbering == Numbering::None {
+            return Err(EditError::InvalidLabel(Phrase::new(
+                "для перенумерации выберите формат номера",
+                "choose a numbering format to renumber pages",
+            )));
+        }
+        let mut ids = (!label.renumber)
+            .then(|| self.annotation_ids())
+            .into_iter()
+            .flatten();
+        let mut seen = vec![false; if label.renumber { pages.len() } else { 0 }];
         let mut operations = Vec::with_capacity(pages.len());
         for (offset, page) in pages.enumerate() {
             let sheet = &self.pages[page];
+            let style = TextBox {
+                size: 10.0,
+                turns: 0,
+                page_number: label.number(offset)?,
+            };
             let contents = label.text(offset)?;
             let (width, height) = style.single_line(&contents);
             let rect = label.place(sheet, width, height)?;
+            if label.renumber {
+                let previous = label.previous(sheet, &mut seen)?;
+                if previous.contents == contents {
+                    continue;
+                }
+                let mut annotation = Box::new(previous.clone());
+                annotation.rect = rect;
+                annotation.contents = contents;
+                annotation.body = Body::Text(style);
+                annotation.origin = None;
+                sheet.fit(&mut annotation)?;
+                operations.push(Operation::SetAnnotation { page, annotation });
+                continue;
+            }
             let id = ids.next().ok_or(EditError::InvalidLabel(Phrase::new(
                 "не осталось свободных номеров пометок",
                 "no annotation IDs are available",
@@ -240,7 +273,67 @@ impl Document {
                 annotation,
             });
         }
-        let name = Phrase::new("Колонтитулы", "Headers and footers");
+        let name = if label.renumber {
+            Phrase::new("Перенумерация страниц", "Renumber pages")
+        } else {
+            Phrase::new("Колонтитулы", "Headers and footers")
+        };
         Ok(PdfTransaction::new(name, operations))
+    }
+}
+
+const MISMATCH: EditError = EditError::InvalidLabel(Phrase::new(
+    "нужен полный набор номеров RustOffice без повторов с тем же шаблоном и положением",
+    "a complete set of unique RustOffice numbers with the same format and position is required",
+));
+
+impl PageLabel {
+    /// По одному ранее созданному номеру на страницу. Индекс в seen берём из
+    /// самого номера до перестановки. Разных индексов должно быть ровно столько
+    /// же, сколько страниц в диапазоне, поэтому пропуски невозможны.
+    fn previous<'a>(
+        &self,
+        sheet: &'a crate::Page,
+        seen: &mut [bool],
+    ) -> Result<&'a Annotation, EditError> {
+        let mut selected = None;
+        // При записи координаты PDF округляются до тысячных долей единицы.
+        let near = |a: f32, b: f32| (a - b).abs() <= 0.02;
+        for mark in &sheet.annotations {
+            if mark.kind != AnnotationKind::TextBox {
+                continue;
+            }
+            let frame = mark.rect;
+            let Ok(position) = self.place(sheet, frame.width, frame.height) else {
+                continue;
+            };
+            if !near(frame.x, position.x) || !near(frame.y, position.y) {
+                continue;
+            }
+            // Также отказываем, если на месте номера лежит обычный FreeText.
+            let Body::Text(style) = &mark.body else {
+                return Err(MISMATCH);
+            };
+            let number = style.page_number.ok_or(MISMATCH)?;
+            let offset = number.checked_sub(self.start).ok_or(MISMATCH)? as usize;
+            let slot = seen.get_mut(offset).ok_or(MISMATCH)?;
+            if *slot
+                || selected.is_some()
+                || !mark.author.is_empty()
+                || mark.color != [0; 3]
+                || style.turns != 0
+                || !near(style.size, 10.0)
+                || mark.contents != self.text(offset)?
+            {
+                return Err(MISMATCH);
+            }
+            let (width, height) = style.single_line(&mark.contents);
+            if !near(frame.width, width) || !near(frame.height, height) {
+                return Err(MISMATCH);
+            }
+            *slot = true;
+            selected = Some(mark);
+        }
+        selected.ok_or(MISMATCH)
     }
 }
