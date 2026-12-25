@@ -4,7 +4,7 @@ use egui::{Button, ComboBox, Label, Popup, RichText, Ui};
 use ro_i18n::Language;
 use ro_session::DocumentId;
 use ro_shell::{Action, Align, Command};
-use ro_view_kit::{Icon, Kit, icon_button, toggle_button};
+use ro_view_kit::{Icon, Kit, icon_button, illustrated, toggle_button};
 use ro_writer::{
     Alignment, Document, FormatChange, PageRule, Style, StyleChange, StyleEdit, StyleKind,
     WriterSession,
@@ -82,10 +82,15 @@ impl Editor {
         }
         let chosen = character.or(current);
         ui.horizontal_wrapped(|ui| {
-            if ui.button(language.pick("Новый…", "New…")).clicked() {
+            ui.spacing_mut().button_padding.x = 5.;
+            ui.spacing_mut().item_spacing.x = 4.;
+            if ui
+                .add(illustrated(Icon::NewStyle, language.pick("Новый…", "New…")))
+                .clicked()
+            {
                 self.open_new();
             }
-            let adopt = Button::new(language.pick("Обновить", "Update"));
+            let adopt = illustrated(Icon::ParagraphStyles, language.pick("Обновить", "Update"));
             let adopt = ui.add_enabled(document.can_adopt_style(selection), adopt);
             let hint = language.pick(
                 "Перенести оформление абзаца в его стиль",
@@ -97,7 +102,10 @@ impl Editor {
             if let Some(style) = chosen {
                 let is_open = self.open.as_deref() == Some(&style.id);
                 let name = language.pick("Свойства", "Properties");
-                if ui.selectable_label(is_open, name).clicked() {
+                if ui
+                    .add(illustrated(Icon::Inspector, name).selected(is_open))
+                    .clicked()
+                {
                     self.open = (!is_open).then(|| style.id.clone());
                     self.name = None;
                 }

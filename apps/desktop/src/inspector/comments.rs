@@ -5,7 +5,7 @@ use egui::{Button, Label, RichText, TextEdit, Ui};
 use ro_comments::{CommentId, Remark, Signature, Thread, ThreadEdit};
 use ro_i18n::Language;
 use ro_session::DocumentId;
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 use super::look::label;
 
@@ -159,7 +159,10 @@ impl Editor {
                 output.push(Event::Add(sign(author, page), text));
             }
         } else if ui
-            .button(language.pick("Новое примечание", "New comment"))
+            .add(illustrated(
+                Icon::Note,
+                language.pick("Новое примечание", "New comment"),
+            ))
             .clicked()
         {
             self.start(Target::New, String::new());
@@ -213,14 +216,17 @@ impl Editor {
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button(language.pick("Ответить", "Reply")).clicked() {
+            if ui
+                .add(illustrated(Icon::Send, language.pick("Ответить", "Reply")))
+                .clicked()
+            {
                 self.start(Target::Reply(thread.id()), String::new());
             }
-            let title = match thread.is_resolved {
-                true => language.pick("Открыть снова", "Reopen"),
-                false => language.pick("Решено", "Resolve"),
+            let (icon, title) = match thread.is_resolved {
+                true => (Icon::Undo, language.pick("Открыть снова", "Reopen")),
+                false => (Icon::Check, language.pick("Решено", "Resolve")),
             };
-            if topic.can_resolve && ui.button(title).clicked() {
+            if topic.can_resolve && ui.add(illustrated(icon, title)).clicked() {
                 let edit = ThreadEdit::Resolve(thread.id(), !thread.is_resolved);
                 output.push(Event::Edit(edit));
             }
@@ -274,9 +280,12 @@ impl Editor {
         }
         name(field, language.pick("Текст примечания", "Comment text"));
         let mut sent = None;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let is_ready = !self.text.trim().is_empty();
-            if ui.add_enabled(is_ready, Button::new(action)).clicked() {
+            if ui
+                .add_enabled(is_ready, illustrated(Icon::Check, action))
+                .clicked()
+            {
                 sent = Some(std::mem::take(&mut self.text));
                 self.target = None;
             }

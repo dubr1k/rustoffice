@@ -4,7 +4,7 @@ use egui::{Label, RichText, Ui};
 use ro_i18n::Localize;
 use ro_session::{DocumentId, Revision};
 use ro_shell::Action;
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 use ro_writer::{Link, Selection, WriterSession};
 
 use crate::inspector::heading;
@@ -65,13 +65,13 @@ impl Editor {
         }
         let is_ready = is_changed && checked.is_ok();
         let entered = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        ui.horizontal(|ui| {
-            let apply = egui::Button::new(language.pick("Применить", "Apply"));
+        ui.horizontal_wrapped(|ui| {
+            let apply = illustrated(Icon::Link, language.pick("Применить", "Apply"));
             if ui.add_enabled(is_ready, apply).clicked() || (is_ready && entered) {
                 let target = self.text.trim().to_owned();
                 output.push(Request::Commit(Action::Link(Some(target))));
             }
-            let remove = egui::Button::new(language.pick("Убрать ссылку", "Remove link"));
+            let remove = illustrated(Icon::Close, language.pick("Убрать ссылку", "Remove link"));
             if ui.add_enabled(!self.known.is_empty(), remove).clicked() {
                 output.push(Request::Commit(Action::Link(None)));
             }

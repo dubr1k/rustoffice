@@ -3,7 +3,7 @@
 use egui::{RichText, Ui};
 use ro_documents::{Joining, zoned_time};
 use ro_shell::{Action, Command};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 use ro_writer::{ReviewView, RevisionKind, WriterSession};
 
 use crate::inspector::heading;
@@ -21,17 +21,19 @@ pub fn show(
     let has_revisions = document.has_revisions();
     heading(ui, language.pick("Исправления", "Tracked changes"));
     ui.horizontal_wrapped(|ui| {
-        for (kind, title) in [
+        for (kind, icon, title) in [
             (
                 Joining::Compare,
+                Icon::SplitView,
                 language.pick("Сравнить с файлом…", "Compare with a file…"),
             ),
             (
                 Joining::Combine,
+                Icon::Layers,
                 language.pick("Объединить с файлом…", "Combine with a file…"),
             ),
         ] {
-            if ui.button(title).clicked() {
+            if ui.add(illustrated(icon, title)).clicked() {
                 output.push(Command::JoinFile(kind).into());
             }
         }
@@ -71,11 +73,15 @@ pub fn show(
     let other = language.pick("удалений:", "deletions:");
     ui.label(RichText::new(format!("{title} {inserted}, {other} {deleted}")).weak());
     ui.horizontal_wrapped(|ui| {
-        for (back, title) in [
-            (true, language.pick("Предыдущее", "Previous")),
-            (false, language.pick("Следующее", "Next")),
+        for (back, icon, title) in [
+            (
+                true,
+                Icon::ArrowLeft,
+                language.pick("Предыдущее", "Previous"),
+            ),
+            (false, Icon::Arrow, language.pick("Следующее", "Next")),
         ] {
-            if ui.button(title).clicked() {
+            if ui.add(illustrated(icon, title)).clicked() {
                 output.push(Action::NextRevision { back }.into());
             }
         }
@@ -127,8 +133,11 @@ fn choice(
     output: &mut Vec<Request>,
 ) {
     ui.horizontal_wrapped(|ui| {
-        for (accept, title) in [true, false].into_iter().zip(titles) {
-            if ui.button(title).clicked() {
+        for ((accept, icon), title) in [(true, Icon::Check), (false, Icon::Close)]
+            .into_iter()
+            .zip(titles)
+        {
+            if ui.add(illustrated(icon, title)).clicked() {
                 output.push(action(accept).into());
             }
         }
