@@ -20,7 +20,7 @@ impl App {
 
     pub(super) fn system_commands(&mut self, ctx: &Context) {
         if !self.is_asking()
-            && self.present.is_none()
+            && !self.is_presenting()
             && !self.is_quitting
             && let Some(files) = &self.open_documents
         {
@@ -36,7 +36,7 @@ impl App {
                 } else if let Some(event) = field_event(&command) {
                     ctx.input_mut(|input| input.events.push(event));
                 }
-            } else if !self.is_asking() && self.present.is_none() && self.palette.is_none() {
+            } else if !self.is_asking() && !self.is_presenting() && self.palette.is_none() {
                 self.submit(ctx, command.into());
             }
         }
@@ -44,7 +44,7 @@ impl App {
 
     pub(super) fn sync_controls(&mut self, ctx: &Context) {
         let field = ctx.text_edit_focused();
-        let modal = self.is_asking() || self.present.is_some() || self.palette.is_some();
+        let modal = self.is_asking() || self.is_presenting() || self.palette.is_some();
         let Some(native) = &mut self.native else {
             return;
         };

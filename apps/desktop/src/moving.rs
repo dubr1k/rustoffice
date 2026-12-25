@@ -148,7 +148,7 @@ impl App {
         self.wants_leave
             || self.is_quitting
             || self.is_asking()
-            || self.present.is_some()
+            || self.is_presenting()
             || self.is_holding()
     }
 }

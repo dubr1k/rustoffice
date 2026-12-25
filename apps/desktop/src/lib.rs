@@ -49,6 +49,7 @@ mod pages;
 mod palette;
 mod papers;
 mod passwords;
+mod pdf_show;
 mod picture;
 mod present;
 mod printing;

@@ -61,6 +61,22 @@ pub(super) fn show(
         }
     });
     let unit = label(ruler.unit);
+    if let Some(scale) = ruler.suggested_scale(session)
+        && (ruler.ratio() - f64::from(scale)).abs() > 0.00001
+        && ui
+            .button(tr!(
+                l,
+                "Применить с листа 1 : {scale}",
+                "Use sheet scale 1 : {scale}"
+            ))
+            .on_hover_text(l.pick(
+                "Нашли подпись масштаба. Проверьте её и размер бумаги перед измерением.",
+                "Found a scale label. Check it and the paper size before measuring.",
+            ))
+            .clicked()
+    {
+        ruler.use_sheet_scale(session);
+    }
     let ratio = number(l, ruler.ratio());
     ui.label(tr!(
         l,

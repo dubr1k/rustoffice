@@ -16,6 +16,42 @@ fn session(desk: &Desk) -> &PdfSession {
 }
 
 #[test]
+fn reading_spreads_fits_both_pages_and_resumes_at_the_last_leaf() {
+    let root = folder("pdf-reading-spreads");
+    let mut desk = open(&root, vec![copy(&root, "spread.pdf")]);
+    desk.click_on("Разворот");
+    desk.wait("оба листа целиком", |d| {
+        d.sees("Страницы 1–2 из 4")
+            && d.stage
+                .pictures()
+                .iter()
+                .filter(|(_, r)| r.height() > 270.)
+                .count()
+                == 2
+    });
+    desk.press(Key::ArrowRight, Modifiers::NONE);
+    assert!(desk.sees("Страницы 3–4 из 4"));
+    desk.click_on("Две страницы");
+    assert!(desk.sees("Страница 3 из 4"));
+    desk.press(Key::End, Modifiers::NONE);
+    assert!(desk.sees("Страница 4 из 4"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    desk.wait("выход к четвёртой странице", |d| {
+        session(d).selection().page == 3 && d.sees("Изменить PDF")
+    });
+    assert!(!desk.document().is_dirty());
+    desk.click_on("Показ PDF");
+    desk.press(Key::Home, Modifiers::NONE);
+    desk.press(Key::Space, Modifiers::NONE);
+    desk.press(Key::Escape, Modifiers::NONE);
+    desk.wait(
+        "выход из показа ко второй странице",
+        |d| session(d).selection().page == 1 && d.sees("Изменить PDF"),
+    );
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn page_number_rejects_out_of_range_and_moves_on_enter() {
     let root = folder("pdf-page-number");
     let path = copy(&root, "numbers.pdf");

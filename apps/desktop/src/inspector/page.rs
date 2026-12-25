@@ -126,6 +126,24 @@ impl Page {
                         "Тёмная бумага и светлый текст только на экране. При правке содержимого и рисовании возвращаются исходные цвета.",
                         "Dark paper and light text on screen only. Editing content or drawing restores the original colors.",
                     ));
+                if selection.annotation.is_none()
+                    && selection.region.is_none()
+                    && selection.part.is_none()
+                    && view.blank_tool.is_none()
+                    && view.measurement.tool().is_none()
+                {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(language.pick("Разворот","Facing pages")).clicked() {
+                            output.push(Request::ReadPdf {spread:true});
+                        }
+                        if ui.button(language.pick("Показ PDF","Present PDF")).on_hover_text(language.pick(
+                            "Во весь экран с текущей страницы. Стрелки листают, Esc завершает показ.",
+                            "Full screen from this page. Use arrows to navigate and Esc to exit."
+                        )).clicked() {
+                            output.push(Request::ReadPdf {spread:false});
+                        }
+                    });
+                }
                 if editable && view.measurement.tool().is_none() && fill(ui, language, view, output)
                 {
                     return;

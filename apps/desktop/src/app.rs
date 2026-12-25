@@ -111,6 +111,7 @@ pub struct App {
     pub(crate) history: Option<crate::history::History>,
     pub(crate) notice: Option<Notice>,
     pub(crate) present: Option<Present>,
+    pub(crate) pdf_show: Option<crate::pdf_show::Reading>,
     /// Файлы, которые ждут открытия. Вкладки встают в этом же порядке.
     pub(crate) queue: VecDeque<PathBuf>,
     /// Место, которое нужно показать, когда откроется файл из ссылки.
@@ -258,6 +259,7 @@ impl App {
             history: None,
             notice: None,
             present: None,
+            pdf_show: None,
             queue: VecDeque::new(),
             landing: None,
             is_opening: false,
@@ -352,9 +354,13 @@ impl App {
             ctx.request_repaint();
         }
         self.watch_closing(&ctx);
-        if self.present.is_some() {
+        if self.is_presenting() {
             enter(FramePhase::Draw);
-            self.show_slides(ui);
+            if self.pdf_show.is_some() {
+                self.show_pdf(ui);
+            } else {
+                self.show_slides(ui);
+            }
             enter(FramePhase::Apply);
             #[cfg(target_os = "macos")]
             self.sync_controls(&ctx);
@@ -454,7 +460,7 @@ impl App {
         // Закрывающееся окно отказывает: следующий запуск откроет своё окно,
         // а не отдаст файлы окну, которое вот-вот исчезнет.
         listener.set_accepting(!self.is_quitting);
-        if self.is_asking() || self.present.is_some() || self.is_quitting {
+        if self.is_asking() || self.is_presenting() || self.is_quitting {
             return;
         }
         let arrived = listener.pending();

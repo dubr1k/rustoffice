@@ -22,6 +22,9 @@ pub enum Request {
     InsertStamp(ro_shell::Target, usize, u64),
     ProcessPdf(ro_export::PdfProcess, ro_export::PageChoice),
     RecognizePages,
+    ReadPdf {
+        spread: bool,
+    },
     /// Правка из поля панели. Применяется раньше щелчков того же кадра.
     Commit(Action),
     Scrub(Action, ro_session::MergeKey),

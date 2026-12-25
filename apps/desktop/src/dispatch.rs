@@ -253,6 +253,7 @@ impl App {
             Request::LaunchAgent(tab, agent) => self.launch_agent(ctx, tab, *agent),
             Request::Agent(verdict) => self.judge(ctx, verdict),
             Request::FocusDocument => self.wants_focus = true,
+            Request::ReadPdf { spread } => self.read_pdf(ctx, spread),
         }
     }
 

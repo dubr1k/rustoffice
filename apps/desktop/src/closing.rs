@@ -121,12 +121,12 @@ impl App {
             return;
         }
         let is_free =
-            match self.question.is_some() || self.present.is_some() || self.macros.is_running() {
+            match self.question.is_some() || self.is_presenting() || self.macros.is_running() {
                 // Сначала ответ на вопрос или конец показа, но набранное не пропадёт.
                 true => !self.has_unsaved(),
                 false => !self.quit_waits_for_field(ctx) && self.may_quit(ctx),
             };
-        if !is_free && self.present.is_some() {
+        if !is_free && self.is_presenting() {
             self.quit_later();
         }
         // Закрытие главного окна системой закрыло бы и остальные.
