@@ -86,6 +86,7 @@ pub(super) fn paragraph(
     scratch: &mut Scratch<Document>,
     at: &str,
     lines: usize,
+    column: bool,
     text: &str,
     width: Option<f32>,
     font: ro_pdf::ParagraphFont,
@@ -96,8 +97,18 @@ pub(super) fn paragraph(
     let end = first
         .checked_add(lines)
         .ok_or_else(|| CommandError::unknown_address(at))?;
+    if lines > ro_pdf::Paragraph::MAX_LINES {
+        return Err(CommandError::unknown_address(at));
+    }
+    let indices = if column {
+        scratch.model().pages[page]
+            .column_from(first, lines)
+            .map_err(|error| message(&error))?
+    } else {
+        (first..end).collect()
+    };
     let input = ro_pdf::Paragraph {
-        lines: first..end,
+        lines: indices,
         text: text.to_owned(),
         width,
         font,
@@ -108,7 +119,7 @@ pub(super) fn paragraph(
         .map_err(|error| message(&error))?;
     let before = scratch.model().clone();
     scratch.commit(edit)?;
-    let changed = input.lines.filter(|line| {
+    let changed = input.lines.into_iter().filter(|line| {
         before.pages[page].line_edits.get(line) != scratch.model().pages[page].line_edits.get(line)
     });
     Ok(changed

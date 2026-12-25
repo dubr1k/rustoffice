@@ -174,6 +174,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "число соседних строк одного столбца, от 2 до 100",
                 "number of adjacent lines in the same column, 2 to 100",
             ),
+            field(
+                "column",
+                FieldType::Flag,
+                false,
+                "брать строки вниз по колонке от at, по умолчанию подряд по номерам",
+                "follow the column down from at, default is consecutive line numbers",
+            ),
             TEXT,
             field(
                 "width",

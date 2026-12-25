@@ -18,12 +18,14 @@ type Key = (DocumentId, Revision, usize);
 #[derive(Default)]
 pub(super) struct Editor {
     draft: Option<Draft>,
+    cached: Option<(Key, usize, Option<Vec<usize>>)>,
 }
 
 struct Draft {
     key: Key,
-    group: Range<usize>,
-    input: Paragraph,
+    group: Vec<usize>,
+    positions: Range<usize>,
+    input: Paragraph<Vec<usize>>,
     original: String,
     focus: bool,
 }
@@ -38,10 +40,16 @@ impl Editor {
         line: usize,
         output: &mut Vec<Request>,
     ) -> bool {
-        let Some(group) = page.paragraph_lines(line) else {
+        let key = (session.id(), session.revision(), session.selection().page);
+        if !matches!(&self.cached,Some((previous,at,_)) if *previous==key && *at==line) {
+            let group = page
+                .column_lines(line)
+                .or_else(|| page.paragraph_lines(line).map(Iterator::collect));
+            self.cached = Some((key, line, group));
+        }
+        let Some((_, _, Some(group))) = &self.cached else {
             return false;
         };
-        let key = (session.id(), session.revision(), session.selection().page);
         let active = self
             .draft
             .as_ref()
@@ -51,7 +59,7 @@ impl Editor {
             if !ui.button(open).clicked() {
                 return false;
             }
-            self.draft = Some(Draft::new(key, page, group.clone(), group));
+            self.draft = Some(Draft::new(key, page, group.clone(), 0..group.len()));
         }
         let Some(draft) = &mut self.draft else {
             return false;
@@ -64,15 +72,16 @@ impl Editor {
 }
 
 impl Draft {
-    fn new(key: Key, page: &Page, group: Range<usize>, lines: Range<usize>) -> Self {
-        let original = page.text[lines.clone()]
+    fn new(key: Key, page: &Page, group: Vec<usize>, positions: Range<usize>) -> Self {
+        let lines = group[positions.clone()].to_vec();
+        let original = lines
             .iter()
-            .map(|line| line.text.trim())
+            .map(|&index| page.text[index].text.trim())
             .collect::<Vec<_>>()
             .join("\n");
         let original = original.trim_matches('\n').to_owned();
         let width = page.paragraph_width(&lines).ok();
-        let bundled = lines.clone().all(|index| {
+        let bundled = lines.iter().all(|&index| {
             page.line_edits
                 .get(&index)
                 .is_some_and(|edit| edit.font == ParagraphFont::UbuntuLight)
@@ -85,6 +94,7 @@ impl Draft {
         Self {
             key,
             group,
+            positions,
             input: Paragraph {
                 lines,
                 width,
@@ -98,24 +108,33 @@ impl Draft {
 
     /// Изменение диапазона перечитывает исходные строки. Не затираем уже набранное.
     fn range(&mut self, ui: &mut Ui, l: Language, page: &Page, line: usize) {
-        let mut first = self.input.lines.start + 1;
-        let mut last = self.input.lines.end;
+        let Some(at) = self.group.iter().position(|&id| id == line) else {
+            return;
+        };
+        let sequential = self.group.windows(2).all(|p| p[0] + 1 == p[1]);
+        let base = if sequential { self.group[0] } else { 0 };
+        let mut first = base + self.positions.start + 1;
+        let mut last = base + self.positions.end;
         ui.add_enabled_ui(self.input.text == self.original, |ui| {
             ui.horizontal_wrapped(|ui| {
-                let from = ui.label(l.pick("Строки с", "Lines from"));
+                let from = ui.label(if sequential {
+                    l.pick("Строки с", "Lines from")
+                } else {
+                    l.pick("Строки колонки с", "Column lines from")
+                });
                 let field = DragValue::new(&mut first)
-                    .range(self.group.start + 1..=(line + 1).min(last - 1))
+                    .range(base + 1..=(base + at + 1).min(last - 1))
                     .update_while_editing(false);
                 ui.add(field).labelled_by(from.id);
                 let to = ui.label(l.pick("по", "to"));
                 let field = DragValue::new(&mut last)
-                    .range((line + 1).max(first + 1)..=self.group.end)
+                    .range((base + at + 1).max(first + 1)..=base + self.group.len())
                     .update_while_editing(false);
                 ui.add(field).labelled_by(to.id);
             });
         });
-        let lines = first - 1..last;
-        if lines != self.input.lines {
+        let lines = first - base - 1..last - base;
+        if lines != self.positions {
             *self = Self::new(self.key, page, self.group.clone(), lines);
         }
     }
@@ -176,7 +195,7 @@ impl Draft {
             Ok(rows) => {
                 let title = l.pick("Переносы на странице", "Line breaks on page");
                 ui.label(RichText::new(title).strong());
-                for (index, row) in self.input.lines.clone().zip(rows) {
+                for (index, row) in self.input.lines.iter().copied().zip(rows) {
                     let before = page
                         .line_edits
                         .get(&index)

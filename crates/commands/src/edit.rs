@@ -1013,6 +1013,8 @@ pub enum Edit {
     SetParagraph {
         at: String,
         lines: usize,
+        #[serde(default)]
+        column: bool,
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         width: Option<f32>,

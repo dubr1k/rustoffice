@@ -17,7 +17,7 @@ pub enum ContentAction {
     /// набора выделение может уйти к другой строке.
     Text(usize, usize, String),
     /// Выбранные соседние строки образуют один шаг истории.
-    Paragraph(usize, ro_pdf::Paragraph),
+    Paragraph(usize, ro_pdf::Paragraph<Vec<usize>>),
     /// Кегль и цвет выбранной строки.
     Look {
         size: Option<f32>,

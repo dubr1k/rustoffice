@@ -579,10 +579,11 @@ impl Surface for Document {
             Edit::SetParagraph {
                 at,
                 lines,
+                column,
                 text,
                 width,
                 font,
-            } => content::paragraph(scratch, at, *lines, text, *width, *font),
+            } => content::paragraph(scratch, at, *lines, *column, text, *width, *font),
             Edit::SetContent {
                 at,
                 color,

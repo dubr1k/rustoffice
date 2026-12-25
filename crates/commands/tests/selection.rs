@@ -181,6 +181,29 @@ fn rewritten_paragraph_keeps_formatting_around_the_change() {
 }
 
 #[test]
+fn pdf_column_is_opt_in_and_only_reports_selected_lines() {
+    let source = include_bytes!("../../formats/pdf/tests/samples/columns.pdf");
+    let mut doc = OpenDocument::open(source.as_slice(), &OpenOptions::default()).unwrap();
+    let mut change =
+        json!([{"op":"set_paragraph","at":"1/3","lines":4,"text":"One\nTwo\nThree\nFour"}]);
+    let changes: Vec<Edit> = serde_json::from_value(change.clone()).unwrap();
+    assert!(plan(&doc, &changes, LABEL, RU).is_err());
+    change[0]["column"] = true.into();
+    assert_eq!(within(&doc, &["1/3"], change.clone()), [false]);
+    let changes: Vec<Edit> = serde_json::from_value(change).unwrap();
+    let prepared = plan(&doc, &changes, LABEL, RU).unwrap();
+    let at = prepared
+        .changes
+        .iter()
+        .map(|change| change.at.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(at, ["1/3", "1/5", "1/7", "1/9"]);
+    prepared.apply(&mut doc).unwrap();
+    assert!(doc.undo());
+    assert!(!doc.is_dirty());
+}
+
+#[test]
 fn pdf_paragraph_needs_page_scope_and_reports_all_three_source_addresses() {
     let source = include_bytes!("../../../fixtures/synthetic/F01.pdf");
     let mut doc = OpenDocument::open(source.as_slice(), &OpenOptions::default()).unwrap();
