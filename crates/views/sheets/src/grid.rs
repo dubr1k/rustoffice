@@ -205,8 +205,9 @@ impl SheetsView {
                 framed.push((rect, self.borders(sheet, cell, merged)));
             }
         }
+        let corner = (!sheet.is_print).then(|| pane.painter.clip_rect().min);
         for (rect, borders) in framed {
-            crate::border::paint(&pane.painter, rect, borders, kit);
+            crate::border::paint(&pane.painter, rect, borders, kit, corner);
         }
     }
 
