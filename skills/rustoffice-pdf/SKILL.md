@@ -32,6 +32,9 @@ Use `export` for a new PDF, PNG, JPEG or UTF-8 TXT, `snapshot` for a `page` imag
 For a local conversion use a new `.docx`, `.xlsx` or `.pptx` output. Explain that Word receives text and illustrations, spreadsheet columns are inferred from coordinates, and each slide is a rendered page. For a report on visible annotations choose `format: "annotations"` and a fresh TXT path. Pass on the warnings.
 
 To process selected pages in a complete PDF copy, use `process` with `pages`. Examples are `crop:5,12,5,8` or `clean:5,12,5,8` (left, top, right, bottom in mm), `size:148,210`, `split:50` (percent from the left), `mono`, `color`, `deskew`, `compress:75`. Split creates two separate rasters. Process full-page scans before cropping and OCR. Crop hides recoverable content. Use redact to remove confidential data.
+
+For a flat page photographed at an angle, use `perspective:8,5,96,2,98,97,5,99` with the actual corners in clockwise order from top left. Each x,y pair is a percentage of width and height from 0 to 100. The enclosed area fills the output page. Verify the edges before using the same frame on multiple scans.
+
 Use `snapshot` with `image` from `read` for one complete bitmap, including cropped edges. For example, `rustoffice snapshot /input/report.pdf --image 3/i1 --json` returns the page image and `office_snapshot` with `{"path":"/input/report.pdf","image":"a1"}` reads a stamp. Omit `page`, `dpi` and `changes`. The PNG limit is 4 MiB. CLI returns Base64 in `data`, MCP returns an image block. Only request the full object when the user has authorized it.
 
 For a print copy, set `format` to `flat_pdf` with a fresh `.pdf` output only when the user requests merging annotations into the page. Links and form widgets stay interactive. Ordinary PDF export keeps editable annotations. For JPEG, choose `.jpg` or `.jpeg` and an optional `dpi`.

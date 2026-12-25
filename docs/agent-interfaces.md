@@ -96,11 +96,13 @@ rustoffice folder "input" "output/pdf" --match "*.docx, *.xlsx" --recursive --fo
 | `size:148,210` | Вписать в лист заданной ширины и высоты в мм |
 | `split:50` | Разделить скан на левую и правую страницы. Число от 1 до 99 задаёт долю ширины слева в процентах |
 | `mono`, `color`, `deskew` | Чёрно-белый режим, выравнивание освещения, исправление наклона до 5° |
+| `perspective:8,5,96,2,98,97,5,99` | Развернуть четырёхугольник на весь скан. Четыре пары X,Y в процентах ширины и высоты от 0 до 100 по часовой стрелке, начиная с левого верхнего угла. Вне рамки изображение отрезается |
 | `clean:5,12,5,8` | Закрасить поля скана белым, отступы как у обрезки |
 | `compress:75` | Перекодировать скан в JPEG с качеством от 1 до 100. Проверить размер и читаемость |
 
 ```sh
 rustoffice export report.pdf cropped.pdf --pages 2-4 --process crop:5,12,5,8
+rustoffice export report.pdf corrected.pdf --pages 2 --process perspective:8,5,96,2,98,97,5,99
 rustoffice export report.pdf notes.txt --format annotations
 rustoffice export report.pdf text.docx --pages 1,3
 rustoffice export report.pdf table.xlsx --pages 1
