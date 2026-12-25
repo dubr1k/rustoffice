@@ -117,7 +117,12 @@ pub(crate) fn paper(ui: &mut Ui, l: Language, setup: &mut PrintSetup) {
         }
     });
     let name = l.pick("Альбомная", "Landscape");
-    ui.checkbox(&mut setup.is_landscape, name);
+    ro_view_kit::illustrated_check(
+        ui,
+        &mut setup.is_landscape,
+        ro_view_kit::Icon::Landscape,
+        name,
+    );
 }
 
 pub(crate) fn scale(ui: &mut Ui, l: Language, setup: &mut PrintSetup) {

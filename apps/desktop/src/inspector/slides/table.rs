@@ -5,6 +5,7 @@ use ro_i18n::Language;
 use ro_shell::actions::SlideAction;
 use ro_shell::{Action, Line};
 use ro_slides::{Presentation, Table, TableParts};
+use ro_view_kit::{Icon, illustrated};
 
 use super::ask;
 use crate::inspector::look::label;
@@ -80,37 +81,41 @@ pub fn show(
             Line::Rows,
             language.pick("Новая строка", "New row"),
             [
-                language.pick("Выше", "Above"),
-                language.pick("Ниже", "Below"),
+                (Icon::RowAbove, language.pick("Выше", "Above")),
+                (Icon::RowBelow, language.pick("Ниже", "Below")),
             ],
         ),
         (
             Line::Columns,
             language.pick("Новый столбец", "New column"),
             [
-                language.pick("Слева", "Left"),
-                language.pick("Справа", "Right"),
+                (Icon::ColumnLeft, language.pick("Слева", "Left")),
+                (Icon::ColumnRight, language.pick("Справа", "Right")),
             ],
         ),
     ];
     for (line, title, places) in added {
+        label(ui, title);
         ui.horizontal_wrapped(|ui| {
-            label(ui, title);
-            for (place, is_after) in places.into_iter().zip([false, true]) {
-                if ui.button(place).clicked() {
+            for ((icon, place), is_after) in places.into_iter().zip([false, true]) {
+                if ui.add(illustrated(icon, place)).clicked() {
                     ask(output, SlideAction::InsertLine(line, is_after));
                 }
             }
         });
     }
     let removed = [
-        (Line::Rows, language.pick("Строку", "Row")),
-        (Line::Columns, language.pick("Столбец", "Column")),
+        (Line::Rows, Icon::DeleteRow, language.pick("Строку", "Row")),
+        (
+            Line::Columns,
+            Icon::DeleteColumn,
+            language.pick("Столбец", "Column"),
+        ),
     ];
+    label(ui, language.pick("Удалить", "Delete"));
     ui.horizontal_wrapped(|ui| {
-        label(ui, language.pick("Удалить", "Delete"));
-        for (line, title) in removed {
-            if ui.button(title).clicked() {
+        for (line, icon, title) in removed {
+            if ui.add(illustrated(icon, title)).clicked() {
                 output.push(Action::Remove(line).into());
             }
         }
@@ -118,18 +123,24 @@ pub fn show(
     let merges = [
         (
             SlideAction::MergeCell(true),
+            Icon::Merge,
             language.pick("С ячейкой справа", "With the right cell"),
         ),
         (
             SlideAction::MergeCell(false),
+            Icon::MergeDown,
             language.pick("С ячейкой снизу", "With the cell below"),
         ),
-        (SlideAction::SplitCell, language.pick("Разделить", "Split")),
+        (
+            SlideAction::SplitCell,
+            Icon::SplitCell,
+            language.pick("Разделить", "Split"),
+        ),
     ];
     label(ui, language.pick("Объединение ячеек", "Merging cells"));
     ui.horizontal_wrapped(|ui| {
-        for (action, title) in merges {
-            let button = egui::Button::new(title);
+        for (action, icon, title) in merges {
+            let button = illustrated(icon, title);
             if ui.add_enabled(can(action.clone()), button).clicked() {
                 ask(output, action);
             }

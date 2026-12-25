@@ -45,48 +45,99 @@ pub fn choices(language: Language, line: CellBorder) -> [Choice; 8] {
     ]
 }
 
-/// Схема и подпись образуют одну кнопку в инспекторе и в меню.
+/// Одна схема для кнопок Sheets и флажков таблицы Writer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BorderGrid {
+    All,
+    Clear,
+    Outline,
+    Inside,
+    Top,
+    Bottom,
+    Left,
+    Right,
+    Horizontal,
+    Vertical,
+}
+
 pub fn button(ui: &mut Ui, (name, sides, line): Choice, width: f32) -> Response {
-    let grid = IdSalt::new("border grid");
-    let icon = Atom::custom(grid, vec2(18., 18.));
-    let button = Button::new((icon, name))
-        .gap(6.)
-        .min_size(vec2(width, 30.))
+    let grid = match sides {
+        BorderSides::All if line.is_none() => BorderGrid::Clear,
+        BorderSides::All => BorderGrid::All,
+        BorderSides::Outline => BorderGrid::Outline,
+        BorderSides::Inside => BorderGrid::Inside,
+        BorderSides::Top => BorderGrid::Top,
+        BorderSides::Bottom => BorderGrid::Bottom,
+        BorderSides::Left => BorderGrid::Left,
+        BorderSides::Right => BorderGrid::Right,
+    };
+    grid.button(ui, name, width, None)
+}
+
+impl BorderGrid {
+    pub fn selectable(self, ui: &mut Ui, name: &str, active: bool) -> Response {
+        self.button(ui, name, 0., Some(active))
+    }
+
+    fn button(self, ui: &mut Ui, name: &str, width: f32, active: Option<bool>) -> Response {
+        let grid = IdSalt::new("border grid");
+        let icon = Atom::custom(grid, vec2(18., 18.));
+        let button = Button::new((icon, name)).gap(6.).min_size(vec2(width, 30.));
+        let button = match active {
+            Some(active) => button.selected(active),
+            None => button,
+        }
         .atom_ui(ui);
-    if let Some(rect) = button.rect(grid) {
-        use BorderSides::{All, Bottom, Inside, Left, Right, Top};
+        if let Some(rect) = button.rect(grid) {
+            self.paint(ui, &button.response, rect);
+        }
+        button.response
+    }
+
+    pub fn checkbox(self, ui: &mut Ui, value: &mut bool, name: &str) -> Response {
+        let size = vec2(18., 18.);
+        let icon = Atom::custom(IdSalt::new("border grid"), size);
+        let response = ui.checkbox(value, (name, icon));
+        let center = response.rect.right_center() - vec2(size.x / 2., 0.);
+        self.paint(ui, &response, egui::Rect::from_center_size(center, size));
+        response
+    }
+
+    fn paint(self, ui: &Ui, response: &Response, rect: egui::Rect) {
+        use BorderGrid::{Bottom, Horizontal, Left, Right, Top, Vertical};
         let rect = rect.shrink(1.);
         let edges = [
             (Top, [rect.left_top(), rect.right_top()]),
             (Bottom, [rect.left_bottom(), rect.right_bottom()]),
             (Left, [rect.left_top(), rect.left_bottom()]),
             (Right, [rect.right_top(), rect.right_bottom()]),
-            (Inside, [rect.center_top(), rect.center_bottom()]),
-            (Inside, [rect.left_center(), rect.right_center()]),
+            (Vertical, [rect.center_top(), rect.center_bottom()]),
+            (Horizontal, [rect.left_center(), rect.right_center()]),
         ];
-        let color = ui.style().interact(&button.response).fg_stroke.color;
+        let color = ui.style().interact(response).fg_stroke.color;
         let guide = Stroke::new(1., color.gamma_multiply(0.42));
         for (edge, ends) in edges {
-            let active = match sides {
-                All => true,
-                BorderSides::Outline => edge != Inside,
-                _ => sides == edge,
+            let inside = matches!(edge, Horizontal | Vertical);
+            let active = match self {
+                Self::All => true,
+                Self::Outline => !inside,
+                Self::Inside => inside,
+                _ => self == edge,
             };
-            if line.is_some() && active {
+            if active {
                 ui.painter().line_segment(ends, (2., color));
             } else {
                 ui.painter()
                     .extend(Shape::dashed_line(&ends, guide, 2., 1.5));
             }
         }
-        if line.is_none() {
+        if self == Self::Clear {
             ui.painter().line_segment(
                 [rect.left_bottom(), rect.right_top()],
                 (2., ui.visuals().error_fg_color),
             );
         }
     }
-    button.response
 }
 
 fn name(line: BorderLine, language: Language) -> &'static str {

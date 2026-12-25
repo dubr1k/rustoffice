@@ -1,5 +1,6 @@
 use egui::{DragValue, Ui};
 use ro_i18n::Language;
+use ro_view_kit::{Icon, illustrated};
 use ro_writer::shapes::Correction;
 
 /// Обрезка каждой стороны в процентах.
@@ -13,7 +14,10 @@ pub(crate) fn show(ui: &mut Ui, l: Language, known: [i32; 4], extend: bool) -> O
         if ui
             .add_enabled(
                 known != [0; 4],
-                egui::Button::new(l.pick("Показать целиком", "Show whole picture")),
+                illustrated(
+                    Icon::Image,
+                    l.pick("Показать целиком", "Show whole picture"),
+                ),
             )
             .clicked()
         {
@@ -132,7 +136,10 @@ pub(crate) fn correction(ui: &mut Ui, l: Language, known: Correction) -> Option<
     if ui
         .add_enabled(
             known != Correction::default(),
-            egui::Button::new(l.pick("Сбросить коррекцию", "Reset adjustments")),
+            illustrated(
+                Icon::Undo,
+                l.pick("Сбросить коррекцию", "Reset adjustments"),
+            ),
         )
         .clicked()
     {
@@ -146,15 +153,24 @@ pub(crate) fn replace(ui: &mut Ui, l: Language, out: &mut Vec<crate::request::Re
     ui.menu_button(
         l.pick("Заменить рисунок…", "Replace picture…"),
         |ui| {
-            for (fit, title) in [
-                (PictureFit::Keep, l.pick("Сохранить обрезку", "Keep crop")),
+            for (fit, icon, title) in [
+                (
+                    PictureFit::Keep,
+                    Icon::Crop,
+                    l.pick("Сохранить обрезку", "Keep crop"),
+                ),
                 (
                     PictureFit::Fit,
+                    Icon::Image,
                     l.pick("Вписать целиком", "Fit entire picture"),
                 ),
-                (PictureFit::Fill, l.pick("Заполнить рамку", "Fill frame")),
+                (
+                    PictureFit::Fill,
+                    Icon::Frame,
+                    l.pick("Заполнить рамку", "Fill frame"),
+                ),
             ] {
-                if ui.button(title).clicked() {
+                if ui.add(illustrated(icon, title)).clicked() {
                     out.push(crate::request::Request::ReplacePicture(fit));
                     ui.close();
                 }

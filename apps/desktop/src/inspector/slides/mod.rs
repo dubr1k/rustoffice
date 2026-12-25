@@ -7,20 +7,20 @@ pub(crate) mod page;
 mod shows;
 mod table;
 
-use egui::{ComboBox, TextEdit, Ui};
+use egui::{TextEdit, Ui};
 use ro_documents::OpenDocument;
 use ro_i18n::{Language, tr};
 use ro_shell::actions::{self, FigureAction, SlideAction};
 use ro_shell::{Action, TextState};
 use ro_slides::shapes::Theme;
 use ro_slides::{PageKind, Selection, Shape, ShapeId, ShapeKind, Slide, SlideId, SlidesSession};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 use super::comments::{Editor, title};
 use super::figure::LookEdit;
 use super::look::{self, Subject, label};
 use super::text::font;
-use super::{effects, grid, heading};
+use super::{effects, heading};
 use crate::request::Request;
 use crate::toolbar::anchors;
 use crate::views::View;
@@ -228,7 +228,13 @@ fn format(
         };
         ui.horizontal(|ui| {
             label(ui, kind);
-            if ui.button(language.pick("Воспроизвести", "Play")).clicked() {
+            if ui
+                .add(illustrated(
+                    Icon::Play,
+                    language.pick("Воспроизвести", "Play"),
+                ))
+                .clicked()
+            {
                 output.push(Request::PlayTrack(slide.id, shape.id));
             }
         });
@@ -278,21 +284,11 @@ fn text(
     let Some(current) = own else {
         return;
     };
-    grid(ui, "text position", |ui| {
-        label(ui, language.pick("По высоте", "Vertically"));
-        let names = anchors(language);
-        let name = names.iter().find(|(anchor, _)| *anchor == current);
-        ComboBox::from_id_salt("anchor")
-            .selected_text(name.map_or("", |(_, name)| name))
-            .show_ui(ui, |ui| {
-                for (anchor, name) in names {
-                    if ui.selectable_label(anchor == current, name).clicked() {
-                        ask(output, SlideAction::Anchor(anchor));
-                    }
-                }
-            });
-        ui.end_row();
-    });
+    label(ui, language.pick("По высоте", "Vertically"));
+    let mut anchor = current;
+    if crate::buttons::strip(ui, &mut anchor, anchors(language)) {
+        ask(output, SlideAction::Anchor(anchor));
+    }
 }
 
 /// Описание для программ чтения с экрана. Записывается в конце набора.

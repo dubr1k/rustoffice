@@ -1,11 +1,11 @@
 //! Раздел с курсором: разрыв, бумага, поля, колонки и колонтитулы.
 use super::super::grid;
 use super::layout::{field, send};
-use crate::buttons::pill;
 use crate::request::Request;
 use egui::{DragValue, Ui};
 use ro_i18n::Language;
 use ro_shell::Action;
+use ro_view_kit::{Icon, illustrated, illustrated_check};
 use ro_writer::{
     Band, BandPlace, Column, Columns, LayoutEdit as E, PageNumber, ParagraphId, Section,
     SectionStart, WriterSession,
@@ -85,9 +85,13 @@ pub(crate) fn paper(ui: &mut Ui, l: Language, section: &Section, out: &mut Vec<R
         }
     });
     let mut landscape = p.width > p.height;
-    if ui
-        .checkbox(&mut landscape, l.pick("Альбомная", "Landscape"))
-        .changed()
+    if illustrated_check(
+        ui,
+        &mut landscape,
+        Icon::Landscape,
+        l.pick("Альбомная", "Landscape"),
+    )
+    .changed()
     {
         let mut page = p;
         std::mem::swap(&mut page.width, &mut page.height);
@@ -305,7 +309,12 @@ fn band(
         ui.add(egui::Label::new(text).truncate());
     }
     let is_locked = band.is_some_and(|band| band.is_protected);
-    let open = pill(l.pick("Открыть для правки", "Open for editing"));
+    let icon = if index.is_multiple_of(2) {
+        Icon::Header
+    } else {
+        Icon::Footer
+    };
+    let open = illustrated(icon, l.pick("Открыть для правки", "Open for editing"));
     if ui.add_enabled(!is_locked, open).clicked() {
         out.push(Request::Commit(Action::OpenBand(Some(index))));
     }

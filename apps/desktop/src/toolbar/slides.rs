@@ -8,7 +8,7 @@ use ro_shell::{Action, Command};
 use ro_slides::shapes::{Color, Fill, Slot, Theme};
 use ro_slides::{Anchor, EMU_PER_POINT, Edge, HolderKind, LayoutId, Order, SlidesSession};
 
-use ro_view_kit::{Icon, icon_button, rgb, shape_gallery, toggle_button};
+use ro_view_kit::{Icon, icon_button, illustrated, rgb, shape_gallery, toggle_button};
 
 use super::Tools;
 use crate::{bar, swatches};
@@ -142,7 +142,10 @@ impl Tools<'_> {
             icon_button(ui, Icon::Shapes, title, enabled)
         };
         Popup::menu(&button).show(|ui| {
-            if ui.button(language.pick("Стрелка", "Arrow")).clicked() {
+            if ui
+                .add(illustrated(Icon::Arrow, language.pick("Стрелка", "Arrow")))
+                .clicked()
+            {
                 self.do_it(SlideAction::Arrow);
                 ui.close();
             }
@@ -330,8 +333,8 @@ impl Tools<'_> {
             ui.menu_button(
                 language.pick("Текст в фигуре", "Text in shape"),
                 |ui| {
-                    for (anchor, name) in anchors(language) {
-                        if ui.button(name).clicked() {
+                    for (anchor, icon, name) in anchors(language) {
+                        if ui.add(illustrated(icon, name)).clicked() {
                             self.do_it(SlideAction::Anchor(anchor));
                         }
                     }
@@ -349,12 +352,8 @@ enum Paint {
 }
 
 /// Положение текста по высоте.
-pub fn anchors(language: ro_i18n::Language) -> [(Anchor, &'static str); 3] {
-    [
-        (Anchor::Top, language.pick("Сверху", "Top")),
-        (Anchor::Middle, language.pick("Посередине", "Middle")),
-        (Anchor::Bottom, language.pick("Снизу", "Bottom")),
-    ]
+pub fn anchors(language: ro_i18n::Language) -> [(Anchor, Icon, &'static str); 3] {
+    crate::buttons::vertical(language, [Anchor::Top, Anchor::Middle, Anchor::Bottom])
 }
 
 /// Команды расположения группами для меню.

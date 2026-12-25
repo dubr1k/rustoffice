@@ -3,6 +3,7 @@ use super::layout::{field, send};
 use crate::request::Request;
 use egui::Ui;
 use ro_i18n::Language;
+use ro_view_kit::{Icon, illustrated};
 use ro_writer::{Float, ImageWrap, LayoutEdit as E, WriterSession};
 
 pub(crate) fn show(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut Vec<Request>) {
@@ -40,11 +41,15 @@ pub(crate) fn show(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut 
         // Наклонённый рисунок сначала встаёт на ближайшую четверть.
         let straight = (degrees + 45) / 90 * 90;
         ui.horizontal_wrapped(|ui| {
-            for (label, turn) in [
-                (l.pick("Повернуть влево", "Rotate left"), -90),
-                (l.pick("Повернуть вправо", "Rotate right"), 90),
+            for (label, turn, icon) in [
+                (
+                    l.pick("Повернуть влево", "Rotate left"),
+                    -90,
+                    Icon::TurnLeft,
+                ),
+                (l.pick("Повернуть вправо", "Rotate right"), 90, Icon::Turn),
             ] {
-                if ui.button(label).clicked() {
+                if ui.add(illustrated(icon, label)).clicked() {
                     send(out, E::TurnImage(straight + turn));
                 }
             }
@@ -66,14 +71,34 @@ pub(crate) fn show(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut 
                 };
                 ImageWrap::Free(Float { is_behind, ..float })
             };
-            for (mode, label) in [
-                (ImageWrap::Inline, l.pick("В строке", "Inline")),
-                (ImageWrap::Left, l.pick("Слева", "Left")),
-                (ImageWrap::Right, l.pick("Справа", "Right")),
-                (free(false), l.pick("Перед текстом", "In front of text")),
-                (free(true), l.pick("За текстом", "Behind text")),
+            for (mode, icon, label) in [
+                (
+                    ImageWrap::Inline,
+                    Icon::InlineImage,
+                    l.pick("В строке", "Inline"),
+                ),
+                (ImageWrap::Left, Icon::ImageLeft, l.pick("Слева", "Left")),
+                (
+                    ImageWrap::Right,
+                    Icon::ImageRight,
+                    l.pick("Справа", "Right"),
+                ),
+                (
+                    free(false),
+                    Icon::ImageFront,
+                    l.pick("Перед текстом", "In front of text"),
+                ),
+                (
+                    free(true),
+                    Icon::ImageBehind,
+                    l.pick("За текстом", "Behind text"),
+                ),
             ] {
-                if ui.selectable_label(current == mode, label).clicked() && current != mode {
+                if ui
+                    .add(illustrated(icon, label).selected(current == mode))
+                    .clicked()
+                    && current != mode
+                {
                     send(out, E::WrapImage(mode));
                 }
             }

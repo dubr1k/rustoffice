@@ -1,9 +1,21 @@
 //! Видимость рамки, палитра и толщина одной линии таблицы.
 use super::layout::send;
+use crate::borders::BorderGrid;
 use crate::request::Request;
 use egui::{ComboBox, DragValue, Ui};
 use ro_i18n::Language;
 use ro_writer::{BorderSide, BorderStyle, LayoutEdit as E, Table, TableBorders};
+
+fn grid(side: BorderSide) -> BorderGrid {
+    match side {
+        BorderSide::Top => BorderGrid::Top,
+        BorderSide::Left => BorderGrid::Left,
+        BorderSide::Bottom => BorderGrid::Bottom,
+        BorderSide::Right => BorderGrid::Right,
+        BorderSide::Horizontal => BorderGrid::Horizontal,
+        BorderSide::Vertical => BorderGrid::Vertical,
+    }
+}
 
 pub(super) fn show(ui: &mut Ui, l: Language, table: &Table, out: &mut Vec<Request>) {
     if table.borders == TableBorders::Inherited {
@@ -24,7 +36,7 @@ pub(super) fn show(ui: &mut Ui, l: Language, table: &Table, out: &mut Vec<Reques
     ui.horizontal_wrapped(|ui| {
         for (side, label) in BorderSide::ALL.into_iter().zip(labels) {
             if let Some(mut visible) = table.borders.side(side)
-                && ui.checkbox(&mut visible, label).changed()
+                && grid(side).checkbox(ui, &mut visible, label).changed()
             {
                 send(out, E::TableBorder(side, visible));
             }
@@ -40,7 +52,9 @@ pub(super) fn show(ui: &mut Ui, l: Language, table: &Table, out: &mut Vec<Reques
             .selected_text(labels[side as usize])
             .show_ui(ui, |ui| {
                 for (key, label) in BorderSide::ALL.into_iter().zip(labels) {
-                    ui.selectable_value(&mut side, key, label);
+                    if grid(key).selectable(ui, label, side == key).clicked() {
+                        side = key;
+                    }
                 }
             });
     });

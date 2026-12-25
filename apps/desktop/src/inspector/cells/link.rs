@@ -7,7 +7,7 @@ use ro_session::{DocumentId, Revision};
 use ro_sheets::{LinkTarget, Selection, SheetsSession};
 use ro_shell::actions::CellAction;
 use ro_shell::{Action, Jump};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 use crate::inspector::heading;
 use crate::request::Request;
@@ -74,7 +74,7 @@ pub fn show(
     let entered = (address.lost_focus() || tip.lost_focus())
         && ui.input(|input| input.key_pressed(egui::Key::Enter));
     ui.horizontal_wrapped(|ui| {
-        let apply = egui::Button::new(language.pick("Применить", "Apply"));
+        let apply = illustrated(Icon::Link, language.pick("Применить", "Apply"));
         if ui.add_enabled(is_ready, apply).clicked() || (is_ready && entered) {
             let action = CellAction::Link {
                 target: panel.address.trim().to_owned(),
@@ -82,7 +82,7 @@ pub fn show(
             };
             output.push(Request::Commit(action.into()));
         }
-        let remove = egui::Button::new(language.pick("Убрать ссылку", "Remove link"));
+        let remove = illustrated(Icon::Close, language.pick("Убрать ссылку", "Remove link"));
         if ui.add_enabled(link.is_some(), remove).clicked() {
             output.push(Request::Commit(Action::Link(None)));
         }
@@ -96,7 +96,12 @@ pub fn show(
             LinkTarget::Foreign(_) => None,
         });
         if let Some(request) = request
-            && ui.button(language.pick("Перейти", "Follow")).clicked()
+            && ui
+                .add(illustrated(
+                    Icon::ArrowUpRight,
+                    language.pick("Перейти", "Follow"),
+                ))
+                .clicked()
         {
             output.push(request);
         }

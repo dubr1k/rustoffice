@@ -1,10 +1,12 @@
 //! Размеры в панели Writer. Поля ввода работают в пунктах, модель — в твипах.
 use super::super::grid;
+use crate::borders::BorderGrid;
 use crate::request::Request;
 use crate::toolbar::stepper::{CONTROL_WIDTH, FIELD_WIDTH};
 use egui::{ComboBox, DragValue, RichText, Ui};
 use ro_i18n::Language;
 use ro_shell::Action;
+use ro_view_kit::{Icon, illustrated};
 use ro_writer::{
     Axis, LayoutEdit as E, LineSpacing as L, ParagraphFormat, TabKind, TabLeader, TabStop, Table,
     WriterSession,
@@ -146,30 +148,35 @@ fn table_lines(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut Vec<
     let sides = [
         (
             Axis::Rows,
-            l.pick("Строка выше", "Row above"),
-            l.pick("Строка ниже", "Row below"),
-            l.pick("Удалить строку", "Delete row"),
+            (Icon::RowAbove, l.pick("Строка выше", "Row above")),
+            (Icon::RowBelow, l.pick("Строка ниже", "Row below")),
+            (Icon::DeleteRow, l.pick("Удалить строку", "Delete row")),
         ),
         (
             Axis::Columns,
-            l.pick("Столбец слева", "Column left"),
-            l.pick("Столбец справа", "Column right"),
-            l.pick("Удалить столбец", "Delete column"),
+            (Icon::ColumnLeft, l.pick("Столбец слева", "Column left")),
+            (Icon::ColumnRight, l.pick("Столбец справа", "Column right")),
+            (
+                Icon::DeleteColumn,
+                l.pick("Удалить столбец", "Delete column"),
+            ),
         ),
     ];
-    for (axis, before, after, remove) in sides {
+    for (axis, before, after, (remove_icon, remove)) in sides {
         let Some((table, _, count)) = doc.selected_lines(s, axis) else {
             continue;
         };
         ui.horizontal_wrapped(|ui| {
-            for (label, is_after) in [(before, false), (after, true)] {
-                if ui.button(label).clicked() {
+            ui.spacing_mut().button_padding.x = 5.;
+            ui.spacing_mut().item_spacing.x = 5.;
+            for ((icon, label), is_after) in [(before, false), (after, true)] {
+                if ui.add(illustrated(icon, label)).clicked() {
                     send(out, E::InsertLine(axis, is_after));
                 }
             }
             let is_spare = count < doc.tables[table].count(axis);
             if ui
-                .add_enabled(is_spare, egui::Button::new(remove))
+                .add_enabled(is_spare, illustrated(remove_icon, remove))
                 .clicked()
             {
                 send(out, E::RemoveLine(axis));
@@ -211,18 +218,20 @@ fn table_cells(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut Vec<
     let choices = [
         (
             E::MergeCells,
+            Icon::Merge,
             l.pick("Объединить ячейки", "Merge cells"),
             doc.can_merge_cells(s),
         ),
         (
             E::SplitCell,
+            Icon::SplitCell,
             l.pick("Разделить ячейку", "Split cell"),
             doc.can_split_cell(s),
         ),
     ];
     ui.horizontal_wrapped(|ui| {
-        for (edit, label, is_on) in choices {
-            if ui.add_enabled(is_on, egui::Button::new(label)).clicked() {
+        for (edit, icon, label, is_on) in choices {
+            if ui.add_enabled(is_on, illustrated(icon, label)).clicked() {
                 send(out, edit);
             }
         }
@@ -246,12 +255,13 @@ pub(super) fn sizes(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut
         let table = &doc.tables[number];
         if table.can_set_borders() {
             ui.horizontal_wrapped(|ui| {
-                for (visible, label) in [
-                    (true, l.pick("Все границы", "All borders")),
-                    (false, l.pick("Нет границ", "No borders")),
+                ui.spacing_mut().button_padding.x = 5.;
+                for (visible, grid, label) in [
+                    (true, BorderGrid::All, l.pick("Все границы", "All borders")),
+                    (false, BorderGrid::Clear, l.pick("Нет границ", "No borders")),
                 ] {
                     let active = table.borders.visible() == Some(visible);
-                    if ui.selectable_label(active, label).clicked() && !active {
+                    if grid.selectable(ui, label, active).clicked() && !active {
                         send(out, E::TableBorders(visible));
                     }
                 }
@@ -266,7 +276,10 @@ pub(super) fn sizes(ui: &mut Ui, l: Language, session: &WriterSession, out: &mut
     }
     if is_removable
         && ui
-            .button(l.pick("Удалить таблицу", "Delete table"))
+            .add(illustrated(
+                Icon::DeleteTable,
+                l.pick("Удалить таблицу", "Delete table"),
+            ))
             .clicked()
     {
         send(out, E::RemoveTable);

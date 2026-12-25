@@ -2,9 +2,9 @@
 //! документа.
 
 use egui::{DragValue, Ui};
-use ro_sheets::figures::{Figure, FigureChange, Side, TURN};
+use ro_sheets::figures::{Anchor, Figure, FigureChange, Side, TURN};
 use ro_sheets::shapes::{Dash, Fill, LookChange, Theme};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, toggle_button};
 
 use super::look::{self, Subject, color, label};
 use super::{effects, grid, heading};
@@ -105,37 +105,30 @@ fn text(ui: &mut Ui, kit: &Kit, theme: &Theme, figure: &Figure) -> Option<Figure
             change.color = Some(picked.unwrap_or(dark));
         }
         ui.end_row();
-        label(ui, l.pick("Выравнивание", "Alignment"));
-        let side = body.paragraphs.first().map_or(Side::Start, |own| own.side);
-        ui.horizontal(|ui| {
-            let all = [
-                (Side::Start, l.pick("Слева", "Left")),
-                (Side::Center, l.pick("По центру", "Center")),
-                (Side::End, l.pick("Справа", "Right")),
-            ];
-            for (own, title) in all {
-                if ui.selectable_label(side == own, title).clicked() {
-                    change.side = Some(own);
-                }
-            }
-        });
-        ui.end_row();
-        label(ui, l.pick("По высоте", "Vertical"));
-        ui.horizontal(|ui| {
-            use ro_sheets::figures::Anchor;
-            let all = [
-                (Anchor::Top, l.pick("Сверху", "Top")),
-                (Anchor::Middle, l.pick("Посередине", "Middle")),
-                (Anchor::Bottom, l.pick("Снизу", "Bottom")),
-            ];
-            for (own, title) in all {
-                if ui.selectable_label(body.anchor == own, title).clicked() {
-                    change.anchor = Some(own);
-                }
-            }
-        });
-        ui.end_row();
     });
+    label(ui, l.pick("Выравнивание", "Alignment"));
+    let mut side = body.paragraphs.first().map_or(Side::Start, |own| own.side);
+    if crate::buttons::strip(
+        ui,
+        &mut side,
+        [
+            (Side::Start, Icon::AlignStart, l.pick("Слева", "Left")),
+            (
+                Side::Center,
+                Icon::AlignCenter,
+                l.pick("По центру", "Center"),
+            ),
+            (Side::End, Icon::AlignEnd, l.pick("Справа", "Right")),
+        ],
+    ) {
+        change.side = Some(side);
+    }
+    label(ui, l.pick("По высоте", "Vertical"));
+    let mut anchor = body.anchor;
+    let positions = crate::buttons::vertical(l, [Anchor::Top, Anchor::Middle, Anchor::Bottom]);
+    if crate::buttons::strip(ui, &mut anchor, positions) {
+        change.anchor = Some(anchor);
+    }
     (change != FigureChange::default()).then_some(change)
 }
 
@@ -185,19 +178,11 @@ fn turn(ui: &mut Ui, kit: &Kit, figure: &Figure) -> Option<FigureChange> {
         }
         let (across, down) = figure.flips;
         let title = l.pick("Отразить слева направо", "Flip horizontally");
-        if ui
-            .selectable_label(across, "↔")
-            .on_hover_text(title)
-            .clicked()
-        {
+        if toggle_button(ui, Icon::FlipHorizontal, title, across).clicked() {
             change.flips = Some((!across, down));
         }
         let title = l.pick("Отразить сверху вниз", "Flip vertically");
-        if ui
-            .selectable_label(down, "↕")
-            .on_hover_text(title)
-            .clicked()
-        {
+        if toggle_button(ui, Icon::FlipVertical, title, down).clicked() {
             change.flips = Some((across, !down));
         }
     });
