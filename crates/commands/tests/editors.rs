@@ -2272,3 +2272,27 @@ fn pdf_link_commands_validate_targets_and_round_trip() {
     run(&mut doc, json!([{"op":"delete","at":"1/l1"}]), RU).unwrap();
     assert!(items(&doc, Some("1/l1"), RU).is_err());
 }
+
+#[test]
+fn pdf_renumber_preview_reports_the_old_and_new_values() {
+    let document = pdf();
+    let request = edits(json!([
+        {"op":"add_page"},
+        {"op":"add_page_labels","at":"1:2","prefix":"A-","digits":3},
+        {"op":"move_page","at":"2","to":1},
+        {"op":"add_page_labels","at":"1:2","prefix":"A-","digits":3,"renumber":true}
+    ]));
+    let prepared = plan(&document, &request, LABEL, RU).unwrap();
+    let changes = &prepared.changes;
+    let [first, second] = &changes[changes.len() - 2..] else {
+        panic!()
+    };
+    assert_eq!(first.before, "A-002");
+    assert_eq!(first.after, "A-001");
+    assert_eq!(second.before, "A-001");
+    assert_eq!(second.after, "A-002");
+    assert_ne!(first.at, second.at);
+    let missing = edits(json!([{"op":"add_page_labels","at":"1","renumber":true}]));
+    assert!(plan(&document, &missing, LABEL, RU).is_err());
+    assert!(!document.is_dirty());
+}

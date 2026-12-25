@@ -50,7 +50,7 @@ pub(super) fn labels(
     (align, edge_margin, side_margin): (Option<&str>, Option<f32>, Option<f32>),
     (start, digits): (Option<u32>, Option<u8>),
     (prefix, suffix): (&str, &str),
-    numbering: Option<&str>,
+    (numbering, renumber): (Option<&str>, bool),
 ) -> Changes {
     use ro_pdf::{Numbering, PageLabel};
     let range = pages(scratch.model(), at)?;
@@ -88,6 +88,7 @@ pub(super) fn labels(
         }
     };
     let label = PageLabel {
+        renumber,
         top,
         align,
         edge_margin,
@@ -98,18 +99,33 @@ pub(super) fn labels(
         suffix: suffix.to_owned(),
         numbering,
     };
-    let edit = scratch.model().add_page_labels(range.clone(), &label);
-    scratch.commit(edit.map_err(|e| message(&e))?)?;
-    let pages = scratch.model().pages[range].iter();
-    Ok(pages
-        .filter_map(|page| page.annotations.last())
-        .map(|mark| Change {
-            at: mark.id.to_string(),
-            after: mark.contents.clone(),
-            rect: Some(super::sides(&mark.rect)),
-            ..Change::default()
+    let edit = scratch
+        .model()
+        .add_page_labels(range, &label)
+        .map_err(|e| message(&e))?;
+    let changes = edit
+        .operations
+        .iter()
+        .filter_map(|operation| {
+            let (mark, before) = match operation {
+                ro_pdf::Operation::AddAnnotation { annotation, .. } => (annotation, String::new()),
+                ro_pdf::Operation::SetAnnotation { page, annotation } => (
+                    annotation.as_ref(),
+                    super::contents(scratch.model(), *page, annotation.id),
+                ),
+                _ => return None,
+            };
+            Some(Change {
+                at: mark.id.to_string(),
+                before,
+                after: mark.contents.clone(),
+                rect: Some(super::sides(&mark.rect)),
+                ..Change::default()
+            })
         })
-        .collect())
+        .collect();
+    scratch.commit(edit)?;
+    Ok(changes)
 }
 
 pub(super) fn rotate(scratch: &mut Scratch<Document>, at: &str, degrees: u16) -> Changes {

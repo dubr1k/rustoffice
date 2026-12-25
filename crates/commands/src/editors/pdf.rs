@@ -626,6 +626,7 @@ impl Surface for Document {
             Edit::Delete { at } if at.contains("/l") => links::remove(scratch, at),
             Edit::AddPageLabels {
                 at,
+                renumber,
                 top,
                 align,
                 edge_margin,
@@ -642,7 +643,7 @@ impl Surface for Document {
                 (align.as_deref(), *edge_margin, *side_margin),
                 (*start, *digits),
                 (prefix, suffix),
-                numbering.as_deref(),
+                (numbering.as_deref(), *renumber),
             ),
             Edit::RotatePage { at, degrees } => pages::rotate(scratch, at, *degrees),
             Edit::MovePage { at, to } => pages::shift(scratch, at, *to),

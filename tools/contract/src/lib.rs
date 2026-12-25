@@ -132,6 +132,7 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
                     | "преобразование"
                     | "замена рисунка"
                     | "номера PDF"
+                    | "перенумерация PDF"
                     | "ссылки PDF"
             )
         ) {
@@ -153,6 +154,13 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
             assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
             // В F01 на странице 3 фотография размером 48 × 32 пикселя.
             assert_eq!(&png[16..24], &[0, 0, 0, 48, 0, 0, 0, 32]);
+        }
+        if other.arguments["key"] == "пропуск PDF" {
+            assert!(found.get("error").is_some(), "{found}");
+            assert!(!folders.write.join("Пропуск.pdf").exists());
+        }
+        if other.arguments["key"] == "перенумерация PDF" {
+            assert!(folders.write.join("Порядок.pdf").is_file(), "{found}");
         }
         if other.arguments["key"] == "отступы PDF" {
             assert!(folders.write.join("Отступы.pdf").is_file(), "{found}");
@@ -568,6 +576,29 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
                 "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
                 "output":copy("Отступы.pdf"), "key":"отступы PDF",
                 "edits":[{"op":"add_page_labels","at":"1:3","prefix":"Дело-","align":"right","side_margin":24.5,"edge_margin":12}]
+            }),
+        ),
+        edit(
+            "apply",
+            json!({
+                "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+                "output":copy("Порядок.pdf"), "key":"перенумерация PDF",
+                "edits":[
+                    {"op":"add_page_labels","at":"1:3","prefix":"Лист "},
+                    {"op":"move_page","at":"1","to":3},
+                    {"op":"add_page_labels","at":"1:3","prefix":"Лист ","renumber":true}
+                ]
+            }),
+        ),
+        edit(
+            "apply",
+            json!({
+                "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+                "output":copy("Пропуск.pdf"), "key":"пропуск PDF",
+                "edits":[
+                    {"op":"add_page_labels","at":"1:2"},
+                    {"op":"add_page_labels","at":"1:3","renumber":true}
+                ]
             }),
         ),
         edit("preview", clear),

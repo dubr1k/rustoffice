@@ -1079,6 +1079,8 @@ pub enum Edit {
     AddPageLabels {
         at: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        renumber: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         top: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         align: Option<String>,

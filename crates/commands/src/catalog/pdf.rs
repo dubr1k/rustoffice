@@ -379,6 +379,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "at the top, defaults to bottom",
             ),
             field(
+                "renumber",
+                FieldType::Flag,
+                false,
+                "после перестановки заменить полный набор номеров RustOffice с тем же шаблоном и положением, по умолчанию false",
+                "after reordering, replace a complete set of RustOffice numbers with the same format and position, defaults to false",
+            ),
+            field(
                 "align",
                 FieldType::Choice(&["left", "center", "right"]),
                 false,

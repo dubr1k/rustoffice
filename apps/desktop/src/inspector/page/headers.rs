@@ -115,14 +115,28 @@ impl Headers {
                         return;
                     }
                 }
-                ui.weak(l.pick(
-                    "Добавятся отдельные надписи. При перестановке страниц номера сохранятся.",
-                    "Each page gets editable text. Reordering pages keeps their numbers.",
-                ));
-                if ui
-                    .button(l.pick("Добавить колонтитулы", "Add headers or footers"))
-                    .clicked()
-                {
+                if numbered {
+                    ui.checkbox(&mut self.label.renumber, l.pick(
+                        "Перенумеровать после перестановки",
+                        "Renumber after reordering",
+                    ));
+                } else {
+                    self.label.renumber = false;
+                }
+                let button = if self.label.renumber {
+                    ui.weak(l.pick(
+                        "Выберите прежний шаблон и положение. Нужен полный набор номеров RustOffice без повторов и ручных правок.",
+                        "Use the original format and position. All RustOffice numbers must be present, unique and unedited.",
+                    ));
+                    l.pick("Перенумеровать страницы", "Renumber pages")
+                } else {
+                    ui.weak(l.pick(
+                        "Добавятся отдельные надписи. При перестановке страниц номера сохранятся.",
+                        "Each page gets editable text. Reordering pages keeps their numbers.",
+                    ));
+                    l.pick("Добавить колонтитулы", "Add headers or footers")
+                };
+                if ui.button(button).clicked() {
                     let pages = self.first - 1..self.last;
                     let action = PageAction::Labels(pages, self.label.clone());
                     output.push(Action::from(action).into());
