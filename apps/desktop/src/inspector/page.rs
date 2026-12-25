@@ -4,6 +4,7 @@
 mod accessibility;
 mod annotations;
 mod content;
+mod headers;
 mod image;
 mod pen;
 mod place;
@@ -31,6 +32,7 @@ type Mark = (DocumentId, usize, AnnotationId);
 pub struct Page {
     note: Option<(Mark, String)>,
     annotations: annotations::List,
+    headers: headers::Headers,
     content: content::Content,
     words: words::Words,
     /// Поставить курсор в поле текста: надпись только что добавили.
@@ -75,6 +77,9 @@ impl Page {
         let place = (session.id(), selection.page);
         self.annotation(ui, language, place, chosen, editable, output);
         self.content.show(ui, language, session, page, output);
+        if editable {
+            self.headers.show(ui, language, session, output);
+        }
         if is_content {
             if selection.part.is_none() && chosen.is_none() {
                 let hint = language.pick(

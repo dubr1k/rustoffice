@@ -97,6 +97,7 @@ pub enum EditError {
     /// Линий нет, их слишком много или толщина недопустима.
     InvalidDrawing,
     InvalidTextSize,
+    InvalidLabel(Phrase),
     /// В шрифте надписи нет этого символа.
     NoSymbol(char),
     TextTooLong,
@@ -166,6 +167,7 @@ impl Localize for EditError {
                 "рисунок пустой, слишком сложный или толщина линии вне пределов 0,25–40 пунктов",
                 "the drawing is empty, too complex or its line width is outside 0.25–40 points"
             ),
+            Self::InvalidLabel(reason) => reason.get(language).to_owned(),
             Self::InvalidTextSize => tr!(
                 language,
                 "кегль надписи должен быть от 4 до 144 пунктов",

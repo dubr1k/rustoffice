@@ -121,7 +121,14 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
         }
         if matches!(
             other.arguments["key"].as_str(),
-            Some("группа" | "импорт" | "диаграмма" | "преобразование" | "замена рисунка")
+            Some(
+                "группа"
+                    | "импорт"
+                    | "диаграмма"
+                    | "преобразование"
+                    | "замена рисунка"
+                    | "номера PDF"
+            )
         ) {
             assert!(wanted.get("error").is_none(), "{wanted}");
         }
@@ -414,6 +421,14 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
                 "--lang",
                 "en",
             ],
+        ),
+        edit(
+            "apply",
+            json!({
+                "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+                "output":copy("Номера.pdf"), "key":"номера PDF",
+                "edits":[{"op":"add_page_labels","at":"1:3","prefix":"Дело-","start":17,"digits":5}]
+            }),
         ),
         edit("preview", stale),
         edit("preview", outside),

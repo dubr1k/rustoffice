@@ -16,7 +16,7 @@ mod picture;
 mod signature;
 
 pub use bookmark::{Bookmark, BookmarkId, BookmarkStep};
-pub use commands::{Caption, Echo, LineChange, MarkStyle, Reach};
+pub use commands::{Caption, Echo, LineChange, MarkStyle, Numbering, PageLabel, Reach};
 pub use content::{ImageEdit, LineEdit, Part};
 pub use field::{Field, FieldId, FieldKind, FieldOption, Widget};
 pub use geometry::{PageView, Point, Rect};

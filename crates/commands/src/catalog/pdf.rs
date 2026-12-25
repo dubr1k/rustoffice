@@ -264,6 +264,67 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     },
     OperationInfo {
+        name: "add_page_labels",
+        kinds: &[Pdf],
+        about: Phrase::new(
+            "Ставит видимые колонтитулы на страницах PDF. Номера фиксируются при вставке.",
+            "Adds visible PDF headers or footers. Numbers are fixed at insertion.",
+        ),
+        fields: &[
+            PAGES,
+            field(
+                "top",
+                FieldType::Flag,
+                false,
+                "сверху, по умолчанию снизу",
+                "at the top, defaults to bottom",
+            ),
+            field(
+                "numbering",
+                FieldType::Choice(&[
+                    "decimal",
+                    "none",
+                    "roman_upper",
+                    "roman_lower",
+                    "letters_upper",
+                    "letters_lower",
+                ]),
+                false,
+                "по умолчанию decimal, none оставляет только текст",
+                "decimal by default, none for text alone",
+            ),
+            field(
+                "start",
+                FieldType::Integer,
+                false,
+                "первый номер, по умолчанию 1",
+                "first number, default 1",
+            ),
+            field(
+                "digits",
+                FieldType::Integer,
+                false,
+                "ширина десятичного номера с нулями, от 1 до 10",
+                "zero-padded decimal width, 1 to 10",
+            ),
+            field(
+                "prefix",
+                FieldType::Text,
+                false,
+                "текст перед номером",
+                "text before the number",
+            ),
+            field(
+                "suffix",
+                FieldType::Text,
+                false,
+                "текст после номера",
+                "text after the number",
+            ),
+        ],
+        example: same(r#"{"op":"add_page_labels","at":"1:3","prefix":"A-","start":17,"digits":5}"#),
+    },
+    OperationInfo {
         name: "rotate_page",
         kinds: &[Pdf],
         about: Phrase::new(

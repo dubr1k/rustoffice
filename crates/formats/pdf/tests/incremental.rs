@@ -648,3 +648,34 @@ fn another_reference_to_the_original_character_map_blocks_redaction() {
         Err(PdfError::Unsupported(_))
     ));
 }
+
+#[test]
+fn page_headers_reopen_as_editable_text_on_both_page_orientations() {
+    let bytes = sample(false);
+    let (file, document) = open(&bytes);
+    let mut session = PdfSession::new(document);
+    let label = ro_pdf::PageLabel {
+        top: true,
+        prefix: "Лист ".into(),
+        numbering: ro_pdf::Numbering::RomanUpper,
+        start: 4,
+        ..ro_pdf::PageLabel::default()
+    };
+    let headers = session.model().add_page_labels(0..2, &label).unwrap();
+    session.commit(headers).unwrap();
+    let saved = file.write(session.model()).unwrap();
+    assert!(saved.starts_with(&bytes));
+    let (_, reopened) = open(&saved);
+    assert_eq!(reopened.pages[0].annotations[0].contents, "Old Š note");
+    for (index, expected) in [(0, "Лист IV"), (1, "Лист V")] {
+        let mark = reopened.pages[index].annotations.last().unwrap();
+        let original = session.model().pages[index].annotations.last().unwrap();
+        assert_eq!(mark.contents, expected);
+        assert_eq!(mark.kind, AnnotationKind::TextBox);
+        assert!(mark.has_free_text());
+        assert!(near(&original.rect, &mark.rect));
+        assert!((mark.rect.y - 18.).abs() < 0.6);
+    }
+    assert!(session.undo());
+    assert_eq!(file.write(session.model()).unwrap(), bytes);
+}

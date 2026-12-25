@@ -1,6 +1,7 @@
 mod bookmarks;
 mod content;
 mod fields;
+mod labels;
 mod marks;
 mod pages;
 mod placing;
@@ -8,6 +9,7 @@ mod redaction;
 mod scans;
 
 pub use content::LineChange;
+pub use labels::{Numbering, PageLabel};
 pub use marks::{Caption, MarkStyle};
 pub use placing::Reach;
 pub use redaction::Echo;

@@ -30,6 +30,8 @@ pub enum PageAction {
     Shift(isize),
     /// Страницы диапазона встают так, что первая оказывается на этом месте.
     Move(Range<usize>, usize),
+    /// Одна пометка FreeText на каждую страницу диапазона.
+    Labels(Range<usize>, ro_pdf::PageLabel),
     /// Обратный порядок внутри выделения, без удаления соседних страниц.
     Reverse,
     Remove,
@@ -206,6 +208,7 @@ pub(super) fn run(
                     None => return Err(unsuitable(language)),
                 },
                 PageAction::Move(pages, to) => document.move_pages(pages.clone(), *to),
+                PageAction::Labels(pages, label) => document.add_page_labels(pages.clone(), label),
                 PageAction::Reverse => {
                     let mut order: Vec<_> = (0..document.pages.len()).collect();
                     let Some(range) = order.get_mut(pages.clone()).filter(|range| range.len() > 1)
@@ -296,6 +299,7 @@ pub(super) fn is_available(session: &PdfSession, action: &Action) -> bool {
             let count = session.model().pages.len();
             match action {
                 PageAction::Shift(step) => shifted(session, *step).is_some(),
+                PageAction::Labels(range, _) => !range.is_empty() && range.end <= count,
                 PageAction::Reverse => selection.extent > 0 && selection.pages().end <= count,
                 PageAction::Remove => selection.pages().len() < count,
                 _ => count > 0,

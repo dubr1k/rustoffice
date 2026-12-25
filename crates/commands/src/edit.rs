@@ -1040,6 +1040,22 @@ pub enum Edit {
         at: String,
         value: FieldValue,
     },
+    /// Добавляет видимые колонтитулы в PDF. Метки дерева страниц не меняются.
+    AddPageLabels {
+        at: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        top: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        start: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        digits: Option<u8>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prefix: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        suffix: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        numbering: Option<String>,
+    },
     /// Поворачивает страницы PDF по часовой стрелке.
     RotatePage {
         at: String,
@@ -1416,6 +1432,7 @@ impl Edit {
             Self::EditBand { .. } => "edit_band",
             Self::AddPageNumber { .. } => "add_page_number",
             Self::FillField { .. } => "fill_field",
+            Self::AddPageLabels { .. } => "add_page_labels",
             Self::RotatePage { .. } => "rotate_page",
             Self::MovePage { .. } => "move_page",
             Self::KeepPages { .. } => "keep_pages",

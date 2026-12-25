@@ -348,6 +348,7 @@ impl Surface for Document {
         }
         let (Edit::SetText { at, .. }
         | Edit::Delete { at }
+        | Edit::AddPageLabels { at, .. }
         | Edit::RotatePage { at, .. }
         | Edit::SetContent { at, .. }
         | Edit::SetAnnotation { at, .. }) = edit
@@ -565,6 +566,22 @@ impl Surface for Document {
             }
             Edit::SetText { at, text } => marks::set_text(scratch, at, text),
             Edit::FillField { at, value } => forms::fill(scratch, at, value),
+            Edit::AddPageLabels {
+                at,
+                top,
+                start,
+                digits,
+                prefix,
+                suffix,
+                numbering,
+            } => pages::labels(
+                scratch,
+                at,
+                *top,
+                (*start, *digits),
+                (prefix, suffix),
+                numbering.as_deref(),
+            ),
             Edit::RotatePage { at, degrees } => pages::rotate(scratch, at, *degrees),
             Edit::MovePage { at, to } => pages::shift(scratch, at, *to),
             Edit::KeepPages { pages } => pages::keep(scratch, pages),

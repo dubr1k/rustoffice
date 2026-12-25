@@ -43,6 +43,60 @@ fn place(document: &Document, to: Option<usize>) -> Result<usize, CommandError> 
     }
 }
 
+pub(super) fn labels(
+    scratch: &mut Scratch<Document>,
+    at: &str,
+    top: bool,
+    (start, digits): (Option<u32>, Option<u8>),
+    (prefix, suffix): (&str, &str),
+    numbering: Option<&str>,
+) -> Changes {
+    use ro_pdf::{Numbering, PageLabel};
+    let range = pages(scratch.model(), at)?;
+    let numbering = match numbering.unwrap_or("decimal") {
+        "decimal" => Numbering::Decimal,
+        "none" => Numbering::None,
+        "roman_upper" => Numbering::RomanUpper,
+        "roman_lower" => Numbering::RomanLower,
+        "letters_upper" => Numbering::LettersUpper,
+        "letters_lower" => Numbering::LettersLower,
+        _ => {
+            return Err(CommandError::invalid(&Phrase::new(
+                "неизвестный формат нумерации PDF",
+                "unknown PDF numbering format",
+            )));
+        }
+    };
+    if digits.is_some() && !matches!(numbering, Numbering::Decimal)
+        || start.is_some() && matches!(numbering, Numbering::None)
+    {
+        return Err(CommandError::invalid(&Phrase::new(
+            "digits относится к десятичным номерам, start требует нумерации",
+            "digits needs decimal numbering and start requires a number",
+        )));
+    }
+    let label = PageLabel {
+        top,
+        start: start.unwrap_or(1),
+        digits: digits.unwrap_or(1),
+        prefix: prefix.to_owned(),
+        suffix: suffix.to_owned(),
+        numbering,
+    };
+    let edit = scratch.model().add_page_labels(range.clone(), &label);
+    scratch.commit(edit.map_err(|e| message(&e))?)?;
+    let pages = scratch.model().pages[range].iter();
+    Ok(pages
+        .filter_map(|page| page.annotations.last())
+        .map(|mark| Change {
+            at: mark.id.to_string(),
+            after: mark.contents.clone(),
+            rect: Some(super::sides(&mark.rect)),
+            ..Change::default()
+        })
+        .collect())
+}
+
 pub(super) fn rotate(scratch: &mut Scratch<Document>, at: &str, degrees: u16) -> Changes {
     let range = pages(scratch.model(), at)?;
     if degrees == 0 || degrees >= 360 || !degrees.is_multiple_of(90) {

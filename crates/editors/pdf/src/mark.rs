@@ -135,6 +135,13 @@ pub struct TextLine {
 }
 
 impl TextBox {
+    /// Размер рамки однострочной надписи с отступами.
+    pub(crate) fn single_line(&self, text: &str) -> (f32, f32) {
+        let width = ro_lettering::width(text, self.size).ceil();
+        let height = ro_lettering::line_height(self.size);
+        (width + 2.0 * PAD, height + 2.0 * PAD)
+    }
+
     /// Строки текста в рамке этой ширины.
     pub fn lines(&self, text: &str, width: f32) -> Vec<TextLine> {
         let lines = ro_lettering::wrap(text, width - 2.0 * PAD, self.size);
