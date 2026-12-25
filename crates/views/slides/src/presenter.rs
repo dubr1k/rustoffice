@@ -87,6 +87,31 @@ enum Press {
     End,
 }
 
+// Три кнопки в первом ряду и две во втором на узком экране. Размеры
+// задаём до рисования слайда, иначе второй ряд закроет нижний край слайда.
+fn control_rects(free: Rect, gap: egui::Vec2) -> [Rect; 5] {
+    let count = if free.width() >= 5. * 108. + 4. * gap.x {
+        5
+    } else {
+        3
+    };
+    let height = 32.;
+    let rows = 5_usize.div_ceil(count);
+    let stride = height + gap.y;
+    let top = free.bottom() - height - (rows - 1) as f32 * stride;
+    std::array::from_fn(|i| {
+        let row = i / count;
+        let columns = (5 - row * count).min(count);
+        let width =
+            ((free.width() - gap.x * (columns - 1) as f32) / columns as f32).clamp(0., 128.);
+        let left = free.left() + (i % count) as f32 * (width + gap.x);
+        Rect::from_min_size(
+            egui::pos2(left, top + row as f32 * stride),
+            vec2(width, height),
+        )
+    })
+}
+
 impl SlideShow {
     /// Рисует экран докладчика. `time` — местное время строкой, `now` — общее
     /// для обоих экранов время показа в миллисекундах.
@@ -121,23 +146,20 @@ impl SlideShow {
             .request_repaint_after(std::time::Duration::from_millis(250));
 
         let mut area = ui.new_child(UiBuilder::new().max_rect(main));
+        area.shrink_clip_rect(main);
         press = press.or(self.head(&mut area, kit, model, time, now));
-        let tools = 44.0;
-        let free = area.available_rect_before_wrap();
-        let room = Rect::from_min_max(free.min, egui::pos2(free.right(), free.bottom() - tools));
+        let free = area.available_rect_before_wrap().intersect(main);
+        let buttons = control_rects(free, area.spacing().item_spacing);
+        let room = free.with_max_y((buttons[0].top() - 8.).max(free.top()));
         self.live(&area, kit, view, model, resource, room, now);
         self.remote(&area, model, kit, crate::show::fitted(model, room));
-        let below = Rect::from_min_max(egui::pos2(free.left(), room.bottom() + 6.0), free.max);
-        let mut bar = area.new_child(
-            UiBuilder::new()
-                .max_rect(below)
-                .layout(Flow::left_to_right(Align::Center)),
-        );
-        press = press.or(self.tools(&mut bar, language));
+        press = press.or(self.tools(&mut area, language, buttons));
 
         let mut area = ui.new_child(UiBuilder::new().max_rect(side));
+        area.shrink_clip_rect(side);
         press = press.or(self.aside(&mut area, kit, view, model, resource, now));
         let mut area = ui.new_child(UiBuilder::new().max_rect(strip));
+        area.shrink_clip_rect(strip);
         press = press.or(self.all(&mut area, kit, view, model, resource));
 
         if let Some(event) = self.keys(ui, model, now) {
@@ -215,7 +237,9 @@ impl SlideShow {
                     "Слайд {number} из {count}",
                     "Slide {number} of {count}"
                 );
-                ui.label(RichText::new(text).size(16.0).color(kit.colors.weak));
+                let caption = RichText::new(&text).size(16.0).color(kit.colors.weak);
+                ui.add(egui::Label::new(caption).truncate())
+                    .on_hover_text(text);
             });
         });
         ui.add_space(6.0);
@@ -241,28 +265,22 @@ impl SlideShow {
             .rect_stroke(page, 0.0, line, StrokeKind::Outside);
     }
 
-    fn tools(&self, ui: &mut Ui, language: Language) -> Option<Press> {
+    fn tools(&self, ui: &mut Ui, language: Language, places: [Rect; 5]) -> Option<Press> {
         let mut press = None;
-        let size = vec2(104.0, 32.0);
-        let mut button = |ui: &mut Ui, text: &str, is_on: bool, own: Press| {
-            let button = Button::new(text).min_size(size).selected(is_on);
-            if ui.add(button).clicked() {
-                press = Some(own);
+        let commands = [
+            (language.pick("Назад", "Back"), Press::Back),
+            (language.pick("Дальше", "Next"), Press::Forward),
+            (language.pick("Закрыть экран", "Black screen"), Press::Black),
+            (language.pick("Другой экран", "Other screen"), Press::Screen),
+            (language.pick("Закончить", "End show"), Press::End),
+        ];
+        for (place, (text, action)) in places.into_iter().zip(commands) {
+            let on = self.curtain == Curtain::Black && action == Press::Black;
+            let button = Button::new(text).truncate().selected(on);
+            if ui.place(place, button).on_hover_text(text).clicked() {
+                press = Some(action);
             }
-        };
-        button(ui, language.pick("Назад", "Back"), false, Press::Back);
-        button(ui, language.pick("Дальше", "Next"), false, Press::Forward);
-        let is_black = self.curtain == Curtain::Black;
-        let text = language.pick("Закрыть экран", "Black screen");
-        button(ui, text, is_black, Press::Black);
-        let text = language.pick("Другой экран", "Other screen");
-        button(ui, text, false, Press::Screen);
-        button(
-            ui,
-            language.pick("Закончить", "End show"),
-            false,
-            Press::End,
-        );
+        }
         press
     }
 
@@ -440,6 +458,21 @@ impl SlideShow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presenter_controls_fit_left_of_notes_and_above_the_filmstrip() {
+        for width in [560_f32, 800., 960., 1280.] {
+            let main = ((width - 24.) * 0.62).round();
+            let free = Rect::from_min_size(egui::pos2(12., 70.), vec2(main, 206.));
+            let buttons = control_rects(free, vec2(8., 6.));
+            assert_eq!(buttons[0].top() < buttons[4].top(), width < 960.);
+            for (i, button) in buttons.iter().enumerate() {
+                assert!(free.expand(0.01).contains_rect(*button), "{button:?}");
+                assert!(button.width() >= 100. && button.height() >= 32.);
+                assert!(buttons[..i].iter().all(|other| !button.intersects(*other)));
+            }
+        }
+    }
 
     #[test]
     fn clock_stops_continues_and_starts_again() {
