@@ -46,7 +46,7 @@ pub use edit::{
     AnnotationShape, Edit, EffectStart, FieldValue, FilterBy, FilterTest, LayerOrder,
     RecognizedWord, ReferenceShow, Restriction, SCHEMA_VERSION, Series, SortBy, TextStep,
 };
-pub use editors::ocr_doubts;
+pub use editors::{PdfImage, ocr_doubts, pdf_image};
 pub use effects::ShapeEffects;
 pub use error::{CommandError, ErrorCode};
 pub use example::operation_example;

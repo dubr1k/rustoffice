@@ -29,6 +29,8 @@ pub enum ExportFormat {
     Archive,
     /// По изображению на страницу.
     Images,
+    /// Текстовый слой и подтверждённое распознавание PDF.
+    Txt,
     /// Веб-страница.
     Web,
     /// Документ Word из заметки.
@@ -368,6 +370,9 @@ impl Command {
                 !opened.session.model().pages().is_empty()
             }
             (Self::EditMaster, Some(_)) => false,
+            (Self::Export(ExportFormat::Txt), Some(document)) => {
+                document.kind() == DocumentKind::Pdf
+            }
             (Self::Export(ExportFormat::Web), Some(document)) => matches!(
                 document.kind(),
                 DocumentKind::Markdown | DocumentKind::Writer

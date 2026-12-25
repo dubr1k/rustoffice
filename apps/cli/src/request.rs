@@ -78,7 +78,7 @@ pub fn build(tool: &Tool, arguments: &Arguments, language: Language) -> Result<V
     if tool.name == "snapshot" {
         set("page", number(one("page")?, "page")?);
         set("dpi", number(one("dpi")?, "dpi")?);
-        for name in ["changes", "revision"] {
+        for name in ["image", "changes", "revision"] {
             set(name, one(name)?.map(Value::from));
         }
     }

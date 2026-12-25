@@ -611,6 +611,18 @@ fn image_comes_from_an_allowed_folder() {
         (&stamp["text"], &stamp["page"]),
         (&json!("Печать"), &json!(1))
     );
+    let extracted = kit
+        .run(
+            "snapshot",
+            json!({
+                "path":kit.path("out/Счёт.pdf"),"image":stamp["at"]
+            }),
+        )
+        .unwrap();
+    assert_eq!(extracted["image"], stamp["at"]);
+    assert_eq!(extracted["page"], 1);
+    let png = ro_codecs::base64::decode(extracted["data"].as_str().unwrap()).unwrap();
+    assert_eq!(&png[16..24], &[0, 0, 0, 240, 0, 0, 0, 120]);
     // Тот же путь с другим изображением — другая правка.
     let mut other = ro_fixtures::PICTURE.to_vec();
     other.push(0);
@@ -786,14 +798,46 @@ fn a_page_is_shown_without_files() {
     let kit = Kit::new("snapshot");
     let path = kit.path("in/Расчёт.xlsx");
     let shown = kit.run("snapshot", json!({"path": path})).unwrap();
+    assert!(shown.get("image").is_none());
     // Начало файла PNG в Base64.
     assert!(shown["data"].as_str().unwrap().starts_with("iVBORw0KGgo"));
     for wrong in [
         json!({"path": path, "page": 99}),
         json!({"path": path, "dpi": 600}),
+        json!({"path": path, "image": "1/i1"}),
     ] {
         assert!(kit.run("snapshot", wrong).is_err());
     }
+}
+
+#[test]
+fn image_snapshot_checks_the_address_and_revision() {
+    let kit = Kit::new("image-snapshot");
+    let path = kit.path("in/F01.pdf");
+    fs::write(&path, include_bytes!("../../../fixtures/synthetic/F01.pdf")).unwrap();
+    let request = json!({"path":path, "image":"3/i1"});
+    for (field, value) in [
+        ("page", json!(3)),
+        ("dpi", json!(96)),
+        ("changes", json!("final")),
+    ] {
+        let mut wrong = request.clone();
+        wrong[field] = value;
+        let error = kit.run("snapshot", wrong).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidRequest);
+    }
+    for at in ["1/1", "3/i2", "a99"] {
+        let wrong = json!({"path":path, "image":at});
+        assert_eq!(
+            kit.run("snapshot", wrong).unwrap_err().code,
+            ErrorCode::NotFound
+        );
+    }
+    let stale = json!({"path":path, "image":"3/i1", "revision":"00"});
+    assert_eq!(
+        kit.run("snapshot", stale).unwrap_err().code,
+        ErrorCode::Conflict
+    );
 }
 
 #[test]

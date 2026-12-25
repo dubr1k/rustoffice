@@ -21,6 +21,7 @@ fn format_of(format: ExportFormat, kind: DocumentKind) -> Format {
         ExportFormat::Pdf => Format::Pdf,
         ExportFormat::Archive => Format::PdfA,
         ExportFormat::Images => Format::Png,
+        ExportFormat::Txt => Format::Txt,
         ExportFormat::Web => Format::Html,
         ExportFormat::Word => Format::Docx,
         ExportFormat::Rtf => Format::Rtf,
@@ -142,7 +143,7 @@ impl App {
                     return Report::Picked(Vec::new());
                 }
             }
-            if format == Format::Ppt && cancel.is_cancelled() {
+            if matches!(format, Format::Ppt | Format::Txt) && cancel.is_cancelled() {
                 return Report::Picked(Vec::new());
             }
             Report::Exported(done.and_then(|outcome| {

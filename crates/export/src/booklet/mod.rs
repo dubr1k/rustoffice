@@ -67,7 +67,7 @@ impl Shop<'_> {
     }
 }
 
-fn chosen(pages: Option<&PageChoice>, count: usize) -> Result<Vec<usize>, ExportError> {
+pub(super) fn chosen(pages: Option<&PageChoice>, count: usize) -> Result<Vec<usize>, ExportError> {
     match pages {
         Some(pages) => pages.of(count),
         None => Ok((0..count).collect()),

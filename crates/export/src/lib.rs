@@ -13,6 +13,7 @@ mod layout;
 mod names;
 mod numbering;
 mod pages;
+mod pdf_text;
 mod picture;
 mod table;
 mod tags;
@@ -35,6 +36,7 @@ pub use layout::Layout;
 pub use names::paths;
 pub use numbering::surround;
 pub use pages::PageChoice;
+pub use picture::encode_png;
 pub use ro_markdown_view::ReadPicture;
 pub use ro_writer::ReviewView;
 pub use typeset::{Allows, Origin, Papers, Remark, Typeset, typeset};
@@ -145,6 +147,9 @@ pub fn export(
     if order.pages.is_some() && !order.format.is_paged() {
         return Err(ExportError::NoPages(order.format));
     }
+    if let (OpenDocument::Pdf(opened), Format::Txt) = (&source.document, order.format) {
+        return pdf_text::extract(opened.session.model(), order, cancel, progress);
+    }
     if kind == DocumentKind::Latex {
         return typeset::files(source, order, cancel, progress);
     }
@@ -226,6 +231,7 @@ pub fn export(
     let files = match order.format {
         Format::Pdf
         | Format::PdfA
+        | Format::Txt
         | Format::Html
         | Format::Docx
         | Format::Rtf

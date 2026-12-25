@@ -118,12 +118,23 @@ pub const FLAGS: &[Flag] = &[
     Flag::with(
         "format",
         Phrase::new("формат", "format"),
-        Phrase::new("pdf, png, html или docx", "pdf, png, html or docx"),
+        Phrase::new(
+            "pdf, png, txt (из PDF), html или docx",
+            "pdf, png, txt (from PDF), html or docx",
+        ),
     ),
     Flag::with(
         "pages",
         Phrase::new("список", "list"),
         Phrase::new("страницы: 1-3,5,8-", "pages: 1-3,5,8-"),
+    ),
+    Flag::with(
+        "image",
+        Phrase::new("адрес", "address"),
+        Phrase::new(
+            "изображение PDF (2/i1) или штамп (a1), без --page, --dpi и --changes",
+            "PDF image (2/i1) or stamp (a1), without --page, --dpi or --changes",
+        ),
     ),
     Flag::with(
         "page",
@@ -265,7 +276,7 @@ fn usage(name: &str) -> (Phrase, &'static [&'static str]) {
         ),
         "snapshot" => (
             Phrase::new("<файл>", "<file>"),
-            &["page", "dpi", "changes", "revision"],
+            &["page", "image", "dpi", "changes", "revision"],
         ),
         "folder" => (
             Phrase::new("<папка> [папка копий]", "<folder> [output folder]"),

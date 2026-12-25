@@ -197,3 +197,96 @@ fn old_formats_keep_the_vba_project() {
         assert!(ro_macros::says_same(last.macros(), project.as_ref()));
     }
 }
+
+fn mixed_pdf() -> OpenDocument {
+    let bytes = include_bytes!("../../../fixtures/synthetic/F01.pdf");
+    OpenDocument::open(bytes.to_vec(), &OpenOptions::default()).unwrap()
+}
+
+fn txt(pages: &str) -> Order {
+    Order {
+        pages: Some(pages.parse().unwrap()),
+        ..Order::new(Format::Txt, Language::Russian)
+    }
+}
+
+#[test]
+fn pdf_text_includes_confirmed_ocr_and_only_chosen_pages() {
+    let mut document = mixed_pdf();
+    let OpenDocument::Pdf(opened) = &mut document else {
+        panic!("не PDF")
+    };
+    let rect = ro_pdf::Rect::new(72.0, 80.0, 144.0, 50.0);
+    let layer = ro_pdf::OcrLayer {
+        region: rect,
+        words: vec![ro_pdf::OcrWord {
+            text: "Проверено".to_owned(),
+            rect,
+            confidence: 95.0,
+            corrected: false,
+            line: 0,
+        }],
+        language: "rus".to_owned(),
+        ..Default::default()
+    };
+    let edit = opened.session.model().accept_ocr(1, layer).unwrap();
+    opened.session.commit(edit).unwrap();
+    let done = export(
+        source(document),
+        &txt("1-2"),
+        &Cancel::new(),
+        &|page, count| {
+            assert_eq!(count, 2);
+            assert!(page < count);
+        },
+    )
+    .unwrap();
+    assert!(done.notes.is_empty());
+    assert_eq!(done.files.len(), 1);
+    assert_eq!(done.files[0].page, None);
+    let text = std::str::from_utf8(&done.files[0].bytes).unwrap();
+    assert!(text.contains("Delivery report"));
+    assert!(text.ends_with("\n\nПроверено"));
+    assert!(!text.contains("Attachment"));
+}
+
+#[test]
+fn pdf_text_reports_scans_and_respects_cancellation() {
+    let run =
+        |document, pages: &str| export(source(document), &txt(pages), &Cancel::new(), &|_, _| {});
+    assert!(matches!(
+        run(mixed_pdf(), "2"),
+        Err(ExportError::PdfText(_))
+    ));
+    assert_eq!(run(mixed_pdf(), "1-2").unwrap().notes.len(), 1);
+    assert!(matches!(
+        run(note("нет"), "1"),
+        Err(ExportError::Unsupported(..))
+    ));
+    let cancel = Cancel::new();
+    let result = export(source(mixed_pdf()), &txt("1,4"), &cancel, &|_, _| {
+        cancel.cancel()
+    });
+    assert!(matches!(result, Err(ExportError::Cancelled)));
+}
+
+#[test]
+fn pdf_text_never_exposes_pending_redactions() {
+    let mut document = mixed_pdf();
+    let OpenDocument::Pdf(opened) = &mut document else {
+        panic!("не PDF")
+    };
+    let rect = ro_pdf::Rect::new(65.0, 60.0, 400.0, 100.0);
+    let edit = opened
+        .session
+        .model()
+        .annotate(0, ro_pdf::AnnotationKind::Redaction, rect, "", "")
+        .unwrap();
+    opened.session.commit(edit).unwrap();
+    let run = |doc, pages: &str| export(source(doc), &txt(pages), &Cancel::new(), &|_, _| {});
+    assert!(matches!(
+        run(document.clone(), "1"),
+        Err(ExportError::PdfText(_))
+    ));
+    assert!(run(document, "4").is_ok());
+}

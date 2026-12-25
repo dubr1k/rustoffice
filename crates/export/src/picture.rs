@@ -32,10 +32,18 @@ pub(crate) fn pages(
 }
 
 pub(crate) fn png(image: &Image) -> Result<Vec<u8>, ExportError> {
+    encode(&image.pixels, (image.width as u32, image.height as u32))
+}
+
+/// Исходное изображение без рендеринга страницы и изменения размера.
+pub fn encode_png(pixels: &ro_paper::Pixels) -> Result<Vec<u8>, ExportError> {
+    encode(pixels.rgba(), pixels.size())
+}
+
+fn encode(rgba: &[u8], size: (u32, u32)) -> Result<Vec<u8>, ExportError> {
     let mut bytes = Vec::new();
-    let size = (image.width as u32, image.height as u32);
     PngEncoder::new(&mut bytes)
-        .write_image(&image.pixels, size.0, size.1, ExtendedColorType::Rgba8)
+        .write_image(rgba, size.0, size.1, ExtendedColorType::Rgba8)
         .map_err(|_| ExportError::Picture)?;
     Ok(bytes)
 }

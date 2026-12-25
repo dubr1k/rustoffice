@@ -148,6 +148,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Export(ExportFormat::Txt),
+        p("Экспорт текста PDF в TXT…", "Export PDF text to TXT…"),
+        p(
+            "сохранить извлечь текст OCR UTF-8",
+            "save extract text OCR UTF-8",
+        ),
+        None,
+    ),
+    entry(
         Command::Export(ExportFormat::Web),
         p("Экспорт в HTML…", "Export to HTML…"),
         p(

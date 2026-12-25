@@ -190,7 +190,17 @@ fn answers_equal_the_engine() {
     ro_contract_check::compare(&folders, |step| {
         let tool = format!("office_{}", step.tool);
         let answer = client.call(&tool, step.arguments.clone(), modern);
-        answer["result"]["structuredContent"].clone()
+        let result = &answer["result"];
+        let mut structured = result["structuredContent"].clone();
+        if step.tool == "snapshot" {
+            let block = &result["content"][0];
+            assert_eq!(block["type"], "image");
+            assert_eq!(block["mimeType"], "image/png");
+            assert!(structured.get("data").is_none());
+            // Для сравнения с движком возвращаем данные из отдельного блока MCP.
+            structured["data"] = block["data"].clone();
+        }
+        structured
     });
 }
 

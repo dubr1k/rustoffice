@@ -300,7 +300,12 @@ fn answers_equal_the_engine() {
         fs::write(&request, step.arguments.to_string()).unwrap();
         let request = ["--request".to_owned(), request.display().to_string()];
         let whole = run(&[&[step.tool.to_owned()][..], &request].concat());
-        if !["preview", "apply", "batch"].contains(&step.tool) {
+        if step.tool == "export" {
+            // Тот же файл уже записан запросом --request.
+            let mut repeated = whole.clone();
+            repeated["repeated"] = json!(true);
+            assert_eq!(repeated, run(&step.command), "{:?}", step.command);
+        } else if !["preview", "apply", "batch"].contains(&step.tool) {
             assert_eq!(whole, run(&step.command), "{:?}", step.command);
         }
         whole

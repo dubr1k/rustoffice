@@ -313,6 +313,8 @@ record! {
     pub struct SnapshotResult {
         path: String = "", "";
         revision: String = "", "";
+        #[serde(skip_serializing_if = "Option::is_none")]
+        image: Option<String> = "адрес изображения или штампа PDF", "PDF image or stamp address";
         page: usize = "", "";
         size: u64 = "размер PNG в байтах", "PNG size in bytes";
         mime_type: String = "", "";

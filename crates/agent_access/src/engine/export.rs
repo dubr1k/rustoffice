@@ -187,7 +187,9 @@ impl From<ExportError> for Failure {
         let code = match &error {
             ExportError::Document(error) => return error.clone().into(),
             ExportError::Cancelled => ErrorCode::Cancelled,
-            ExportError::Unsupported(..) | ExportError::NoOriginal(_) => ErrorCode::Unsupported,
+            ExportError::Unsupported(..) | ExportError::NoOriginal(_) | ExportError::PdfText(_) => {
+                ErrorCode::Unsupported
+            }
             ExportError::Empty
             | ExportError::Pages(_)
             | ExportError::NoPages(_)

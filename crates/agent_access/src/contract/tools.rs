@@ -150,8 +150,8 @@ static TOOLS: [Tool; 16] = [
         name: "export",
         title: Phrase::new("Экспорт", "Export"),
         about: Phrase::new(
-            "Записывает документ в PDF или его страницы в PNG, Markdown — ещё в HTML и DOCX. Файлы новые, исходник не меняется.",
-            "Writes the document as a PDF or its pages as PNG images, Markdown also as HTML and DOCX. The files are new, the source is never modified.",
+            "Новые файлы PDF, PNG, из PDF также TXT, из Markdown HTML и DOCX.",
+            "Creates PDF or PNG files, also TXT from PDF, HTML and DOCX from Markdown.",
         ),
         writes: true,
         request: ExportRequest::schema,
@@ -181,13 +181,20 @@ static TOOLS: [Tool; 16] = [
     },
     Tool {
         name: "snapshot",
-        title: Phrase::new("Снимок страницы", "Page snapshot"),
+        title: Phrase::new("Снимок", "Snapshot"),
         about: Phrase::new(
-            "Показывает страницу, слайд или лист как изображение PNG. Файлов не создаёт. Так проверяют вид готовой копии.",
-            "Shows a page, slide or sheet as a PNG image. Creates no files. Use it to check how a finished copy looks.",
+            "PNG до 4 МиБ. Страница, слайд, лист или по image весь растр PDF с обрезанными краями.",
+            "PNG up to 4 MiB. Page, slide, sheet or, with image, a full PDF bitmap including cropped edges.",
         ),
         writes: false,
-        request: SnapshotRequest::schema,
+        request: |language| {
+            let mut schema = SnapshotRequest::schema(language);
+            schema["not"] = json!({
+                "required": ["image"],
+                "anyOf": [{"required": ["page"]}, {"required": ["dpi"]}, {"required": ["changes"]}]
+            });
+            schema
+        },
         result: SnapshotResult::schema,
     },
     Tool {

@@ -11,6 +11,8 @@ pub enum Format {
     PdfA,
     /// По изображению на страницу.
     Png,
+    /// Текст страниц PDF в UTF-8.
+    Txt,
     /// Одна веб-страница без внешних файлов.
     Html,
     Docx,
@@ -36,10 +38,11 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Pdf,
         Self::PdfA,
         Self::Png,
+        Self::Txt,
         Self::Html,
         Self::Docx,
         Self::Rtf,
@@ -111,7 +114,7 @@ impl Format {
                 Self::Keynote,
             ],
             // Готовый PDF к стандарту не приводится: его шрифтов может не быть.
-            DocumentKind::Pdf => &[Self::Pdf, Self::Png],
+            DocumentKind::Pdf => &[Self::Pdf, Self::Png, Self::Txt],
         }
     }
 
@@ -121,6 +124,7 @@ impl Format {
             Self::Pdf => "pdf",
             Self::PdfA => "pdfa",
             Self::Png => "png",
+            Self::Txt => "txt",
             Self::Html => "html",
             Self::Docx => "docx",
             Self::Rtf => "rtf",
@@ -169,6 +173,7 @@ impl Format {
             Self::Pdf => Phrase::new("PDF", "PDF"),
             Self::PdfA => Phrase::new("PDF/A для архива", "PDF/A for archiving"),
             Self::Png => Phrase::new("Изображения PNG", "PNG images"),
+            Self::Txt => Phrase::new("Текст PDF в UTF-8", "PDF text in UTF-8"),
             Self::Html => Phrase::new("Веб-страница HTML", "HTML web page"),
             Self::Docx => Phrase::new("Документ Word", "Word document"),
             Self::Rtf => Phrase::new("Документ RTF", "RTF document"),
@@ -194,7 +199,7 @@ impl Format {
     pub fn is_paged(self) -> bool {
         matches!(
             self,
-            Self::Pdf | Self::PdfA | Self::Png | Self::Csv | Self::Tsv
+            Self::Pdf | Self::PdfA | Self::Png | Self::Txt | Self::Csv | Self::Tsv
         )
     }
 }

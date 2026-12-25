@@ -107,7 +107,39 @@ fn visit_page(
             .all(|(place, link)| sink(bookmarks::describe_link(document, index, place, link)))
 }
 
+/// Изображение в содержимом страницы или в пометке-штампе.
+pub enum PdfImage<'a> {
+    Content(usize),
+    Stamp(&'a Annotation),
+}
+
+/// Адрес из read возвращает индекс страницы с нуля и конкретный объект.
+pub fn pdf_image<'a>(
+    document: &'a Document,
+    at: &str,
+) -> Result<(usize, PdfImage<'a>), CommandError> {
+    if let Some(part) = content::part(document, at) {
+        let (page, part) = part?;
+        let ro_pdf::Part::Image(index) = part else {
+            return Err(CommandError::unknown_address(at));
+        };
+        return Ok((page, PdfImage::Content(index)));
+    }
+    let (page, mark) = find_annotation(document, at)?;
+    if mark.kind != AnnotationKind::Stamp {
+        return Err(CommandError::unknown_address(at));
+    }
+    Ok((page, PdfImage::Stamp(mark)))
+}
+
 fn annotation(document: &Document, at: &str) -> Result<(usize, AnnotationId), CommandError> {
+    find_annotation(document, at).map(|(page, mark)| (page, mark.id))
+}
+
+fn find_annotation<'a>(
+    document: &'a Document,
+    at: &str,
+) -> Result<(usize, &'a Annotation), CommandError> {
     let id = at
         .strip_prefix('a')
         .and_then(|id| id.parse().ok())
@@ -117,7 +149,7 @@ fn annotation(document: &Document, at: &str) -> Result<(usize, AnnotationId), Co
         .find_map(|(index, page)| {
             let mut known = page.annotations.iter();
             let found = known.find(|annotation| Some(annotation.id) == id)?;
-            Some((index, found.id))
+            Some((index, found))
         })
         .ok_or_else(|| CommandError::unknown_address(at))
 }

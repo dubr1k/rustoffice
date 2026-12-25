@@ -141,14 +141,14 @@ record! {
     #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
     #[serde(deny_unknown_fields)]
     pub struct ExportRequest {
-        path: String = "исходный документ, не меняется", "source document, never modified";
-        output: String = "путь нового файла. Несколько страниц PNG или листов CSV получают номера: name-01.png", "path of the new file. Several PNG pages or CSV sheets are numbered: name-01.png";
-        format: Option<String> = "обычно по расширению output. Для всех pdf, pdfa (PDF/A-2b) и png. Markdown: html, docx. Writer: html, rtf, odt, doc. Таблицы: ods, xlsb, xls, csv, tsv. Слайды: odp, ppt. Файлы Apple: pages, numbers, keynote", "taken from the output extension by default. Any document: pdf, pdfa (PDF/A-2b), png. Markdown: html, docx. Writer: html, rtf, odt, doc. Spreadsheets: ods, xlsb, xls, csv, tsv. Slides: odp, ppt. Apple files: pages, numbers, keynote";
-        pages: Option<String> = "страницы, слайды или листы CSV: 1-3, 5, 8-. По умолчанию все, кроме скрытых", "pages, slides or CSV sheets: 1-3, 5, 8-. All except hidden ones by default";
-        layout: Option<String> = "раскладка презентации: slides, notes — слайд с заметками, handout2, handout3, handout4, handout6, handout9 — столько слайдов на листе A4", "presentation layout: slides, notes — a slide with its notes, handout2, handout3, handout4, handout6, handout9 — that many slides on an A4 page";
-        dpi: Option<u32> = "точек на дюйм в PNG, от 1 до 600, обычно 150", "dots per inch in PNG, 1 to 600, 150 by default";
-        changes: Option<String> = "исправления DOCX: final — приняты, original — отклонены, markup — с пометками", "tracked changes in DOCX: final — accepted, original — rejected, markup — shown";
-        revision: Option<String> = "ожидаемая ревизия исходника", "expected source revision";
+        path: String = "исходник", "source";
+        output: String = "новый файл, для нескольких PNG/CSV — name-01.png и т. д.", "new file, numbered for multiple PNG or CSV files (name-01.png)";
+        format: Option<String> = "по расширению output. Все → pdf, png. PDF → txt, прочие → pdfa (PDF/A-2b). Markdown → html, docx. Writer → html, rtf, odt, doc. Sheets → ods, xlsb, xls, csv, tsv. Slides → odp, ppt. Apple → pages, numbers, keynote", "defaults to output extension. All → pdf, png. PDF → txt, others → pdfa (PDF/A-2b). Markdown → html, docx. Writer → html, rtf, odt, doc. Sheets → ods, xlsb, xls, csv, tsv. Slides → odp, ppt. Apple → pages, numbers, keynote";
+        pages: Option<String> = "страницы или листы (1-3,5,8-), обычно все видимые", "pages or sheets (1-3,5,8-), defaults to all visible";
+        layout: Option<String> = "слайды slides, с заметками notes, на A4 handout2, handout3, handout4, handout6, handout9", "slides, notes (with notes), A4 handout2, handout3, handout4, handout6, handout9";
+        dpi: Option<u32> = "PNG 1–600, обычно 150", "PNG 1–600, default 150";
+        changes: Option<String> = "правки DOCX final, original, markup", "DOCX edits final, original, markup";
+        revision: Option<String> = "ревизия исходника", "source revision";
         language: Option<String> = "ru или en", "ru or en";
     }
 }
@@ -187,9 +187,11 @@ record! {
     #[serde(deny_unknown_fields)]
     pub struct SnapshotRequest {
         path: String = "документ", "document";
-        page: Option<usize> = "номер страницы, слайда или листа печати, обычно 1", "page, slide or printed sheet number, 1 by default";
-        dpi: Option<u32> = "точек на дюйм, от 1 до 200, обычно 96", "dots per inch, 1 to 200, 96 by default";
-        changes: Option<String> = "исправления DOCX: final, original или markup", "tracked changes in DOCX: final, original or markup";
+        #[serde(skip_serializing_if = "Option::is_none")]
+        image: Option<String> = "адрес из read (2/i1, a1), без page, dpi, changes", "PDF address from read (2/i1, a1), omit page, dpi, changes";
+        page: Option<usize> = "страница, обычно 1", "page, default 1";
+        dpi: Option<u32> = "1–200, обычно 96", "1–200, default 96";
+        changes: Option<String> = "DOCX final, original, markup", "DOCX final, original, markup";
         revision: Option<String> = "ожидаемая ревизия", "expected revision";
         language: Option<String> = "ru или en", "ru or en";
     }

@@ -68,6 +68,11 @@ pub fn prepare(name: &str) -> Folders {
         include_bytes!("../../../fixtures/synthetic/P01.pptx"),
     )
     .expect("исходник");
+    fs::write(
+        folders.read.join("F01.pdf"),
+        include_bytes!("../../../fixtures/synthetic/F01.pdf"),
+    )
+    .expect("исходник");
     let invoice = ro_fixtures::report(Language::Russian).into_iter();
     let invoice = invoice.filter(|(name, _)| *name == "invoice.pdf");
     for (name, bytes) in invoice.chain([("печать.png", ro_fixtures::PICTURE.to_vec())]) {
@@ -121,6 +126,22 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
             assert!(wanted.get("error").is_none(), "{wanted}");
         }
         let found = call(&other);
+        if other.tool == "snapshot" {
+            assert_eq!(found["image"], "3/i1", "{found}");
+            assert_eq!(found["page"], 3);
+            assert_eq!(found["mime_type"], "image/png");
+            let png = ro_codecs::base64::decode(found["data"].as_str().unwrap()).unwrap();
+            assert_eq!(found["size"], png.len());
+            assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+            // В F01 на странице 3 фотография размером 48 × 32 пикселя.
+            assert_eq!(&png[16..24], &[0, 0, 0, 48, 0, 0, 0, 32]);
+        }
+        if other.tool == "export" {
+            assert_eq!(found["format"], "txt", "{found}");
+            let text = fs::read_to_string(folders.write.join("Отчёт.txt")).expect("текст PDF");
+            assert!(text.contains("Delivery report"));
+            assert!(!text.contains("Attachment"));
+        }
         let (tool, command) = (other.tool, &other.command);
         assert_eq!(plain(&wanted), plain(&found), "{tool} {command:?}");
     }
@@ -297,6 +318,22 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         {"id": "ошибка", "path": book, "revision": "00", "output": copy("Нет.xlsx"), "edits": []},
     ]});
     vec![
+        step(
+            "export",
+            json!({"path": source("F01.pdf"), "output": copy("Отчёт.txt"), "pages": "1"}),
+            &[
+                "export",
+                &source("F01.pdf"),
+                &copy("Отчёт.txt"),
+                "--pages",
+                "1",
+            ],
+        ),
+        step(
+            "snapshot",
+            json!({"path": source("F01.pdf"), "image": "3/i1"}),
+            &["snapshot", &source("F01.pdf"), "--image", "3/i1"],
+        ),
         step("inspect", json!({"path": book}), &["inspect", &book]),
         step(
             "read",

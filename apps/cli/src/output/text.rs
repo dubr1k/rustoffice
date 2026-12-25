@@ -70,6 +70,13 @@ pub fn render(response: &Response, language: Language) -> String {
         Response::Merge(result) => merged(result, language),
         Response::Snapshot(result) => {
             let (page, size) = (result.page, result.size);
+            if let Some(image) = &result.image {
+                return tr!(
+                    language,
+                    "Изображение {image}, страница {page}, PNG, {size} байт. Данные в Base64 доступны с --json\n",
+                    "Image {image}, page {page}, PNG, {size} bytes. Use --json to get the Base64 data\n"
+                );
+            }
             tr!(
                 language,
                 "Страница {page}, PNG, {size} байт. Изображение есть в ответе с --json, в файл его пишет export\n",

@@ -38,8 +38,8 @@ pub fn instructions(language: Language) -> &'static str {
          office_capabilities. Пути указывайте полностью. \
          Порядок работы: office_inspect даёт адреса и revision, office_read читает нужную часть, \
          office_preview проверяет правки, office_apply пишет новую копию, office_verify её сверяет. \
-         office_export записывает документ в PDF или PNG, Markdown ещё в HTML и DOCX. \
-         office_snapshot показывает страницу изображением. \
+         office_export записывает документ в PDF или PNG, PDF ещё в TXT, Markdown в HTML и DOCX. \
+         office_snapshot возвращает страницу или изображение из PDF в PNG. \
          office_folder выполняет одну работу для всех документов папки. \
          office_tabs перечисляет вкладки, которые пользователь открыл вам в окне RustOffice: их path \
          передавайте в чтение и office_preview, а правки предлагайте через office_propose. \
@@ -54,8 +54,8 @@ pub fn instructions(language: Language) -> &'static str {
          office_capabilities. Use absolute paths. \
          Workflow: office_inspect gives addresses and the revision, office_read reads the part you need, \
          office_preview checks edits, office_apply writes a new copy, office_verify checks it. \
-         office_export writes the document as PDF or PNG, Markdown also as HTML and DOCX. \
-         office_snapshot shows a page as an image. \
+         office_export writes the document as PDF or PNG, PDF also as TXT, Markdown as HTML and DOCX. \
+         office_snapshot returns a page or a PDF image as PNG. \
          office_folder does one job for every document of a folder. \
          office_tabs lists the tabs the user has opened to you in the RustOffice window: pass their path \
          to the reading tools and office_preview, and suggest edits with office_propose. \
