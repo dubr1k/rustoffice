@@ -1,6 +1,7 @@
 //! Колонтитулы — текстовые пометки в координатах видимой страницы.
 
 use std::collections::HashSet;
+use std::fmt::Alignment;
 use std::ops::Range;
 
 use ro_i18n::Phrase;
@@ -20,9 +21,14 @@ pub enum Numbering {
     LettersLower,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PageLabel {
     pub top: bool,
+    pub align: Alignment,
+    /// От верхнего или нижнего края в пунктах. Без значения — до 18 пт.
+    pub edge_margin: Option<f32>,
+    /// От левого либо правого края в пунктах. Для центра не задаётся.
+    pub side_margin: Option<f32>,
     pub start: u32,
     pub numbering: Numbering,
     /// Минимальное число десятичных цифр. Значащие цифры не обрезаются.
@@ -35,6 +41,9 @@ impl Default for PageLabel {
     fn default() -> Self {
         Self {
             top: false,
+            align: Alignment::Center,
+            edge_margin: None,
+            side_margin: None,
             start: 1,
             numbering: Numbering::Decimal,
             digits: 1,
@@ -50,6 +59,37 @@ const OVERFLOW: EditError = EditError::InvalidLabel(Phrase::new(
 ));
 
 impl PageLabel {
+    /// Расстояния до внешней рамки надписи на видимой странице.
+    /// Автоматические отступы уменьшаются на узких страницах, явные — нет.
+    fn place(&self, sheet: &crate::Page, width: f32, height: f32) -> Result<Rect, EditError> {
+        let horizontal = sheet.width - width;
+        let vertical = sheet.height - height;
+        if horizontal < 0.0 || vertical < 0.0 {
+            return Err(EditError::TextTooLong);
+        }
+        let edge = self.edge_margin.unwrap_or(18.0_f32.min(vertical / 2.0));
+        let side = self.side_margin.unwrap_or(18.0_f32.min(horizontal / 2.0));
+        if !(0.0..=vertical).contains(&edge) || !(0.0..=horizontal).contains(&side) {
+            return Err(EditError::InvalidLabel(Phrase::new(
+                "с такими отступами колонтитул выходит за край страницы",
+                "these margins put the header or footer outside the page",
+            )));
+        }
+        let x = match self.align {
+            Alignment::Left => side,
+            Alignment::Right => horizontal - side,
+            Alignment::Center if self.side_margin.is_none() => horizontal / 2.0,
+            Alignment::Center => {
+                return Err(EditError::InvalidLabel(Phrase::new(
+                    "для бокового отступа выберите выравнивание слева или справа",
+                    "select left or right alignment for a side margin",
+                )));
+            }
+        };
+        let y = if self.top { edge } else { vertical - edge };
+        Ok(Rect::new(x, y, width, height))
+    }
+
     /// Номер отсчитывается с начала выбранного диапазона, а не с начала файла.
     pub fn text(&self, offset: usize) -> Result<String, EditError> {
         if self.prefix.contains(['\n', '\r']) || self.suffix.contains(['\n', '\r']) {
@@ -192,15 +232,7 @@ impl Document {
             let sheet = &self.pages[page];
             let contents = label.text(offset)?;
             let (width, height) = style.single_line(&contents);
-            if width > sheet.width || height > sheet.height {
-                return Err(EditError::TextTooLong);
-            }
-            let margin = 18.0_f32.min((sheet.height - height) / 2.0);
-            let y = if label.top {
-                margin
-            } else {
-                sheet.height - height - margin
-            };
+            let rect = label.place(sheet, width, height)?;
             let id = ids.next().ok_or(EditError::InvalidLabel(Phrase::new(
                 "не осталось свободных номеров пометок",
                 "no annotation IDs are available",
@@ -208,7 +240,7 @@ impl Document {
             let mut annotation = Annotation {
                 id: AnnotationId(id),
                 kind: AnnotationKind::TextBox,
-                rect: Rect::new((sheet.width - width) / 2.0, y, width, height),
+                rect,
                 contents,
                 author: String::new(),
                 body: Body::Text(style),

@@ -116,3 +116,92 @@ fn invalid_last_number_or_small_last_page_rejects_the_whole_transaction() {
     assert!(document.add_page_labels(0..3, &label).is_err());
     assert!(document.add_page_labels(0..2, &label).is_ok());
 }
+
+#[test]
+fn label_margins_follow_the_visible_edges_of_every_page() {
+    use std::fmt::Alignment;
+    for align in [Alignment::Left, Alignment::Center, Alignment::Right] {
+        for top in [true, false] {
+            let mut session = PdfSession::new(document());
+            let label = PageLabel {
+                align,
+                top,
+                start: 9,
+                edge_margin: Some(12.5),
+                side_margin: (align != Alignment::Center).then_some(24.25),
+                ..PageLabel::default()
+            };
+            let edit = session.model().add_page_labels(0..3, &label).unwrap();
+            session.commit(edit).unwrap();
+            for page in &session.model().pages {
+                let rect = page.annotations[0].rect;
+                let edge = if top {
+                    rect.y
+                } else {
+                    page.height - rect.bottom()
+                };
+                assert!((edge - 12.5).abs() < 0.01);
+                let x = match align {
+                    Alignment::Left => 24.25,
+                    Alignment::Center => (page.width - rect.width) / 2.0,
+                    Alignment::Right => page.width - rect.width - 24.25,
+                };
+                assert!((rect.x - x).abs() < 0.01);
+            }
+            assert!(session.undo());
+            assert!(
+                session
+                    .model()
+                    .pages
+                    .iter()
+                    .all(|page| page.annotations.is_empty())
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_margins_must_fit_the_whole_range_without_clamping() {
+    use std::fmt::Alignment;
+    let document = document();
+    for label in [
+        PageLabel {
+            edge_margin: Some(f32::NAN),
+            ..PageLabel::default()
+        },
+        PageLabel {
+            edge_margin: Some(-1.0),
+            ..PageLabel::default()
+        },
+        PageLabel {
+            align: Alignment::Left,
+            side_margin: Some(f32::INFINITY),
+            ..PageLabel::default()
+        },
+        PageLabel {
+            side_margin: Some(10.0),
+            ..PageLabel::default()
+        },
+        PageLabel {
+            align: Alignment::Right,
+            side_margin: Some(320.0),
+            ..PageLabel::default()
+        },
+    ] {
+        assert!(document.add_page_labels(0..3, &label).is_err());
+    }
+    let label = PageLabel {
+        edge_margin: Some(300.0),
+        ..PageLabel::default()
+    };
+    assert!(document.add_page_labels(0..1, &label).is_ok());
+    assert!(document.add_page_labels(0..2, &label).is_err());
+    let mut small = document;
+    small.pages[0] = Page::blank(30.0, 30.0);
+    assert!(small.add_page_labels(0..1, &PageLabel::default()).is_ok());
+    let explicit = PageLabel {
+        edge_margin: Some(18.0),
+        ..PageLabel::default()
+    };
+    assert!(small.add_page_labels(0..1, &explicit).is_err());
+}

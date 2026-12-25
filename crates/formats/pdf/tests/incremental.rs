@@ -679,3 +679,26 @@ fn page_headers_reopen_as_editable_text_on_both_page_orientations() {
     assert!(session.undo());
     assert_eq!(file.write(session.model()).unwrap(), bytes);
 }
+
+#[test]
+fn side_and_edge_margins_survive_reopening_on_rotated_pages() {
+    let (file, document) = open(&sample(false));
+    let mut session = PdfSession::new(document);
+    let label = ro_pdf::PageLabel {
+        align: std::fmt::Alignment::Right,
+        side_margin: Some(25.5),
+        edge_margin: Some(11.25),
+        ..ro_pdf::PageLabel::default()
+    };
+    session
+        .commit(session.model().add_page_labels(0..2, &label).unwrap())
+        .unwrap();
+    let saved = file.write(session.model()).unwrap();
+    let (_, reopened) = open(&saved);
+    for page in &reopened.pages[..2] {
+        let mark = page.annotations.last().unwrap();
+        assert!(mark.has_free_text());
+        assert!((page.width - mark.rect.right() - 25.5).abs() < 0.6);
+        assert!((page.height - mark.rect.bottom() - 11.25).abs() < 0.6);
+    }
+}
