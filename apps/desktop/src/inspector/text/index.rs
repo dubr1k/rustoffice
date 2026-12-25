@@ -63,7 +63,7 @@ impl Editor {
         let mut commit = |edit| output.push(Command::Edit(Action::Fields(edit)).into());
         let mut removed = None;
         for (at, text) in &self.marks {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(text);
                 let hint = language.pick("Снять отметку", "Remove entry");
                 if ui.add(pill("✕")).on_hover_text(hint).clicked() {

@@ -102,7 +102,7 @@ fn options(ui: &mut Ui, language: Language, deck: &Presentation, output: &mut Ve
     });
     let current = own.custom.and_then(|id| deck.custom_show(id));
     let all = language.pick("Все слайды", "All slides");
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let label = ui.label(language.pick("Показывать", "Show"));
         let list = egui::ComboBox::from_id_salt("shown slides")
             .width(150.0)
@@ -220,9 +220,11 @@ fn name(ui: &mut Ui, language: Language, show: &CustomShow, output: &mut Vec<Req
     let id = ui.scope_id().with("show name");
     let kept = ui.data(|data| data.get_temp::<String>(id));
     let mut text = kept.unwrap_or_else(|| show.name.clone());
+    // Две кнопки icon_button по 28 пт и промежутки перед ними.
+    let available = ui.available_width() - 2. * (28. + ui.spacing().item_spacing.x);
     let field = ro_view_kit::singleline(&mut text)
         .id(id.with("field"))
-        .desired_width(150.0);
+        .desired_width(available.clamp(24., 150.));
     let field = ui.add(field);
     field.widget_info(|| {
         let mut info = egui::WidgetInfo::text_edit(true, &text, &text, "");
@@ -251,7 +253,7 @@ fn create(
         "Новый показ из выбранных слайдов",
         "New show from the selected slides",
     ));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let hint = language.pick("Название", "Name");
         let field = ro_view_kit::singleline(name)
             .hint_text(hint)
@@ -266,4 +268,24 @@ fn create(
             run(output, ShowAction::Add(name, chosen.to_vec()));
         }
     });
+}
+
+#[test]
+fn narrow_custom_show_keeps_both_buttons_inside_the_panel() {
+    let deck = Presentation::default();
+    let show = CustomShow {
+        id: 1,
+        name: "Длинное название произвольного показа".repeat(4),
+        slides: vec![SlideId(1)],
+    };
+    for language in Language::ALL {
+        let mut stage = ro_stage::Stage::new(300., 400.);
+        stage.frame(Vec::new(), |ui| {
+            // Узкий инспектор после отступов, вложения и полосы прокрутки.
+            ui.set_width(206.);
+            let right = ui.max_rect().right();
+            custom(ui, language, &deck, &show, &[], &mut Vec::new());
+            assert!(ui.min_rect().right() <= right + 0.5);
+        });
+    }
 }

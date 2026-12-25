@@ -135,7 +135,7 @@ fn fields(
     for (index, field) in own.fields.iter().enumerate() {
         let known = Axis::of(own, index);
         let mut chosen = known;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let label = ui.add(egui::Label::new(field.title()).truncate());
             let list = ComboBox::from_id_salt(("pivot axis", index))
                 .selected_text(chosen.title(language))
@@ -183,7 +183,7 @@ fn fields(
                     (_, true) => Some(at + 1),
                     _ => None,
                 };
-                ui.label(own.fields[*field].title());
+                ui.add(egui::Label::new(own.fields[*field].title()).truncate());
                 if let Some(to) = moved {
                     let mut order = order.clone();
                     order.swap(at, to);
@@ -234,7 +234,7 @@ fn values(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<Piv
             is_gone = sign(ui, "×", language.pick("Убрать", "Remove"), true);
             ui.add(egui::Label::new(&value.name).truncate());
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ComboBox::from_id_salt(("pivot total", index))
                 .selected_text(value.total.title().get(language))
                 .show_ui(ui, |ui| {

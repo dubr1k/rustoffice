@@ -47,7 +47,7 @@ impl Editor {
         heading(ui, language.pick("Закладки", "Bookmarks"));
         let mut commit = |edit| output.push(Request::Commit(Action::Mark(edit)));
         for own in &self.known {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.link(&*own.name).clicked() {
                     commit(BookmarkEdit::Select(own.name.to_string()));
                 }
