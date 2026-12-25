@@ -9,6 +9,7 @@ use ro_pdf::{Page, Paragraph, ParagraphFont, PdfSession};
 use ro_session::{DocumentId, Revision};
 use ro_shell::Action;
 use ro_shell::actions::ContentAction;
+use ro_view_kit::{Icon, illustrated};
 
 use crate::inspector::heading;
 use crate::request::Request;
@@ -56,7 +57,7 @@ impl Editor {
             .is_some_and(|draft| draft.key == key && draft.input.lines.contains(&line));
         if !active {
             let open = language.pick("Править абзац…", "Edit paragraph…");
-            if !ui.button(open).clicked() {
+            if !ui.add(illustrated(Icon::Rewrite, open)).clicked() {
                 return false;
             }
             self.draft = Some(Draft::new(key, page, group.clone(), 0..group.len()));
@@ -160,7 +161,10 @@ impl Draft {
         }
         let join = l.pick("Объединить строки", "Join lines");
         if ui
-            .add_enabled(self.input.text.contains('\n'), Button::new(join))
+            .add_enabled(
+                self.input.text.contains('\n'),
+                illustrated(Icon::Merge, join),
+            )
             .clicked()
         {
             self.input.text = self.input.text.lines().collect::<Vec<_>>().join(" ");

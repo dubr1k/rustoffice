@@ -7,6 +7,7 @@ use ro_i18n::{Language, Localize, tr};
 use ro_pdf::{Numbering, PageLabel, PdfSession};
 use ro_session::DocumentId;
 use ro_shell::{Action, actions::PageAction};
+use ro_view_kit::Icon;
 
 use crate::request::Request;
 
@@ -72,10 +73,10 @@ impl Headers {
                     ui.add(DragValue::new(&mut self.last).range(1..=count))
                         .labelled_by(to.id);
                 });
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut self.label.top, true, l.pick("Сверху", "Header"));
-                    ui.selectable_value(&mut self.label.top, false, l.pick("Снизу", "Footer"));
-                });
+                crate::buttons::strip(ui, &mut self.label.top, [
+                    (true, Icon::Header, l.pick("Сверху", "Header")),
+                    (false, Icon::Footer, l.pick("Снизу", "Footer")),
+                ]);
                 position(ui, l, &mut self.label);
                 numbering(ui, l, &mut self.label);
                 let numbered = self.label.numbering != Numbering::None;
@@ -147,19 +148,19 @@ impl Headers {
 }
 
 fn position(ui: &mut Ui, l: Language, label: &mut PageLabel) {
-    ui.horizontal_wrapped(|ui| {
-        ui.selectable_value(&mut label.align, Alignment::Left, l.pick("Слева", "Left"));
-        ui.selectable_value(
-            &mut label.align,
-            Alignment::Center,
-            l.pick("По центру", "Center"),
-        );
-        ui.selectable_value(
-            &mut label.align,
-            Alignment::Right,
-            l.pick("Справа", "Right"),
-        );
-    });
+    crate::buttons::strip(
+        ui,
+        &mut label.align,
+        [
+            (Alignment::Left, Icon::AlignStart, l.pick("Слева", "Left")),
+            (
+                Alignment::Center,
+                Icon::AlignCenter,
+                l.pick("По центру", "Center"),
+            ),
+            (Alignment::Right, Icon::AlignEnd, l.pick("Справа", "Right")),
+        ],
+    );
     let edge = if label.top {
         l.pick("От верха, пт", "From top, pt")
     } else {

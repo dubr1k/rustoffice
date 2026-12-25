@@ -5,7 +5,7 @@ use ro_i18n::{Language, Localize, tr};
 use ro_pdf::{DrawingScale, EditError, PdfSession};
 use ro_pdf_view::{MAX_VERTICES, MeasureTool, MeasureUnit, Measurement};
 use ro_shell::Action;
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 use super::heading;
 use crate::request::Request;
@@ -20,7 +20,10 @@ pub(super) fn show(
     let l = kit.language;
     if ruler.tool().is_none() {
         if ui
-            .button(l.pick("Измерить на чертеже", "Measure drawing"))
+            .add(illustrated(
+                Icon::Ruler,
+                l.pick("Измерить на чертеже", "Measure drawing"),
+            ))
             .clicked()
         {
             ruler.select(Some(MeasureTool::Distance));
@@ -31,13 +34,25 @@ pub(super) fn show(
     }
     heading(ui, l.pick("Измерения", "Measurements"));
     ui.horizontal_wrapped(|ui| {
-        for (tool, name) in [
-            (MeasureTool::Distance, l.pick("Расстояние", "Distance")),
-            (MeasureTool::Contour, l.pick("Контур", "Contour")),
-            (MeasureTool::Calibrate, l.pick("Калибровка", "Calibrate")),
+        for (tool, icon, name) in [
+            (
+                MeasureTool::Distance,
+                Icon::Line,
+                l.pick("Расстояние", "Distance"),
+            ),
+            (
+                MeasureTool::Contour,
+                Icon::Polygon,
+                l.pick("Контур", "Contour"),
+            ),
+            (
+                MeasureTool::Calibrate,
+                Icon::Ruler,
+                l.pick("Калибровка", "Calibrate"),
+            ),
         ] {
             if ui
-                .selectable_label(ruler.tool() == Some(tool), name)
+                .add(illustrated(icon, name).selected(ruler.tool() == Some(tool)))
                 .clicked()
             {
                 ruler.select(Some(tool));
@@ -135,7 +150,7 @@ pub(super) fn show(
         "Points on sheet — {count}"
     ));
     ui.horizontal_wrapped(|ui| {
-        let back = Button::new(l.pick("Убрать точку", "Remove point"));
+        let back = illustrated(Icon::Undo, l.pick("Убрать точку", "Remove point"));
         if ui.add_enabled(count > 0, back).clicked() {
             ruler.remove_point();
         }
@@ -185,7 +200,10 @@ fn stamp(
         return;
     };
     let prepared = ruler.dimension(index, page, label);
-    let button = Button::new(l.pick("Нанести размер на чертёж", "Add dimension to drawing"));
+    let button = illustrated(
+        Icon::Ruler,
+        l.pick("Нанести размер на чертёж", "Add dimension to drawing"),
+    );
     let clicked = ui.add_enabled(prepared.is_ok(), button).clicked();
     match prepared {
         Ok(dimension) => {

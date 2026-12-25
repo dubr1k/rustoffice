@@ -5,7 +5,7 @@ use ro_i18n::{Language, tr};
 use ro_pdf::{Document, Link, LinkAddress, LinkEdit, LinkTarget, Page, PdfSession, Rect};
 use ro_session::{DocumentId, Revision};
 use ro_shell::Action;
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 use super::heading;
 use crate::inspector::grid;
@@ -49,7 +49,12 @@ impl Links {
         if editable {
             if let Some(rect) = selection.region
                 && self.draft.is_none()
-                && ui.button(l.pick("Добавить ссылку…", "Add link…")).clicked()
+                && ui
+                    .add(illustrated(
+                        Icon::Link,
+                        l.pick("Добавить ссылку…", "Add link…"),
+                    ))
+                    .clicked()
             {
                 self.draft = Some(Draft::new(rect));
             }
@@ -180,10 +185,14 @@ impl Draft {
 
     fn show(&mut self, ui: &mut Ui, l: Language, count: usize, output: &mut Vec<Request>) -> bool {
         heading(ui, l.pick("Область ссылки", "Link region"));
-        ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.web, true, l.pick("Сайт", "Website"));
-            ui.selectable_value(&mut self.web, false, l.pick("Страница", "Page"));
-        });
+        crate::buttons::strip(
+            ui,
+            &mut self.web,
+            [
+                (true, Icon::Link, l.pick("Сайт", "Website")),
+                (false, Icon::Page, l.pick("Страница", "Page")),
+            ],
+        );
         let target = if self.web {
             let name = l.pick("Адрес сайта", "Web address");
             let input = ro_view_kit::singleline(&mut self.url)
@@ -234,7 +243,10 @@ impl Draft {
         };
         let mut close = false;
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(enabled, egui::Button::new(name)).clicked() {
+            if ui
+                .add_enabled(enabled, illustrated(Icon::Link, name))
+                .clicked()
+            {
                 let edit = match self.index {
                     Some(index) => LinkEdit::Set { index, rect, to },
                     None => LinkEdit::Add {
@@ -249,7 +261,12 @@ impl Draft {
             }
         });
         if let Some(index) = self.index
-            && ui.button(l.pick("Удалить ссылку", "Delete link")).clicked()
+            && ui
+                .add(illustrated(
+                    Icon::Close,
+                    l.pick("Удалить ссылку", "Delete link"),
+                ))
+                .clicked()
         {
             output.push(Action::PdfLink(LinkEdit::Remove(index)).into());
         }

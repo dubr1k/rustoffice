@@ -1,13 +1,13 @@
 //! Фигуры в выбранной области страницы.
 
-use egui::{Button, ComboBox, Slider, Ui};
+use egui::{ComboBox, Slider, Ui};
 use ro_i18n::{Language, tr};
 use ro_pdf::PdfSession;
 use ro_pdf_view::Pen;
 use ro_pdf_view::shapes::{Area, Direction, Figure, Unavailable};
 use ro_shell::Action;
 use ro_shell::actions::PenLine;
-use ro_view_kit::{Kit, rgb};
+use ro_view_kit::{Icon, Kit, illustrated, rgb};
 
 use super::heading;
 use crate::request::Request;
@@ -50,7 +50,15 @@ pub(super) fn show(
                     Direction::Up,
                     Direction::UpRight,
                 ] {
-                    ui.selectable_value(direction, value, name(value, l));
+                    if ui
+                        .add(
+                            illustrated(arrow(value), name(value, l)).selected(*direction == value),
+                        )
+                        .clicked()
+                    {
+                        *direction = value;
+                        ui.close();
+                    }
                 }
             })
             .response
@@ -92,15 +100,17 @@ pub(super) fn show(
     );
     let mut small = false;
     ui.horizontal_wrapped(|ui| {
-        for (kind, label) in [
-            (Figure::Oval, l.pick("Овал", "Oval")),
-            (Figure::Arrow, l.pick("Стрелка", "Arrow")),
-            (Figure::Line, l.pick("Линия", "Line")),
+        ui.spacing_mut().button_padding.x = 5.;
+        ui.spacing_mut().item_spacing.x = 4.;
+        for (kind, icon, label) in [
+            (Figure::Oval, Icon::Oval, l.pick("Овал", "Oval")),
+            (Figure::Arrow, arrow(*direction), l.pick("Стрелка", "Arrow")),
+            (Figure::Line, Icon::Line, l.pick("Линия", "Line")),
         ] {
             let drawn = area.draw(pen, kind, *direction);
             small |= drawn.is_none();
             if ui
-                .add_enabled(drawn.is_some(), Button::new(label))
+                .add_enabled(drawn.is_some(), illustrated(icon, label))
                 .clicked()
                 && let Some(drawn) = drawn
             {
@@ -124,6 +134,19 @@ pub(super) fn show(
         "Фигуры не удаляют данные. Для защиты текста используйте «Отметить к удалению» и сохраните очищенную копию.",
         "Shapes do not remove data. To protect text, use Mark for redaction and save a redacted copy.",
     ));
+}
+
+fn arrow(direction: Direction) -> Icon {
+    match direction {
+        Direction::Right => Icon::Arrow,
+        Direction::DownRight => Icon::ArrowDownRight,
+        Direction::Down => Icon::ArrowDown,
+        Direction::DownLeft => Icon::ArrowDownLeft,
+        Direction::Left => Icon::ArrowLeft,
+        Direction::UpLeft => Icon::ArrowUpLeft,
+        Direction::Up => Icon::ArrowUp,
+        Direction::UpRight => Icon::ArrowUpRight,
+    }
 }
 
 fn name(direction: Direction, l: Language) -> &'static str {

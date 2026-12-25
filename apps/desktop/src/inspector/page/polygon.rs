@@ -7,7 +7,7 @@ use ro_pdf_view::shapes::Unavailable;
 use ro_pdf_view::{MAX_VERTICES, MeasureTool, Measurement, PdfView};
 use ro_shell::Action;
 use ro_shell::actions::PenLine;
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 use super::{heading, pen};
 use crate::request::Request;
@@ -18,7 +18,13 @@ pub(super) fn start(
     ruler: &mut Measurement,
     output: &mut Vec<Request>,
 ) -> bool {
-    if !ui.button(l.pick("Многоугольник", "Polygon")).clicked() {
+    if !ui
+        .add(illustrated(
+            Icon::Polygon,
+            l.pick("Многоугольник", "Polygon"),
+        ))
+        .clicked()
+    {
         return false;
     }
     ruler.select(Some(MeasureTool::Polygon));
@@ -53,7 +59,7 @@ pub(super) fn show(
         if ui
             .add_enabled(
                 count > 0,
-                Button::new(l.pick("Убрать вершину", "Remove vertex")),
+                illustrated(Icon::Undo, l.pick("Убрать вершину", "Remove vertex")),
             )
             .clicked()
         {
@@ -82,7 +88,10 @@ pub(super) fn show(
         };
         ui.colored_label(kit.colors.warning, text);
     }
-    let add = Button::new(l.pick("Добавить многоугольник", "Add polygon"));
+    let add = illustrated(
+        Icon::Polygon,
+        l.pick("Добавить многоугольник", "Add polygon"),
+    );
     if ui.add_enabled(drawing.is_ok(), add).clicked()
         && let Ok(drawn) = drawing
     {

@@ -5,9 +5,10 @@ mod frame;
 #[cfg(test)]
 mod tests;
 
-use egui::{Button, DragValue, Ui};
+use egui::{DragValue, Ui};
 use ro_i18n::Language;
 use ro_shell::Command;
+use ro_view_kit::{Icon, illustrated};
 
 use crate::clipboard::pdf::Task;
 use crate::inspector::grid;
@@ -42,11 +43,14 @@ impl Preview<'_> {
 
 pub(super) fn region(ui: &mut Ui, l: Language, output: &mut Vec<Request>) {
     let copy = l.pick("Копировать область как изображение", "Copy area as image");
-    if ui.button(copy).clicked() {
+    if ui.add(illustrated(Icon::Copy, copy)).clicked() {
         output.push(Request::PdfImage(Task::Copy));
     }
     if ui
-        .button(l.pick("Сохранить область в PNG…", "Save area as PNG…"))
+        .add(illustrated(
+            Icon::Save,
+            l.pick("Сохранить область в PNG…", "Save area as PNG…"),
+        ))
         .clicked()
     {
         output.push(Request::PdfImage(Task::Export));
@@ -55,7 +59,10 @@ pub(super) fn region(ui: &mut Ui, l: Language, output: &mut Vec<Request>) {
 
 pub(super) fn angled(ui: &mut Ui, l: Language, output: &mut Vec<Request>) {
     if ui
-        .button(l.pick("Копировать с наклоном", "Copy with rotation"))
+        .add(illustrated(
+            Icon::Copy,
+            l.pick("Копировать с наклоном", "Copy with rotation"),
+        ))
         .clicked()
     {
         output.push(Request::PdfImage(Task::CopyAsShown));
@@ -75,13 +82,19 @@ pub(super) fn tools(
 ) {
     ui.horizontal_wrapped(|ui| {
         if ui
-            .button(l.pick("Копировать изображение", "Copy image"))
+            .add(illustrated(
+                Icon::Copy,
+                l.pick("Копировать изображение", "Copy image"),
+            ))
             .clicked()
         {
             output.push(Command::Copy.into());
         }
         if ui
-            .button(l.pick("Сохранить в PNG…", "Save as PNG…"))
+            .add(illustrated(
+                Icon::Save,
+                l.pick("Сохранить в PNG…", "Save as PNG…"),
+            ))
             .clicked()
         {
             output.push(Request::PdfImage(Task::Export));
@@ -95,16 +108,23 @@ pub(super) fn tools(
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        for (clockwise, name) in [
-            (false, l.pick("Повернуть влево", "Rotate left")),
-            (true, l.pick("Повернуть вправо", "Rotate right")),
+        for (clockwise, icon, name) in [
+            (
+                false,
+                Icon::TurnLeft,
+                l.pick("Повернуть влево", "Rotate left"),
+            ),
+            (true, Icon::Turn, l.pick("Повернуть вправо", "Rotate right")),
         ] {
-            if ui.button(name).clicked() {
+            if ui.add(illustrated(icon, name)).clicked() {
                 output.push(Request::PdfImage(Task::Rotate { clockwise }));
             }
         }
         if ui
-            .button(l.pick("Заменить изображение…", "Replace image…"))
+            .add(illustrated(
+                Icon::Image,
+                l.pick("Заменить изображение…", "Replace image…"),
+            ))
             .clicked()
         {
             output.push(Command::ReplaceImage.into());
@@ -157,8 +177,8 @@ fn margins(ui: &mut Ui, l: Language, draft: &mut frame::Draft, output: &mut Vec<
         "Cropping does not protect hidden data. Use redaction for that.",
     ));
     ui.horizontal_wrapped(|ui| {
-        let apply = Button::new(l.pick("Применить обрезку", "Apply crop"));
-        let reset = Button::new(l.pick("Сбросить рамку", "Reset frame"));
+        let apply = illustrated(Icon::Crop, l.pick("Применить обрезку", "Apply crop"));
+        let reset = illustrated(Icon::Undo, l.pick("Сбросить рамку", "Reset frame"));
         let changed = draft.sides != [0; 4];
         if ui.add_enabled(changed, apply).clicked() {
             output.push(Request::PdfImage(Task::Crop(draft.sides)));

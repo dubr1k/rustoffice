@@ -1,9 +1,10 @@
 //! Показ PDF с текущего листа. Параметры принадлежат только окну.
 use crate::{app::App, views::View};
-use egui::{Button, CentralPanel, Context, Key, Ui, ViewportCommand};
+use egui::{CentralPanel, Context, Key, Ui, ViewportCommand};
 use ro_documents::OpenDocument;
 use ro_i18n::tr;
 use ro_shell::TabId;
+use ro_view_kit::{Icon, illustrated};
 
 pub(crate) struct Reading {
     tab: TabId,
@@ -107,25 +108,37 @@ impl App {
                 if controls {
                     ui.horizontal_wrapped(|ui| {
                         back |= ui
-                            .add_enabled(first > 0, Button::new(l.pick("Назад", "Previous")))
+                            .add_enabled(
+                                first > 0,
+                                illustrated(Icon::ArrowLeft, l.pick("Назад", "Previous")),
+                            )
                             .clicked();
                         ui.label(&position);
                         forward |= ui
-                            .add_enabled(end < count, Button::new(l.pick("Дальше", "Next")))
+                            .add_enabled(
+                                end < count,
+                                illustrated(Icon::Arrow, l.pick("Дальше", "Next")),
+                            )
                             .clicked();
                         ui.toggle_value(&mut reader.spread, l.pick("Две страницы", "Two pages"))
                             .on_hover_text("D");
                         ui.toggle_value(&mut view.night_mode, l.pick("Ночной режим", "Night mode"));
                         fullscreen |= ui
-                            .button(if reader.full {
-                                l.pick("В окне", "Windowed")
-                            } else {
-                                l.pick("Во весь экран", "Full screen")
-                            })
+                            .add(illustrated(
+                                Icon::Frame,
+                                if reader.full {
+                                    l.pick("В окне", "Windowed")
+                                } else {
+                                    l.pick("Во весь экран", "Full screen")
+                                },
+                            ))
                             .on_hover_text("F")
                             .clicked();
                         leave |= ui
-                            .button(l.pick("Завершить показ", "End show"))
+                            .add(illustrated(
+                                Icon::Stop,
+                                l.pick("Завершить показ", "End show"),
+                            ))
                             .on_hover_text("Esc")
                             .clicked();
                     });

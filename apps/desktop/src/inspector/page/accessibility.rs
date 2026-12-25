@@ -123,3 +123,51 @@ fn selected_words_can_be_corrected_after_confirmation() {
     });
     assert_eq!(fields(&stage), ["Recognized word 1 “105”"]);
 }
+
+#[test]
+fn form_icons_toggle_the_named_tool_in_a_narrow_panel() {
+    use egui::accesskit::Toggled;
+    use ro_pdf_view::BlankTool;
+
+    for language in Language::ALL {
+        let mut stage = Stage::new(220., 360.);
+        stage.ctx.enable_accesskit();
+        ro_view_kit::apply(&stage.ctx, &ro_view_kit::Colors::light());
+        let mut view = PdfView::default();
+        for (tool, title) in [
+            (BlankTool::Text, language.pick("Текст", "Text")),
+            (BlankTool::Check, language.pick("Галочка", "Check mark")),
+            (BlankTool::Cross, language.pick("Крестик", "Cross")),
+        ] {
+            for active in [false, true] {
+                stage.frame(vec![], |ui| {
+                    super::fill(ui, language, &mut view, &mut Vec::new());
+                });
+                let (_, node) = stage
+                    .accessibility()
+                    .unwrap()
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.role() == Role::Button && n.label() == Some(title))
+                    .unwrap();
+                assert_eq!(
+                    node.toggled(),
+                    Some(if active {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                );
+                let bounds = node.bounds().unwrap();
+                assert!(bounds.x0 >= 0. && bounds.x1 <= 220., "{title} {bounds:?}");
+                let x = bounds.x0 as f32 + 14.;
+                let y = ((bounds.y0 + bounds.y1) / 2.) as f32;
+                assert!(x < stage.find(title).unwrap().left());
+                stage.frame(ro_stage::click(x, y), |ui| {
+                    super::fill(ui, language, &mut view, &mut Vec::new());
+                });
+                assert_eq!(view.blank_tool, (!active).then_some(tool));
+            }
+        }
+    }
+}

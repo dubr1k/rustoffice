@@ -5,6 +5,7 @@ use ro_i18n::{Language, Localize, tr};
 use ro_pdf::PdfSession;
 use ro_session::{DocumentId, Revision};
 use ro_shell::{Action, actions::PageAction};
+use ro_view_kit::{Icon, illustrated};
 
 #[derive(Default)]
 pub(super) struct Find {
@@ -54,7 +55,10 @@ impl Find {
         if ui
             .add_enabled(
                 !self.text.trim().is_empty(),
-                egui::Button::new(l.pick("Проверить совпадения", "Check matches")),
+                illustrated(
+                    Icon::Search,
+                    l.pick("Проверить совпадения", "Check matches"),
+                ),
             )
             .clicked()
         {
@@ -90,7 +94,10 @@ impl Find {
                     "Regions — {count}. Pages {pages}"
                 ));
                 if ui
-                    .button(l.pick("Отметить для проверки", "Mark for review"))
+                    .add(illustrated(
+                        Icon::Redact,
+                        l.pick("Отметить для проверки", "Mark for review"),
+                    ))
                     .clicked()
                 {
                     out.push(

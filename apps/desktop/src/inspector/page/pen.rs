@@ -5,6 +5,7 @@ use ro_i18n::{Language, tr};
 use ro_pdf::{Annotation, Body, MarkStyle};
 use ro_pdf_view::Pen;
 use ro_shell::Action;
+use ro_view_kit::{Icon, illustrated};
 
 use super::heading;
 use crate::request::Request;
@@ -15,13 +16,16 @@ pub(super) fn pen(ui: &mut Ui, language: Language, pen: &mut Pen) {
     heading(ui, language.pick("Перо", "Pen"));
     ui.horizontal_wrapped(|ui| {
         if ui
-            .selectable_label(!pen.erasing(), language.pick("Рисовать", "Draw"))
+            .add(illustrated(Icon::Pen, language.pick("Рисовать", "Draw")).selected(!pen.erasing()))
             .clicked()
         {
             pen.set_eraser(false);
         }
         if ui
-            .selectable_label(pen.erasing(), language.pick("Ластик", "Eraser"))
+            .add(
+                illustrated(Icon::Eraser, language.pick("Ластик", "Eraser"))
+                    .selected(pen.erasing()),
+            )
             .clicked()
         {
             pen.set_eraser(true);

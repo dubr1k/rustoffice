@@ -22,7 +22,7 @@ use ro_pdf::{Annotation, AnnotationId, AnnotationKind, OcrLayer, PdfSession};
 use ro_pdf_view::{BlankTool, PdfView};
 use ro_session::DocumentId;
 use ro_shell::{Action, Command};
-use ro_view_kit::Kit;
+use ro_view_kit::{Icon, Kit, illustrated};
 
 use super::heading;
 use crate::request::Request;
@@ -49,13 +49,26 @@ pub struct Page {
 fn fill(ui: &mut Ui, language: Language, view: &mut PdfView, output: &mut Vec<Request>) -> bool {
     heading(ui, language.pick("Заполнить бланк", "Fill in a form"));
     ui.horizontal_wrapped(|ui| {
-        for (tool, label) in [
-            (BlankTool::Text, language.pick("Текст", "Text")),
-            (BlankTool::Check, language.pick("Галочка", "Check mark")),
-            (BlankTool::Cross, language.pick("Крестик", "Cross")),
+        ui.spacing_mut().button_padding.x = 5.;
+        ui.spacing_mut().item_spacing.x = 4.;
+        for (tool, icon, label) in [
+            (BlankTool::Text, Icon::Text, language.pick("Текст", "Text")),
+            (
+                BlankTool::Check,
+                Icon::Check,
+                language.pick("Галочка", "Check mark"),
+            ),
+            (
+                BlankTool::Cross,
+                Icon::Close,
+                language.pick("Крестик", "Cross"),
+            ),
         ] {
             let selected = view.blank_tool == Some(tool);
-            if ui.selectable_label(selected, label).clicked() {
+            if ui
+                .add(illustrated(icon, label).selected(selected))
+                .clicked()
+            {
                 view.blank_tool = (!selected).then_some(tool);
                 output.push(Request::FocusDocument);
             }
@@ -144,10 +157,10 @@ impl Page {
                     && view.measurement.tool().is_none()
                 {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button(language.pick("Разворот","Facing pages")).clicked() {
+                        if ui.add(illustrated(Icon::SplitView, language.pick("Разворот", "Facing pages"))).clicked() {
                             output.push(Request::ReadPdf {spread:true});
                         }
-                        if ui.button(language.pick("Показ PDF","Present PDF")).on_hover_text(language.pick(
+                        if ui.add(illustrated(Icon::Play, language.pick("Показ PDF", "Present PDF"))).on_hover_text(language.pick(
                             "Во весь экран с текущей страницы. Стрелки листают, Esc завершает показ.",
                             "Full screen from this page. Use arrows to navigate and Esc to exit."
                         )).clicked() {
@@ -196,7 +209,7 @@ impl Page {
             if editable {
                 languages(ui, language, ocr);
                 let name = language.pick("Распознать текст", "Recognize text");
-                if ui.button(name).clicked() {
+                if ui.add(illustrated(Icon::Recognize, name)).clicked() {
                     output.push(Command::Recognize.into());
                 }
             }
@@ -224,12 +237,13 @@ impl Page {
                         AnnotationKind::Redaction,
                     ),
                 ] {
-                    if ui.button(name).clicked() {
+                    let icon = crate::bar::symbol::annotation(kind);
+                    if ui.add(illustrated(icon, name)).clicked() {
                         output.push(Action::Annotate(kind).into());
                     }
                 }
                 let name = language.pick("Изображение…", "Image…");
-                if ui.button(name).clicked() {
+                if ui.add(illustrated(Icon::Image, name)).clicked() {
                     output.push(Command::InsertImage.into());
                 }
             });
@@ -249,7 +263,7 @@ impl Page {
                 languages(ui, language, ocr);
                 let name =
                     language.pick("Распознать весь документ", "Recognize the whole document");
-                if ui.button(name).clicked() {
+                if ui.add(illustrated(Icon::Recognize, name)).clicked() {
                     output.push(Command::RecognizeAll.into());
                 }
             }
@@ -468,7 +482,7 @@ fn review(ui: &mut Ui, kit: &Kit, view: &mut PdfView, output: &mut Vec<Request>)
     ui.add(egui::Label::new(text).wrap());
     let mut is_done = false;
     ui.horizontal(|ui| {
-        let accept = egui::Button::new(language.pick("Добавить текст", "Add the text"));
+        let accept = illustrated(Icon::Text, language.pick("Добавить текст", "Add the text"));
         if ui.add_enabled(count > 0, accept).clicked() {
             output.push(Request::AcceptOcr(review.page, review.layer.clone()));
             is_done = true;

@@ -10,6 +10,7 @@ use ro_i18n::Language;
 use ro_pdf::PdfSession;
 use ro_pdf_view::PdfView;
 use ro_session::DocumentId;
+use ro_view_kit::{Icon, illustrated};
 
 const MM: f32 = 25.4 / 72.;
 
@@ -158,7 +159,10 @@ impl Processing {
                         Mode::Crop | Mode::Clean => {
                             if let Some(area) = session.selection().region
                                 && ui
-                                    .button(l.pick("По выделенной области", "Use selected area"))
+                                    .add(illustrated(
+                                        Icon::Frame,
+                                        l.pick("По выделенной области", "Use selected area"),
+                                    ))
                                     .clicked()
                             {
                                 self.sides = [
@@ -274,7 +278,10 @@ impl Processing {
                     if ui
                         .add_enabled(
                             valid,
-                            egui::Button::new(l.pick("Сохранить копию PDF…", "Save PDF copy…")),
+                            illustrated(
+                                Icon::Save,
+                                l.pick("Сохранить копию PDF…", "Save PDF copy…"),
+                            ),
                         )
                         .clicked()
                         && let Ok(pages) = format!("{}-{}", self.first, self.last).parse()
