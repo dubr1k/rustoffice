@@ -160,3 +160,92 @@ fn protects_marked_areas_and_rejects_tiny_or_read_only_targets() {
         Unavailable::NoSelection
     );
 }
+
+/// Ставим вершины теми же щелчками, что и при работе с чертежом.
+fn vertices(points: &[(f32, f32)]) -> super::Desk {
+    let mut desk = super::Desk::new();
+    desk.view
+        .measurement
+        .select(Some(ro_pdf_view::MeasureTool::Polygon));
+    for &(x, y) in points {
+        let (x, y) = super::Desk::at(x, y);
+        desk.send(ro_stage::click(x, y));
+    }
+    desk
+}
+
+#[test]
+fn polygon_closes_with_straight_sides_and_reopens_as_one_drawing() {
+    let mut desk = vertices(&[(45., 45.), (165., 45.), (195., 150.), (75., 180.)]);
+    assert!(!desk.session.is_dirty());
+    let pen = desk.view.shape_pen();
+    pen.color = [30, 110, 211];
+    pen.width = 3.5;
+    let (color, width) = (pen.color, pen.width);
+    let line = desk
+        .view
+        .measurement
+        .polygon(&desk.session, color, width)
+        .unwrap();
+    assert_eq!(line.page, 0);
+    assert!(!line.is_more);
+    let strokes = &line.ink.strokes;
+    assert_eq!(strokes.len(), 4);
+    for (i, side) in strokes.iter().enumerate() {
+        assert_eq!(side.len(), 2);
+        assert_eq!(side[1], strokes[(i + 1) % strokes.len()][0]);
+    }
+    let edit = desk
+        .session
+        .model()
+        .draw(line.page, line.ink, line.color, Caption::default())
+        .unwrap();
+    desk.session.commit(edit).unwrap();
+    assert_eq!(desk.session.model().pages[0].annotations.len(), 2);
+    assert!(desk.session.undo());
+    assert_eq!(desk.session.model().pages[0].annotations.len(), 1);
+    assert!(desk.session.redo());
+    let (file, _) = PdfFile::open(sample(), Limits::default()).unwrap();
+    let bytes = file.write(desk.session.model()).unwrap();
+    let (_, saved) = PdfFile::open(bytes, Limits::default()).unwrap();
+    let marks = &saved.pages[0].annotations;
+    assert_eq!(marks.len(), 2);
+    assert_eq!(marks[1].color, color);
+    assert!(marks[1].contents.is_empty());
+    let ro_pdf::Body::Ink(ink) = &marks[1].body else {
+        panic!("нет рисунка")
+    };
+    assert_eq!(ink.width, width);
+    assert_eq!(ink.strokes.len(), 4);
+}
+
+#[test]
+fn polygon_rejects_crossings_clipping_and_protected_content() {
+    let mut desk = vertices(&[(30., 30.), (90., 100.), (50., 110.), (100., 40.)]);
+    let draw = |desk: &super::Desk| {
+        desk.view
+            .measurement
+            .polygon(&desk.session, [12, 72, 182], 4.)
+    };
+    assert_eq!(draw(&desk), Err(Unavailable::NoSelection));
+    desk.view.measurement.remove_point();
+    assert!(draw(&desk).is_ok());
+    let edit = desk
+        .session
+        .model()
+        .annotate(
+            0,
+            AnnotationKind::Redaction,
+            Rect::new(30., 30., 30., 30.),
+            "",
+            "",
+        )
+        .unwrap();
+    desk.session.commit(edit).unwrap();
+    assert_eq!(draw(&desk), Err(Unavailable::Protected));
+    let mut edge = vertices(&[(1., 30.), (90., 100.), (50., 110.)]);
+    assert_eq!(draw(&edge), Err(Unavailable::NoSelection));
+    edge.send(ro_stage::key(egui::Key::Escape, egui::Modifiers::NONE));
+    assert!(edge.view.measurement.tool().is_none());
+    assert!(!edge.session.is_dirty());
+}

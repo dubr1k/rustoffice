@@ -17,6 +17,8 @@ const MM_PER_POINT: f64 = 25.4 / 72.0;
 pub enum MeasureTool {
     Distance,
     Contour,
+    /// Замкнутая фигура без подписи, масштаба и единиц измерения.
+    Polygon,
     Calibrate,
 }
 
@@ -152,12 +154,65 @@ impl Measurement {
         }
         let back = (4 - page.turns % 4) % 4;
         let point = turned(point, back, (page.width, page.height));
-        if self.tool != Some(MeasureTool::Contour) && self.points.len() == 2 {
+        if !matches!(self.tool, Some(MeasureTool::Contour | MeasureTool::Polygon))
+            && self.points.len() == 2
+        {
             self.points.clear();
         }
         if self.points.len() < MAX_VERTICES && !self.points.contains(&point) {
             self.points.push(point);
         }
+    }
+
+    /// Каждая сторона — отдельный прямой штрих. Всё вместе остаётся
+    /// одной пометкой, не продолжает прежний рисунок и не требует масштаба.
+    pub fn polygon(
+        &self,
+        session: &ro_pdf::PdfSession,
+        color: [u8; 3],
+        width: f32,
+    ) -> Result<crate::Drawn, crate::shapes::Unavailable> {
+        use crate::shapes::Unavailable::{NoSelection, Protected};
+        let index = session.selection().page;
+        let model = session.model();
+        let page = model.pages.get(index).ok_or(NoSelection)?;
+        if self.tool != Some(MeasureTool::Polygon)
+            || model.read_only.is_some()
+            || session.selection().extent != 0
+            || !(0.25..=40.).contains(&width)
+            || !self
+                .sheet
+                .as_ref()
+                .is_some_and(|(at, source)| *at == index && *source == page.source)
+            || !matches!(geometry::polygon(&self.points), Some((_, Some(_))))
+        {
+            return Err(NoSelection);
+        }
+        let points: Vec<_> = self.projected(page).collect();
+        let strokes = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .map(|(&from, &to)| vec![from, to])
+            .collect();
+        let ink = ro_pdf::Ink { strokes, width };
+        let area = ink.bounds().ok_or(NoSelection)?;
+        if !area.is_finite()
+            || area.x < 0.
+            || area.y < 0.
+            || area.right() > page.width
+            || area.bottom() > page.height
+        {
+            return Err(NoSelection);
+        }
+        if page.may_hide_data(&area) {
+            return Err(Protected);
+        }
+        Ok(crate::Drawn {
+            page: index,
+            ink,
+            color,
+            is_more: false,
+        })
     }
 
     /// Точки в текущем повороте страницы. Калибровочный отрезок сам
@@ -207,7 +262,7 @@ impl Measurement {
         sheet: Sheet,
         index: usize,
         page: &Page,
-        color: Color32,
+        stroke: Stroke,
     ) {
         if self.tool.is_none()
             || self.sheet.as_ref().map(|pair| pair.0) != Some(index)
@@ -217,8 +272,8 @@ impl Measurement {
         }
         let points: Vec<_> = self.projected(page).map(|p| sheet.point(p)).collect();
         let line = |a, b| {
-            painter.line_segment([a, b], Stroke::new(4.0, Color32::WHITE));
-            painter.line_segment([a, b], Stroke::new(2.0, color));
+            painter.line_segment([a, b], Stroke::new(stroke.width + 2.0, Color32::WHITE));
+            painter.line_segment([a, b], stroke);
         };
         for pair in points.windows(2) {
             line(pair[0], pair[1]);
@@ -227,7 +282,7 @@ impl Measurement {
             line(points[points.len() - 1], points[0]);
         }
         for point in points {
-            painter.circle_filled(point, 4.0, color);
+            painter.circle_filled(point, 4.0, stroke.color);
             painter.circle_stroke(point, 4.0, Stroke::new(1.5, Color32::WHITE));
         }
     }

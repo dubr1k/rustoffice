@@ -22,7 +22,7 @@ use crate::content::{self, Content, Typed};
 use crate::form::{Filled, Form, Spot};
 use crate::grip::{self, Grip, Held, Placed};
 use crate::marks::{self, Sheet};
-use crate::measure::Measurement;
+use crate::measure::{MeasureTool, Measurement};
 use crate::night;
 use crate::pen::{Drawn, Pen};
 use crate::raster::{ImageKey, Job, PdfSource, Raster};
@@ -305,6 +305,7 @@ impl PdfView {
     /// При редактировании, вводе пером и проверке OCR нужны настоящие цвета.
     fn reads_at_night(&self) -> bool {
         self.night_mode
+            && self.measurement.tool() != Some(MeasureTool::Polygon)
             && self.blank_tool.is_none()
             && self.pen.is_none()
             && self.review.is_none()
@@ -707,8 +708,13 @@ impl PdfView {
         }
         self.people(ui, &painter, sheet, (area, scale), page);
         self.words(&painter, kit, area, scale, page, sheet);
-        self.measurement
-            .paint(&painter, own, page, sheet, kit.colors.focus);
+        let stroke = if self.measurement.tool() == Some(MeasureTool::Polygon) {
+            let pen = self.shape_pen();
+            Stroke::new(pen.width * scale, rgb(pen.color))
+        } else {
+            Stroke::new(2.0, kit.colors.focus)
+        };
+        self.measurement.paint(&painter, own, page, sheet, stroke);
     }
 
     /// Что выделили на странице другие участники.
