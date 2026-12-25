@@ -400,3 +400,58 @@ fn night_mode_changes_only_the_view_and_returns_to_day_colors_in_the_editor() {
     assert_eq!(desk.session.model(), &before);
     assert_eq!(desk.session.undo_depth(), 0);
 }
+
+#[test]
+fn region_uses_the_release_position_even_without_a_separate_drag_frame() {
+    let (x, y) = Desk::at(180., 190.);
+    let (left, top) = Desk::at(60., 120.);
+    for frames in [
+        vec![[press(x, y), drag(left, top), release(left, top), drag(x, y)].concat()],
+        vec![[press(x, y), release(left, top)].concat()],
+        vec![press(x, y), [drag(left, top), release(left, top)].concat()],
+        vec![press(x, y), drag(x - 18., y - 18.), release(left, top)],
+    ] {
+        let mut desk = Desk::new();
+        for frame in frames {
+            desk.send(frame);
+        }
+        let area = desk
+            .session
+            .selection()
+            .region
+            .expect("рамка после отпускания");
+        assert!(
+            (area.x - 60.).abs() < 0.6 && (area.y - 120.).abs() < 0.6,
+            "{area:?}"
+        );
+        assert!(
+            (area.width - 120.).abs() < 0.6 && (area.height - 70.).abs() < 0.6,
+            "{area:?}"
+        );
+        // Следующее движение без нажатия не должно менять выделение.
+        desk.send(drag(x + 40., y + 40.));
+        assert_eq!(desk.session.selection().region, Some(area));
+        desk.send(click(x, y));
+        assert!(desk.session.selection().region.is_none());
+    }
+}
+
+#[test]
+fn quick_drag_must_begin_on_the_page() {
+    let mut desk = Desk::new();
+    let (x, y) = Desk::at(120., 190.);
+    desk.send([press(40., 40.), drag(x, y), release(x, y)].concat());
+    assert_eq!(*desk.session.selection(), Selection::default());
+}
+
+#[test]
+fn release_after_escape_does_not_restore_the_cancelled_region() {
+    let mut desk = Desk::new();
+    let (x, y) = Desk::at(30., 80.);
+    desk.send(press(x, y));
+    desk.send(drag(x + 80., y + 80.));
+    assert!(desk.session.selection().region.is_some());
+    desk.send(key(Key::Escape, Modifiers::NONE));
+    desk.send(release(x + 120., y + 120.));
+    assert_eq!(*desk.session.selection(), Selection::default());
+}

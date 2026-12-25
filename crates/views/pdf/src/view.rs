@@ -1,5 +1,6 @@
 mod blank;
 pub use blank::BlankTool;
+mod region;
 mod thumbnail;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -199,6 +200,7 @@ impl PdfView {
             if self.measurement.tool().is_some() {
                 self.measure(ui, session, &response, place);
             } else if self.pen.is_some() {
+                self.corner = None;
                 erased = self.write(ui, session, &response, place);
             } else {
                 self.pointer(ui, kit, session, &response, place);
@@ -388,6 +390,7 @@ impl PdfView {
         }
         if is_new {
             self.document = Some(session.id());
+            self.corner = None;
             self.stamps = Stamps::default();
             self.grip = None;
             self.form = Form::default();
@@ -886,6 +889,12 @@ impl PdfView {
             return;
         }
         if self.carry(ui, session, response, place) {
+            self.corner = None;
+            return;
+        }
+        if let Some(next) = self.drag_region(ui, session, response, place) {
+            session.select(next);
+            self.seen = Some(next);
             return;
         }
         let model = session.model();
@@ -923,10 +932,6 @@ impl PdfView {
         let Some((page, point)) = point.and_then(locate) else {
             return;
         };
-        let pressed = ui.input(|input| input.pointer.primary_pressed());
-        if pressed && response.is_pointer_button_down_on() {
-            self.corner = Some((page, point));
-        }
         let mut next = None;
         if is_content {
             if response.clicked() || response.secondary_clicked() || response.double_clicked() {
@@ -987,30 +992,6 @@ impl PdfView {
                 region: Some(region),
                 ..Selection::default()
             });
-        }
-        if response.dragged_by(PointerButton::Primary)
-            && let Some((page, corner)) = self.corner
-        {
-            response.request_focus();
-            let area = self.area(model, place, page);
-            let position = response.interact_pointer_pos().unwrap_or(area.min);
-            let local = (position - area.min) / place.scale;
-            let opposite = Point {
-                x: local.x,
-                y: local.y,
-            };
-            let region = model
-                .region(page, Rect::from_corners(corner, opposite))
-                .ok();
-            next = Some(Selection {
-                page,
-                region,
-                ..Selection::default()
-            });
-            ui.scroll_to_rect(
-                egui::Rect::from_center_size(position, Vec2::splat(4.0)),
-                None,
-            );
         }
         if let Some(next) = next {
             session.select(next);
@@ -1118,6 +1099,7 @@ impl PdfView {
         } else if pressed(Key::Escape) && self.content.is_on && selection.part.is_none() {
             self.content.stop(session.model());
         } else if pressed(Key::Escape) {
+            self.corner = None;
             self.seen = Some(Selection {
                 page: selection.page,
                 ..Selection::default()
