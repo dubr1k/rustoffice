@@ -1,4 +1,5 @@
 //! Параметры отдельной копии PDF. Миниатюра в координатах видимого листа.
+mod perspective;
 mod preview;
 
 use crate::request::Request;
@@ -20,6 +21,7 @@ enum Mode {
     Color,
     Mono,
     Deskew,
+    Perspective,
     Clean,
     Compress,
 }
@@ -33,6 +35,7 @@ impl Mode {
             Self::Color => l.pick("Улучшить цветной скан", "Enhance colour scan"),
             Self::Mono => l.pick("Чёрно-белый скан", "Black and white"),
             Self::Deskew => l.pick("Выровнять строки скана", "Deskew scan"),
+            Self::Perspective => l.pick("Исправить перспективу", "Correct perspective"),
             Self::Clean => l.pick("Очистить поля скана", "Clean scan margins"),
             Self::Compress => l.pick("Сжать скан в JPEG", "Compress scan to JPEG"),
         }
@@ -47,6 +50,7 @@ pub(super) struct Processing {
     mode: Mode,
     sides: [f32; 4],
     anchor: Option<egui::Pos2>,
+    corners: perspective::Corners,
     size: [f32; 2],
     split: f32,
     quality: u8,
@@ -78,6 +82,7 @@ impl Processing {
         }
         if self.place != Some(place) {
             self.anchor = None;
+            self.corners = Default::default();
             self.place = Some(place);
             self.first = selected.start + 1;
             self.last = selected.end;
@@ -89,6 +94,7 @@ impl Processing {
                 l.pick("Страницы и сканы", "Pages and scans"),
                 |ui| {
                     ComboBox::from_id_salt("process")
+                        .height(340.)
                         .selected_text(self.mode.name(l))
                         .show_ui(ui, |ui| {
                             for mode in [
@@ -98,6 +104,7 @@ impl Processing {
                                 Mode::Color,
                                 Mode::Mono,
                                 Mode::Deskew,
+                                Mode::Perspective,
                                 Mode::Clean,
                                 Mode::Compress,
                             ] {
@@ -135,7 +142,10 @@ impl Processing {
                         ));
                     }
                     let mut valid = self.first <= self.last && !session.model().is_signed;
-                    if matches!(self.mode, Mode::Crop | Mode::Clean | Mode::Split) {
+                    if matches!(
+                        self.mode,
+                        Mode::Crop | Mode::Clean | Mode::Split | Mode::Perspective
+                    ) {
                         self.preview(ui, view, page, l);
                     }
                     let action = match self.mode {
@@ -216,6 +226,11 @@ impl Processing {
                         }
                         Mode::Color => PdfProcess::Color,
                         Mode::Mono => PdfProcess::Mono,
+                        Mode::Perspective => {
+                            let action = self.corners.edit(ui, l);
+                            valid &= action.validate().is_ok() && self.corners.changed();
+                            action
+                        }
                         Mode::Deskew => {
                             ui.weak(l.pick(
                                 "Автоматически исправить наклон до 5°.",

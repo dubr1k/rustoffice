@@ -45,11 +45,19 @@ impl Processing {
             });
             (press, i.pointer.interact_pos(), i.pointer.primary_down())
         });
-        if let Some(pos) = press {
-            self.anchor = Some(pos).filter(|p| {
+        if press.is_some() {
+            self.anchor = press.filter(|p| {
                 response.interact_rect.contains(*p)
                     && ui.ctx().layer_id_at(*p) == Some(ui.layer_id())
             });
+        }
+        if self.mode == Mode::Perspective {
+            self.corners.show(ui, paper, self.anchor, end, down);
+            if !down {
+                self.anchor = None;
+            }
+            response.on_hover_cursor(egui::CursorIcon::Crosshair);
+            return;
         }
         if let (Some(anchor), Some(p)) = (self.anchor, end.map(|p| paper.clamp(p))) {
             let crop = Rect::from_two_pos(paper.clamp(anchor), p);

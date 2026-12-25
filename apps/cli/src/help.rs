@@ -127,8 +127,8 @@ pub const FLAGS: &[Flag] = &[
         "process",
         Phrase::new("действие", "action"),
         Phrase::new(
-            "полная копия PDF, мм слева, сверху, справа, снизу: crop:5,5,5,5 size:210,297 split:50 color mono deskew clean:5,5,5,5 compress:75",
-            "full PDF copy, mm left, top, right, bottom: crop:5,5,5,5 size:210,297 split:50 color mono deskew clean:5,5,5,5 compress:75",
+            "полная копия PDF, мм слева, сверху, справа, снизу: crop:5,5,5,5 size:210,297 split:50 color mono deskew perspective:8,5,96,2,98,97,5,99 (% от левого верхнего угла по часовой стрелке) clean:5,5,5,5 compress:75",
+            "full PDF copy, mm left, top, right, bottom: crop:5,5,5,5 size:210,297 split:50 color mono deskew perspective:8,5,96,2,98,97,5,99 (% clockwise from top left) clean:5,5,5,5 compress:75",
         ),
     ),
     Flag::with(

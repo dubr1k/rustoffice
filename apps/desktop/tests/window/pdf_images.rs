@@ -279,6 +279,46 @@ fn pdf_processing_settings_and_page_preview_do_not_change_the_source() {
 }
 
 #[test]
+fn drag_a_corner_to_correct_scan_perspective_and_reset_it() {
+    let root = folder("pdf-perspective");
+    let mut desk = open(&root, vec![copy(&root, "perspective.pdf")]);
+    desk.click_on("Страницы и сканы");
+    desk.wait("видна команда обрезки", |d| {
+        d.sees("Обрезать страницы")
+    });
+    desk.click_on("Обрезать страницы");
+    desk.click_on("Исправить перспективу");
+    let thumbnail = |d: &Desk| {
+        d.stage
+            .pictures()
+            .into_iter()
+            .map(|(_, rect)| rect)
+            .find(|r| r.min.x > 600. && (r.height() - 178.).abs() < 1.)
+    };
+    desk.wait("углы и миниатюра", |d| {
+        d.sees("Координаты углов") && thumbnail(d).is_some()
+    });
+    let paper = thumbnail(&desk).unwrap();
+    assert!(!desk.sees("Сбросить углы"));
+    let from = paper.min + paper.size() * 0.02;
+    let to = paper.min + paper.size() * 0.15;
+    desk.send(
+        [
+            ro_stage::press(from.x, from.y),
+            ro_stage::drag(to.x, to.y),
+            ro_stage::release(to.x, to.y),
+        ]
+        .concat(),
+    );
+    assert!(desk.sees("Сбросить углы"), "{}", desk.stage.text());
+    assert!(!desk.sees("Проверьте порядок"));
+    desk.click_on("Сбросить углы");
+    desk.send(Vec::new());
+    assert!(!desk.sees("Сбросить углы"));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn drag_across_empty_margin_copies_only_the_selected_area() {
     let root = folder("pdf-margin");
     let mut desk = open(&root, vec![copy(&root, "region.pdf")]);
