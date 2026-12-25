@@ -235,8 +235,8 @@ impl Tools<'_> {
         let button = icon_button(ui, Icon::Borders, title, enabled);
         Popup::menu(&button).show(|ui| {
             let line = borders::current(ui.ctx());
-            for (name, sides, line) in borders::choices(language, line) {
-                if ui.button(name).clicked() {
+            for choice @ (_, sides, line) in borders::choices(language, line) {
+                if borders::button(ui, choice, 0.).clicked() {
                     let action = CellAction::Borders { sides, line };
                     self.output.push(Action::from(action).into());
                     ui.close();

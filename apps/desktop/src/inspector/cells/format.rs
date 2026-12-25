@@ -1,7 +1,6 @@
 //! Положение текста и границы ячеек.
 
-use crate::buttons::pill;
-use egui::Ui;
+use egui::{Align, Layout, Ui, vec2};
 use ro_i18n::Language;
 use ro_sheets::{SheetsSession, VerticalAlign};
 use ro_shell::Action;
@@ -44,20 +43,27 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, session: &SheetsSession, output: &mut
 
 fn border_buttons(ui: &mut Ui, language: Language, mut run: impl FnMut(CellAction)) {
     let line = borders::current(ui.ctx());
-    ui.horizontal_wrapped(|ui| {
-        // При обычной ширине инспектора оставляем по четыре команды в ряду.
-        ui.spacing_mut().button_padding.x = 9.;
-        ui.spacing_mut().item_spacing.x = 5.;
-        for (name, sides, line) in borders::choices(language, line) {
-            if ui.add(pill(name)).clicked() {
-                run(CellAction::Borders { sides, line });
+    let spacing = 6.;
+    let width = ((ui.available_width() - spacing) / 2.).floor();
+    let row = Layout::left_to_right(Align::Center).with_main_align(Align::Min);
+    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    for pair in borders::choices(language, line).chunks(2) {
+        ui.allocate_ui_with_layout(size, row, |ui| {
+            ui.spacing_mut().item_spacing.x = spacing;
+            if width < 116. {
+                ui.spacing_mut().button_padding.x = 5.;
             }
-        }
-    });
+            for &choice @ (_, sides, line) in pair {
+                if borders::button(ui, choice, width).clicked() {
+                    run(CellAction::Borders { sides, line });
+                }
+            }
+        });
+    }
 }
 
 #[test]
-fn border_buttons_wrap_without_clipping_labels() {
+fn border_buttons_fit_diagrams_and_labels() {
     use ro_view_kit::Colors;
     for width in [220., 274.] {
         let mut stage = ro_stage::Stage::new(width, 180.);
@@ -75,6 +81,12 @@ fn border_buttons_wrap_without_clipping_labels() {
                         .unwrap();
                     let rect = node.bounds().unwrap();
                     let text = stage.text_shape(name).unwrap();
+                    let ink = text.visual_bounding_rect();
+                    assert!(
+                        (25. ..=35.).contains(&(f64::from(ink.left()) - rect.x0))
+                            && rect.x1 - f64::from(ink.right()) >= 3.,
+                        "{name} {ink:?} in {rect:?}"
+                    );
                     assert!(!text.galley.elided && text.galley.rows.len() == 1, "{name}");
                     assert!(
                         rect.x0 >= 0. && rect.x1 <= f64::from(width) && rect.y1 <= 180.,
@@ -83,5 +95,32 @@ fn border_buttons_wrap_without_clipping_labels() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn clicking_the_diagram_applies_the_named_border() {
+    let mut stage = ro_stage::Stage::new(274., 180.);
+    stage.ctx.enable_accesskit();
+    ro_view_kit::apply(&stage.ctx, &ro_view_kit::Colors::light());
+    let language = Language::Russian;
+    stage.frame(vec![], |ui| border_buttons(ui, language, |_| {}));
+    for (name, sides, line) in borders::choices(language, borders::current(&stage.ctx)) {
+        let rect = stage
+            .accessibility()
+            .unwrap()
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some(name))
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        let click = ro_stage::click(rect.x0 as f32 + 15., ((rect.y0 + rect.y1) / 2.) as f32);
+        let mut actions = Vec::new();
+        stage.frame(click, |ui| {
+            border_buttons(ui, language, |action| actions.push(action))
+        });
+        assert_eq!(actions, [CellAction::Borders { sides, line }], "{name}");
     }
 }
