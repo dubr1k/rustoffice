@@ -72,6 +72,30 @@ fn saving_tracks_the_written_revision() {
 }
 
 #[test]
+fn export_can_replace_only_the_exact_dialog_path() {
+    use ro_shell::store_export;
+
+    let folder = Folder::new("export-extension");
+    let picked = folder.0.join("План.v2");
+    let target = folder.0.join("План.v2.pdf");
+    fs::write(&picked, b"selected").unwrap();
+    // Пока готовился экспорт, итоговое имя занял другой файл.
+    fs::write(&target, b"existing").unwrap();
+    let error = store_export(&picked, &target, b"export", None, RU).unwrap_err();
+    assert!(error.contains("План.v2.pdf"));
+    assert_eq!(fs::read(&target).unwrap(), b"existing");
+    assert_eq!(fs::read(&picked).unwrap(), b"selected");
+
+    fs::remove_file(&target).unwrap();
+    store_export(&picked, &target, b"new", Some(&picked), RU).unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"new");
+    store_export(&target, &target, b"confirmed", Some(&picked), RU).unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"confirmed");
+    assert!(store_export(&picked, &picked, b"blocked", Some(&picked), RU).is_err());
+    assert_eq!(fs::read(&picked).unwrap(), b"selected");
+}
+
+#[test]
 fn copy_replaces_the_file_chosen_by_the_user() {
     let folder = Folder::new("copy");
     let path = folder.0.join("Заметка.md");

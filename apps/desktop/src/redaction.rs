@@ -55,8 +55,8 @@ impl App {
             let Some(file) = wait(picked) else {
                 return Report::Picked(Vec::new());
             };
-            let path = file.path().with_extension("pdf");
-            match export.write_redacted_copy(&path, language, white) {
+            let path = crate::export::named(file.path(), ro_export::Format::Pdf);
+            match export.write_redacted_to(file.path(), &path, language, white) {
                 Ok(()) => Report::Picked(vec![path]),
                 Err(reason) => {
                     let reason = sentence(&reason);

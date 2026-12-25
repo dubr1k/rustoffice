@@ -346,7 +346,8 @@ impl App {
                 return Report::Picked(Vec::new());
             };
             let target = crate::export::named(file.path(), Format::Pdf);
-            let done = ro_shell::store(&target, &pdf, origin.as_deref(), language);
+            let done =
+                ro_shell::store_export(file.path(), &target, &pdf, origin.as_deref(), language);
             Report::Exported(done.map(|()| crate::export::summary(&[target], false, language)))
         });
     }

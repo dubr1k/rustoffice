@@ -33,8 +33,19 @@ impl PageExport {
     /// Записывает страницы в файл, который выбрал пользователь. Замену
     /// существующего он уже подтвердил в системном окне.
     pub fn write(&self, pages: &[usize], path: &Path, language: Language) -> Result<(), String> {
+        self.write_to(pages, path, path, language)
+    }
+
+    /// Имя могло получить расширение PDF уже после системного диалога.
+    pub fn write_to(
+        &self,
+        pages: &[usize],
+        picked: &Path,
+        path: &Path,
+        language: Language,
+    ) -> Result<(), String> {
         let bytes = self.bytes(pages, language)?;
-        store(path, &bytes, self.origin.as_deref(), language)
+        store_export(picked, path, &bytes, self.origin.as_deref(), language)
     }
 
     /// Записывает копию без содержимого, отмеченного к удалению.
@@ -48,6 +59,16 @@ impl PageExport {
         language: Language,
         white: bool,
     ) -> Result<(), String> {
+        self.write_redacted_to(path, path, language, white)
+    }
+
+    pub fn write_redacted_to(
+        &self,
+        picked: &Path,
+        path: &Path,
+        language: Language,
+        white: bool,
+    ) -> Result<(), String> {
         let mut document = self.document.clone();
         if let OpenDocument::Pdf(opened) = &mut document {
             let edit = opened.session.model().apply_redactions_with_fill(white);
@@ -55,7 +76,7 @@ impl PageExport {
             result.map_err(|error| error.localize(language))?;
         }
         let bytes = document.write().map_err(|error| error.localize(language))?;
-        store(path, &bytes, self.origin.as_deref(), language)
+        store_export(picked, path, &bytes, self.origin.as_deref(), language)
     }
 
     /// Имена файлов для разделения: по одному на страницу. Ошибка, если хотя
@@ -102,6 +123,25 @@ impl PageExport {
         }
         let bytes = document.write();
         bytes.map_err(|error| error.localize(language))
+    }
+}
+
+/// Диалог подтверждает замену только по указанному в нём пути. Если
+/// приложение дописало расширение, занимаем новое имя без перезаписи,
+/// даже когда между выбором и выгрузкой кто-то успел создать этот файл.
+pub fn store_export(
+    picked: &Path,
+    path: &Path,
+    bytes: &[u8],
+    origin: Option<&Path>,
+    language: Language,
+) -> Result<(), String> {
+    if path.as_os_str() == picked.as_os_str() {
+        store(path, bytes, origin, language)
+    } else {
+        create(path, bytes, origin)
+            .map(drop)
+            .map_err(|error| error.localize(language))
     }
 }
 

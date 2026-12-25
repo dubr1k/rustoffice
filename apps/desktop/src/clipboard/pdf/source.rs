@@ -118,13 +118,13 @@ impl App {
                 let path = crate::export::named(picked.path(), ro_export::Format::Png);
                 Report::Exported(read().and_then(|image| {
                     let png = transform::png(&image, language)?;
-                    // Если расширение добавили сами, замену не подтверждали.
-                    if path == picked.path() {
-                        ro_shell::store(&path, &png, origin.as_deref(), language)?;
-                    } else {
-                        ro_shell::create(&path, &png, origin.as_deref())
-                            .map_err(|e| e.localize(language))?;
-                    }
+                    ro_shell::store_export(
+                        picked.path(),
+                        &path,
+                        &png,
+                        origin.as_deref(),
+                        language,
+                    )?;
                     Ok(crate::export::summary(&[path], false, language))
                 }))
             });

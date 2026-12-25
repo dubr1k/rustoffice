@@ -7,7 +7,7 @@ use rfd::AsyncFileDialog;
 use ro_documents::DocumentKind;
 use ro_export::{Format, Order, ReviewView, Source, export};
 use ro_i18n::{Language, Localize, Phrase, tr};
-use ro_shell::{ExportFormat, create, store};
+use ro_shell::{ExportFormat, create, store_export};
 use ro_tasks::Cancel;
 
 use crate::app::App;
@@ -206,7 +206,13 @@ impl App {
             }
             Report::Exported(done.and_then(|outcome| {
                 let paths = ro_export::paths(&target, &outcome.files);
-                write(&paths, &outcome.files, origin.as_deref(), language)?;
+                write(
+                    file.path(),
+                    &paths,
+                    &outcome.files,
+                    origin.as_deref(),
+                    language,
+                )?;
                 let mut text = summary(&paths, outcome.has_losses, language);
                 for note in &outcome.notes {
                     text.push_str(&format!(" {}.", note.get(language)));
@@ -237,14 +243,14 @@ pub(crate) fn named(path: &Path, format: Format) -> PathBuf {
 }
 
 fn write(
+    picked: &Path,
     paths: &[PathBuf],
     files: &[ro_export::Exported],
     origin: Option<&Path>,
     language: Language,
 ) -> Result<(), String> {
     if let ([path], [file]) = (paths, files) {
-        // Замену одного файла пользователь подтвердил в системном окне.
-        return store(path, &file.bytes, origin, language);
+        return store_export(picked, path, &file.bytes, origin, language);
     }
     let mut taken = paths.iter();
     if let Some(path) = taken.find(|path| std::fs::symlink_metadata(path).is_ok()) {

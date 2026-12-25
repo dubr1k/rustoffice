@@ -128,9 +128,9 @@ impl App {
             let Some(file) = wait(picked) else {
                 return Report::Picked(Vec::new());
             };
-            let path = file.path().with_extension("pdf");
+            let path = crate::export::named(file.path(), ro_export::Format::Pdf);
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let done = export.write(&pages, &path, language);
+            let done = export.write_to(&pages, file.path(), &path, language);
             Report::Exported(done.map(|()| {
                 tr!(
                     language,

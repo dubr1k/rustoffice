@@ -20,7 +20,7 @@ mod window;
 pub use actions::{Action, Align, Line, ListKind, SlideAction, TextState};
 pub use appearance::{Interface, Panel, Panels, Theme};
 pub use command::{Command, Entry, ExportFormat, Keys, catalog, search, shortcut};
-pub use export::{PageExport, create, store};
+pub use export::{PageExport, create, store, store_export};
 pub use files::{Loaded, Recovery, Refusal, SaveJob, Saved, blank, from_template, load, save};
 pub use outline::{Jump, OutlineItem, jump, outline};
 pub use summary::{summary, word_count};
