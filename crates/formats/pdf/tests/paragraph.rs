@@ -3,6 +3,82 @@ use ro_codecs::Limits;
 use ro_pdf::{Document, Paragraph, ParagraphFont, Part, PdfSession};
 use ro_pdf_format::PdfFile;
 
+// Синтетическая страница с четырьмя строками на колонку. Операторы
+// идут слева направо, затем сверху вниз. Нумерация начинается с заголовка.
+fn columns() -> (PdfFile, PdfSession) {
+    let source = include_bytes!("samples/columns.pdf");
+    let (file, doc) = PdfFile::open(source.to_vec(), Limits::default()).unwrap();
+    (file, PdfSession::new(doc))
+}
+
+#[test]
+fn edit_alternating_lines_without_changing_the_other_column() {
+    let (file, mut session) = columns();
+    let original = session.model().clone();
+    let page = &original.pages[0];
+    assert_eq!(page.paragraph_lines(3), None);
+    assert_eq!(page.column_lines(3).unwrap(), [1, 3, 5, 7]);
+    assert_eq!(page.column_lines(8).unwrap(), [2, 4, 6, 8]);
+    assert_eq!(page.column_from(3, 3).unwrap(), [3, 5, 7]);
+    assert!(page.column_from(3, 4).is_err());
+    assert!(page.column_from(0, 2).is_err());
+    let mut input = Paragraph {
+        lines: page.column_lines(3).unwrap(),
+        width: Some(280.),
+        text: "Первая строка\nВторая строка\nТретья строка".into(),
+        font: ParagraphFont::UbuntuLight,
+    };
+    assert!(original.change_paragraph(0, &input).is_err());
+    input.width = Some(page.paragraph_width(&input.lines).unwrap());
+    session
+        .commit(original.change_paragraph(0, &input).unwrap())
+        .unwrap();
+    assert_eq!(
+        session.model().pages[0].column_lines(1).unwrap(),
+        input.lines
+    );
+    assert_eq!(session.undo_depth(), 1);
+    assert!(session.undo());
+    assert_eq!(session.model(), &original);
+    assert!(session.redo());
+    let (doc, _) = save(&file, &session);
+    let all = lines(&doc);
+    assert_eq!(all.len(), 8);
+    assert_eq!(
+        [all[1], all[3], all[5]],
+        ["Первая строка", "Вторая строка", "Третья строка"]
+    );
+    for i in [0, 2, 4, 6, 8] {
+        let before = &page.text[i];
+        let after = doc.pages[0]
+            .text
+            .iter()
+            .find(|line| line.text == before.text)
+            .unwrap();
+        assert_eq!(before.rect, after.rect);
+    }
+}
+
+#[test]
+fn refuse_an_ambiguous_column_or_text_in_the_gap() {
+    let (_, session) = columns();
+    let mut page = session.model().pages[0].clone();
+    let mut other = page.text[3].clone();
+    page.text.push(other.clone());
+    assert!(page.column_lines(3).is_none());
+    assert!(page.column_from(1, 2).is_err());
+    page.text.pop();
+    other.rect.x += 100.;
+    page.text.push(other);
+    let input = Paragraph {
+        lines: page.column_lines(1).unwrap(),
+        text: "First\nSecond\nThird\nFourth".to_string(),
+        width: None,
+        font: ParagraphFont::Original,
+    };
+    assert!(page.wrap_paragraph(&input).is_err());
+}
+
 fn sample() -> (PdfFile, PdfSession) {
     let source = include_bytes!("../../../../fixtures/synthetic/F01.pdf");
     let (file, doc) = PdfFile::open(source.to_vec(), Limits::default()).unwrap();

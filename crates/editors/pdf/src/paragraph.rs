@@ -20,10 +20,11 @@ pub enum ParagraphFont {
     UbuntuLight,
 }
 
-/// Номера исходных строк с нуля, правая граница диапазона не включается.
+/// Номера исходных строк с нуля. Диапазон задаёт порядок в потоке PDF,
+/// явный список — порядок сверху вниз внутри одной колонки.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Paragraph {
-    pub lines: Range<usize>,
+pub struct Paragraph<L = Range<usize>> {
+    pub lines: L,
     pub text: String,
     /// Ширина блока в пунктах с учётом отступов. По умолчанию — исходная.
     pub width: Option<f32>,
@@ -32,6 +33,16 @@ pub struct Paragraph {
 
 impl Paragraph {
     pub const MAX_LINES: usize = 100;
+}
+
+mod column;
+
+fn indices(lines: &(impl Clone + IntoIterator<Item = usize>)) -> Vec<usize> {
+    lines
+        .clone()
+        .into_iter()
+        .take(Paragraph::MAX_LINES + 1)
+        .collect()
 }
 
 fn unrelated() -> EditError {
@@ -72,9 +83,8 @@ impl Page {
         Some(rect)
     }
 
-    fn follows(&self, index: usize) -> bool {
-        let (Some(a), Some(b)) = (self.paragraph_rect(index), self.paragraph_rect(index + 1))
-        else {
+    fn follows(&self, index: usize, next: usize) -> bool {
+        let (Some(a), Some(b)) = (self.paragraph_rect(index), self.paragraph_rect(next)) else {
             return false;
         };
         let size = a.height.max(b.height);
@@ -88,25 +98,26 @@ impl Page {
     pub fn paragraph_lines(&self, line: usize) -> Option<Range<usize>> {
         self.part_rect(Part::Line(line))?;
         let mut lines = line..line + 1;
-        while lines.len() < Paragraph::MAX_LINES && lines.start > 0 && self.follows(lines.start - 1)
+        while lines.len() < Paragraph::MAX_LINES
+            && lines.start > 0
+            && self.follows(lines.start - 1, lines.start)
         {
             lines.start -= 1;
         }
-        while lines.len() < Paragraph::MAX_LINES && self.follows(lines.end - 1) {
+        while lines.len() < Paragraph::MAX_LINES && self.follows(lines.end - 1, lines.end) {
             lines.end += 1;
         }
         (lines.len() > 1).then_some(lines)
     }
 
-    fn edges(&self, lines: &Range<usize>) -> Result<(f32, f32), EditError> {
+    fn edges(&self, lines: &[usize]) -> Result<(f32, f32), EditError> {
         if !(2..=Paragraph::MAX_LINES).contains(&lines.len())
-            || lines.end > self.text.len()
-            || !(lines.start..lines.end - 1).all(|line| self.follows(line))
+            || !lines.windows(2).all(|pair| self.follows(pair[0], pair[1]))
         {
             return Err(unrelated());
         }
         let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
-        for index in lines.clone() {
+        for &index in lines {
             let rect = self.paragraph_rect(index).ok_or_else(unrelated)?;
             left = left.min(rect.x);
             right = right.max(rect.right());
@@ -114,14 +125,22 @@ impl Page {
         Ok((left, right))
     }
 
-    pub fn paragraph_width(&self, lines: &Range<usize>) -> Result<f32, EditError> {
-        self.edges(lines).map(|(left, right)| right - left)
+    pub fn paragraph_width(
+        &self,
+        lines: &(impl Clone + IntoIterator<Item = usize>),
+    ) -> Result<f32, EditError> {
+        self.edges(&indices(lines))
+            .map(|(left, right)| right - left)
     }
 
     /// Разбивка на строки для просмотра и для единственной транзакции.
     /// Точную ширину кодов исходного шрифта дополнительно проверяет запись PDF.
-    pub fn wrap_paragraph(&self, input: &Paragraph) -> Result<Vec<LineEdit>, EditError> {
-        let (left, original) = self.edges(&input.lines)?;
+    pub fn wrap_paragraph<L: Clone + IntoIterator<Item = usize>>(
+        &self,
+        input: &Paragraph<L>,
+    ) -> Result<Vec<LineEdit>, EditError> {
+        let lines = indices(&input.lines);
+        let (left, original) = self.edges(&lines)?;
         let right = input.width.map_or(original, |width| left + width);
         if !right.is_finite()
             || right <= left
@@ -130,21 +149,21 @@ impl Page {
         {
             return Err(EditError::InvalidRegion);
         }
-        // При расширении не заходим в соседний столбец на той же высоте.
-        if right > original + 0.01 {
-            let top = self
-                .paragraph_rect(input.lines.start)
-                .ok_or_else(unrelated)?
-                .y;
+        // В колонке с разрывами в нумерации проверяем и исходную область:
+        // между строками мог остаться фрагмент, не вошедший в абзац.
+        let disjoint = lines.windows(2).any(|p| p[0] + 1 != p[1]);
+        if disjoint || right > original + 0.01 {
+            let top = self.paragraph_rect(lines[0]).ok_or_else(unrelated)?.y;
             let bottom = self
-                .paragraph_rect(input.lines.end - 1)
+                .paragraph_rect(lines[lines.len() - 1])
                 .ok_or_else(unrelated)?
                 .bottom();
-            let extra = Rect::new(original, top, right - original, bottom - top);
+            let edge = if disjoint { left } else { original };
+            let extra = Rect::new(edge, top, right - edge, bottom - top);
             if self.text.iter().enumerate().any(|(index, line)| {
-                !input.lines.contains(&index)
-                    && !line.is_blank()
+                !line.is_blank()
                     && self.straight(&line.rect).intersects(&extra)
+                    && !lines.contains(&index)
             }) {
                 return Err(EditError::InvalidParagraph(Phrase::new(
                     "на этой ширине абзац перекроет соседний текст",
@@ -174,9 +193,9 @@ impl Page {
             return Err(EditError::NoSymbol(symbol));
         }
 
-        let mut rows = Vec::with_capacity(input.lines.len());
+        let mut rows = Vec::with_capacity(lines.len());
         let mut rest = Some(text.as_str());
-        for index in input.lines.clone() {
+        for index in lines {
             let mut edit = self.line_edit(index).ok_or_else(unrelated)?;
             let room = right - self.paragraph_rect(index).ok_or_else(unrelated)?.x;
             if room <= 0.0 {
@@ -240,15 +259,17 @@ fn fit(text: &str, edit: &LineEdit, font: ParagraphFont, room: f32) -> Result<us
 
 impl Document {
     /// Все строки заменяются вместе, отмена восстанавливает и очищенные места.
-    pub fn change_paragraph(
+    pub fn change_paragraph<L: Clone + IntoIterator<Item = usize>>(
         &self,
         page: usize,
-        input: &Paragraph,
+        input: &Paragraph<L>,
     ) -> Result<PdfTransaction, EditError> {
         let sheet = self.page(page)?;
         let rows = sheet.wrap_paragraph(input)?;
         let mut operations = Vec::new();
-        for (line, mut edit) in input.lines.clone().zip(rows) {
+        let lines = indices(&input.lines);
+        let first = *lines.first().ok_or_else(unrelated)?;
+        for (line, mut edit) in lines.into_iter().zip(rows) {
             let known = sheet.line_edit(line).ok_or_else(unrelated)?;
             if edit.text == known.text && edit.font == known.font && known.paragraph_width.is_none()
             {
@@ -271,7 +292,7 @@ impl Document {
         let name = Phrase::new("Правка абзаца PDF", "Edit PDF paragraph");
         Ok(PdfTransaction::new(name, operations).select(Selection {
             page,
-            part: Some(Part::Line(input.lines.start)),
+            part: Some(Part::Line(first)),
             ..Selection::default()
         }))
     }
