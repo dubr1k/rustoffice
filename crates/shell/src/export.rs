@@ -39,9 +39,18 @@ impl PageExport {
 
     /// Записывает копию без содержимого, отмеченного к удалению.
     pub fn write_redacted(&self, path: &Path, language: Language) -> Result<(), String> {
+        self.write_redacted_copy(path, language, false)
+    }
+
+    pub fn write_redacted_copy(
+        &self,
+        path: &Path,
+        language: Language,
+        white: bool,
+    ) -> Result<(), String> {
         let mut document = self.document.clone();
         if let OpenDocument::Pdf(opened) = &mut document {
-            let edit = opened.session.model().apply_redactions();
+            let edit = opened.session.model().apply_redactions_with_fill(white);
             let result = edit.and_then(|edit| opened.session.commit(edit));
             result.map_err(|error| error.localize(language))?;
         }

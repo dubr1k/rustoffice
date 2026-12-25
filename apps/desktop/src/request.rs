@@ -18,6 +18,9 @@ pub enum Request {
     Command(Command),
     ReplacePicture(ro_writer::shapes::PictureFit),
     PdfImage(crate::clipboard::pdf::Task),
+    /// Вкладка с ревизией, страница, номер рисунка в памяти.
+    InsertStamp(ro_shell::Target, usize, u64),
+    ProcessPdf(ro_export::PdfProcess, ro_export::PageChoice),
     RecognizePages,
     /// Правка из поля панели. Применяется раньше щелчков того же кадра.
     Commit(Action),

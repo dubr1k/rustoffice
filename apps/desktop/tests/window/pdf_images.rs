@@ -179,17 +179,14 @@ fn text_is_pasted_as_a_movable_annotation_and_never_cut_as_a_page() {
     assert!(marks(&desk).is_empty());
 }
 
-#[test]
-fn drag_across_empty_margin_copies_only_the_selected_area() {
-    let root = folder("pdf-margin");
-    let mut desk = open(&root, vec![copy(&root, "region.pdf")]);
+fn margin_points(desk: &mut Desk) -> (egui::Pos2, egui::Pos2) {
     desk.wait("страница на экране", |d| {
         d.stage
             .pictures()
             .iter()
             .any(|(_, rect)| rect.width() > 400.)
     });
-    let sheet = &session(&desk).model().pages[0];
+    let sheet = &session(desk).model().pages[0];
     let page = desk
         .stage
         .pictures()
@@ -200,9 +197,92 @@ fn drag_across_empty_margin_copies_only_the_selected_area() {
     let scale = page.width() / sheet.width;
     let start = page.min + vec2(15., 12.) * scale;
     let end = start + vec2(36., 18.) * scale;
+    (start, end)
+}
+
+fn select_margin(desk: &mut Desk) {
+    let (start, end) = margin_points(desk);
     desk.send(ro_stage::press(start.x, start.y));
     desk.send(ro_stage::drag(end.x, end.y));
     desk.send(ro_stage::release(end.x, end.y));
+}
+
+#[test]
+fn pdf_link_region_creates_a_destination_and_can_be_undone() {
+    let root = folder("pdf-link");
+    let mut desk = open(&root, vec![copy(&root, "for-link.pdf")]);
+    select_margin(&mut desk);
+    let area = session(&desk).selection().region.unwrap();
+    desk.click_on("Добавить ссылку…");
+    desk.click_on("Страница");
+    desk.click_on("Создать ссылку");
+    assert_eq!(session(&desk).model().pages[0].links[0].rect, area);
+    desk.click_on("Удалить ссылку");
+    assert!(session(&desk).model().pages[0].links.is_empty());
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(session(&desk).model().pages[0].links.len(), 1);
+    desk.press(Key::Z, COMMAND);
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn pdf_processing_settings_and_page_preview_do_not_change_the_source() {
+    let root = folder("pdf-settings");
+    let mut desk = open(&root, vec![copy(&root, "for-processing.pdf")]);
+    desk.click_on("Страницы и сканы");
+    desk.wait(
+        "видна команда сохранения копии",
+        |d| d.sees("Сохранить копию PDF…"),
+    );
+    desk.click_on("Все");
+    let preview = |desk: &Desk| {
+        desk.stage
+            .pictures()
+            .into_iter()
+            .map(|(_, rect)| rect)
+            .find(|r| r.min.x > 600. && (r.height() - 178.).abs() < 1.)
+    };
+    desk.wait(
+        "видна миниатюра в инспекторе",
+        |desk| preview(desk).is_some(),
+    );
+    let rect = preview(&desk).unwrap();
+    let from = rect.min + rect.size() * 0.1;
+    let to = rect.max - rect.size() * 0.1;
+    // Быстрый жест на трекпаде может попасть в один кадр целиком.
+    desk.send(
+        [
+            ro_stage::press(from.x, from.y),
+            ro_stage::drag(to.x, to.y),
+            ro_stage::release(to.x, to.y),
+        ]
+        .concat(),
+    );
+    assert!(
+        desk.sees("29.7") && !desk.sees("5.0\n мм"),
+        "{}",
+        desk.stage.text()
+    );
+    let from = rect.max - rect.size() * 0.2;
+    desk.send(ro_stage::press(from.x, from.y));
+    desk.send(ro_stage::drag(rect.left(), rect.top()));
+    desk.send(ro_stage::release(rect.left(), rect.top()));
+    assert!(
+        desk.sees("59.4") && desk.sees("0.0\n мм"),
+        "{}",
+        desk.stage.text()
+    );
+    desk.click_on("Обрезать страницы");
+    desk.click_on("Разделить разворот");
+    assert!(desk.sees("Только сканы на весь лист"));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn drag_across_empty_margin_copies_only_the_selected_area() {
+    let root = folder("pdf-margin");
+    let mut desk = open(&root, vec![copy(&root, "region.pdf")]);
+    select_margin(&mut desk);
     let area = session(&desk).selection().region.unwrap();
     let raw = copied(&mut desk);
     let [width, height] = raw.resolution();
@@ -213,4 +293,31 @@ fn drag_across_empty_margin_copies_only_the_selected_area() {
     let placed = marks(&desk)[0].rect;
     assert!((placed.x - area.x).abs() < 1.);
     assert!((placed.y - area.y).abs() < 1.);
+}
+
+#[test]
+fn fast_drag_copies_an_empty_margin_in_one_frame() {
+    let root = folder("pdf-quick-region");
+    let mut desk = open(&root, vec![copy(&root, "quick.pdf")]);
+    let (start, end) = margin_points(&mut desk);
+    desk.send(
+        [
+            ro_stage::press(start.x, start.y),
+            ro_stage::drag(end.x, end.y),
+            ro_stage::release(end.x, end.y),
+        ]
+        .concat(),
+    );
+    let area = session(&desk)
+        .selection()
+        .region
+        .expect("быстрое выделение области PDF");
+    assert!(
+        (area.width - 36.).abs() < 1. && (area.height - 18.).abs() < 1.,
+        "{area:?}"
+    );
+    let [width, height] = copied(&mut desk).resolution();
+    assert!((width as f32 - area.width * 3.).abs() <= 2.);
+    assert!((height as f32 - area.height * 3.).abs() <= 2.);
+    assert!(!desk.document().is_dirty());
 }

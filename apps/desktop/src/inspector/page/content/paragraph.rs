@@ -1,0 +1,208 @@
+//! Правка абзаца в инспекторе. Пока PDF не прошёл проверку записи,
+//! черновик остаётся в поле и его можно исправить.
+
+use std::ops::Range;
+
+use egui::{Button, DragValue, Label, RichText, TextEdit, Ui};
+use ro_i18n::{Language, Localize};
+use ro_pdf::{Page, Paragraph, ParagraphFont, PdfSession};
+use ro_session::{DocumentId, Revision};
+use ro_shell::Action;
+use ro_shell::actions::ContentAction;
+
+use crate::inspector::heading;
+use crate::request::Request;
+
+type Key = (DocumentId, Revision, usize);
+
+#[derive(Default)]
+pub(super) struct Editor {
+    draft: Option<Draft>,
+}
+
+struct Draft {
+    key: Key,
+    group: Range<usize>,
+    input: Paragraph,
+    original: String,
+    focus: bool,
+}
+
+impl Editor {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui,
+        language: Language,
+        session: &PdfSession,
+        page: &Page,
+        line: usize,
+        output: &mut Vec<Request>,
+    ) -> bool {
+        let Some(group) = page.paragraph_lines(line) else {
+            return false;
+        };
+        let key = (session.id(), session.revision(), session.selection().page);
+        let active = self
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.key == key && draft.input.lines.contains(&line));
+        if !active {
+            let open = language.pick("Править абзац…", "Edit paragraph…");
+            if !ui.button(open).clicked() {
+                return false;
+            }
+            self.draft = Some(Draft::new(key, page, group.clone(), group));
+        }
+        let Some(draft) = &mut self.draft else {
+            return false;
+        };
+        if draft.fields(ui, language, page, line, output) {
+            self.draft = None;
+        }
+        true
+    }
+}
+
+impl Draft {
+    fn new(key: Key, page: &Page, group: Range<usize>, lines: Range<usize>) -> Self {
+        let original = page.text[lines.clone()]
+            .iter()
+            .map(|line| line.text.trim())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let original = original.trim_matches('\n').to_owned();
+        let width = page.paragraph_width(&lines).ok();
+        let bundled = lines.clone().all(|index| {
+            page.line_edits
+                .get(&index)
+                .is_some_and(|edit| edit.font == ParagraphFont::UbuntuLight)
+        });
+        let font = if bundled {
+            ParagraphFont::UbuntuLight
+        } else {
+            ParagraphFont::Original
+        };
+        Self {
+            key,
+            group,
+            input: Paragraph {
+                lines,
+                width,
+                font,
+                text: original.clone(),
+            },
+            original,
+            focus: true,
+        }
+    }
+
+    /// Изменение диапазона перечитывает исходные строки. Не затираем уже набранное.
+    fn range(&mut self, ui: &mut Ui, l: Language, page: &Page, line: usize) {
+        let mut first = self.input.lines.start + 1;
+        let mut last = self.input.lines.end;
+        ui.add_enabled_ui(self.input.text == self.original, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let from = ui.label(l.pick("Строки с", "Lines from"));
+                let field = DragValue::new(&mut first)
+                    .range(self.group.start + 1..=(line + 1).min(last - 1))
+                    .update_while_editing(false);
+                ui.add(field).labelled_by(from.id);
+                let to = ui.label(l.pick("по", "to"));
+                let field = DragValue::new(&mut last)
+                    .range((line + 1).max(first + 1)..=self.group.end)
+                    .update_while_editing(false);
+                ui.add(field).labelled_by(to.id);
+            });
+        });
+        let lines = first - 1..last;
+        if lines != self.input.lines {
+            *self = Self::new(self.key, page, self.group.clone(), lines);
+        }
+    }
+
+    fn fields(
+        &mut self,
+        ui: &mut Ui,
+        l: Language,
+        page: &Page,
+        line: usize,
+        output: &mut Vec<Request>,
+    ) -> bool {
+        heading(ui, l.pick("Абзац страницы", "Page paragraph"));
+        self.range(ui, l, page, line);
+        let title = l.pick("Текст абзаца", "Paragraph text");
+        let field = TextEdit::multiline(&mut self.input.text)
+            .id_salt(("pdf paragraph", self.key, self.input.lines.clone()))
+            .desired_width(f32::INFINITY)
+            .desired_rows(5);
+        let field = ui.add(field).accessible_name(title);
+        if std::mem::take(&mut self.focus) {
+            field.request_focus();
+        }
+        let join = l.pick("Объединить строки", "Join lines");
+        if ui
+            .add_enabled(self.input.text.contains('\n'), Button::new(join))
+            .clicked()
+        {
+            self.input.text = self.input.text.lines().collect::<Vec<_>>().join(" ");
+        }
+        let help = l.pick("Enter задаёт перенос. Слова переносятся автоматически. Неиспользованные строки будут очищены.", "Enter starts a new line. Words wrap automatically. Unused lines will be cleared.");
+        ui.add(Label::new(RichText::new(help).weak()).wrap());
+        ui.horizontal_wrapped(|ui| {
+            let label = ui.label(l.pick("Ширина, пт", "Width, pt"));
+            let width = self.input.width.get_or_insert(1.0);
+            let field = DragValue::new(width)
+                .range(1.0..=14_400.0)
+                .speed(0.5)
+                .max_decimals(2);
+            ui.add(field).labelled_by(label.id);
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(l.pick("Шрифт", "Font"));
+            ui.selectable_value(
+                &mut self.input.font,
+                ParagraphFont::Original,
+                l.pick("Исходный", "Original"),
+            );
+            ui.selectable_value(
+                &mut self.input.font,
+                ParagraphFont::UbuntuLight,
+                "Ubuntu Light",
+            );
+        });
+        let preview = page.wrap_paragraph(&self.input);
+        let mut changed = false;
+        match preview {
+            Ok(rows) => {
+                let title = l.pick("Переносы на странице", "Line breaks on page");
+                ui.label(RichText::new(title).strong());
+                for (index, row) in self.input.lines.clone().zip(rows) {
+                    let before = page
+                        .line_edits
+                        .get(&index)
+                        .map_or(ParagraphFont::Original, |edit| edit.font);
+                    changed |= row.text != page.text[index].text || before != row.font;
+                    let text = if row.text.is_empty() {
+                        l.pick("пусто", "empty")
+                    } else {
+                        &row.text
+                    };
+                    ui.add(Label::new(format!("{} · {text}", index + 1)).wrap());
+                }
+            }
+            Err(error) => {
+                let reason = RichText::new(error.localize(l)).color(ui.visuals().error_fg_color);
+                ui.add(Label::new(reason).wrap());
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            let apply = l.pick("Применить абзац", "Apply paragraph");
+            if ui.add_enabled(changed, Button::new(apply)).clicked() {
+                let action = ContentAction::Paragraph(self.key.2, self.input.clone());
+                output.push(Request::Commit(Action::Content(action)));
+            }
+            ui.button(l.pick("Отмена", "Cancel")).clicked()
+        })
+        .inner
+    }
+}

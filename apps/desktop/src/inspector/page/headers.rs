@@ -1,5 +1,7 @@
 //! Постоянные надписи и нумерация на диапазоне страниц PDF.
 
+use std::fmt::Alignment;
+
 use egui::{ComboBox, DragValue, Ui};
 use ro_i18n::{Language, Localize, tr};
 use ro_pdf::{Numbering, PageLabel, PdfSession};
@@ -74,6 +76,7 @@ impl Headers {
                     ui.selectable_value(&mut self.label.top, true, l.pick("Сверху", "Header"));
                     ui.selectable_value(&mut self.label.top, false, l.pick("Снизу", "Footer"));
                 });
+                position(ui, l, &mut self.label);
                 numbering(ui, l, &mut self.label);
                 let numbered = self.label.numbering != Numbering::None;
                 let prefix = if numbered {
@@ -127,6 +130,61 @@ impl Headers {
             });
         });
     }
+}
+
+fn position(ui: &mut Ui, l: Language, label: &mut PageLabel) {
+    ui.horizontal_wrapped(|ui| {
+        ui.selectable_value(&mut label.align, Alignment::Left, l.pick("Слева", "Left"));
+        ui.selectable_value(
+            &mut label.align,
+            Alignment::Center,
+            l.pick("По центру", "Center"),
+        );
+        ui.selectable_value(
+            &mut label.align,
+            Alignment::Right,
+            l.pick("Справа", "Right"),
+        );
+    });
+    let edge = if label.top {
+        l.pick("От верха, пт", "From top, pt")
+    } else {
+        l.pick("От низа, пт", "From bottom, pt")
+    };
+    margin(ui, l, edge, &mut label.edge_margin);
+    let side = match label.align {
+        Alignment::Center => {
+            label.side_margin = None;
+            return;
+        }
+        Alignment::Left => l.pick("От левого края, пт", "From left, pt"),
+        Alignment::Right => l.pick("От правого края, пт", "From right, pt"),
+    };
+    margin(ui, l, side, &mut label.side_margin);
+}
+
+fn margin(ui: &mut Ui, l: Language, title: &str, margin: &mut Option<f32>) {
+    ui.horizontal_wrapped(|ui| {
+        let name = ui.label(title);
+        let mut points = margin.unwrap_or(18.0);
+        let field = DragValue::new(&mut points)
+            .speed(0.5)
+            .max_decimals(2)
+            .range(0.0..=14_400.0);
+        if ui.add(field).labelled_by(name.id).changed() {
+            *margin = Some(points);
+        }
+        if ui
+            .selectable_label(margin.is_none(), l.pick("Авто", "Auto"))
+            .on_hover_text(l.pick(
+                "18 пт или меньше для маленьких страниц",
+                "18 pt or less on small pages",
+            ))
+            .clicked()
+        {
+            *margin = margin.is_none().then_some(points);
+        }
+    });
 }
 
 fn field(ui: &mut Ui, title: &str, value: &mut String) {
@@ -207,7 +265,7 @@ mod tests {
             ..Document::default()
         });
         session.select(Selection::of_pages(1..3));
-        let mut stage = Stage::new(360., 680.);
+        let mut stage = Stage::new(360., 860.);
         let mut panel = Headers::default();
         let mut requests = Vec::new();
         let mut show = |ui: &mut Ui| {
@@ -217,6 +275,7 @@ mod tests {
         for title in [
             "Headers and page numbers",
             "Header",
+            "Right",
             "Bates",
             "Add headers or footers",
         ] {
@@ -236,6 +295,9 @@ mod tests {
         };
         assert_eq!(pages, &(1..3));
         assert!(label.top);
+        assert_eq!(label.align, Alignment::Right);
+        assert_eq!(label.side_margin, None);
+        assert_eq!(label.edge_margin, None);
         assert_eq!(label.text(1).unwrap(), "000002");
     }
 }

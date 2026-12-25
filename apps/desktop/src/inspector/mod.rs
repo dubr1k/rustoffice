@@ -33,6 +33,8 @@ pub(crate) use chart::kind_title;
 pub struct Kept<'a> {
     /// Языки распознавания.
     pub ocr: &'a mut String,
+    /// Подписи и штампы текущего запуска.
+    pub stamps: &'a mut crate::stamps::Stamps,
     /// Имя автора примечаний.
     pub author: &'a mut String,
     /// Проект LaTeX этой вкладки.
@@ -296,6 +298,8 @@ impl Inspector {
                     }
                     OpenDocument::Pdf(opened) => {
                         let view = view.and_then(View::pdf_mut);
+                        kept.stamps
+                            .show(ui, kit.language, tab, view.as_deref(), output);
                         self.page
                             .show(ui, kit, &opened.session, view, kept.ocr, output);
                     }

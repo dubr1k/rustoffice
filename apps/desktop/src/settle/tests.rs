@@ -357,3 +357,51 @@ fn tab_closed_while_saving_does_not_stop_the_quit() {
     std::fs::remove_dir_all(&folder).unwrap();
     assert!(saved.contains("правка"));
 }
+
+#[test]
+fn imported_pdf_pages_wait_for_confirmation_and_cancel_leaves_the_file_clean() {
+    let mut desk = Desk::new();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/F01.pdf");
+    let options = desk.app.options();
+    let loaded = load(&path, &options, Language::Russian).unwrap();
+    let id = desk.app.window.open(loaded.name, None, loaded.document);
+    desk.send(Vec::new());
+    let target = desk.app.window.tab(id).unwrap().target();
+    let source = ro_documents::read_pages(std::fs::read(path).unwrap(), options.limits).unwrap();
+    let source = crate::pages::Source::new("source.pdf".into(), source);
+    let show = |desk: &mut Desk| {
+        desk.report(Report::Pages(target, 1, Ok(vec![source.clone()])));
+        desk.send(Vec::new());
+    };
+    show(&mut desk);
+    assert!(
+        desk.stage.text().contains("Все страницы (4)"),
+        "{}",
+        desk.stage.text()
+    );
+    desk.click_on("Отмена");
+    assert!(desk.app.question.is_none());
+    assert!(!desk.app.window.tab(id).unwrap().document.is_dirty());
+    show(&mut desk);
+    desk.click_on("Указать номера");
+    desk.send(text("4,1-2"));
+    assert!(
+        desk.stage.text().contains("Страниц для вставки — 3"),
+        "{}",
+        desk.stage.text()
+    );
+    assert!(!desk.app.window.tab(id).unwrap().document.is_dirty());
+    desk.click_on("Вставить выбранные");
+    let OpenDocument::Pdf(opened) = &mut desk.app.window.tab_mut(id).unwrap().document else {
+        unreachable!()
+    };
+    let session = &mut opened.session;
+    assert_eq!(session.selection().pages(), 1..4);
+    let pages = &session.model().pages;
+    assert_eq!(pages.len(), 7);
+    for (page, index) in pages[1..4].iter().zip([3, 0, 1]) {
+        assert!(matches!(&page.source, ro_pdf::PageSource::Import(_,at) if *at == index));
+    }
+    assert!(session.undo());
+    assert_eq!(session.model().pages.len(), 4);
+}

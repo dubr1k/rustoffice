@@ -34,10 +34,16 @@ pub enum ExportFormat {
     FlatPdf,
     /// Текстовый слой и подтверждённое распознавание PDF.
     Txt,
+    /// Отчёт о пометках PDF в отдельном файле TXT.
+    Annotations,
     /// Веб-страница.
     Web,
-    /// Документ Word из заметки.
+    /// Документ Word из заметки или PDF.
     Word,
+    /// Книга по тексту страниц PDF.
+    Excel,
+    /// Слайды с изображениями страниц PDF.
+    PowerPoint,
     Rtf,
     /// Формат LibreOffice для этого вида документа.
     OpenDocument,
@@ -377,15 +383,22 @@ impl Command {
                 !opened.session.model().is_signed && opened.session.model().read_only.is_none()
             }
             (Self::Export(ExportFormat::FlatPdf), _) => false,
-            (Self::Export(ExportFormat::Jpeg | ExportFormat::Txt), Some(document)) => {
-                document.kind() == DocumentKind::Pdf
-            }
+            (
+                Self::Export(
+                    ExportFormat::Jpeg
+                    | ExportFormat::Txt
+                    | ExportFormat::Annotations
+                    | ExportFormat::Excel
+                    | ExportFormat::PowerPoint,
+                ),
+                Some(document),
+            ) => document.kind() == DocumentKind::Pdf,
             (Self::Export(ExportFormat::Web), Some(document)) => matches!(
                 document.kind(),
                 DocumentKind::Markdown | DocumentKind::Writer
             ),
             (Self::Export(ExportFormat::Word), Some(document)) => {
-                document.kind() == DocumentKind::Markdown
+                matches!(document.kind(), DocumentKind::Markdown | DocumentKind::Pdf)
             }
             (Self::Export(ExportFormat::Rtf), Some(document)) => {
                 document.kind() == DocumentKind::Writer

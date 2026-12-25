@@ -28,7 +28,7 @@ impl App {
 
     /// Записывает копию в фоне и открывает её рядом. Сам документ остаётся
     /// прежним вместе с отметками.
-    pub(crate) fn redact(&mut self, id: TabId) {
+    pub(crate) fn redact(&mut self, id: TabId, white: bool) {
         let language = self.window.language;
         let Some(tab) = self.window.tab(id) else {
             return;
@@ -56,7 +56,7 @@ impl App {
                 return Report::Picked(Vec::new());
             };
             let path = file.path().with_extension("pdf");
-            match export.write_redacted(&path, language) {
+            match export.write_redacted_copy(&path, language, white) {
                 Ok(()) => Report::Picked(vec![path]),
                 Err(reason) => {
                     let reason = sentence(&reason);

@@ -38,6 +38,8 @@ pub(crate) struct Shared {
     /// Черновики прошлых запусков.
     pub drafts: Vec<Draft>,
     pub board: Board,
+    /// Рисунки пользователя доступны во всех окнах, но не попадают в настройки.
+    pub stamps: crate::stamps::Stamps,
     /// Записи, вынутые для проигрывателя. Он может пережить окно, из которого
     /// его открыли.
     pub extracted: Extracted,
@@ -87,6 +89,7 @@ impl Shared {
             templates: Vec::new(),
             drafts: Vec::new(),
             board: Board::default(),
+            stamps: Default::default(),
             extracted: Extracted::default(),
             link: Link::default(),
             jobs: Jobs::new(ctx.clone()),

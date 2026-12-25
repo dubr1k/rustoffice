@@ -64,6 +64,7 @@ mod settings;
 mod settle;
 mod shared;
 mod side;
+mod stamps;
 mod start;
 mod status;
 mod swatches;

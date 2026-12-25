@@ -22,7 +22,7 @@ pub use content::ContentAction;
 const AUTHOR: &str = "RustOffice";
 
 /// Действие со страницами. Без явного диапазона — с выделенными.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PageAction {
     /// Поворот на четверти по часовой стрелке.
     Turn(u8),
@@ -32,6 +32,7 @@ pub enum PageAction {
     Move(Range<usize>, usize),
     /// Одна пометка FreeText на каждую страницу диапазона.
     Labels(Range<usize>, ro_pdf::PageLabel),
+    MarkLines(String),
     /// Обратный порядок внутри выделения, без удаления соседних страниц.
     Reverse,
     Remove,
@@ -49,6 +50,15 @@ pub struct PenLine {
     pub is_more: bool,
 }
 
+/// Ластик не должен удалять выделенную страницу или соседнюю пометку.
+fn erasable(document: &Document, page: usize, id: AnnotationId) -> bool {
+    document.pages.get(page).is_some_and(|sheet| {
+        sheet.annotations.iter().any(|a| {
+            a.id == id && a.kind == ro_pdf::AnnotationKind::Ink && matches!(a.body, Body::Ink(_))
+        })
+    })
+}
+
 /// Рисунок, к которому можно дописать линию.
 fn unfinished(session: &PdfSession, line: &PenLine) -> Option<AnnotationId> {
     let id = session.selection().annotation.filter(|_| line.is_more)?;
@@ -58,7 +68,7 @@ fn unfinished(session: &PdfSession, line: &PenLine) -> Option<AnnotationId> {
         Body::Ink(ink) => ink.width == line.ink.width && mark.color == line.color,
         _ => false,
     };
-    is_same.then_some(id)
+    (is_same && mark.origin.is_none()).then_some(id)
 }
 
 /// Действие с закладками. Место берётся из выделения: область или страница.
@@ -101,15 +111,25 @@ pub fn insert_pages(
     sources: Vec<Arc<Import>>,
     language: Language,
 ) -> Result<(), String> {
-    let OpenDocument::Pdf(opened) = document else {
-        return Err(unsuitable(language));
-    };
     let all = |source: Arc<Import>| {
         let pages = (0..source.pages.len()).collect();
         (source, pages)
     };
     let sources: Vec<_> = sources.into_iter().map(all).collect();
-    let edit = opened.session.model().import_pages(at, &sources);
+    insert_selected_pages(document, at, &sources, language)
+}
+
+/// Один шаг отмены для выбранных страниц из всех источников.
+pub fn insert_selected_pages(
+    document: &mut OpenDocument,
+    at: usize,
+    sources: &[(Arc<Import>, Vec<usize>)],
+    language: Language,
+) -> Result<(), String> {
+    let OpenDocument::Pdf(opened) = document else {
+        return Err(unsuitable(language));
+    };
+    let edit = opened.session.model().import_pages(at, sources);
     commit(&mut opened.session, edit, language)
 }
 
@@ -124,6 +144,20 @@ pub(super) fn run(
     let session = &mut opened.session;
     let document = session.model();
     let selection = *session.selection();
+    if let Action::PickPdfLink(index) = action {
+        let region = document
+            .pages
+            .get(selection.page)
+            .and_then(|page| page.links.get(*index))
+            .map(|link| link.rect)
+            .ok_or_else(|| unsuitable(language))?;
+        session.select(Selection {
+            page: selection.page,
+            region: Some(region),
+            ..Selection::default()
+        });
+        return Ok(());
+    }
     if *action == Action::SelectAll {
         // Без указателя область страницы можно выделить только целиком.
         let page = document.page(selection.page);
@@ -137,6 +171,7 @@ pub(super) fn run(
         return Ok(());
     }
     let transaction = match (action, selection.region, selection.annotation) {
+        (Action::PdfLink(edit), ..) => document.edit_link(selection.page, edit.clone()),
         (Action::Annotate(kind), Some(region), _) => {
             document.annotate(selection.page, *kind, region, "", AUTHOR)
         }
@@ -167,6 +202,17 @@ pub(super) fn run(
             document.correct_word(*page, *layer, *word, text)
         }
         (Action::FillField(id, value), ..) => document.fill_field(*id, value.clone()),
+        (Action::EraseInk(page, id), ..) if erasable(document, *page, *id) => {
+            document.remove_annotation(*page, *id).map(|tx| {
+                tx.select(Selection {
+                    page: *page,
+                    ..Selection::default()
+                })
+            })
+        }
+        (Action::MarkDimension(page, dimension), ..) if *page == selection.page => {
+            document.add_dimension(*page, dimension, AUTHOR)
+        }
         (Action::Draw(line), ..) => match unfinished(session, line) {
             Some(id) => document.draw_more(line.page, id, line.ink.clone()),
             None => {
@@ -209,6 +255,7 @@ pub(super) fn run(
                 },
                 PageAction::Move(pages, to) => document.move_pages(pages.clone(), *to),
                 PageAction::Labels(pages, label) => document.add_page_labels(pages.clone(), label),
+                PageAction::MarkLines(query) => document.mark_matching_lines(query),
                 PageAction::Reverse => {
                     let mut order: Vec<_> = (0..document.pages.len()).collect();
                     let Some(range) = order.get_mut(pages.clone()).filter(|range| range.len() > 1)
@@ -279,6 +326,12 @@ pub(super) fn is_available(session: &PdfSession, action: &Action) -> bool {
     }
     let selection = session.selection();
     match action {
+        Action::PickPdfLink(index) => session
+            .model()
+            .pages
+            .get(selection.page)
+            .is_some_and(|page| *index < page.links.len()),
+        Action::PdfLink(_) => selection.page < session.model().pages.len(),
         Action::Annotate(_) => selection.region.is_some(),
         Action::NoteText(_) | Action::MarkStyle(_) | Action::PlaceMark { .. } => {
             selection.annotation.is_some()
@@ -288,6 +341,15 @@ pub(super) fn is_available(session: &PdfSession, action: &Action) -> bool {
             let page = session.model().pages.get(*page);
             let layer = page.and_then(|page| page.ocr.get(*layer));
             layer.is_some_and(|layer| *word < layer.words.len())
+        }
+        Action::EraseInk(page, id) => erasable(session.model(), *page, *id),
+        Action::MarkDimension(page, dimension) => {
+            *page == selection.page
+                && session
+                    .model()
+                    .pages
+                    .get(*page)
+                    .is_some_and(|sheet| dimension.applies_to(sheet))
         }
         Action::Draw(line) => line.page < session.model().pages.len(),
         Action::Delete => {

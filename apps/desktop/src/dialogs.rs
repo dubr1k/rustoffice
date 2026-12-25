@@ -22,6 +22,8 @@ pub enum Question {
     /// Записать поверх файла не удалось.
     NotSaved(TabId, String),
     Link(String),
+    /// Страницы выбраны в системном диалоге, в документ пока не вставлены.
+    Pages(Box<crate::pages::Selection>),
     /// Включить ли микрофон для записи показа.
     RecordShow,
     /// Сохранить ли время слайдов и голос после репетиции.
@@ -49,6 +51,7 @@ pub enum Question {
 pub enum Answer {
     Save,
     SaveCopy,
+    WhiteCopy,
     Drop,
     Open,
     CopyLink,
@@ -61,10 +64,15 @@ fn is_locked(tab: &ro_shell::Tab) -> bool {
 }
 
 /// Показывает вопрос. `None` — ответа ещё нет.
-pub fn ask(ui: &mut Ui, kit: &Kit, window: &Window, question: &Question) -> Option<Answer> {
+pub fn ask(ui: &mut Ui, kit: &Kit, window: &Window, question: &mut Question) -> Option<Answer> {
     let language = kit.language;
     let name = |id: &TabId| window.tab(*id).map_or("", |tab| tab.name.as_str());
+    if let Question::Pages(selection) = question {
+        return selection.show(ui, language);
+    }
+    let question = &*question;
     let (title, text) = match question {
+        Question::Pages(_) => return None,
         Question::Close(id) => (
             tr!(language, "Сохранить «{}»?", "Save “{}”?", name(id)),
             language
@@ -243,6 +251,7 @@ pub fn ask(ui: &mut Ui, kit: &Kit, window: &Window, question: &Question) -> Opti
             (Answer::Drop, "Не сохранять", "Don’t save"),
             (Answer::Cancel, "Отмена", "Cancel"),
         ],
+        Question::Pages(_) => return None,
         Question::RecordShow => &[
             (Answer::Open, "Начать запись", "Start recording"),
             (Answer::Cancel, "Отмена", "Cancel"),
@@ -258,7 +267,8 @@ pub fn ask(ui: &mut Ui, kit: &Kit, window: &Window, question: &Question) -> Opti
         ],
         Question::Redact(..) => &[
             (Answer::Cancel, "Отмена", "Cancel"),
-            (Answer::SaveCopy, "Сохранить копию…", "Save a copy…"),
+            (Answer::WhiteCopy, "Белая заливка…", "White fill…"),
+            (Answer::SaveCopy, "Обычная заливка…", "Default fill…"),
         ],
         Question::NotSaved(..) => &[
             (Answer::SaveCopy, "Сохранить копию…", "Save a copy…"),

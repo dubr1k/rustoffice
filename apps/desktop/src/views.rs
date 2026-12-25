@@ -172,6 +172,19 @@ impl View {
             (Self::Pdf(view, source), OpenDocument::Pdf(opened)) => {
                 let shown = view.show(ui, kit, &mut opened.session, zoom, source);
                 let (mut error, mut link) = (None, None);
+                if let Some((page, text)) = shown.blank_text {
+                    error = ro_shell::actions::paste_pdf_text(
+                        &mut tab.document,
+                        Some(page),
+                        &text,
+                        kit.language,
+                    )
+                    .err();
+                }
+                if let Some((page, id)) = shown.erased {
+                    let action = ro_shell::Action::EraseInk(page, id);
+                    error = ro_shell::actions::run(&mut tab.document, &action, kit.language).err();
+                }
                 if let Some(line) = shown.drawn {
                     let line = ro_shell::actions::PenLine {
                         page: line.page,

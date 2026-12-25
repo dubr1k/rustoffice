@@ -53,7 +53,7 @@ pub enum Report {
     Image(Spot, Result<Picture, String>),
     PdfImage(Box<crate::clipboard::pdf::Ready>),
     /// Файлы, страницы которых встают на это место документа.
-    Pages(Target, usize, Result<Vec<Arc<ro_pdf::Import>>, String>),
+    Pages(Target, usize, Result<Vec<crate::pages::Source>, String>),
     /// Готовая правка полей Writer.
     Fields(Target, Result<Box<ro_writer::WriterTransaction>, String>),
     /// Итог подбора параметра.

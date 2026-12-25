@@ -1,8 +1,10 @@
 //! Измерение отрезка и контура по точкам чертежа на текущем листе.
 
 use egui::{Button, Key, Ui};
-use ro_i18n::{Language, tr};
+use ro_i18n::{Language, Localize, tr};
+use ro_pdf::{EditError, PdfSession};
 use ro_pdf_view::{MAX_VERTICES, MeasureTool, MeasureUnit, Measurement};
+use ro_shell::Action;
 use ro_view_kit::Kit;
 
 use super::heading;
@@ -11,6 +13,7 @@ use crate::request::Request;
 pub(super) fn show(
     ui: &mut Ui,
     kit: &Kit,
+    session: &PdfSession,
     ruler: &mut Measurement,
     output: &mut Vec<Request>,
 ) -> bool {
@@ -65,6 +68,7 @@ pub(super) fn show(
         "Sheet scale 1 : {ratio}"
     ));
     let count = ruler.count();
+    let mut label = None;
     match ruler.tool() {
         Some(MeasureTool::Calibrate) => calibration(ui, kit, ruler, unit, output),
         Some(MeasureTool::Contour) => {
@@ -93,6 +97,11 @@ pub(super) fn show(
                 if let Some(area) = area {
                     let area = number(l, area);
                     ui.strong(tr!(l, "Площадь {area} {unit}²", "Area {area} {unit}²"));
+                    label = Some(tr!(
+                        l,
+                        "P = {perimeter} {unit}, S = {area} {unit}²",
+                        "P = {perimeter} {unit}, A = {area} {unit}²"
+                    ));
                 } else {
                     ui.colored_label(
                         kit.colors.warning,
@@ -108,6 +117,7 @@ pub(super) fn show(
             if let Some(value) = ruler.distance() {
                 let value = number(l, value);
                 ui.strong(tr!(l, "Длина {value} {unit}", "Length {value} {unit}"));
+                label = Some(format!("{value} {unit}"));
                 ui.weak(l.pick(
                     "Следующий щелчок начнёт новый отрезок.",
                     "Click again to start a new segment.",
@@ -120,6 +130,9 @@ pub(super) fn show(
             }
         }
         None => (),
+    }
+    if let Some(label) = label {
+        stamp(ui, kit, session, ruler, label, output);
     }
     ui.label(tr!(
         l,
@@ -143,8 +156,8 @@ pub(super) fn show(
         }
     });
     ui.weak(l.pick(
-        "Точки и калибровка действуют только на этой странице и не записываются в PDF.",
-        "Points and calibration apply to this page only and are not saved to the PDF.",
+        "Калибровка временная и действует только на этом листе. «Очистить» убирает точки линейки. Нанесённые размеры остаются в PDF.",
+        "Calibration is temporary and applies to this sheet only. Clear removes the ruler points. Added dimensions remain in the PDF.",
     ));
     if ui
         .button(l.pick("Закончить измерения · Esc", "Finish measuring · Esc"))
@@ -154,6 +167,60 @@ pub(super) fn show(
         output.push(Request::FocusDocument);
     }
     true
+}
+
+fn stamp(
+    ui: &mut Ui,
+    kit: &Kit,
+    session: &PdfSession,
+    ruler: &Measurement,
+    label: String,
+    output: &mut Vec<Request>,
+) {
+    let l = kit.language;
+    if session.model().read_only.is_some() {
+        ui.weak(l.pick(
+            "Документ доступен только для чтения. Нанести размер нельзя.",
+            "This document is read-only. You can measure but cannot add a dimension.",
+        ));
+        return;
+    }
+    let index = session.selection().page;
+    let Ok(page) = session.model().page(index) else {
+        return;
+    };
+    let prepared = ruler.dimension(index, page, label);
+    let button = Button::new(l.pick("Нанести размер на чертёж", "Add dimension to drawing"));
+    let clicked = ui.add_enabled(prepared.is_ok(), button).clicked();
+    match prepared {
+        Ok(dimension) => {
+            ui.weak(l.pick(
+                "В PDF появятся линии и отдельная надпись. Отмена уберёт их вместе. Смена масштаба линейки не изменит надпись.",
+                "Adds lines and a separate text label to the PDF. Undo removes both. Recalibration leaves the label unchanged.",
+            ));
+            if clicked {
+                output.push(Request::Commit(Action::MarkDimension(
+                    index,
+                    Box::new(dimension),
+                )));
+                output.push(Request::FocusDocument);
+            }
+        }
+        Err(error) => {
+            let reason = match error {
+                EditError::InvalidRegion => l.pick(
+                    "Проверьте точки на текущем листе. Оставьте у края место для толщины линии.",
+                    "Check the points on the current sheet. Allow room at the edge for the line width.",
+                ).to_owned(),
+                EditError::TextTooLong => l.pick(
+                    "На листе нет места для подписи рядом с линиями. Попробуйте другие единицы.",
+                    "No room for a label beside the lines. Try a different unit.",
+                ).to_owned(),
+                other => other.localize(l),
+            };
+            ui.colored_label(kit.colors.warning, reason);
+        }
+    }
 }
 
 fn calibration(

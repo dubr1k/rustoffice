@@ -381,6 +381,7 @@ impl App {
                     if let Some(tab) = self.window.tab(id) {
                         let kept = crate::inspector::Kept {
                             ocr: &mut self.shared.settings.ocr,
+                            stamps: &mut self.shared.stamps,
                             author: &mut self.shared.settings.author,
                             paper: self.papers.tree(id).map(|tree| &**tree),
                             pages: self.typesetting.known(id),
@@ -529,12 +530,14 @@ impl App {
         self.show_versions(ui.ctx());
         self.show_macro(ui.ctx());
         self.show_coediting_dialog(ui.ctx());
-        if let Some(question) = self.question.clone()
-            && let Some(answer) = dialogs::ask(ui, &self.shared.kit, &self.window, &question)
-        {
-            self.question = None;
-            self.wants_focus = true;
-            self.answer(ui.ctx(), question, answer);
+        if let Some(mut question) = self.question.take() {
+            match dialogs::ask(ui, &self.shared.kit, &self.window, &mut question) {
+                Some(answer) => {
+                    self.wants_focus = true;
+                    self.answer(ui.ctx(), question, answer);
+                }
+                None => self.question = Some(question),
+            }
         }
     }
 

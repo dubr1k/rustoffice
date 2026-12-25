@@ -16,6 +16,8 @@ pub enum ContentAction {
     /// Текст строки: страница, номер и новый текст. Место задано явно: к концу
     /// набора выделение может уйти к другой строке.
     Text(usize, usize, String),
+    /// Выбранные соседние строки образуют один шаг истории.
+    Paragraph(usize, ro_pdf::Paragraph),
     /// Кегль и цвет выбранной строки.
     Look {
         size: Option<f32>,
@@ -43,6 +45,10 @@ pub(super) fn is_available(session: &PdfSession, action: &Action) -> bool {
             let page = model.pages.get(*page);
             page.is_some_and(|page| page.part_rect(Part::Line(*line)).is_some())
         }
+        Action::Content(ContentAction::Paragraph(page, input)) => {
+            selection.page == *page
+                && matches!(chosen, Some(Part::Line(line)) if input.lines.contains(&line))
+        }
         Action::Content(ContentAction::Look { .. }) => matches!(chosen, Some(Part::Line(_))),
         _ => chosen.is_some(),
     }
@@ -65,6 +71,11 @@ fn prepare(session: &PdfSession, action: &Action) -> Option<Result<Prepared, Edi
                 ..LineChange::default()
             };
             (document.change_line(*page, *line, &change), None)
+        }
+        (Action::Content(ContentAction::Paragraph(at, input)), Some(Part::Line(line)))
+            if page == *at && input.lines.contains(&line) =>
+        {
+            (document.change_paragraph(page, input), None)
         }
         (Action::Content(ContentAction::Look { size, color }), Some(Part::Line(line))) => {
             let change = LineChange {

@@ -1,7 +1,10 @@
 //! Страницы PDF из других файлов и в другие файлы.
 
+mod selection;
+
+pub(crate) use selection::{Selection, Source};
+
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use rfd::AsyncFileDialog;
 use ro_documents::{OpenDocument, OpenOptions, read_pages};
@@ -11,7 +14,7 @@ use ro_shell::{PageExport, Target, actions};
 use ro_tasks::Cancel;
 
 use crate::app::App;
-use crate::dialogs::sentence;
+use crate::dialogs::{Question, sentence};
 use crate::jobs::{Report, wait};
 
 const CHOOSING: Phrase = Phrase::new("Выбор файла", "Choosing a file");
@@ -33,7 +36,15 @@ impl App {
             .pick_files();
         self.jobs.start(CHOOSING, None, move || {
             let files = wait(picked).unwrap_or_default();
-            let load = |file: &rfd::FileHandle| load(file.path(), &options, language).map(Arc::new);
+            let load = |file: &rfd::FileHandle| {
+                let path = file.path();
+                let name = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                load(path, &options, language).map(|pages| Source::new(name, pages))
+            };
             match files.is_empty() {
                 true => Report::Picked(Vec::new()),
                 false => Report::Pages(target, at, files.iter().map(load).collect()),
@@ -41,28 +52,51 @@ impl App {
         });
     }
 
-    pub(crate) fn place_pages(
+    pub(crate) fn choose_pages(
         &mut self,
-        target: &Target,
+        ctx: &egui::Context,
+        target: Target,
         at: usize,
-        result: Result<Vec<Arc<Import>>, String>,
+        result: Result<Vec<Source>, String>,
     ) {
         let sources = match result {
-            Ok(sources) => sources,
+            Ok(sources) if !sources.is_empty() => sources,
+            Ok(_) => return,
             Err(reason) => return self.complain(&reason),
         };
-        if !self.is_still_open(target) {
-            return;
+        let l = self.window.language;
+        if self.question.is_some() {
+            return self.complain(l.pick(
+                "Сначала ответьте на открытый вопрос и повторите вставку страниц.",
+                "Answer the open dialog first, then insert the pages again.",
+            ));
         }
-        let language = self.window.language;
-        let Some(tab) = self.window.tab_mut(target.tab) else {
-            return;
+        let Ok(tab) = self.window.resolve(&target) else {
+            return self.complain(l.pick(
+                "Документ изменён или закрыт. Выберите место вставки заново.",
+                "The document changed or closed. Choose where to insert the pages again.",
+            ));
         };
-        if let Err(reason) = actions::insert_pages(&mut tab.document, at, sources, language) {
+        let choice = Selection::new(target, at, tab.name.clone(), sources);
+        self.ask(ctx, Question::Pages(Box::new(choice)));
+    }
+
+    pub(crate) fn place_pages(&mut self, choice: Selection) {
+        let l = self.window.language;
+        let Ok(tab) = self.window.resolve(&choice.target) else {
+            return self.complain(l.pick(
+                "Документ изменён или закрыт. Выберите место вставки заново.",
+                "The document changed or closed. Choose where to insert the pages again.",
+            ));
+        };
+        let selected = match choice.selected(l) {
+            Ok(selected) => selected,
+            Err(reason) => return self.complain(&reason),
+        };
+        if let Err(reason) =
+            actions::insert_selected_pages(&mut tab.document, choice.at, &selected, l)
+        {
             self.complain(&reason);
-        }
-        if self.window.active_id() == Some(target.tab) {
-            self.wants_focus = true;
         }
     }
 

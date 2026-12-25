@@ -13,6 +13,31 @@ use crate::swatches;
 /// Цвет и толщина линии, пока перо в руке.
 pub(super) fn pen(ui: &mut Ui, language: Language, pen: &mut Pen) {
     heading(ui, language.pick("Перо", "Pen"));
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .selectable_label(!pen.erasing(), language.pick("Рисовать", "Draw"))
+            .clicked()
+        {
+            pen.set_eraser(false);
+        }
+        if ui
+            .selectable_label(pen.erasing(), language.pick("Ластик", "Eraser"))
+            .clicked()
+        {
+            pen.set_eraser(true);
+        }
+    });
+    if pen.erasing() {
+        ui.label(language.pick(
+            "Нажмите на линию, чтобы удалить весь подсвеченный рисунок RustOffice. Объединённые штрихи удалятся вместе.",
+            "Click a line to remove the entire highlighted RustOffice drawing, including grouped strokes.",
+        ));
+        ui.weak(language.pick(
+            "Отмена вернёт рисунок. Escape закроет ластик.",
+            "Undo restores the drawing. Escape exits the eraser.",
+        ));
+        return;
+    }
     if let Some(color) = swatches::plain(ui, language, 8) {
         pen.color = color;
     }

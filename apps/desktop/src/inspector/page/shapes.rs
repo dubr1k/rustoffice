@@ -1,0 +1,175 @@
+//! Фигуры в выбранной области страницы.
+
+use egui::{Button, ComboBox, Slider, Ui};
+use ro_i18n::{Language, tr};
+use ro_pdf::PdfSession;
+use ro_pdf_view::Pen;
+use ro_pdf_view::shapes::{Area, Direction, Figure, Unavailable};
+use ro_shell::Action;
+use ro_shell::actions::PenLine;
+use ro_view_kit::{Kit, rgb};
+
+use super::heading;
+use crate::request::Request;
+use crate::swatches;
+
+pub(super) fn show(
+    ui: &mut Ui,
+    kit: &Kit,
+    session: &PdfSession,
+    pen: &mut Pen,
+    direction: &mut Direction,
+    output: &mut Vec<Request>,
+) {
+    let l = kit.language;
+    let area =
+        match Area::selected(session) {
+            Ok(area) => area,
+            Err(Unavailable::NoSelection) => return,
+            Err(Unavailable::Protected) => {
+                ui.colored_label(kit.colors.warning,l.pick(
+                "Здесь может быть область удаления данных. Для фигуры выберите другой участок.",
+                "This area may contain a redaction. Select another area for the shape.",
+            ));
+                return;
+            }
+        };
+    heading(ui, l.pick("Фигуры", "Shapes"));
+    ui.horizontal_wrapped(|ui| {
+        let title = ui.label(l.pick("Направление", "Direction"));
+        ComboBox::from_id_salt("shape direction")
+            .selected_text(name(*direction, l))
+            .show_ui(ui, |ui| {
+                for value in [
+                    Direction::Right,
+                    Direction::DownRight,
+                    Direction::Down,
+                    Direction::DownLeft,
+                    Direction::Left,
+                    Direction::UpLeft,
+                    Direction::Up,
+                    Direction::UpRight,
+                ] {
+                    ui.selectable_value(direction, value, name(value, l));
+                }
+            })
+            .response
+            .labelled_by(title.id);
+    });
+    let [r, g, b] = pen.color;
+    let width = pen.width;
+    ui.horizontal_wrapped(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(34., 16.), egui::Sense::hover());
+        ui.painter().line_segment(
+            [rect.left_center(), rect.right_center()],
+            egui::Stroke::new(width, rgb(pen.color)),
+        );
+        ui.label(tr!(
+            l,
+            "#{r:02X}{g:02X}{b:02X} · {width} пт",
+            "#{r:02X}{g:02X}{b:02X} · {width} pt"
+        ));
+    });
+    ui.collapsing(
+        l.pick("Цвет и толщина пера", "Pen color and width"),
+        |ui| {
+            if let Some(color) = swatches::plain(ui, l, 8) {
+                pen.color = color;
+            }
+            ui.add(
+                Slider::new(&mut pen.width, 0.5..=12.0)
+                    .step_by(0.5)
+                    .text(l.pick("Толщина, пт", "Width, pt")),
+            );
+        },
+    );
+    let mut small = false;
+    ui.horizontal_wrapped(|ui| {
+        for (kind, label) in [
+            (Figure::Oval, l.pick("Овал", "Oval")),
+            (Figure::Arrow, l.pick("Стрелка", "Arrow")),
+            (Figure::Line, l.pick("Линия", "Line")),
+        ] {
+            let drawn = area.draw(pen, kind, *direction);
+            small |= drawn.is_none();
+            if ui
+                .add_enabled(drawn.is_some(), Button::new(label))
+                .clicked()
+                && let Some(drawn) = drawn
+            {
+                let line = PenLine {
+                    page: drawn.page,
+                    ink: drawn.ink,
+                    color: drawn.color,
+                    is_more: drawn.is_more,
+                };
+                output.push(Action::Draw(line).into());
+            }
+        }
+    });
+    if small {
+        ui.weak(l.pick(
+            "Для недоступных фигур увеличьте область или уменьшите толщину пера.",
+            "To enable more shapes, select a larger area or decrease the pen width.",
+        ));
+    }
+    ui.weak(l.pick(
+        "Фигуры не удаляют данные. Для защиты текста используйте «Отметить к удалению» и сохраните очищенную копию.",
+        "Shapes do not remove data. To protect text, use Mark for redaction and save a redacted copy.",
+    ));
+}
+
+fn name(direction: Direction, l: Language) -> &'static str {
+    match direction {
+        Direction::Right => l.pick("Вправо", "Right"),
+        Direction::DownRight => l.pick("Вправо вниз", "Down and right"),
+        Direction::Down => l.pick("Вниз", "Down"),
+        Direction::DownLeft => l.pick("Влево вниз", "Down and left"),
+        Direction::Left => l.pick("Влево", "Left"),
+        Direction::UpLeft => l.pick("Влево вверх", "Up and left"),
+        Direction::Up => l.pick("Вверх", "Up"),
+        Direction::UpRight => l.pick("Вправо вверх", "Up and right"),
+    }
+}
+
+#[test]
+fn shape_buttons_send_separate_drawings_in_both_languages() {
+    use ro_pdf::{Document, Page, Rect, Selection};
+    use ro_shell::Command;
+    use ro_stage::{Stage, click};
+    let mut session = PdfSession::new(Document {
+        pages: vec![Page::blank(300., 400.)],
+        ..Document::default()
+    });
+    session.select(Selection {
+        region: Some(Rect::new(45., 50., 125., 50.)),
+        ..Selection::default()
+    });
+    for language in [Language::Russian, Language::English] {
+        let mut stage = Stage::new(300., 410.);
+        let kit = Kit::new(language);
+        let mut pen = Pen::default();
+        let mut direction = Direction::UpLeft;
+        let mut frame = |stage: &mut Stage, events| {
+            let mut output = Vec::new();
+            stage.frame(events, |ui| {
+                show(ui, &kit, &session, &mut pen, &mut direction, &mut output)
+            });
+            output
+        };
+        for (label, count) in [
+            (language.pick("Овал", "Oval"), 1),
+            (language.pick("Стрелка", "Arrow"), 3),
+            (language.pick("Линия", "Line"), 1),
+        ] {
+            frame(&mut stage, Vec::new());
+            let center = stage.find(label).unwrap().center();
+            let requests = frame(&mut stage, click(center.x, center.y));
+            let [Request::Command(Command::Edit(Action::Draw(drawn)))] = requests.as_slice() else {
+                panic!("Не создана фигура {label}");
+            };
+            assert!(!drawn.is_more);
+            assert_eq!(drawn.ink.strokes.len(), count);
+        }
+    }
+}

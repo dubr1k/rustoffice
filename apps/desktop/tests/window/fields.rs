@@ -265,3 +265,41 @@ fn typed_note_is_undone_in_one_step() {
     click_named(&mut desk, Role::Button, "Повторить");
     assert_eq!(notes(&desk, 0), [format!("{NOTE} дважды")]);
 }
+
+#[test]
+fn pdf_paragraph_previews_before_apply_and_undo_restores_all_lines() {
+    let root = folder("pdf-paragraph");
+    let path = copy(&root, "paragraph.pdf");
+    let mut desk = open(&root, vec![path]);
+    desk.open_commands();
+    desk.send(text("Править текст и изображения страницы"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    let at = line(&desk, 2);
+    desk.tap(at.x, at.y);
+    desk.click_on("Править абзац…");
+    click_named(&mut desk, Role::MultilineTextInput, "Текст абзаца");
+    desk.press(Key::A, COMMAND);
+    desk.send(text("verylongwordthatwillnotfit"));
+    assert!(desk.sees("текст не помещается"), "{}", desk.stage.text());
+    assert!(!desk.document().is_dirty());
+    desk.press(Key::A, COMMAND);
+    desk.send(vec![egui::Event::Paste("Price: 4\nTotal: 8".into())]);
+    assert!(!desk.document().is_dirty());
+    desk.click_on("Применить абзац");
+    let content = |desk: &Desk| {
+        let OpenDocument::Pdf(opened) = desk.document() else {
+            unreachable!()
+        };
+        opened.session.model().pages[0].plain_text()
+    };
+    let edited = content(&desk);
+    assert!(
+        edited.contains("Price: 4") && edited.contains("Total: 8"),
+        "{edited}"
+    );
+    assert!(!edited.contains("Quantity: 4"));
+    desk.press(Key::Z, COMMAND);
+    let restored = content(&desk);
+    assert!(restored.contains("Quantity: 4") && restored.contains("Total: 50"));
+    assert!(!desk.document().is_dirty());
+}

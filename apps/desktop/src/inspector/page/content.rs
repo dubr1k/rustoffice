@@ -1,5 +1,7 @@
 //! Строка или изображение самой страницы PDF.
 
+mod paragraph;
+
 use egui::{DragValue, RichText, Ui};
 use ro_i18n::Language;
 use ro_pdf::{Page, Part, PdfSession};
@@ -15,6 +17,7 @@ use crate::swatches;
 /// правка проверяет запись страницы.
 #[derive(Default)]
 pub(super) struct Content {
+    paragraph: paragraph::Editor,
     text: Option<((DocumentId, usize, usize), String)>,
 }
 
@@ -37,6 +40,14 @@ impl Content {
         };
         match part {
             Part::Line(line) => {
+                if session.model().read_only.is_none()
+                    && self
+                        .paragraph
+                        .show(ui, language, session, page, line, output)
+                {
+                    self.text = None;
+                    return;
+                }
                 heading(ui, language.pick("Строка страницы", "Page line"));
                 self.line(
                     ui,

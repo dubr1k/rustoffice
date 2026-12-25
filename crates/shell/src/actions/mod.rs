@@ -25,7 +25,10 @@ pub use chart::ChartAction;
 pub use clip::{Clip, copy_selection, paste_clip, paste_excerpt};
 pub use figure::FigureAction;
 pub use lines::LineAction;
-pub use pdf::{BookmarkAction, ContentAction, PageAction, PenLine, insert_pages, paste_pdf_text};
+pub use pdf::{
+    BookmarkAction, ContentAction, PageAction, PenLine, insert_pages, insert_selected_pages,
+    paste_pdf_text,
+};
 pub use sheet_protection::ProtectionAction;
 pub use sheets::SheetAction;
 pub use slides::{EffectChange, ShowAction, SlideAction};
@@ -111,6 +114,9 @@ pub enum Action {
     ToggleHidden,
     ToggleTask,
     Annotate(AnnotationKind),
+    /// Показывает область перехода, не открывая адрес.
+    PickPdfLink(usize),
+    PdfLink(ro_pdf::LinkEdit),
     NoteText(String),
     /// Цвет и кегль выбранной пометки PDF.
     MarkStyle(ro_pdf::MarkStyle),
@@ -128,6 +134,9 @@ pub enum Action {
     },
     /// Линия, проведённая пером по странице PDF.
     Draw(PenLine),
+    EraseInk(usize, ro_pdf::AnnotationId),
+    /// Размер по линейке PDF. Число и единицы уже выбраны на панели.
+    MarkDimension(usize, Box<ro_pdf::Dimension>),
     /// Принимает или отклоняет исправления выделения или то, что у курсора.
     ResolveRevision(bool),
     /// Принимает или отклоняет все исправления документа.

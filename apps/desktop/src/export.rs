@@ -24,8 +24,11 @@ fn format_of(format: ExportFormat, kind: DocumentKind) -> Format {
         ExportFormat::Images => Format::Png,
         ExportFormat::Jpeg => Format::Jpeg,
         ExportFormat::Txt => Format::Txt,
+        ExportFormat::Annotations => Format::Annotations,
         ExportFormat::Web => Format::Html,
         ExportFormat::Word => Format::Docx,
+        ExportFormat::Excel => Format::Xlsx,
+        ExportFormat::PowerPoint => Format::Pptx,
         ExportFormat::Rtf => Format::Rtf,
         ExportFormat::OpenDocument => match kind {
             DocumentKind::Sheets => Format::Ods,
@@ -91,6 +94,14 @@ impl App {
 
     /// Спрашивает имя файла и готовит его в стороне от окна.
     pub(crate) fn export_as(&mut self, format: ExportFormat) {
+        self.export_order(format, None);
+    }
+
+    pub(crate) fn export_order(
+        &mut self,
+        format: ExportFormat,
+        processing: Option<(ro_export::PdfProcess, ro_export::PageChoice)>,
+    ) {
         let language = self.window.language;
         let Some(material) = self.material() else {
             return;
@@ -102,16 +113,22 @@ impl App {
             stem,
             review,
         } = material;
-        let order = Order {
+        let mut order = Order {
             review,
             ..Order::new(format, language)
         };
-        let stem = if format == Format::FlatPdf {
+        let stem = if let Some((action, pages)) = processing {
+            order.process = Some(action);
+            order.pages = Some(pages);
+            tr!(language, "{stem} — копия", "{stem} — copy")
+        } else if format == Format::FlatPdf {
             tr!(
                 language,
                 "{stem} со сведёнными пометками",
                 "{stem} flattened"
             )
+        } else if format == Format::Annotations {
+            tr!(language, "{stem} — пометки", "{stem} — annotations")
         } else {
             stem
         };
@@ -137,20 +154,44 @@ impl App {
             let target = named(file.path(), format);
             let done = export(source, &order, &cancel, &|_, _| {});
             let done = done.map_err(|error| error.localize(language));
-            if format == Format::Ppt
-                && let Ok(outcome) = &done
+            if let Ok(outcome) = &done
+                && (outcome.before_compression.is_some()
+                    || matches!(
+                        format,
+                        Format::Ppt | Format::Docx | Format::Xlsx | Format::Pptx
+                    ))
                 && !outcome.notes.is_empty()
+                && !cancel.is_cancelled()
             {
-                let details = outcome
+                let mut details = outcome
                     .notes
                     .iter()
                     .map(|note| note.get(language))
                     .collect::<Vec<_>>()
                     .join("\n");
-                let question = language.pick(
-                    "Записать копию PPT с этими изменениями?",
-                    "Write a PPT copy with these changes?",
-                );
+                let question = if let Some(before) = outcome.before_compression {
+                    let after: usize = outcome.files.iter().map(|file| file.bytes.len()).sum();
+                    let message = tr!(
+                        language,
+                        "Размер PDF до сжатия {before} байт, после {after} байт.",
+                        "PDF size before compression {before} bytes, after {after} bytes."
+                    );
+                    details = format!("{message}\n\n{details}");
+                    language.pick(
+                        "Сохранить копию с JPEG?",
+                        "Save the copy with JPEG compression?",
+                    )
+                } else if format == Format::Ppt {
+                    language.pick(
+                        "Записать копию PPT с этими изменениями?",
+                        "Write a PPT copy with these changes?",
+                    )
+                } else {
+                    language.pick(
+                        "Сохранить копию с этими ограничениями?",
+                        "Save a copy with these limitations?",
+                    )
+                };
                 let dialog = rfd::AsyncMessageDialog::new()
                     .set_title(question)
                     .set_description(details)
@@ -160,11 +201,7 @@ impl App {
                     return Report::Picked(Vec::new());
                 }
             }
-            if matches!(
-                format,
-                Format::Ppt | Format::Txt | Format::Jpeg | Format::FlatPdf
-            ) && cancel.is_cancelled()
-            {
+            if cancel.is_cancelled() {
                 return Report::Picked(Vec::new());
             }
             Report::Exported(done.and_then(|outcome| {

@@ -26,6 +26,18 @@ impl App {
         match request {
             Request::ReplacePicture(fit) => self.pick_image(Some(fit)),
             Request::PdfImage(task) => self.pdf_image(task),
+            Request::InsertStamp(target, page, id) => {
+                let language = self.window.language;
+                let result =
+                    self.shared
+                        .stamps
+                        .insert(&mut self.window, target, page, id, language);
+                self.answer_edit(result);
+                self.wants_focus = true;
+            }
+            Request::ProcessPdf(action, pages) => {
+                self.export_order(ro_shell::ExportFormat::Pdf, Some((action, pages)))
+            }
             Request::RecognizePages => self.recognize_pages(true),
             Request::Command(command) => self.run(ctx, command),
             Request::Scrub(action, key) => {
@@ -39,6 +51,15 @@ impl App {
             }
             Request::Commit(action) => {
                 let result = self.window.run(&action);
+                if result.is_ok()
+                    && matches!(action, Action::MarkDimension(..))
+                    && let Some(id) = self.window.active_id()
+                    && let Some(view) = self.views.get_mut(&id).and_then(View::pdf_mut)
+                {
+                    // После успешного нанесения можно сразу измерять дальше
+                    // с прежней калибровкой. При ошибке точки остаются.
+                    view.measurement.clear();
+                }
                 self.answer_edit(result);
                 self.offers_focus = true;
             }
@@ -714,9 +735,12 @@ impl App {
             }
             (Question::Protect(id), Answer::Drop) => self.protect(ctx, id, None),
             (Question::Protect(_), _) => {}
+            (Question::Pages(choice), Answer::Open) => self.place_pages(*choice),
+            (Question::Pages(_), _) => {}
             (Question::RecordShow, Answer::Open) => self.start_show(ctx, Opening::Recording),
             (Question::Takes(tab, takes), Answer::Save) => self.keep_takes(tab, *takes),
-            (Question::Redact(tab, _), Answer::SaveCopy) => self.redact(tab),
+            (Question::Redact(tab, _), Answer::SaveCopy) => self.redact(tab, false),
+            (Question::Redact(tab, _), Answer::WhiteCopy) => self.redact(tab, true),
             (Question::RecordShow | Question::Takes(..) | Question::Redact(..), _) => {}
             (Question::RunMacro(launch), Answer::Open) => self.trust_and_run(ctx, launch),
             (Question::RunMacro(_), _) => {}
@@ -760,7 +784,7 @@ impl App {
             },
             Report::Scanned(target, scanned) => self.scanned(ctx, &target, *scanned),
             Report::Recognized(target, page, result) => self.recognized(ctx, target, page, result),
-            Report::Pages(target, at, result) => self.place_pages(&target, at, result),
+            Report::Pages(target, at, result) => self.choose_pages(ctx, target, at, result),
             Report::Fields(target, result) => self.fields_ready(&target, result),
             Report::Sought(target, goal, result) => self.goal_found(ctx, &target, goal, result),
             Report::SheetEdit(target, result) => self.sheet_edited(&target, result),

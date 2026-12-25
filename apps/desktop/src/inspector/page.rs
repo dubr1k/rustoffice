@@ -6,18 +6,19 @@ mod annotations;
 mod content;
 mod headers;
 mod image;
+mod links;
 mod measure;
 mod pen;
 mod place;
+mod processing;
+mod redact;
+mod shapes;
 mod words;
 
 use egui::{ComboBox, RichText, TextEdit, Ui};
 use ro_i18n::{Language, tr};
-use ro_pdf::{
-    Annotation, AnnotationId, AnnotationKind, Document, LinkTarget, OcrLayer, Page as Sheet,
-    PdfSession,
-};
-use ro_pdf_view::PdfView;
+use ro_pdf::{Annotation, AnnotationId, AnnotationKind, OcrLayer, PdfSession};
+use ro_pdf_view::{BlankTool, PdfView};
 use ro_session::DocumentId;
 use ro_shell::{Action, Command};
 use ro_view_kit::Kit;
@@ -34,10 +35,50 @@ pub struct Page {
     note: Option<(Mark, String)>,
     annotations: annotations::List,
     headers: headers::Headers,
+    processing: processing::Processing,
+    redact: redact::Find,
+    links: links::Links,
+    direction: ro_pdf_view::shapes::Direction,
     content: content::Content,
     words: words::Words,
     /// Поставить курсор в поле текста: надпись только что добавили.
     wants_focus: bool,
+}
+
+fn fill(ui: &mut Ui, language: Language, view: &mut PdfView, output: &mut Vec<Request>) -> bool {
+    heading(ui, language.pick("Заполнить бланк", "Fill in a form"));
+    ui.horizontal_wrapped(|ui| {
+        for (tool, label) in [
+            (BlankTool::Text, language.pick("Текст", "Text")),
+            (BlankTool::Check, language.pick("Галочка", "Check mark")),
+            (BlankTool::Cross, language.pick("Крестик", "Cross")),
+        ] {
+            let selected = view.blank_tool == Some(tool);
+            if ui.selectable_label(selected, label).clicked() {
+                view.blank_tool = (!selected).then_some(tool);
+                output.push(Request::FocusDocument);
+            }
+        }
+    });
+    if let Some(tool) = view.blank_tool {
+        ui.label(if tool == BlankTool::Text {
+            language.pick(
+                "Щёлкните на строке. Enter сохраняет надпись, Esc отменяет ввод.",
+                "Click a line. Enter saves the text, Esc cancels typing.",
+            )
+        } else {
+            language.pick(
+                "Щёлкните в квадрате на бланке. Для каждой отметки доступна отмена.",
+                "Click a box on the form. Undo removes one mark at a time.",
+            )
+        });
+        if ui.button(language.pick("Готово", "Done")).clicked() {
+            view.blank_tool = None;
+            output.push(Request::FocusDocument);
+        }
+        return true;
+    }
+    false
 }
 
 impl Page {
@@ -62,6 +103,7 @@ impl Page {
         };
         let editable = session.model().read_only.is_none();
         let mut is_content = false;
+        let mut drawing = None;
         if let Some(view) = view {
             is_content = view.is_editing_content();
             if view.review.is_some() {
@@ -70,8 +112,30 @@ impl Page {
             }
             if let Some(own) = &mut view.pen {
                 pen::pen(ui, language, own);
-            } else if !is_content && measure::show(ui, kit, &mut view.measurement, output) {
-                return;
+            } else if !is_content {
+                if editable
+                    && selection.annotation.is_none()
+                    && view.blank_tool.is_none()
+                    && view.measurement.tool().is_none()
+                {
+                    self.processing.show(ui, language, session, view, output);
+                    self.redact.show(ui, language, session, output);
+                }
+                ui.checkbox(&mut view.night_mode, language.pick("Ночной режим чтения", "Night reading mode"))
+                    .on_hover_text(language.pick(
+                        "Тёмная бумага и светлый текст только на экране. При правке содержимого и рисовании возвращаются исходные цвета.",
+                        "Dark paper and light text on screen only. Editing content or drawing restores the original colors.",
+                    ));
+                if editable && view.measurement.tool().is_none() && fill(ui, language, view, output)
+                {
+                    return;
+                }
+                if measure::show(ui, kit, session, &mut view.measurement, output) {
+                    return;
+                }
+                if editable && selection.region.is_some() {
+                    drawing = Some(view.shape_pen());
+                }
             }
         }
         let chosen = selection
@@ -80,6 +144,7 @@ impl Page {
         let place = (session.id(), selection.page);
         self.annotation(ui, language, place, chosen, editable, output);
         self.content.show(ui, language, session, page, output);
+        self.links.show(ui, kit, session, output);
         if editable {
             self.headers.show(ui, language, session, output);
         }
@@ -96,6 +161,13 @@ impl Page {
         if selection.region.is_some() {
             heading(ui, language.pick("Выделенная область", "Selected region"));
             image::region(ui, language, output);
+            if editable {
+                languages(ui, language, ocr);
+                let name = language.pick("Распознать текст", "Recognize text");
+                if ui.button(name).clicked() {
+                    output.push(Command::Recognize.into());
+                }
+            }
         }
         if selection.region.is_some() && editable {
             ui.horizontal_wrapped(|ui| {
@@ -129,10 +201,8 @@ impl Page {
                     output.push(Command::InsertImage.into());
                 }
             });
-            languages(ui, language, ocr);
-            let name = language.pick("Распознать текст", "Recognize text");
-            if ui.button(name).clicked() {
-                output.push(Command::Recognize.into());
+            if let Some(pen) = drawing {
+                shapes::show(ui, kit, session, pen, &mut self.direction, output);
             }
         } else if chosen.is_none() && selection.part.is_none() && selection.region.is_none() {
             if editable && !page.scans().is_empty() {
@@ -147,8 +217,8 @@ impl Page {
             ui.add(
                 egui::Label::new(
                     RichText::new(language.pick(
-                        "Щёлкните по изображению, чтобы скопировать его. Протяните указатель по странице, чтобы выделить область для копирования, пометки или OCR.",
-                        "Click an image to copy it. Drag on the page to select an area to copy, annotate or recognize.",
+                        "Щёлкните по изображению, чтобы скопировать его. Протяните указатель по странице, чтобы выделить область для ссылки, копирования, пометки или OCR.",
+                        "Click an image to copy it. Drag on the page to select an area to link, copy, annotate or recognize.",
                     ))
                     .weak(),
                 )
@@ -156,7 +226,6 @@ impl Page {
             );
         }
         self.annotations.show(ui, language, session, output);
-        links(ui, kit, session.model(), page, output);
         self.words.show(ui, kit, session, output);
         if !page.ocr.is_empty() {
             heading(ui, language.pick("Распознанный текст", "Recognized text"));
@@ -253,55 +322,6 @@ fn remove(ui: &mut Ui, language: Language, output: &mut Vec<Request>) {
     let name = language.pick("Удалить пометку", "Delete annotation");
     if ui.button(name).clicked() {
         output.push(Action::Delete.into());
-    }
-}
-
-/// Ссылки страницы списком: до них можно дойти и без указателя.
-fn links(ui: &mut Ui, kit: &Kit, model: &Document, page: &Sheet, output: &mut Vec<Request>) {
-    let language = kit.language;
-    let live = page.links.iter().filter_map(|link| {
-        let target = link.target.as_ref()?;
-        let name = match target {
-            LinkTarget::Place(place) => {
-                let number = model.locate(place)?.0 + 1;
-                tr!(language, "Страница {number}", "Page {number}")
-            }
-            LinkTarget::Web(address) => address.clone(),
-            LinkTarget::Blocked => return None,
-        };
-        let under = page.text.iter();
-        let mut under = under.filter(|part| !part.is_blank() && part.rect.intersects(&link.rect));
-        let text = under.next().map(|part| part.text.trim());
-        let text = text.filter(|text| !text.is_empty() && *text != name);
-        let name = match text {
-            Some(text) => format!("{text} → {name}"),
-            None => name,
-        };
-        Some((target, name))
-    });
-    let live: Vec<_> = live.collect();
-    if live.is_empty() {
-        return;
-    }
-    heading(
-        ui,
-        language.pick("Ссылки на странице", "Links on this page"),
-    );
-    for (target, name) in live {
-        let text = RichText::new(&name).color(kit.colors.accent);
-        let label = egui::Label::new(text).truncate();
-        let response = ui.add(label.sense(egui::Sense::click()));
-        response
-            .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Link, true, &name));
-        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if response.has_focus() {
-            let ring = egui::Stroke::new(1.5, kit.colors.focus);
-            ui.painter()
-                .rect_stroke(response.rect, 2.0, ring, egui::StrokeKind::Inside);
-        }
-        if response.clicked() {
-            output.push(Request::GoTo(target.clone()));
-        }
     }
 }
 

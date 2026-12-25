@@ -178,6 +178,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Export(ExportFormat::Annotations),
+        p(
+            "Отчёт о пометках PDF в TXT…",
+            "PDF annotation report in TXT…",
+        ),
+        p(
+            "экспорт замечания комментарии авторы страницы список",
+            "export comments notes authors pages list",
+        ),
+        None,
+    ),
+    entry(
         Command::Export(ExportFormat::Web),
         p("Экспорт в HTML…", "Export to HTML…"),
         p(
@@ -190,6 +202,24 @@ pub(super) const ENTRIES: &[Entry] = &[
         Command::Export(ExportFormat::Word),
         p("Экспорт в Word…", "Export to Word…"),
         p("сохранить docx ворд документ", "save docx document"),
+        None,
+    ),
+    entry(
+        Command::Export(ExportFormat::Excel),
+        p("Экспорт в Excel…", "Export to Excel…"),
+        p(
+            "сохранить xlsx PDF листы таблицы столбцы",
+            "save xlsx PDF sheets tables columns",
+        ),
+        None,
+    ),
+    entry(
+        Command::Export(ExportFormat::PowerPoint),
+        p("Экспорт в PowerPoint…", "Export to PowerPoint…"),
+        p(
+            "сохранить pptx PDF слайды презентация",
+            "save pptx PDF slides presentation",
+        ),
         None,
     ),
     entry(
