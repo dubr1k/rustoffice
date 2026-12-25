@@ -2,7 +2,7 @@
 
 use egui::{Button, Key, Ui};
 use ro_i18n::{Language, Localize, tr};
-use ro_pdf::{EditError, PdfSession};
+use ro_pdf::{DrawingScale, EditError, PdfSession};
 use ro_pdf_view::{MAX_VERTICES, MeasureTool, MeasureUnit, Measurement};
 use ro_shell::Action;
 use ro_view_kit::Kit;
@@ -61,28 +61,7 @@ pub(super) fn show(
         }
     });
     let unit = label(ruler.unit);
-    if let Some(scale) = ruler.suggested_scale(session)
-        && (ruler.ratio() - f64::from(scale)).abs() > 0.00001
-        && ui
-            .button(tr!(
-                l,
-                "Применить с листа 1 : {scale}",
-                "Use sheet scale 1 : {scale}"
-            ))
-            .on_hover_text(l.pick(
-                "Нашли подпись масштаба. Проверьте её и размер бумаги перед измерением.",
-                "Found a scale label. Check it and the paper size before measuring.",
-            ))
-            .clicked()
-    {
-        ruler.use_sheet_scale(session);
-    }
-    let ratio = number(l, ruler.ratio());
-    ui.label(tr!(
-        l,
-        "Масштаб листа 1 : {ratio}",
-        "Sheet scale 1 : {ratio}"
-    ));
+    scale_hint(ui, l, session, ruler);
     let count = ruler.count();
     let mut label = None;
     match ruler.tool() {
@@ -285,5 +264,110 @@ fn number(language: Language, value: f64) -> String {
     match language {
         Language::Russian => result.replace('.', ","),
         Language::English => result,
+    }
+}
+
+fn scale_hint(ui: &mut Ui, l: Language, session: &PdfSession, ruler: &mut Measurement) {
+    match ruler.scale_hint(session) {
+        DrawingScale::Ratio(scale)
+            if !ruler.is_calibrated() || (ruler.ratio() - scale).abs() > scale * 1e-9 =>
+        {
+            let from_pdf = session
+                .model()
+                .pages
+                .get(session.selection().page)
+                .is_some_and(|page| matches!(page.drawing_scale, DrawingScale::Ratio(_)));
+            let scale = scale_number(l, scale);
+            let name = if from_pdf {
+                ui.weak(l.pick(
+                    "Масштаб из области PDF. Он будет действовать на весь лист. Проверьте его по известному размеру.",
+                    "The PDF viewport scale will apply to the whole sheet. Check it against a known length.",
+                ));
+                tr!(
+                    l,
+                    "Применить из PDF 1 : {scale}",
+                    "Use PDF scale 1 : {scale}"
+                )
+            } else {
+                ui.weak(l.pick(
+                    "Нашли подпись масштаба. Проверьте её и размер бумаги перед измерением.",
+                    "Found a scale label. Check it and the paper size before measuring.",
+                ));
+                tr!(
+                    l,
+                    "Применить с листа 1 : {scale}",
+                    "Use sheet scale 1 : {scale}"
+                )
+            };
+            if ui.button(name).clicked() {
+                ruler.use_sheet_scale(session);
+            }
+        }
+        DrawingScale::Manual if !ruler.is_calibrated() => {
+            ui.weak(l.pick(
+                "Единый масштаб не подтверждён. Выберите «Калибровка» и укажите известную длину в нужной области.",
+                "No single scale could be verified. Select Calibrate and enter a known length in the area to measure.",
+            ));
+        }
+        DrawingScale::Resized if !ruler.is_calibrated() => {
+            ui.weak(l.pick(
+                "Размер чертежа изменился. Откройте «Калибровка» и укажите известную длину.",
+                "The drawing has been resized. Select Calibrate and enter a known length.",
+            ));
+        }
+        _ => {}
+    }
+    if ruler.is_calibrated() {
+        let ratio = scale_number(l, ruler.ratio());
+        ui.label(tr!(
+            l,
+            "Масштаб листа 1 : {ratio}",
+            "Sheet scale 1 : {ratio}"
+        ));
+    } else {
+        ui.label(l.pick(
+            "Без калибровки · 1 : 1 на бумаге",
+            "Uncalibrated · 1 : 1 on paper",
+        ));
+    }
+}
+
+fn scale_number(language: Language, ratio: f64) -> String {
+    if !(0.0001..=10_000_000.).contains(&ratio) {
+        return number(language, ratio);
+    }
+    let text = format!("{ratio:.8}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    match language {
+        Language::Russian => text.replace('.', ","),
+        Language::English => text.to_owned(),
+    }
+}
+
+#[test]
+fn pdf_scale_is_previewed_before_the_user_applies_it() {
+    use ro_stage::{Stage, click};
+    let mut sheet = ro_pdf::Page::blank(300., 400.);
+    sheet.drawing_scale = DrawingScale::Ratio(200.);
+    let session = PdfSession::new(ro_pdf::Document {
+        pages: vec![sheet],
+        ..Default::default()
+    });
+    for language in Language::ALL {
+        let mut stage = Stage::new(380., 360.);
+        let mut ruler = Measurement::default();
+        stage.frame(Vec::new(), |ui| {
+            scale_hint(ui, language, &session, &mut ruler)
+        });
+        let button = stage
+            .find(language.pick("Применить из PDF 1 : 200", "Use PDF scale 1 : 200"))
+            .unwrap()
+            .center();
+        assert!(!ruler.is_calibrated());
+        stage.frame(click(button.x, button.y), |ui| {
+            scale_hint(ui, language, &session, &mut ruler)
+        });
+        assert!(ruler.is_calibrated());
+        assert!((ruler.ratio() - 200.).abs() < 1e-8);
     }
 }
