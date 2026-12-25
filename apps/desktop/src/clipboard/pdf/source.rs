@@ -64,7 +64,12 @@ impl App {
                     .to_owned()
             };
             let raw = match place {
-                PicturePlace::Content(_, n) => file.extract_image(&page, n),
+                PicturePlace::Content(_, n) => match task {
+                    Task::Rotate { .. } | Task::Adjust { .. } | Task::Crop(_) => {
+                        file.extract_image_for_edit(&page, n)
+                    }
+                    _ => file.extract_image(&page, n),
+                },
                 PicturePlace::Mark(_, id) => {
                     let mark = page
                         .annotations

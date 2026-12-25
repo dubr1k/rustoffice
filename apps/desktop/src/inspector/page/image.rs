@@ -1,5 +1,6 @@
 //! Одинаковые команды для картинки страницы и растрового штампа.
 
+mod adjust;
 mod frame;
 #[cfg(test)]
 mod tests;
@@ -96,6 +97,7 @@ pub(super) fn tools(
             output.push(Command::ReplaceImage.into());
         }
     });
+    adjust::show(ui, l, output);
     ui.collapsing(l.pick("Обрезать изображение", "Crop image"), |ui| {
         // Внешний push_id различает документы, страницы и выбранные объекты.
         let size = (rect.width.to_bits(), rect.height.to_bits());

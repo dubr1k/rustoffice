@@ -26,6 +26,11 @@ pub(crate) enum Task {
     Rotate {
         clockwise: bool,
     },
+    /// Угол по часовой стрелке в десятых долях градуса и доля текущей непрозрачности.
+    Adjust {
+        tenths: i16,
+        opacity: u8,
+    },
     /// Поля в процентах слева, сверху, справа и снизу.
     Crop([u8; 4]),
 }
@@ -164,6 +169,23 @@ impl App {
                 };
                 if actions::replaced_picture(&tab.document) != Some(place) {
                     return self.complain(changed);
+                }
+                // После поворота рамка может захватить соседнюю область удаления.
+                let OpenDocument::Pdf(opened) = &tab.document else {
+                    return self.complain(changed);
+                };
+                let page = opened.session.selection().page;
+                if opened
+                    .session
+                    .model()
+                    .pages
+                    .get(page)
+                    .is_some_and(|p| p.may_hide_data(&rect))
+                {
+                    return self.complain(language.pick(
+                        "Новая рамка пересекает область удаления данных или неизвестную пометку.",
+                        "The new frame overlaps a redaction or an unknown annotation.",
+                    ));
                 }
                 if let Err(reason) = actions::change_pdf_picture(
                     &mut tab.document,

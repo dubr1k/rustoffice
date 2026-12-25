@@ -1,5 +1,7 @@
 //! Преобразование только выбранного растра без растрирования текста страницы.
 
+mod angle;
+
 use image::{ImageFormat, RgbaImage, imageops};
 use ro_i18n::{Language, Localize};
 use ro_pdf::{Picture, Rect};
@@ -29,23 +31,16 @@ pub(super) fn apply(
             .to_owned()
     };
     let (image, area) = match task {
-        Task::Rotate { clockwise } => {
-            let image = if clockwise {
-                imageops::rotate90(&raw)
-            } else {
-                imageops::rotate270(&raw)
-            };
-            let scale = (bounds.width / rect.height)
-                .min(bounds.height / rect.width)
-                .min(1.);
-            let (w, h) = (rect.height * scale, rect.width * scale);
-            let x = (rect.x + (rect.width - w) / 2.)
-                .min(bounds.width - w)
-                .max(0.);
-            let y = (rect.y + (rect.height - h) / 2.)
-                .min(bounds.height - h)
-                .max(0.);
-            (image, Rect::new(x, y, w, h))
+        Task::Rotate { clockwise } => angle::apply(
+            raw,
+            rect,
+            bounds,
+            if clockwise { 900 } else { -900 },
+            100,
+            language,
+        )?,
+        Task::Adjust { tenths, opacity } => {
+            angle::apply(raw, rect, bounds, tenths, opacity, language)?
         }
         Task::Crop([left, top, right, bottom]) => {
             let trim = |side: u32, start: u8, end: u8| {
@@ -71,8 +66,9 @@ pub(super) fn apply(
         }
         _ => return Err(invalid()),
     };
-    let picture =
-        ro_documents::read_picture(png(&image, language)?).map_err(|e| e.localize(language))?;
+    let bytes = png(&image, language)?;
+    drop(image);
+    let picture = ro_documents::read_picture(bytes).map_err(|e| e.localize(language))?;
     Ok((picture, area))
 }
 
