@@ -32,6 +32,7 @@ mod section;
 mod shape;
 mod sizing;
 mod sources;
+mod statistics;
 mod style;
 mod table;
 mod tabs;
@@ -81,6 +82,7 @@ pub use ro_shapes::{self as shapes, Theme};
 pub use section::{Column, Columns, Section, SectionStart};
 pub use shape::EmbeddedShape;
 pub use sources::{Authors, Entry, Person, Source, SourceField, SourceKind, SourceStyle, Sources};
+pub use statistics::TextStatistics;
 pub use style::{Style, StyleChange, StyleEdit, StyleKind, StyleLook, resolve_styles};
 pub use table::{
     Axis, BorderSide, BorderStyle, CellAlign, CellArea, CellLook, CellPlace, CellsContent, Edge,

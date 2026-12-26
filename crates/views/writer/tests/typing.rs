@@ -61,6 +61,116 @@ impl Desk {
 const NONE: Modifiers = Modifiers::NONE;
 
 #[test]
+fn printed_lines_follow_text_and_selection_instead_of_paragraph_numbers() {
+    let empty = Desk::new(Document::from_lines([""]));
+    assert_eq!(empty.view.count_layout(None), (1, 0));
+    let desk = Desk::new(Document::from_paragraphs(vec![
+        Paragraph::new(ParagraphId(9), "Я\nДва"),
+        Paragraph::new(ParagraphId(3), ""),
+        Paragraph::new(ParagraphId(7), "Ещё"),
+        Paragraph::new(ParagraphId(4), ""),
+    ]));
+    assert_eq!(desk.view.count_layout(None), (1, 4));
+    let backward = Selection {
+        anchor: Position::new(ParagraphId(7), "Е".len()),
+        head: Position::new(ParagraphId(9), "Я\n".len()),
+    };
+    assert_eq!(desk.view.count_layout(Some(backward)), (1, 3));
+    let partial = Selection::within(ParagraphId(9), 0.."Я\n".len());
+    assert_eq!(desk.view.count_layout(Some(partial)), (1, 1));
+    let wrapped = "слово ".repeat(120);
+    let desk = Desk::new(Document::from_lines([wrapped.as_str()]));
+    let all = Selection::within(ParagraphId(0), 0..wrapped.len());
+    assert!(desk.view.count_layout(None).1 > 1);
+    assert_eq!(
+        desk.view.count_layout(Some(all)),
+        desk.view.count_layout(None)
+    );
+}
+
+fn deleted() -> TextFormat {
+    TextFormat {
+        revision: Some(ro_writer::RevisionMark {
+            id: "1".into(),
+            kind: ro_writer::RevisionKind::Deleted,
+            author: "Автор".into(),
+            created: String::new(),
+            beneath: None,
+        }),
+        ..TextFormat::default()
+    }
+}
+
+#[test]
+fn any_live_reference_counts_the_same_note_once() {
+    use ro_writer::{InlineObject, Note, NoteKind, ObjectKind};
+    for (object, kind) in [
+        (ObjectKind::Footnote, NoteKind::Footnote),
+        (ObjectKind::Endnote, NoteKind::Endnote),
+    ] {
+        let id = ParagraphId(0);
+        let mut p = Paragraph::new(id, "");
+        let mut parts = Vec::new();
+        for format in [TextFormat::default(), deleted(), TextFormat::default()] {
+            let from = p.len();
+            p.content.push_text("Я", TextFormat::default());
+            p.content
+                .push_object(InlineObject::new(object, "7"), format);
+            parts.push(Selection::within(id, from..p.len()));
+        }
+        let mut document = Document::from_paragraphs(vec![p]);
+        document.notes.push(Note {
+            kind,
+            id: "7".into(),
+            text: "Сноска".into(),
+            citation: None,
+            citation_frame: None,
+            protected_citations: Vec::new(),
+            is_protected: false,
+        });
+        document.renumber();
+        let desk = Desk::new(document);
+        let count = |part| desk.view.count_layout_with_notes(part, true);
+        assert_eq!(count(None), (1, 2));
+        assert_eq!(count(Some(parts[0])), (1, 2));
+        assert_eq!(count(Some(parts[1])), (1, 1));
+        assert_eq!(count(Some(parts[2])), (1, 2));
+    }
+}
+
+#[test]
+fn statistics_use_the_displayed_revision_and_its_selection() {
+    use ro_writer::ReviewView;
+    let id = ParagraphId(0);
+    let mut p = Paragraph::new(id, "");
+    p.content.push_text("До\n", deleted());
+    p.content.push_text("После", TextFormat::default());
+    let selected = Selection::within(id, "До\n".len()..p.len());
+    let mut desk = Desk::new(Document::from_paragraphs(vec![p]));
+    desk.session.select(selected);
+    for (mode, lines, offset) in [
+        (ReviewView::Original, 2, "До\n".len()),
+        (ReviewView::Final, 1, 0),
+    ] {
+        desk.view.review = mode;
+        let (view, session) = desk.view.statistics_source(&desk.session);
+        assert!(std::ptr::eq(view, &desk.view));
+        assert!(std::ptr::eq(session, &desk.session));
+        desk.send(vec![]);
+        let (view, session) = desk.view.statistics_source(&desk.session);
+        assert_ne!(session.id(), desk.session.id());
+        assert_eq!(view.count_layout(None), (1, lines));
+        assert_eq!(session.selection().anchor.offset, offset);
+        assert_eq!(session.model().selected_text(session.selection()), "После");
+    }
+    let edit = desk.session.model().track_changes(true);
+    desk.session.commit(edit).unwrap();
+    let (view, session) = desk.view.statistics_source(&desk.session);
+    assert!(std::ptr::eq(view, &desk.view));
+    assert!(std::ptr::eq(session, &desk.session));
+}
+
+#[test]
 fn fit_page_and_width_keep_the_document_and_manual_zoom() {
     let mut desk = Desk::new(Document::from_lines(["тест"]));
     let original = desk.view.page_size(0).unwrap();
@@ -217,6 +327,8 @@ fn long_text_takes_pages_and_caret_follows() {
     assert!(desk.view.pages() >= 3);
     desk.send(key(Key::End, Modifiers::CTRL));
     assert_eq!(desk.head().0, 199);
+    assert_eq!(desk.view.current_page(&desk.session), desk.view.pages());
+    assert_eq!(desk.view.count_layout(None), (desk.view.pages(), 200));
     for _ in 0..30 {
         desk.send(Vec::new());
     }
@@ -253,6 +365,7 @@ fn tab_walks_through_cells() {
         ..Table::default()
     });
     let mut desk = Desk::new(document);
+    assert_eq!(desk.view.count_layout(None), (1, 6));
     desk.caret(1, 0);
     desk.send(key(Key::Tab, NONE));
     assert_eq!(desk.head(), (2, "Цена".len()));

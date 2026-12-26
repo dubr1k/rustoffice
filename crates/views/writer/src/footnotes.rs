@@ -1,13 +1,14 @@
 //! Обычные сноски внизу листа, на который попал их знак. Концевые стоят после
 //! текста документа.
 
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use egui::text::LayoutJob;
 use egui::{Galley, Rect, pos2, vec2};
 use ro_pages::Block;
 use ro_view_kit::caret;
-use ro_writer::{Note, NoteKind, ObjectKind, Paragraph, ParagraphId, TextFormat};
+use ro_writer::{Note, NoteKind, ObjectKind, Paragraph, ParagraphId, RevisionKind, TextFormat};
 
 use crate::layout::{Flow, Layout, Owner, Piece, Placed, row_top};
 use crate::shape::{Shaper, twips};
@@ -19,6 +20,14 @@ const GAP: i32 = 240;
 
 pub(crate) fn gap(scale: f32) -> f32 {
     twips(GAP, scale)
+}
+
+/// Позиции неудалённых знаков сноски в основном тексте и длина её вёрстки.
+/// У концевой сноски число строк определится в конце документа.
+#[derive(Default)]
+pub(crate) struct NoteLines {
+    pub marks: Vec<(usize, usize)>,
+    pub lines: usize,
 }
 
 /// Сноска, которая ждёт своего листа.
@@ -112,18 +121,35 @@ impl Flow<'_> {
             return;
         }
         let paragraph = &document.paragraphs()[index];
+        if paragraph.content.objects().is_empty() {
+            return;
+        }
         let marks = paragraph.text().chars().enumerate();
         let marks = marks.filter(|(_, symbol)| *symbol == ro_writer::OBJECT);
-        for ((at, _), object) in marks.zip(paragraph.content.objects()) {
-            if object.kind != ObjectKind::Footnote || !self.known_notes.insert(object.label.clone())
-            {
+        for ((at, _), (object, format)) in marks.zip(paragraph.content.styled_objects()) {
+            let kind = match object.kind {
+                ObjectKind::Footnote => NoteKind::Footnote,
+                ObjectKind::Endnote => NoteKind::Endnote,
+                _ => continue,
+            };
+            let key = (kind, object.label.clone());
+            let (stats, first) = match self.layout.note_lines.entry(key) {
+                Entry::Vacant(slot) => (slot.insert(NoteLines::default()), true),
+                Entry::Occupied(slot) => (slot.into_mut(), false),
+            };
+            // Удалённый знак виден в режиме исправлений, но не входит в статистику.
+            if !matches!(&format.revision, Some(mark) if mark.kind == RevisionKind::Deleted) {
+                stats.marks.push((owner, at));
+            }
+            if !first || kind == NoteKind::Endnote {
                 continue;
             }
-            let Some(note) = document.note(NoteKind::Footnote, &object.label) else {
+            let Some(note) = document.note(kind, &object.label) else {
                 continue;
             };
             let (x, width) = self.note_room;
             let galley = galley(shaper, note, width);
+            stats.lines = galley.rows.len();
             let text = &self.layout.placed[owner].galley;
             let row = caret::symbol(text, at).map_or(0, |(row, _)| row);
             self.footnotes.push(Footnote {

@@ -126,6 +126,22 @@ impl WriterView {
         });
     }
 
+    /// Вёрстка и выделение для статистики должны принадлежать одному виду.
+    /// При смене документа, правке или переключении режима старый вид устарел.
+    pub fn statistics_source<'a>(
+        &'a self,
+        session: &'a WriterSession,
+    ) -> (&'a Self, &'a WriterSession) {
+        if let Some(accept) = self.review.accepts()
+            && let Some(preview) = &self.preview
+            && preview.stamp == (session.id(), session.revision(), accept)
+        {
+            (&preview.view, &preview.session)
+        } else {
+            (self, session)
+        }
+    }
+
     /// Выделенный текст вида без исправлений. `None` — показан сам документ.
     pub fn preview_text(&self) -> Option<String> {
         self.review.accepts()?;

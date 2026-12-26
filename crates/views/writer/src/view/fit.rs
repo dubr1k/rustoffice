@@ -14,6 +14,13 @@ pub(crate) struct Fit {
 }
 
 impl WriterView {
+    /// Номер листа с кареткой с единицы, как на панели миниатюр.
+    pub fn current_page(&self, session: &WriterSession) -> usize {
+        self.spot(session.model(), session.selection().head)
+            .map_or(self.fit.page, |spot| spot.page)
+            + 1
+    }
+
     /// Подогнать текущий лист по ширине или целиком.
     pub fn fit_page(&mut self, width_only: bool) {
         self.fit.width_only = Some(width_only);

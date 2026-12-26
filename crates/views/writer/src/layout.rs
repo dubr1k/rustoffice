@@ -1,7 +1,9 @@
 //! Вёрстка документа на страницах. Координаты отсчитываются от угла страницы
 //! в точках экрана при текущем масштабе.
 
-use std::collections::{HashMap, HashSet};
+mod count;
+
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -93,7 +95,10 @@ pub(crate) struct Layout {
     pub placed: Vec<Placed>,
     pub cells: Vec<Cell>,
     pub shelves: Shelves,
-    cache: HashMap<ParagraphId, Cached>,
+    pub note_lines: HashMap<(NoteKind, String), footnotes::NoteLines>,
+    /// Место в placed и результат вёрстки. Порядок идентификаторов не обязан
+    /// совпадать с порядком абзацев после вставки или перемещения.
+    cache: HashMap<ParagraphId, (usize, Cached)>,
     epoch: Option<Epoch>,
     /// Высоты колонтитулов, посчитанные с этими условиями.
     heights: crate::heads::Heights,
@@ -150,10 +155,10 @@ impl Layout {
         self.bands.clear();
         self.folios.clear();
         self.shelves.clear();
+        self.note_lines.clear();
         let mut flow = Flow {
             layout: self,
             footnotes: Vec::new(),
-            known_notes: HashSet::new(),
             note_room: (0.0, 0.0),
             has_loose_notes: false,
             blocks: Vec::new(),
@@ -390,12 +395,11 @@ pub(crate) struct Flow<'a> {
     pub owners: Vec<Owner>,
     /// Сноски раздела, для которых ещё нет листа.
     pub footnotes: Vec<Footnote>,
-    pub known_notes: HashSet<String>,
     /// Левый край и ширина сносок раздела.
     pub note_room: (f32, f32),
     /// Сноски идут после текста раздела, а не внизу листов.
     pub has_loose_notes: bool,
-    seen: HashMap<ParagraphId, Cached>,
+    seen: HashMap<ParagraphId, (usize, Cached)>,
 }
 
 impl Flow<'_> {
@@ -470,7 +474,11 @@ impl Flow<'_> {
         let picture = own.map(|own| wrapping::picture(own, start, column, shaper.scale));
         let exclusion = own.or(continuation);
         let marks = shaper.document.mark_labels(paragraph);
-        let known = self.layout.cache.remove(&paragraph.id);
+        let known = self
+            .layout
+            .cache
+            .remove(&paragraph.id)
+            .map(|(_, cached)| cached);
         let known = known.filter(|known| {
             known.exclusion == exclusion
                 && known.width == width
@@ -518,8 +526,8 @@ impl Flow<'_> {
             cell: None,
             cuts: cached.cuts.clone(),
         });
-        self.seen.insert(paragraph.id, cached);
         let placed = self.layout.placed.len() - 1;
+        self.seen.insert(paragraph.id, (placed, cached));
         self.collect_notes(shaper, index, placed);
         placed
     }
@@ -639,6 +647,13 @@ impl Flow<'_> {
         let notes = notes.filter(|note| note.kind == NoteKind::Endnote);
         for (index, note) in notes.enumerate() {
             let galley = footnotes::galley(shaper, note, width);
+            if let Some(known) = self
+                .layout
+                .note_lines
+                .get_mut(&(note.kind, note.id.clone()))
+            {
+                known.lines = galley.rows.len();
+            }
             self.push_note(galley, (x, width), index == 0, shaper.scale);
         }
     }
@@ -758,6 +773,15 @@ mod tests {
         });
         assert_eq!(layout.placed.len(), 2);
         assert_eq!(layout.placed[1].galley.text(), "1. Footnote");
+        let text = ro_writer::Selection::within(ParagraphId(1), 0.."Итог".len());
+        let mark = ro_writer::Selection::within(
+            ParagraphId(1),
+            0.."Итог".len() + ro_writer::OBJECT.len_utf8(),
+        );
+        assert_eq!(layout.count(None, false), (1, 1));
+        assert_eq!(layout.count(None, true), (1, 2));
+        assert_eq!(layout.count(Some(text), true), (1, 1));
+        assert_eq!(layout.count(Some(mark), true), (1, 2));
     }
 
     #[test]
@@ -800,6 +824,12 @@ mod tests {
                 scale: 1.0,
             })
         });
+        assert_eq!(layout.count(None, false), (3, 17));
+        let first = "Абзац 1\nАбзац 2\n".len();
+        let span = |from, to| Some(ro_writer::Selection::within(ParagraphId(2), from..to));
+        assert_eq!(layout.count(span(0, first), false), (1, 2));
+        assert_eq!(layout.count(span(first, first + 2), false), (1, 1));
+        assert_eq!(layout.count(span(0, first + 2), false), (2, 3));
         let rows = &layout.placed[0].galley.rows;
         let x = |n: usize| rows[n].rect().left() + rows[n].glyphs[0].pos.x;
         assert!((x(1) - x(0) - 10.0).abs() < 0.01);
