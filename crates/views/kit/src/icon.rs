@@ -42,6 +42,7 @@ pub enum Icon {
     Note,
     Highlight,
     Frame,
+    FitPage,
     Image,
     Recognize,
     /// Поворот страницы по часовой стрелке.
@@ -503,6 +504,13 @@ impl Icon {
                 ]),
             ],
             Self::Frame => &[Box(2.5, 3.5, 13.5, 12.5, 0.0)],
+            Self::FitPage => &[
+                Line(&[(1., 5.), (1., 1.), (5., 1.)]),
+                Line(&[(11., 1.), (15., 1.), (15., 5.)]),
+                Line(&[(15., 11.), (15., 15.), (11., 15.)]),
+                Line(&[(5., 15.), (1., 15.), (1., 11.)]),
+                Box(5., 3.5, 11., 12.5, 0.5),
+            ],
             Self::Image => &[
                 Box(2.5, 3.5, 13.5, 12.5, 1.0),
                 Circle(6.0, 6.5, 1.0),
@@ -822,6 +830,7 @@ mod tests {
                 Icon::TextTop,
                 Icon::TextMiddle,
                 Icon::TextBottom,
+                Icon::FitPage,
                 Icon::Header,
                 Icon::Footer,
                 Icon::Landscape,

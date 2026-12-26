@@ -34,6 +34,7 @@ pub enum Request {
     MoveTab(TabId, Option<egui::ViewportId>),
     Move(TabId, usize),
     Zoom(f32),
+    FitPdfPage,
     Jump(Jump),
     WriterPage(ro_writer::Position),
     /// Показать место в файле проекта LaTeX.

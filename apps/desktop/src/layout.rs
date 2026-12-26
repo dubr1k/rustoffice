@@ -431,7 +431,7 @@ impl App {
         let Some(id) = self.window.active_id() else {
             return;
         };
-        self.zoom_by_wheel(ui, id);
+        self.zoom_by_wheel(ui);
         self.shared.kit.people = self.coediting.people(id);
         if let Some(tab) = self.window.tab_mut(id) {
             crate::review::sign(tab, &self.shared.settings.author);
@@ -481,14 +481,11 @@ impl App {
     }
 
     /// Колесо с Ctrl и жест на панели меняют масштаб документа.
-    fn zoom_by_wheel(&mut self, ui: &Ui, id: ro_shell::TabId) {
+    fn zoom_by_wheel(&mut self, ui: &Ui) {
         let is_over = ui.rect_contains_pointer(ui.max_rect());
         let change = ui.input(egui::InputState::zoom_delta);
-        if is_over
-            && change != 1.0
-            && let Some(tab) = self.window.tab_mut(id)
-        {
-            tab.set_zoom(tab.zoom() * change);
+        if is_over && change != 1.0 {
+            self.zoom(|zoom| zoom * change);
         }
     }
 

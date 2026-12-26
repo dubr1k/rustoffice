@@ -7,7 +7,7 @@ mod page;
 use egui::{Align, Layout, Popup, RichText, Spinner, Ui};
 use ro_i18n::{Language, tr};
 use ro_shell::{Command, Panel, Tab, summary};
-use ro_view_kit::{Icon, Kit, icon_button};
+use ro_view_kit::{Icon, Kit, icon_button, illustrated, toggle_button};
 
 use crate::bar::hint;
 use crate::jobs::Jobs;
@@ -69,7 +69,9 @@ pub fn show(
         let reserve = if tab.is_none() {
             0.
         } else if small {
-            if pdf { 309. } else { 230. }
+            if pdf { 344. } else { 230. }
+        } else if pdf {
+            385.
         } else {
             350.
         };
@@ -86,14 +88,29 @@ pub fn show(
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let is_mac = ui.ctx().os().is_mac();
             let title = |command| hint(&command, language, is_mac);
+            let fit = language.pick("Страница целиком", "Fit page");
+            let fitted = view.and_then(View::pdf).and_then(|v| v.fitted_zoom());
+            let current = fitted.unwrap_or(tab.zoom());
             if icon_button(ui, Icon::Plus, &title(Command::ZoomIn), true).clicked() {
                 output.push(Command::ZoomIn.into());
             }
-            let percent = format!("{} %", (tab.zoom() * 100.0).round());
+            let percent = if current < 0.005 {
+                "< 1 %".to_owned()
+            } else {
+                format!("{} %", (current * 100.0).round())
+            };
             let percent = ui.button(percent);
             let percent = percent.on_hover_text(language.pick("Масштаб", "Zoom"));
             Popup::menu(&percent).show(|ui| {
-                let mut value = f64::from(tab.zoom()) * 100.;
+                if pdf
+                    && ui
+                        .add(illustrated(Icon::FitPage, fit).selected(fitted.is_some()))
+                        .clicked()
+                {
+                    output.push(Request::FitPdfPage);
+                    ui.close();
+                }
+                let mut value = (f64::from(current) * 100.).clamp(25., 400.);
                 let field = ui.add(
                     egui::DragValue::new(&mut value)
                         .range(25.0..=400.0)
@@ -115,7 +132,7 @@ pub fn show(
                 }
                 ui.separator();
                 for zoom in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0_f32] {
-                    let is_on = (tab.zoom() - zoom).abs() < 0.005;
+                    let is_on = fitted.is_none() && (current - zoom).abs() < 0.005;
                     let name = format!("{} %", (zoom * 100.0).round());
                     if ui.selectable_label(is_on, name).clicked() {
                         output.push(Request::Zoom(zoom));
@@ -126,7 +143,10 @@ pub fn show(
             if icon_button(ui, Icon::Minus, &title(Command::ZoomOut), true).clicked() {
                 output.push(Command::ZoomOut.into());
             }
-            if !pdf || width >= 390. {
+            if pdf && toggle_button(ui, Icon::FitPage, fit, fitted.is_some()).clicked() {
+                output.push(Request::FitPdfPage);
+            }
+            if !pdf || width >= 425. {
                 measure::toggle(ui, tab, language);
             }
             if pdf {

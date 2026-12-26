@@ -602,6 +602,7 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
             for name in FILES {
                 act(&mut desk, Role::Tab, name, Action::Click);
                 let mut zoom = false;
+                let mut fit = false;
                 for (_, node) in &tree(&desk).nodes {
                     let Some(label) = node.label() else { continue };
                     if !matches!(
@@ -609,6 +610,7 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
                         "Предыдущие команды"
                             | "Следующие команды"
                             | "100 %"
+                            | "Страница целиком"
                             | "Закрыть инспектор"
                     ) {
                         continue;
@@ -621,8 +623,10 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
                         "{width}, {new}, {name}, {label}, {b:?}"
                     );
                     zoom |= label == "100 %";
+                    fit |= label == "Страница целиком";
                 }
                 assert!(zoom, "{width} {name}");
+                assert_eq!(fit, name == "invoice.pdf", "{width} {new} {name}");
                 desk.press(Key::F, COMMAND);
                 let find = focus(&desk);
                 assert_eq!(find.label(), Some("Найти"), "{width} {new} {name}");

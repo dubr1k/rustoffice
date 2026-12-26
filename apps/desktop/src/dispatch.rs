@@ -72,6 +72,15 @@ impl App {
             Request::MoveTab(id, to) => self.ask_to_move(id, to),
             Request::Move(id, place) => self.window.reorder(id, place),
             Request::Zoom(zoom) => self.zoom(|_| zoom),
+            Request::FitPdfPage => {
+                if let Some(id) = self.window.active_id()
+                    && let Some(view) = self.views.get_mut(&id).and_then(View::pdf_mut)
+                {
+                    view.toggle_fit_page();
+                    self.wants_focus = true;
+                    ctx.request_repaint();
+                }
+            }
             Request::WriterPage(at) => {
                 if let Some(tab) = self.window.active_mut()
                     && let OpenDocument::Writer(opened) = &mut tab.document
@@ -603,8 +612,21 @@ impl App {
         self.wants_focus = true;
     }
 
-    fn zoom(&mut self, change: impl Fn(f32) -> f32) {
+    pub(crate) fn zoom(&mut self, change: impl Fn(f32) -> f32) {
         if let Some(tab) = self.window.active_mut() {
+            if let Some(view) = self.views.get_mut(&tab.id()).and_then(View::pdf_mut)
+                && let Some(current) = view.fitted_zoom()
+            {
+                let next = change(current);
+                // Подгонка может выйти за пределы ручного масштаба. Жест
+                // уменьшения не должен увеличивать лист до нижнего предела.
+                if (current <= 0.25 && next <= current) || (current >= 4. && next >= current) {
+                    return;
+                }
+                view.toggle_fit_page();
+                tab.set_zoom(next);
+                return;
+            }
             tab.set_zoom(change(tab.zoom()));
         }
     }

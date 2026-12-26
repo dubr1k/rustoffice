@@ -16,6 +16,95 @@ fn session(desk: &Desk) -> &PdfSession {
 }
 
 #[test]
+fn fit_page_shows_the_whole_leaf_until_manual_zoom() {
+    let root = folder("pdf-fit-page");
+    let mut desk = open(&root, vec![copy(&root, "fit.pdf")]);
+    let zoom = |d: &Desk| {
+        d.stage
+            .text()
+            .lines()
+            .find_map(|line| line.strip_suffix(" %")?.parse::<f32>().ok())
+            .expect("процент масштаба")
+            / 100.
+    };
+    let fits = |d: &Desk, number: usize| {
+        if session(d).selection().page + 1 != number || !d.sees(&format!("Страница {number} из 4"))
+        {
+            return false;
+        }
+        let tree = d.stage.accessibility().unwrap();
+        let bounds = |name| {
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.label() == Some(name))
+                .unwrap();
+            node.bounds().unwrap()
+        };
+        let left = bounds("Ширина левой панели");
+        let right = bounds("Ширина инспектора");
+        let viewport = egui::Rect::from_min_max(
+            egui::pos2(left.x1 as f32, left.y0 as f32),
+            egui::pos2(right.x0 as f32, left.y1 as f32),
+        );
+        let page = &session(d).model().pages[number - 1];
+        let size = egui::vec2(page.width, page.height) * (zoom(d) * ro_view_kit::SCREEN_PER_POINT);
+        d.stage.pictures().into_iter().any(|(_, rect)| {
+            (rect.size() - size).abs().max_elem() <= 7.
+                && viewport.contains_rect(rect)
+                && (rect.size() / viewport.size()).max_elem() > 0.9
+        })
+    };
+    desk.choose("Кратко");
+    desk.click_on("Страница 3");
+    desk.wait("переход к третьей странице", |d| {
+        d.sees("Страница 3 из 4")
+    });
+    desk.choose("Страница целиком");
+    desk.wait("книжная страница целиком", |d| {
+        fits(d, 3)
+    });
+    let portrait = zoom(&desk);
+    desk.click_on("Страница 4");
+    desk.wait("альбомная страница целиком", |d| {
+        fits(d, 4)
+    });
+    let landscape = zoom(&desk);
+    assert!(landscape > portrait);
+    desk.choose("Закрыть инспектор");
+    desk.wait(
+        "лист увеличился после закрытия панели",
+        |d| zoom(d) > landscape,
+    );
+    assert_eq!(session(&desk).selection().page, 3);
+    desk.press(Key::Num2, COMMAND);
+    desk.wait("снова подогнан под панели", |d| {
+        fits(d, 4)
+    });
+    desk.choose("Страница целиком");
+    assert_eq!(zoom(&desk), 1.);
+    assert_eq!(session(&desk).selection().page, 3);
+    desk.click_on("100 %");
+    desk.click_on("Страница целиком");
+    desk.wait("подгонка из меню масштаба", |d| {
+        fits(d, 4)
+    });
+    desk.choose("Увеличить");
+    assert!(zoom(&desk) > landscape);
+    assert_eq!(session(&desk).selection().page, 3);
+    let manual = zoom(&desk);
+    desk.choose("Закрыть инспектор");
+    assert_eq!(zoom(&desk), manual);
+    desk.choose("Страница целиком");
+    desk.send(vec![
+        egui::Event::PointerMoved(egui::pos2(640., 400.)),
+        egui::Event::Zoom(0.1),
+    ]);
+    assert_eq!(zoom(&desk), 0.25);
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn reading_spreads_fits_both_pages_and_resumes_at_the_last_leaf() {
     let root = folder("pdf-reading-spreads");
     let mut desk = open(&root, vec![copy(&root, "spread.pdf")]);
