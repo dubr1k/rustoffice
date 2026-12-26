@@ -172,6 +172,62 @@ impl Document {
         Ok(self.insert(label, at, output))
     }
 
+    /// Копии идут в порядке исходных страниц сразу после последней выбранной.
+    /// Независимый источник нужен для правки текста и пометок только в копии.
+    pub fn duplicate_pages(
+        &self,
+        selected: &[usize],
+        bytes: &Arc<[u8]>,
+        original: &[Page],
+    ) -> Result<PdfTransaction, EditError> {
+        let last = *selected.last().ok_or(EditError::InvalidImport)?;
+        if last >= self.pages.len() || selected.windows(2).any(|p| p[0] >= p[1]) {
+            return Err(EditError::InvalidImport);
+        }
+        if self.pages.len() + selected.len() > crate::operation::MAX_PAGES {
+            return Err(EditError::TooManyPages);
+        }
+        let mut sources = std::collections::HashMap::new();
+        let mut next = self.next_annotation().0;
+        let mut copies = Vec::with_capacity(selected.len());
+        for &index in selected {
+            let sheet = &self.pages[index];
+            if sheet.has_form_data || !sheet.widgets.is_empty() {
+                return Err(EditError::ImportForm(index + 1));
+            }
+            let mut page = sheet.clone();
+            let data = match &sheet.source {
+                PageSource::File(i) => Some((None, *i, bytes, original)),
+                PageSource::Import(file, i) => Some((
+                    Some(Arc::as_ptr(file)),
+                    *i,
+                    &file.bytes,
+                    file.pages.as_slice(),
+                )),
+                PageSource::Blank => None,
+            };
+            if let Some((key, number, bytes, pages)) = data {
+                if number >= pages.len() {
+                    return Err(EditError::InvalidImport);
+                }
+                let source = sources.entry(key).or_insert_with(|| {
+                    Arc::new(Import {
+                        bytes: Arc::clone(bytes),
+                        pages: pages.to_vec(),
+                    })
+                });
+                page.source = PageSource::Import(Arc::clone(source), number);
+            }
+            for annotation in &mut page.annotations {
+                annotation.id = AnnotationId(next);
+                next = next.checked_add(1).ok_or(EditError::InvalidImport)?;
+            }
+            copies.push(page);
+        }
+        let label = Phrase::new("Дублирование страниц", "Duplicate pages");
+        Ok(self.insert(label, last + 1, copies))
+    }
+
     fn insert(&self, label: Phrase, at: usize, pages: Vec<Page>) -> PdfTransaction {
         let at = at.min(self.pages.len());
         let selection = Selection::of_pages(at..at + pages.len());

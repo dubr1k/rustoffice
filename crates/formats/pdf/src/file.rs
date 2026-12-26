@@ -93,6 +93,18 @@ impl PdfFile {
         &self.bytes
     }
 
+    /// Копирует текущие страницы с их правками, сохраняя исходные объекты PDF.
+    pub fn duplicate_pages(
+        &self,
+        document: &Document,
+        selected: &[usize],
+    ) -> Result<ro_pdf::PdfTransaction, ro_pdf::EditError> {
+        if let Some(reason) = self.origin.read_only.or(document.read_only) {
+            return Err(ro_pdf::EditError::ReadOnly(reason));
+        }
+        document.duplicate_pages(selected, &self.bytes, &self.origin.pages)
+    }
+
     /// Подписи этого файла. Правки документа на них ещё не повлияли.
     pub fn signatures(&self) -> &[Signature] {
         &self.signatures

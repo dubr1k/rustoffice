@@ -95,6 +95,29 @@ fn near(a: &Rect, b: &Rect) -> bool {
 }
 
 #[test]
+fn duplicated_pages_keep_unsaved_rotation_and_independent_annotations() {
+    let bytes = sample(false);
+    let (file, document) = open(&bytes);
+    let mut session = PdfSession::new(document);
+    let turn = session.model().turn_pages(0..1, 1).unwrap();
+    session.commit(turn).unwrap();
+    let edit = file.duplicate_pages(session.model(), &[0, 1]).unwrap();
+    session.commit(edit).unwrap();
+    assert_eq!(session.selection().pages(), 2..4);
+    let pages = &session.model().pages;
+    assert_ne!(pages[0].annotations[0].id, pages[2].annotations[0].id);
+    assert!(file.duplicate_pages(session.model(), &[0, 0]).is_err());
+    let saved = file.write(session.model()).unwrap();
+    let (_, reopened) = open(&saved);
+    assert_eq!(reopened.pages.len(), 4);
+    assert_eq!(reopened.pages[2].rotation, reopened.pages[0].rotation);
+    assert_eq!(reopened.pages[2].annotations[0].contents, "Old Š note");
+    assert_eq!(reopened.pages[3].plain_text(), "Rotated");
+    assert!(session.undo());
+    assert_eq!(session.model().pages.len(), 2);
+}
+
+#[test]
 fn inserting_selected_pages_preserves_notes_order_and_undo() {
     let source = sample(false);
     let (other, origin) = open(&source);

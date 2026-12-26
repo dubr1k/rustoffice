@@ -131,6 +131,10 @@ fn wrong_values_are_refused() {
 #[test]
 fn importing_a_form_page_is_refused_before_any_fields_are_lost() {
     let (file, doc) = open(&sample());
+    assert!(matches!(
+        file.duplicate_pages(&doc, &[0]),
+        Err(EditError::ImportForm(1))
+    ));
     let source = file.into_import(doc).unwrap();
     assert_eq!(source.pages[0].widgets.len(), 5);
     assert!(matches!(
