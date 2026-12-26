@@ -9,6 +9,7 @@ mod fields;
 mod outline;
 mod pdf_images;
 mod pdf_navigation;
+mod pdf_thumbnails;
 mod recognition;
 mod slides;
 mod sorting;

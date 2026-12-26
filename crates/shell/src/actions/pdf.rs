@@ -30,6 +30,10 @@ pub enum PageAction {
     Shift(isize),
     /// Страницы диапазона встают так, что первая оказывается на этом месте.
     Move(Range<usize>, usize),
+    /// Отмеченные в панели страницы в порядке документа.
+    Duplicate(Vec<usize>),
+    TurnMarked(Vec<usize>),
+    RemoveMarked(Vec<usize>),
     /// Одна пометка FreeText на каждую страницу диапазона.
     Labels(Range<usize>, ro_pdf::PageLabel),
     MarkLines(String),
@@ -258,6 +262,35 @@ pub(super) fn run(
                     None => return Err(unsuitable(language)),
                 },
                 PageAction::Move(pages, to) => document.move_pages(pages.clone(), *to),
+                PageAction::Duplicate(marked) => opened.file.duplicate_pages(document, marked),
+                PageAction::TurnMarked(marked) => {
+                    let mut turns = marked.iter().copied();
+                    let Some(first) = turns.next() else {
+                        return Err(unsuitable(language));
+                    };
+                    let mut edit = document
+                        .turn_pages(first..first.saturating_add(1), 1)
+                        .map_err(|error| error.localize(language))?;
+                    for page in turns {
+                        let step = document
+                            .turn_pages(page..page.saturating_add(1), 1)
+                            .map_err(|error| error.localize(language))?;
+                        edit.operations.extend(step.operations);
+                    }
+                    Ok(edit)
+                }
+                PageAction::RemoveMarked(marked) => {
+                    if marked.is_empty()
+                        || marked.windows(2).any(|p| p[0] >= p[1])
+                        || marked.last().is_some_and(|p| *p >= document.pages.len())
+                    {
+                        return Err(unsuitable(language));
+                    }
+                    let keep: Vec<_> = (0..document.pages.len())
+                        .filter(|page| marked.binary_search(page).is_err())
+                        .collect();
+                    document.keep_pages(&keep)
+                }
                 PageAction::Labels(pages, label) => document.add_page_labels(pages.clone(), label),
                 PageAction::MarkLines(query) => document.mark_matching_lines(query),
                 PageAction::Reverse => {
