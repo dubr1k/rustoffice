@@ -100,7 +100,8 @@ impl App {
                         source,
                         document,
                     } = *loaded;
-                    self.place(name, Some(source), document);
+                    let id = self.place(name, Some(source), document);
+                    self.restore_pdf_view(id);
                 }
                 self.land();
             }

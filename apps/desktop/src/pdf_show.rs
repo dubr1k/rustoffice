@@ -1,6 +1,9 @@
 //! Показ PDF с текущего листа. Параметры принадлежат только окну.
 use crate::{app::App, views::View};
-use egui::{CentralPanel, Context, Key, Ui, ViewportCommand};
+use egui::{
+    CentralPanel, Context, Event, Key, MouseWheelSource, MouseWheelUnit, TouchPhase, Ui, Vec2,
+    ViewportCommand,
+};
 use ro_documents::OpenDocument;
 use ro_i18n::tr;
 use ro_shell::TabId;
@@ -10,8 +13,80 @@ pub(crate) struct Reading {
     tab: TabId,
     page: usize,
     spread: bool,
+    cover: bool,
+    swipe: Swipe,
     full: bool,
     was_full: bool,
+}
+
+/// Один жест меняет ровно один лист или разворот, независимо от инерции.
+#[derive(Default)]
+struct Swipe {
+    delta: Vec2,
+    turned: bool,
+    last: f64,
+}
+
+impl Swipe {
+    fn turn(&mut self, ctx: &Context) -> Option<bool> {
+        ctx.input(|input| {
+            let mut turn = None;
+            for event in &input.events {
+                let Event::MouseWheel {
+                    unit,
+                    source,
+                    phase,
+                    delta,
+                    modifiers,
+                } = *event
+                else {
+                    continue;
+                };
+                if source == MouseWheelSource::Momentum {
+                    continue;
+                }
+                if phase == TouchPhase::Start
+                    || (source == MouseWheelSource::Unknown && input.time - self.last > 0.25)
+                {
+                    *self = Self::default();
+                }
+                self.last = input.time;
+                if matches!(phase, TouchPhase::Cancel | TouchPhase::End) {
+                    *self = Self::default();
+                    continue;
+                }
+                if modifiers.command || modifiers.ctrl || modifiers.mac_cmd {
+                    self.turned = true;
+                    continue;
+                }
+                let continuous = unit == MouseWheelUnit::Point && source != MouseWheelSource::Wheel;
+                if continuous && self.turned {
+                    continue;
+                }
+                self.delta += delta;
+                let Vec2 { x, y } = self.delta;
+                let distance = if x.abs() > y.abs() { x } else { y };
+                if distance != 0. && (!continuous || distance.abs() >= 40.) {
+                    self.turned = continuous;
+                    self.delta = Vec2::ZERO;
+                    turn = Some(distance < 0.);
+                }
+            }
+            turn
+        })
+    }
+}
+
+impl Reading {
+    /// При отдельной обложке пары начинаются со второго листа.
+    fn pages(&self, count: usize) -> std::ops::Range<usize> {
+        if !self.spread || self.cover && self.page == 0 {
+            return self.page..self.page + 1;
+        }
+        let offset = usize::from(self.cover);
+        let first = offset + (self.page - offset) / 2 * 2;
+        first..(first + 2).min(count)
+    }
 }
 
 impl App {
@@ -20,6 +95,14 @@ impl App {
     }
 
     pub(crate) fn read_pdf(&mut self, ctx: &Context, spread: bool) {
+        self.start_reading(ctx, spread, !spread);
+    }
+
+    pub(crate) fn read_pdf_window(&mut self, ctx: &Context) {
+        self.start_reading(ctx, false, false);
+    }
+
+    fn start_reading(&mut self, ctx: &Context, spread: bool, fullscreen: bool) {
         let Some(tab) = self.window.active() else {
             return;
         };
@@ -30,7 +113,7 @@ impl App {
             return;
         }
         let was_full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-        let full = !spread || was_full;
+        let full = fullscreen || was_full;
         let page = opened.session.selection().page;
         let id = tab.id();
         if !self.settle(id) {
@@ -40,6 +123,8 @@ impl App {
             tab: id,
             page,
             spread,
+            cover: false,
+            swipe: Swipe::default(),
             full,
             was_full,
         });
@@ -81,10 +166,16 @@ impl App {
             if key(Key::D) {
                 reader.spread = !reader.spread;
             }
+            if reader.spread && key(Key::C) && ctx.input(|i| i.modifiers.is_none()) {
+                reader.cover = !reader.cover;
+            }
+            if let Some(next) = reader.swipe.turn(&ctx) {
+                forward |= next;
+                back |= !next;
+            }
             let mut fullscreen = key(Key::F);
             let step = if reader.spread { 2 } else { 1 };
-            let first = reader.page / step * step;
-            let end = (first + step).min(count);
+            let std::ops::Range { start: first, end } = reader.pages(count);
             let start = first + 1;
             let position = if start == end {
                 tr!(l, "Страница {start} из {count}", "Page {start} of {count}")
@@ -120,8 +211,30 @@ impl App {
                                 illustrated(Icon::Arrow, l.pick("Дальше", "Next")),
                             )
                             .clicked();
-                        ui.toggle_value(&mut reader.spread, l.pick("Две страницы", "Two pages"))
-                            .on_hover_text("D");
+                        if ui
+                            .add(
+                                illustrated(Icon::SplitView, l.pick("Две страницы", "Two pages"))
+                                    .selected(reader.spread),
+                            )
+                            .on_hover_text("D")
+                            .clicked()
+                        {
+                            reader.spread = !reader.spread;
+                        }
+                        if reader.spread
+                            && ui
+                                .add(
+                                    illustrated(
+                                        Icon::Page,
+                                        l.pick("Обложка отдельно", "Separate cover"),
+                                    )
+                                    .selected(reader.cover),
+                                )
+                                .on_hover_text("C")
+                                .clicked()
+                        {
+                            reader.cover = !reader.cover;
+                        }
                         ui.toggle_value(&mut view.night_mode, l.pick("Ночной режим", "Night mode"));
                         fullscreen |= ui
                             .add(illustrated(
@@ -164,6 +277,13 @@ impl App {
             if forward || back {
                 ctx.request_repaint();
             }
+            if leave && opened.session.selection().page != reader.page {
+                opened.session.select(ro_pdf::Selection {
+                    page: reader.page,
+                    ..Default::default()
+                });
+            }
+            self.remember_pdf_view(Some(reader.page));
             if !leave {
                 if fullscreen {
                     reader.full = !reader.full;
@@ -171,12 +291,6 @@ impl App {
                 }
                 self.pdf_show = Some(reader);
                 return;
-            }
-            if opened.session.selection().page != reader.page {
-                opened.session.select(ro_pdf::Selection {
-                    page: reader.page,
-                    ..Default::default()
-                });
             }
         }
         if reader.was_full != reader.full {

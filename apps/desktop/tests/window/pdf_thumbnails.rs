@@ -13,6 +13,34 @@ fn session(desk: &Desk) -> &PdfSession {
 }
 
 #[test]
+fn comparing_two_pages_moves_only_the_reference_and_preserves_the_editor() {
+    let root = folder("pdf-split-view");
+    let mut desk = open(&root, vec![copy(&root, "compare.pdf")]);
+    desk.click_on("100 %");
+    desk.click_on("Разделить окно");
+    desk.choose("Следующая страница для сверки");
+    assert!(desk.sees("2 / 4"));
+    assert_eq!(session(&desk).selection().page, 0);
+    desk.choose("Кратко");
+    desk.click_on("Страница 3");
+    desk.wait("редактор перешёл на лист 3", |d| {
+        d.sees("Страница 3 из 4")
+    });
+    assert!(desk.sees("2 / 4"));
+    desk.choose("Показать текущую страницу для сверки");
+    assert!(desk.sees("3 / 4"));
+    desk.click_on("100 %");
+    desk.click_on("Разделить окно");
+    assert!(!desk.sees("3 / 4"));
+    assert_eq!(session(&desk).selection().page, 2);
+    desk.click_on("100 %");
+    desk.click_on("По высоте страницы");
+    desk.choose("Предыдущий вид");
+    assert!(desk.sees("100 %"));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn marked_pages_can_be_rotated_or_deleted_without_the_page_between() {
     let root = folder("pdf-marked-pages");
     let mut desk = open(&root, vec![copy(&root, "marked.pdf")]);

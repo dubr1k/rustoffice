@@ -611,6 +611,12 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
                             | "Следующие команды"
                             | "100 %"
                             | "Страница целиком"
+                            | "По ширине страницы"
+                            | "Вписать выделенный диапазон"
+                            | "Вписать слайд в окно"
+                            | "Слайд-шоу с текущего слайда"
+                            | "Вид презентации"
+                            | "Предыдущий вид"
                             | "Закрыть инспектор"
                     ) {
                         continue;
@@ -626,7 +632,11 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
                     fit |= label == "Страница целиком";
                 }
                 assert!(zoom, "{width} {name}");
-                assert_eq!(fit, name == "invoice.pdf", "{width} {new} {name}");
+                assert_eq!(
+                    fit,
+                    matches!(name, "invoice.pdf" | "report.docx"),
+                    "{width} {new} {name}"
+                );
                 desk.press(Key::F, COMMAND);
                 let find = focus(&desk);
                 assert_eq!(find.label(), Some("Найти"), "{width} {new} {name}");

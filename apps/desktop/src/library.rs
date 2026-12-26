@@ -1,16 +1,19 @@
 //! Недавние и избранные файлы. Список хранится только на этом компьютере,
 //! отдельно от настроек: в нём есть пути документов.
 
+mod pdf;
+mod writes;
+
+pub(crate) use pdf::Reading;
+pub(crate) use writes::Writes;
+
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ro_i18n::Phrase;
 use ro_storage::read;
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
-use crate::jobs::Report;
-use crate::settings;
 
 const MAX_BYTES: u64 = 1024 * 1024;
 /// Недавних файлов в списке. Избранные не вытесняются.
@@ -24,6 +27,8 @@ pub struct Known {
     pub opened_at: u64,
     #[serde(default)]
     pub is_favorite: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pdf: Option<pdf::Reading>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +83,7 @@ impl Library {
                 path: path.to_owned(),
                 opened_at: now,
                 is_favorite: false,
+                pdf: None,
             },
         };
         file.opened_at = now;
@@ -96,6 +102,7 @@ impl Library {
                             path: path.clone(),
                             opened_at: now,
                             is_favorite: true,
+                            pdf: None,
                         };
                         self.files.insert(0, file);
                     }
@@ -107,13 +114,20 @@ impl Library {
                 self.trim();
             }
             LibraryEdit::Forget(path) => self.files.retain(|file| file.path != *path),
-            LibraryEdit::Clear => self.files.retain(|file| file.is_favorite),
+            LibraryEdit::Clear => self.clear_recent(),
             LibraryEdit::Pause(is_paused) => {
                 self.is_paused = *is_paused;
                 if *is_paused {
-                    self.files.retain(|file| file.is_favorite);
+                    self.clear_recent();
                 }
             }
+        }
+    }
+
+    fn clear_recent(&mut self) {
+        self.files.retain(|file| file.is_favorite);
+        for file in &mut self.files {
+            file.pdf = None;
         }
     }
 
@@ -136,25 +150,6 @@ impl App {
 
     pub(crate) fn edit_library(&mut self, edit: &LibraryEdit) {
         self.shared.library.change(edit, now());
-    }
-
-    /// Записывает список в фоне, если он изменился. После сбоя запись
-    /// повторится при следующем изменении.
-    pub(crate) fn remember_files(&mut self) {
-        let Some(folder) = self.folder.clone() else {
-            return;
-        };
-        if self.shared.is_storing_files || self.shared.stored_files == self.shared.library {
-            return;
-        }
-        self.shared.stored_files = self.shared.library.clone();
-        self.shared.is_storing_files = true;
-        let (library, language) = (self.shared.library.clone(), self.window.language);
-        let title = Phrase::new("Недавние файлы", "Recent files");
-        self.shared.jobs.start(title, None, move || {
-            let done = settings::store(&place(&folder), &library, language);
-            Report::Library(done)
-        });
     }
 }
 

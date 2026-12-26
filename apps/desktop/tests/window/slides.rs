@@ -21,6 +21,107 @@ fn selection(desk: &Desk) -> &Selection {
 }
 
 #[test]
+fn slide_status_switches_panels_and_preserves_each_zoom() {
+    let root = folder("slides-view-switches");
+    let path = file(&root, DocumentKind::Slides, "views.pptx");
+    let mut desk = Desk::new(&root.join("state"), vec![path]);
+    desk.choose("Заметки к слайду");
+    assert!(!desk.sees("Заметки"));
+    desk.choose("Заметки к слайду");
+    assert!(desk.sees("Заметки"));
+    desk.choose("Примечания к слайду");
+    assert!(desk.sees("Ваше имя"));
+    desk.choose("Примечания к слайду");
+    assert!(!desk.sees("Ваше имя"));
+    let scale = |factor| {
+        vec![
+            Event::PointerMoved(egui::pos2(640., 400.)),
+            Event::Zoom(factor),
+        ]
+    };
+    desk.send(scale(1.5));
+    assert!(desk.sees("150 %"));
+    desk.choose("Сортировщик слайдов");
+    assert!(desk.sees("100 %"));
+    assert!(
+        !desk
+            .stage
+            .accessibility()
+            .unwrap()
+            .nodes
+            .iter()
+            .any(|(_, node)| {
+                matches!(
+                    node.label(),
+                    Some("Заметки к слайду" | "Примечания к слайду")
+                )
+            })
+    );
+    desk.send(scale(0.75));
+    assert!(desk.sees("75 %"));
+    desk.choose("Обычный режим");
+    assert!(desk.sees("150 %"));
+    desk.choose("Сортировщик слайдов");
+    assert!(desk.sees("75 %"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    assert!(desk.sees("150 %"));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn slide_comments_restore_the_inspector_unless_a_tab_was_chosen() {
+    let root = folder("slides-comments-inspector");
+    let path = file(&root, DocumentKind::Slides, "inspector.pptx");
+    let mut desk = Desk::new(&root.join("state"), vec![path]);
+    let comments = "Примечания к слайду";
+    let slide = "Пропускать при показе";
+    desk.click_on("Слайд");
+    assert!(desk.sees(slide));
+    desk.choose(comments);
+    assert!(desk.sees("Ваше имя"));
+    desk.choose(comments);
+    assert!(desk.sees(slide));
+
+    desk.choose("Закрыть инспектор");
+    desk.choose(comments);
+    assert!(desk.sees("Ваше имя"));
+    desk.choose(comments);
+    assert!(!desk.app.window().panels.inspector);
+
+    // Вручную выбранная вкладка остаётся открытой после следующего просмотра.
+    desk.choose(comments);
+    desk.click_on("Слайд");
+    assert!(desk.sees(slide));
+    desk.choose(comments);
+    desk.choose(comments);
+    assert!(desk.sees(slide));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn reading_controls_navigate_and_return_to_the_last_slide() {
+    let root = folder("slides-window-reading");
+    let path = file(&root, DocumentKind::Slides, "read.pptx");
+    let mut desk = Desk::new(&root.join("state"), vec![path]);
+    let second = deck(&desk).slides[1].id;
+    desk.choose("Режим чтения");
+    assert!(desk.sees("Завершить чтение"));
+    desk.choose("Вперёд по показу");
+    assert!(desk.sees("Слайд 2 из"));
+    desk.choose("Назад по показу");
+    assert!(desk.sees("Слайд 1 из"));
+    desk.press(Key::ArrowRight, Modifiers::NONE);
+    desk.click_on("Завершить чтение");
+    assert_eq!(selection(&desk).slide, second);
+    desk.choose("Слайд-шоу с текущего слайда");
+    assert!(!desk.sees("Завершить чтение") && !desk.sees("100 %"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    assert_eq!(selection(&desk).slide, second);
+    assert!(desk.sees("100 %"));
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn slide_is_built_with_buttons_and_copied_to_another_file() {
     let folder = folder("slides-building");
     let files = ["a.pptx", "b.pptx"].map(|name| file(&folder, DocumentKind::Slides, name));

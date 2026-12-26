@@ -25,6 +25,8 @@ const SCREENS: usize = 4;
 pub enum Opening {
     First,
     Current,
+    /// Листание в текущем окне без переключения экрана.
+    Reading,
     /// С текущего слайда, с заметками на этом экране.
     Presenter,
     /// Произвольный показ с этим номером.
@@ -33,6 +35,12 @@ pub enum Opening {
     Rehearsal,
     /// То же вместе с голосом докладчика.
     Recording,
+}
+
+impl Opening {
+    fn enters_fullscreen(self, already_full: bool) -> bool {
+        !already_full && !matches!(self, Self::Reading | Self::Presenter)
+    }
 }
 
 /// Что записано за показ.
@@ -45,6 +53,8 @@ pub struct Takes {
 pub struct Present {
     tab: TabId,
     show: SlideShow,
+    /// При выходе возвращаем окно только из режима, включённого показом.
+    entered_fullscreen: bool,
     /// Монитор окна слушателей. Без него показ занимает главное окно.
     audience: Option<usize>,
     /// Включённый микрофон и время показа, когда его включили.
@@ -113,7 +123,7 @@ impl App {
         let current = opened.session.selection().slide;
         let from = match opening {
             Opening::First | Opening::Rehearsal | Opening::Recording => Begin::Beginning,
-            Opening::Current | Opening::Presenter => Begin::Slide(current),
+            Opening::Current | Opening::Presenter | Opening::Reading => Begin::Slide(current),
             Opening::Custom(id) => Begin::Custom(id),
         };
         let Some(show) = SlideShow::start(opened.session.model(), from) else {
@@ -127,6 +137,7 @@ impl App {
         let show = match opening {
             Opening::Rehearsal => show.timed(false),
             Opening::Recording => show.timed(true),
+            Opening::Reading => show.reading(),
             _ => show,
         };
         let recorder = match opening {
@@ -137,16 +148,19 @@ impl App {
             _ => None,
         };
         let is_presenter = opening == Opening::Presenter;
+        let was_full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+        let entered_fullscreen = opening.enters_fullscreen(was_full);
         self.present = Some(Present {
             tab: id,
             show,
+            entered_fullscreen,
             // Проектор обычно второй монитор. Если он один, окно слушателей
             // остаётся обычным.
             audience: is_presenter.then_some(1),
             recorder,
             tracks: Tracks::default(),
         });
-        if !is_presenter {
+        if entered_fullscreen {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(true));
         }
     }
@@ -262,8 +276,10 @@ impl App {
             opened.session.select(Selection::slide(slide));
         }
         self.wants_focus = true;
-        ui.ctx()
-            .send_viewport_cmd(ViewportCommand::Fullscreen(false));
+        if present.entered_fullscreen {
+            ui.ctx()
+                .send_viewport_cmd(ViewportCommand::Fullscreen(false));
+        }
         ui.ctx().request_repaint();
         let Some(takes) = takes.filter(|takes| !takes.is_empty()) else {
             return;
@@ -308,5 +324,15 @@ impl App {
         if let Err(reason) = actions::run(&mut tab.document, &action, language) {
             self.complain(&reason);
         }
+    }
+}
+
+#[test]
+fn slideshow_only_owns_fullscreen_when_it_enters_it() {
+    assert!(Opening::Current.enters_fullscreen(false));
+    assert!(!Opening::Current.enters_fullscreen(true));
+    for mode in [Opening::Presenter, Opening::Reading] {
+        assert!(!mode.enters_fullscreen(false));
+        assert!(!mode.enters_fullscreen(true));
     }
 }

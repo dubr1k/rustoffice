@@ -16,6 +16,64 @@ fn session(desk: &Desk) -> &PdfSession {
 }
 
 #[test]
+fn remembers_pdf_view_per_file_across_tab_close_and_restart() {
+    let root = folder("pdf-reading-position");
+    let one = copy(&root, "first.pdf");
+    let two = copy(&root, "second.pdf");
+    let original = fs::read(&one).unwrap();
+    let mut desk = open(&root, vec![one.clone()]);
+    desk.click_on("100 %");
+    desk.click_on("150 %");
+    desk.choose("Страница целиком");
+    desk.press(Key::End, Modifiers::NONE);
+    desk.wait("последний лист", |d| d.sees("Страница 4 из 4"));
+    desk.choose("Закрыть «first.pdf»");
+    desk.wait("закрытие вкладки", |d| {
+        d.app.window().tabs().is_empty()
+    });
+    desk.click_on("first.pdf");
+    desk.wait(
+        "возврат к четвёртой странице",
+        |d| d.app.window().active().is_some() && d.sees("Страница 4 из 4"),
+    );
+    assert!(!desk.sees("150 %"));
+    assert!(!desk.document().is_dirty());
+    drop(desk);
+
+    let desk = open(&root, vec![two]);
+    assert_eq!(session(&desk).selection().page, 0);
+    assert!(desk.sees("100 %"));
+    drop(desk);
+    let mut desk = open(&root, vec![one.clone()]);
+    desk.wait("позиция после запуска", |d| {
+        d.sees("Страница 4 из 4")
+    });
+    assert!(!desk.sees("150 %"));
+    desk.choose("Страница целиком");
+    assert!(desk.sees("150 %"));
+    assert!(!desk.document().is_dirty());
+    assert_eq!(fs::read(one).unwrap(), original);
+}
+
+#[test]
+fn closing_pdf_in_reading_mode_resumes_without_leaving_the_show() {
+    let root = folder("pdf-reading-close");
+    let path = copy(&root, "book.pdf");
+    let mut desk = open(&root, vec![path.clone()]);
+    desk.choose("Чтение в окне");
+    desk.press(Key::End, Modifiers::NONE);
+    assert!(desk.sees("Страница 4 из 4"));
+    assert!(!desk.document().is_dirty());
+    drop(desk);
+    let mut desk = open(&root, vec![path]);
+    desk.wait(
+        "последний лист из режима чтения",
+        |d| d.sees("Страница 4 из 4") && session(d).selection().page == 3,
+    );
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn fit_page_shows_the_whole_leaf_until_manual_zoom() {
     let root = folder("pdf-fit-page");
     let mut desk = open(&root, vec![copy(&root, "fit.pdf")]);
@@ -136,6 +194,59 @@ fn reading_spreads_fits_both_pages_and_resumes_at_the_last_leaf() {
     desk.wait(
         "выход из показа ко второй странице",
         |d| session(d).selection().page == 1 && d.sees("Изменить PDF"),
+    );
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
+fn window_reading_supports_separate_cover_and_horizontal_swipes() {
+    use egui::{Event, MouseWheelSource, MouseWheelUnit, TouchPhase, vec2};
+
+    let root = folder("pdf-reading-window");
+    let mut desk = open(&root, vec![copy(&root, "book.pdf")]);
+    desk.choose("Чтение в окне");
+    assert!(desk.sees("Во весь экран") && desk.sees("Страница 1 из 4"));
+    desk.click_on("Две страницы");
+    assert!(desk.sees("Страницы 1–2 из 4"));
+    desk.click_on("Обложка отдельно");
+    assert!(desk.sees("Страница 1 из 4"));
+    let swipe = |source, phase, x| Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(x, 0.),
+        phase,
+        source,
+        modifiers: Modifiers::NONE,
+    };
+    let pad = MouseWheelSource::Trackpad;
+    desk.send(vec![swipe(pad, TouchPhase::Start, -18.)]);
+    assert!(desk.sees("Страница 1 из 4"));
+    desk.send(vec![swipe(pad, TouchPhase::Move, -32.)]);
+    assert!(desk.sees("Страницы 2–3 из 4"));
+    desk.send(vec![
+        swipe(pad, TouchPhase::Move, -200.),
+        swipe(pad, TouchPhase::End, 0.),
+        swipe(MouseWheelSource::Momentum, TouchPhase::Start, -300.),
+    ]);
+    assert!(desk.sees("Страницы 2–3 из 4"));
+    desk.send(vec![Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0., -1.),
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(desk.sees("Страница 4 из 4"));
+    desk.send(vec![swipe(pad, TouchPhase::Start, 72.)]);
+    assert!(desk.sees("Страницы 2–3 из 4"));
+    desk.press(Key::ArrowLeft, Modifiers::NONE);
+    assert!(desk.sees("Страница 1 из 4"));
+    desk.press(Key::ArrowRight, Modifiers::NONE);
+    desk.press(Key::D, Modifiers::NONE);
+    assert!(desk.sees("Страница 2 из 4"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    desk.wait(
+        "возврат к прочитанной странице",
+        |d| session(d).selection().page == 1 && d.sees("Страница 2 из 4") && d.sees("Изменить PDF"),
     );
     assert!(!desk.document().is_dirty());
 }

@@ -112,6 +112,9 @@ pub struct App {
     pub(crate) notice: Option<Notice>,
     pub(crate) present: Option<Present>,
     pub(crate) pdf_show: Option<crate::pdf_show::Reading>,
+    /// Предыдущий кадр открытых PDF. После очистки недавних файлов
+    /// неподвижная страница не должна снова попадать на диск.
+    pub(crate) pdf_views: HashMap<TabId, crate::library::Reading>,
     /// Файлы, которые ждут открытия. Вкладки встают в этом же порядке.
     pub(crate) queue: VecDeque<PathBuf>,
     /// Место, которое нужно показать, когда откроется файл из ссылки.
@@ -260,6 +263,7 @@ impl App {
             notice: None,
             present: None,
             pdf_show: None,
+            pdf_views: HashMap::new(),
             queue: VecDeque::new(),
             landing: None,
             is_opening: false,
@@ -358,6 +362,7 @@ impl App {
             enter(FramePhase::Draw);
             if self.pdf_show.is_some() {
                 self.show_pdf(ui);
+                self.remember_files();
             } else {
                 self.show_slides(ui);
             }
@@ -392,6 +397,7 @@ impl App {
         self.typeset();
         enter(FramePhase::Draw);
         self.draw(ui, &mut requests);
+        self.remember_pdf_view(None);
         enter(FramePhase::Apply);
         if cancelled.is_some() {
             ctx.output_mut(|output| {

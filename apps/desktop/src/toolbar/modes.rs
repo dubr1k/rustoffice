@@ -13,7 +13,9 @@ fn choices<T: Copy + PartialEq>(
     ribbon: bool,
     items: &[(T, Icon, &str, &str)],
 ) {
-    for &(mode, icon, name, tip) in items {
+    let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
+    for i in 0..items.len() {
+        let (mode, icon, name, tip) = items[if rtl { items.len() - 1 - i } else { i }];
         let active = mode == *current;
         let response = if ribbon {
             mode_tile(ui, icon, name, active).on_hover_text(tip)
@@ -26,7 +28,7 @@ fn choices<T: Copy + PartialEq>(
     }
 }
 
-pub(super) fn markdown(ui: &mut Ui, l: Language, mode: &mut Mode, ribbon: bool) {
+pub(crate) fn markdown(ui: &mut Ui, l: Language, mode: &mut Mode, ribbon: bool) {
     choices(ui, mode, ribbon, &[
         (Mode::Source, Icon::SourceCode, l.pick("Исходник","Source"),
             l.pick("Исходник — редактируйте текст со всеми знаками Markdown.", "Source — edit text with all Markdown syntax visible.")),
@@ -39,7 +41,7 @@ pub(super) fn markdown(ui: &mut Ui, l: Language, mode: &mut Mode, ribbon: bool) 
     ]);
 }
 
-pub(super) fn latex(ui: &mut Ui, l: Language, mode: &mut Paged, ribbon: bool) {
+pub(crate) fn latex(ui: &mut Ui, l: Language, mode: &mut Paged, ribbon: bool) {
     choices(
         ui,
         mode,

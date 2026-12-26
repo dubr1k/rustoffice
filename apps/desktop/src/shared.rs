@@ -30,6 +30,7 @@ pub(crate) struct Shared {
     pub library: Library,
     pub stored_files: Library,
     pub is_storing_files: bool,
+    pub file_writes: crate::library::Writes,
     /// Последняя запись личного словаря и идёт ли она сейчас.
     pub stored_words: Own,
     pub is_storing_words: bool,
@@ -84,6 +85,7 @@ impl Shared {
             library: Library::default(),
             stored_files: Library::default(),
             is_storing_files: false,
+            file_writes: Default::default(),
             stored_words: Own::default(),
             is_storing_words: false,
             templates: Vec::new(),

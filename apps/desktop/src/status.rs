@@ -3,13 +3,14 @@
 pub(crate) mod measure;
 mod ocr;
 mod page;
+pub(crate) mod slides;
+mod zoom;
 
-use egui::{Align, Layout, Popup, RichText, Spinner, Ui};
+use egui::{Align, Layout, RichText, Spinner, Ui};
 use ro_i18n::{Language, tr};
 use ro_shell::{Command, Panel, Tab, summary};
-use ro_view_kit::{Icon, Kit, icon_button, illustrated, toggle_button};
+use ro_view_kit::{Icon, Kit, icon_button};
 
-use crate::bar::hint;
 use crate::jobs::Jobs;
 use crate::request::Request;
 use crate::views::View;
@@ -65,16 +66,7 @@ pub fn show(
         ui.set_height(28.);
         let width = ui.available_width();
         let small = width < 790.;
-        let pdf = tab.is_some_and(|t| matches!(t.document, ro_documents::OpenDocument::Pdf(_)));
-        let reserve = if tab.is_none() {
-            0.
-        } else if small {
-            if pdf { 344. } else { 230. }
-        } else if pdf {
-            385.
-        } else {
-            350.
-        };
+        let reserve = zoom::reserve(width, view);
         egui::ScrollArea::horizontal()
             .id_salt("activity")
             .max_width((width - reserve).max(64.))
@@ -86,72 +78,7 @@ pub fn show(
 
         let Some(tab) = tab else { return };
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let is_mac = ui.ctx().os().is_mac();
-            let title = |command| hint(&command, language, is_mac);
-            let fit = language.pick("Страница целиком", "Fit page");
-            let fitted = view.and_then(View::pdf).and_then(|v| v.fitted_zoom());
-            let current = fitted.unwrap_or(tab.zoom());
-            if icon_button(ui, Icon::Plus, &title(Command::ZoomIn), true).clicked() {
-                output.push(Command::ZoomIn.into());
-            }
-            let percent = if current < 0.005 {
-                "< 1 %".to_owned()
-            } else {
-                format!("{} %", (current * 100.0).round())
-            };
-            let percent = ui.button(percent);
-            let percent = percent.on_hover_text(language.pick("Масштаб", "Zoom"));
-            Popup::menu(&percent).show(|ui| {
-                if pdf
-                    && ui
-                        .add(illustrated(Icon::FitPage, fit).selected(fitted.is_some()))
-                        .clicked()
-                {
-                    output.push(Request::FitPdfPage);
-                    ui.close();
-                }
-                let mut value = (f64::from(current) * 100.).clamp(25., 400.);
-                let field = ui.add(
-                    egui::DragValue::new(&mut value)
-                        .range(25.0..=400.0)
-                        .suffix(" %")
-                        .update_while_editing(false)
-                        .max_decimals(1)
-                        .custom_parser(|s| {
-                            s.trim()
-                                .trim_end_matches('%')
-                                .trim()
-                                .replace(',', ".")
-                                .parse()
-                                .ok()
-                        }),
-                );
-                if field.changed() && !field.dragged() || field.drag_stopped() {
-                    output.push(Request::Zoom(value as f32 / 100.));
-                    ui.close();
-                }
-                ui.separator();
-                for zoom in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0_f32] {
-                    let is_on = fitted.is_none() && (current - zoom).abs() < 0.005;
-                    let name = format!("{} %", (zoom * 100.0).round());
-                    if ui.selectable_label(is_on, name).clicked() {
-                        output.push(Request::Zoom(zoom));
-                        ui.close();
-                    }
-                }
-            });
-            if icon_button(ui, Icon::Minus, &title(Command::ZoomOut), true).clicked() {
-                output.push(Command::ZoomOut.into());
-            }
-            if pdf && toggle_button(ui, Icon::FitPage, fit, fitted.is_some()).clicked() {
-                output.push(Request::FitPdfPage);
-            }
-            if !pdf || width >= 425. {
-                measure::toggle(ui, tab, language);
-            }
-            if pdf {
-                ocr::show(ui, tab, language, output);
-            }
+            zoom::show(ui, tab, view, language, width, output);
             if !small {
                 ui.label(
                     crate::bar::source_language(tab)

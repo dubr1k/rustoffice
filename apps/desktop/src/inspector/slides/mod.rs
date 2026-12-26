@@ -63,7 +63,8 @@ pub fn show(
         true => Some(Page::Comments),
         false => desk.shows.is_called().then_some(Page::Slide),
     };
-    let page = pages(ui, language, slide, selection, called);
+    let mut before_comments = view.as_ref().and_then(|v| v.inspector_before_comments);
+    let page = pages(ui, language, slide, selection, called, &mut before_comments);
     let chosen = view.as_ref().and_then(|view| view.chosen(session));
     let chosen = chosen.unwrap_or_else(|| match selection.slide.is_page() {
         true => Vec::new(),
@@ -73,6 +74,8 @@ pub fn show(
     if let Some(view) = view {
         // Номера шагов видны рядом с фигурами, пока открыт список анимации.
         view.shows_steps = page == Page::Motion;
+        view.shows_comments = page == Page::Comments;
+        view.inspector_before_comments = before_comments;
         if page == Page::Slide {
             frame::guides(ui, language, &mut view.guides, deck.width, deck.height);
         }
@@ -133,9 +136,13 @@ fn pages(
     slide: &Slide,
     selection: &Selection,
     called: Option<Page>,
+    before_comments: &mut Option<bool>,
 ) -> Page {
     let id = ui.scope_id().with("slide page");
     let is_pattern = selection.slide.is_page();
+    if is_pattern || called.is_some() {
+        *before_comments = None;
+    }
     if let Some(page) = called.filter(|page| !is_pattern || *page == Page::Slide) {
         let called = (page, selection.shape);
         ui.data_mut(|data| data.insert_temp(id, called));
@@ -146,6 +153,8 @@ fn pages(
         None => Page::Slide,
     };
     let current = match known {
+        // Временный просмотр не меняет запомненную вкладку.
+        _ if before_comments.is_some() => Page::Comments,
         Some((page @ (Page::Motion | Page::Comments), _)) if !is_pattern => page,
         // Выбор другой фигуры возвращает её свойства.
         Some((Page::Slide, shape)) if shape == selection.shape => Page::Slide,
@@ -175,6 +184,7 @@ fn pages(
             };
             let button = egui::Button::selectable(page == current, title);
             if ui.add_enabled(is_open, button).clicked() {
+                *before_comments = None;
                 picked = page;
                 ui.data_mut(|data| data.insert_temp(id, (page, selection.shape)));
             }

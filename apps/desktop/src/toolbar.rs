@@ -15,7 +15,7 @@ use ro_writer::LayoutEdit;
 mod charts;
 mod fields;
 mod figures;
-mod modes;
+pub(crate) mod modes;
 mod overflow;
 mod ribbon;
 mod slides;

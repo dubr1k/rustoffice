@@ -160,6 +160,9 @@ impl Page {
                         if ui.add(illustrated(Icon::SplitView, language.pick("Разворот", "Facing pages"))).clicked() {
                             output.push(Request::ReadPdf {spread:true});
                         }
+                        if ui.add(illustrated(Icon::Preview, language.pick("Чтение в окне", "Read in window"))).clicked() {
+                            output.push(Request::ReadPdfWindow);
+                        }
                         if ui.add(illustrated(Icon::Play, language.pick("Показ PDF", "Present PDF"))).on_hover_text(language.pick(
                             "Во весь экран с текущей страницы. Стрелки листают, Esc завершает показ.",
                             "Full screen from this page. Use arrows to navigate and Esc to exit."

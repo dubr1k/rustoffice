@@ -72,7 +72,14 @@ impl App {
                     writer.formatting_marks = !focused && self.window.formatting_marks;
                 }
                 Some(View::Sheets(sheets)) => sheets.focus_mode = focused,
-                Some(View::Slides(slides)) => slides.focus_mode = focused,
+                Some(View::Slides(slides)) => {
+                    slides.focus_mode = focused;
+                    slides.shows_comments &= self.window.panels.shows(Panel::Inspector);
+                    slides.shows_steps &= self.window.panels.shows(Panel::Inspector);
+                    if !self.window.panels.inspector {
+                        slides.inspector_before_comments = None;
+                    }
+                }
                 _ => {}
             }
             if !focused {
@@ -485,7 +492,8 @@ impl App {
         let is_over = ui.rect_contains_pointer(ui.max_rect());
         let change = ui.input(egui::InputState::zoom_delta);
         if is_over && change != 1.0 {
-            self.zoom(|zoom| zoom * change);
+            let cursor = ui.input(|i| i.pointer.hover_pos());
+            self.zoom_at(|zoom| zoom * change, cursor);
         }
     }
 

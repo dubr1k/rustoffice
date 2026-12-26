@@ -72,11 +72,70 @@ impl App {
             Request::MoveTab(id, to) => self.ask_to_move(id, to),
             Request::Move(id, place) => self.window.reorder(id, place),
             Request::Zoom(zoom) => self.zoom(|_| zoom),
-            Request::FitPdfPage => {
+            Request::ReadSlides => self.start_show(ctx, Opening::Reading),
+            Request::ReadPdfWindow => self.read_pdf_window(ctx),
+            Request::WriterFit { width } => {
                 if let Some(id) = self.window.active_id()
-                    && let Some(view) = self.views.get_mut(&id).and_then(View::pdf_mut)
+                    && let Some(View::Writer(v)) = self.views.get_mut(&id)
                 {
-                    view.toggle_fit_page();
+                    if v.fits_width() == Some(width) {
+                        v.clear_fit();
+                    } else {
+                        v.fit_page(width);
+                    }
+                    self.wants_focus = true;
+                }
+            }
+            Request::FitCells | Request::FormulaBar => {
+                if let Some(id) = self.window.active_id()
+                    && let Some(View::Sheets(v)) = self.views.get_mut(&id)
+                {
+                    if matches!(request, Request::FormulaBar) {
+                        v.hide_formula_bar = !v.hide_formula_bar;
+                    } else {
+                        v.fit_selection();
+                    }
+                    self.wants_focus = true;
+                }
+            }
+            Request::MarkdownMode(mode) => {
+                if let Some(id) = self.window.active_id()
+                    && let Some(View::Markdown(view)) = self.views.get_mut(&id)
+                {
+                    view.mode = mode;
+                    self.wants_focus = true;
+                }
+            }
+            Request::LatexMode(mode) => {
+                if let Some(id) = self.window.active_id()
+                    && let Some(View::Latex(view, _)) = self.views.get_mut(&id)
+                {
+                    view.mode = mode;
+                    self.wants_focus = true;
+                }
+            }
+            Request::ToggleSlideNotes => self.toggle_slide_notes(),
+            Request::ToggleSlideComments => self.toggle_slide_comments(),
+            Request::FitPdf(_)
+            | Request::PreviousPdfView
+            | Request::Magnifier
+            | Request::ComparePages => {
+                if let Some(tab) = self.window.active_mut()
+                    && let Some(view) = self.views.get_mut(&tab.id()).and_then(View::pdf_mut)
+                {
+                    match request {
+                        Request::FitPdf(mode) => {
+                            view.set_fit_mode((view.fit_mode() != Some(mode)).then_some(mode))
+                        }
+                        Request::PreviousPdfView => {
+                            if let Some(zoom) = view.previous_view() {
+                                tab.set_zoom(zoom);
+                            }
+                        }
+                        Request::Magnifier => view.magnifier = !view.magnifier,
+                        Request::ComparePages => view.toggle_split(),
+                        _ => {}
+                    }
                     self.wants_focus = true;
                     ctx.request_repaint();
                 }
@@ -612,18 +671,38 @@ impl App {
         self.wants_focus = true;
     }
 
-    pub(crate) fn zoom(&mut self, change: impl Fn(f32) -> f32) {
+    fn zoom(&mut self, change: impl Fn(f32) -> f32) {
+        self.zoom_at(change, None);
+    }
+
+    pub(crate) fn zoom_at(&mut self, change: impl Fn(f32) -> f32, cursor: Option<egui::Pos2>) {
         if let Some(tab) = self.window.active_mut() {
-            if let Some(view) = self.views.get_mut(&tab.id()).and_then(View::pdf_mut)
-                && let Some(current) = view.fitted_zoom()
+            if let Some(View::Slides(slides)) = self.views.get_mut(&tab.id())
+                && slides.is_sorting()
             {
+                slides.set_sorter_zoom(change(slides.sorter_zoom()));
+                return;
+            }
+            if let Some(view) = self.views.get_mut(&tab.id()) {
+                let fit = match &*view {
+                    View::Pdf(v, _) => v.fitted_zoom(),
+                    View::Writer(v) => v.fitted_zoom(),
+                    View::Sheets(v) => v.fitted_zoom(),
+                    _ => None,
+                };
+                let current = fit.unwrap_or(tab.zoom());
                 let next = change(current);
                 // Подгонка может выйти за пределы ручного масштаба. Жест
                 // уменьшения не должен увеличивать лист до нижнего предела.
-                if (current <= 0.25 && next <= current) || (current >= 4. && next >= current) {
+                if (current < 0.25 && next <= current) || (current > 4. && next >= current) {
                     return;
                 }
-                view.toggle_fit_page();
+                match view {
+                    View::Pdf(v, _) => v.manual_zoom(cursor),
+                    View::Writer(v) => v.clear_fit(),
+                    View::Sheets(v) => v.clear_fit(),
+                    _ => {}
+                }
                 tab.set_zoom(next);
                 return;
             }
