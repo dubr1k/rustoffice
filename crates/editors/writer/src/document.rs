@@ -265,7 +265,14 @@ impl Document {
     }
 
     pub fn paragraph_format(&self, paragraph: &Paragraph) -> ParagraphFormat {
-        let mut format = paragraph.format.clone();
+        self.resolve_paragraph_format(paragraph, paragraph.format.clone())
+    }
+
+    pub(crate) fn resolve_paragraph_format(
+        &self,
+        paragraph: &Paragraph,
+        mut format: ParagraphFormat,
+    ) -> ParagraphFormat {
         // Отступы пункта важнее стиля, но уступают прямому оформлению.
         let level = paragraph
             .list
