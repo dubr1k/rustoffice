@@ -1,4 +1,6 @@
-//! Показ слайдов на весь экран.
+//! Показ слайдов на весь экран или чтение в окне.
+
+mod reading;
 
 use std::collections::{HashMap, VecDeque};
 
@@ -92,6 +94,7 @@ pub struct SlideShow {
     pub(crate) seen: Option<usize>,
     /// Слайды сменяются сами, когда выходит их время.
     uses_timings: bool,
+    reading: bool,
     /// Закадровый голос звучит. Поверх него новый не записывают.
     plays_voice: bool,
     /// Звук и видео запускаются без вопроса.
@@ -124,6 +127,7 @@ impl SlideShow {
         show.loops = options.loops;
         Some(Self {
             uses_timings: options.uses_timings,
+            reading: false,
             plays_voice: options.plays_voice,
             plays_media: false,
             is_quiet: false,
@@ -257,11 +261,19 @@ impl SlideShow {
         resource: &dyn Fn(&str) -> Option<&'a [u8]>,
         now: f64,
     ) -> ShowEvent {
-        let screen = ui.max_rect();
+        self.ready(model, now);
+        let mut screen = ui.max_rect();
+        if self.reading {
+            let mut bar = screen;
+            bar.min.y = (screen.bottom() - 36.).max(screen.top());
+            screen.max.y = bar.top();
+            if self.reading_bar(ui, kit, model, bar, now) {
+                return ShowEvent::Finished;
+            }
+        }
         ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
         let id = ui.scope_id().with("slide show");
         let response = ui.interact(screen, id, Sense::click());
-        self.ready(model, now);
         let page = fitted(model, screen);
         let event = self
             .keys(ui, model, now)
@@ -269,7 +281,9 @@ impl SlideShow {
         if let Some(event) = event {
             return event;
         }
-        self.hide_pointer(ui);
+        if !self.reading {
+            self.hide_pointer(ui);
+        }
         if let Some(slide) = model.slides.get(self.index()) {
             describe(&response, kit, self.curtain, self.index() + 1, slide);
         }

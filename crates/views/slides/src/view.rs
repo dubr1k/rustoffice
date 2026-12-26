@@ -35,6 +35,15 @@ const TURN: f32 = 22.0;
 #[derive(Default)]
 pub struct SlidesView {
     pub focus_mode: bool,
+    /// Фактическое состояние панелей в этой презентации.
+    pub shows_comments: bool,
+    /// Пока примечания открыты из строки состояния, помним, был ли виден
+    /// инспектор. Выбор его вкладки вручную завершает временный просмотр.
+    pub inspector_before_comments: Option<bool>,
+    pub shows_notes: bool,
+    /// В низком окне заметки по умолчанию скрыты до явного включения.
+    notes_choice: Option<bool>,
+    sorter_zoom: Option<f32>,
     pub(crate) pictures: Pictures,
     pub(crate) vectors: Vectors,
     pub(crate) drag: Drag,
@@ -185,6 +194,21 @@ pub(crate) fn field(
 }
 
 impl SlidesView {
+    /// У миниатюр собственный масштаб. Возврат к слайду сохраняет масштаб правки.
+    pub fn sorter_zoom(&self) -> f32 {
+        self.sorter_zoom.unwrap_or(1.)
+    }
+
+    pub fn set_sorter_zoom(&mut self, zoom: f32) {
+        if zoom.is_finite() {
+            self.sorter_zoom = Some(zoom.clamp(0.25, 4.));
+        }
+    }
+
+    pub fn toggle_notes(&mut self) {
+        self.notes_choice = Some(!self.shows_notes);
+    }
+
     /// Слайды, выбранные в ленте или сортировщике.
     pub fn chosen(&self, session: &SlidesSession) -> Option<Vec<SlideId>> {
         let indices = self.picks.indices(session)?;
@@ -253,7 +277,7 @@ impl SlidesView {
         // Отмена, поиск или вставка выделили фигуру: её видно только на слайде.
         self.sorter.is_open &= session.selection().shape.is_none();
         if self.sorter.is_open {
-            return self.sort(ui, kit, session, zoom, editable, resource);
+            return self.sort(ui, kit, session, self.sorter_zoom(), editable, resource);
         }
         if !std::mem::take(&mut self.has_strip) {
             self.picks = Picks::default();
@@ -263,7 +287,9 @@ impl SlidesView {
         let is_shown = |notes: &str| editable || !notes.trim().is_empty();
         let notes = notes.filter(|(_, notes)| is_shown(notes));
         // В низком окне слайд важнее заметок.
-        let notes = notes.filter(|_| !self.focus_mode && whole.height() > 3.0 * NOTES);
+        let wanted = self.notes_choice.unwrap_or(whole.height() > 3. * NOTES);
+        let notes = notes.filter(|_| wanted && !self.focus_mode && whole.height() > NOTES + 48.);
+        self.shows_notes = notes.is_some();
         let split = match notes {
             Some(_) => whole.bottom() - NOTES,
             None => whole.bottom(),

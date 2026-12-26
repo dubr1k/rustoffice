@@ -18,9 +18,14 @@ use crate::view::{SlidesShown, SlidesView, commit, current, empty};
 pub(crate) use collapse::Collapsed;
 use layout::{GAP, HEADING, Layout, Slot};
 
-/// Ширина миниатюры при масштабе 1 и её пределы.
+/// Ширина миниатюры при масштабе 100 %.
 const WIDTH: f32 = 210.0;
-const WIDTHS: (f32, f32) = (110.0, 560.0);
+
+fn thumbnail_width(zoom: f32, room: f32, margin: f32) -> f32 {
+    // Диапазон масштаба уже ограничен в set_sorter_zoom. В узком окне
+    // оставляем место для номера и полей, чтобы слайд не обрезался.
+    (WIDTH * zoom).min((room - margin - 2.0 * GAP).max(40.0))
+}
 
 #[derive(Default)]
 pub(crate) struct Sorter {
@@ -155,8 +160,7 @@ impl SlidesView {
         let margin = number_margin(ui, count);
         // Справа остаётся место для полосы прокрутки.
         let room = ui.max_rect().width() - ui.spacing().scroll.allocated_width();
-        let widest = (room - margin - 2.0 * GAP).max(40.0);
-        let side = (WIDTH * zoom).clamp(WIDTHS.0, WIDTHS.1).min(widest);
+        let side = thumbnail_width(zoom, room, margin);
         let scale = side / width;
         self.collapsed.sync(session);
         self.picks.sync(session);
@@ -640,4 +644,14 @@ fn place(deck: &Presentation, slide: SlideId, slot: Slot) -> Result<SlidesTransa
         Some(section) => deck.move_slide_into(slide, to, section),
         None => deck.move_slide(slide, to),
     }
+}
+
+#[test]
+fn sorter_uses_the_entire_zoom_range_unless_the_window_is_narrow() {
+    let width = |zoom| thumbnail_width(zoom, 1200., 20.);
+    assert_eq!(width(0.25), 52.5);
+    assert_eq!(width(0.5), 105.);
+    assert_eq!(width(3.), 630.);
+    assert_eq!(width(4.), 840.);
+    assert_eq!(thumbnail_width(4., 420., 20.), 400. - 2. * GAP);
 }
