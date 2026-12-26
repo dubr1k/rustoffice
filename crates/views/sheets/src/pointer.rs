@@ -427,7 +427,7 @@ impl SheetsView {
     }
 
     /// Образец ряда: выделение вместе с целыми объединёнными ячейками.
-    fn source(&self, selection: &Selection, book: &Workbook) -> Range {
+    pub(crate) fn source(&self, selection: &Selection, book: &Workbook) -> Range {
         let range = selection.range();
         let layout = book.layout(selection.sheet);
         layout.map_or(range, |layout| self.whole(range, layout))

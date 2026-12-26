@@ -15,6 +15,8 @@ use crate::lane::Lane;
 use crate::pointer::Drag;
 use crate::tabs::SheetInput;
 
+mod fit;
+
 /// Высота строки с буквами столбцов.
 pub(crate) const HEADER: f32 = 22.0;
 /// Толщина полосы прокрутки.
@@ -24,6 +26,8 @@ pub(crate) const BAR: f32 = 12.0;
 #[derive(Default)]
 pub struct SheetsView {
     pub focus_mode: bool,
+    pub hide_formula_bar: bool,
+    fit: fit::Fit,
     pub(crate) columns: Lane,
     pub(crate) rows: Lane,
     pub(crate) edit: Option<Edit>,
@@ -187,7 +191,6 @@ impl SheetsView {
         editable: bool,
         resource: &dyn Fn(&str) -> Option<&'a [u8]>,
     ) -> SheetsShown {
-        let scale = zoom * SCREEN_PER_POINT;
         let language = kit.language;
         let mut error = None;
         self.follow_entry(session, language);
@@ -195,7 +198,9 @@ impl SheetsView {
         let whole = ui.max_rect();
         ui.painter().rect_filled(whole, 0.0, kit.colors.bar);
         // Начатый ввод должен оставаться доступен до подтверждения или отмены.
-        let show_bar = !self.focus_mode || self.edit.is_some() || self.address.is_some();
+        let show_bar = (!self.focus_mode && !self.hide_formula_bar)
+            || self.edit.is_some()
+            || self.address.is_some();
         let show_tabs = !self.focus_mode || self.tab_input.is_some();
         let bar = Rect::from_min_size(
             whole.min,
@@ -237,7 +242,7 @@ impl SheetsView {
         let header = header_width(ui, &self.rows);
         let areas = Areas::new(grid, header);
         let response = ui.interact(grid, id, Sense::click_and_drag());
-        self.update(ui, kit, session, areas.cells, scale);
+        let scale = self.grid_scale(ui, kit, session, areas.cells, zoom);
         if response.has_focus() && self.edit.is_none() {
             ro_view_kit::keep_keys(ui, id);
             keep(

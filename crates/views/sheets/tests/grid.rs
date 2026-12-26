@@ -90,6 +90,46 @@ impl Desk {
 }
 
 #[test]
+fn rounded_rows_fit_even_when_their_combined_rounding_exceeds_the_margin() {
+    let mut desk = Desk::new(Language::Russian);
+    let mut selection = *desk.session.selection();
+    selection.anchor = Cell::parse("A46").unwrap();
+    desk.session.select(selection);
+    desk.view.fit_selection();
+    desk.send(Vec::new());
+    let height = (desk.view.fitted_zoom().unwrap() * 20.).round();
+    assert!(height * 46. <= 502. && height >= 10., "{height}");
+}
+
+#[test]
+fn fit_selection_and_hide_formula_bar_do_not_change_the_sheet() {
+    let mut desk = Desk::new(Language::Russian);
+    let mut selection = *desk.session.selection();
+    selection.active = Cell::parse("M20").unwrap();
+    selection.anchor = Cell::parse("T31").unwrap();
+    desk.session.select(selection);
+    let revision = desk.session.revision();
+    desk.view.fit_selection();
+    desk.send(Vec::new());
+    let zoom = desk.view.fitted_zoom().unwrap();
+    assert!(zoom > 1.4);
+    assert!(desk.stage.find("T").is_some());
+    let top = desk.stage.find("M").unwrap().top();
+    desk.view.hide_formula_bar = true;
+    desk.send(Vec::new());
+    assert!((top - desk.stage.find("M").unwrap().top() - 34.0).abs() <= 1.0);
+    assert_eq!(desk.session.selection(), &selection);
+    selection.anchor = selection.active;
+    desk.session.select(selection);
+    desk.send(Vec::new());
+    assert!((desk.view.fitted_zoom().unwrap() - zoom).abs() < 0.01);
+    desk.view.clear_fit();
+    desk.send(Vec::new());
+    assert_eq!(desk.view.fitted_zoom(), None);
+    assert_eq!(desk.session.revision(), revision);
+}
+
+#[test]
 fn cancelling_ime_at_a_filled_cell_keeps_the_value_and_history() {
     let mut desk = Desk::new(Language::Russian);
     desk.type_in("42");
