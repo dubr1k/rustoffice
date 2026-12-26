@@ -1,5 +1,5 @@
 //! Одинаковая геометрия миниатюр, подписи и фокуса клавиатуры.
-use egui::{Align, Color32, Layout, Rect, Response, ScrollArea, Sense, StrokeKind, Ui, Vec2, vec2};
+use egui::{Color32, Rect, Response, ScrollArea, Sense, StrokeKind, Ui, Vec2, vec2};
 use ro_view_kit::Kit;
 
 use crate::{request::Request, views::View};
@@ -50,12 +50,8 @@ pub(super) fn card(
     let mut label = inner;
     label.min.y = label.bottom() - caption_height(ui);
     inner.max.y = label.top() - 3.;
-    let mut line = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(label)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    line.add(
+    ui.place(
+        label,
         egui::Label::new(egui::RichText::new(name).color(colors.text))
             .truncate()
             .selectable(false),

@@ -1140,6 +1140,39 @@ fn navigation_opens_from_a_narrow_window_and_resizes_in_both_directions() {
 }
 
 #[test]
+fn pdf_captions_are_centered_under_portrait_and_landscape_thumbnails() {
+    let root = folder("pdf-caption");
+    let mut desk = super::fields::open(&root, vec![super::fields::copy(&root, "captions.pdf")]);
+    let check = |desk: &Desk, label: &str| {
+        let frame = bounds(desk, label);
+        let text = desk.stage.text_shape(label).unwrap();
+        let line = text.galley.rect.translate(text.pos.to_vec2());
+        assert!(
+            (f64::from(line.center().x) - (frame.x0 + frame.x1) * 0.5).abs() <= 1.,
+            "{label} {line:?} in {frame:?}"
+        );
+    };
+    check(&desk, "Страница 1");
+    check(&desk, "Страница 2");
+    desk.send(ro_stage::press(219., 340.));
+    desk.send(ro_stage::drag(272., 340.));
+    desk.send(ro_stage::release(272., 340.));
+    assert!(bounds(&desk, "Страница 1").x1 > 250.);
+    check(&desk, "Страница 1");
+    desk.choose("Страница целиком");
+    desk.press(Key::End, Modifiers::NONE);
+    desk.wait("последняя миниатюра", |d| {
+        d.sees("Страница 4 из 4")
+    });
+    check(&desk, "Страница 4");
+    desk.click_on("Страница 3");
+    desk.wait("переход по подписи", |d| {
+        d.sees("Страница 3 из 4")
+    });
+    check(&desk, "Страница 3");
+}
+
+#[test]
 fn pdf_thumbnail_has_its_own_texture_and_remembers_the_sidebar() {
     let root = folder("nav-preview");
     let file = root.join("sample.pdf");
