@@ -1115,6 +1115,10 @@ pub enum Edit {
     KeepPages {
         pages: Vec<usize>,
     },
+    /// Вставляет копии выбранных страниц PDF после последней из них.
+    DuplicatePages {
+        pages: Vec<usize>,
+    },
     /// Вставляет пустую страницу PDF под номером `to` или в конец.
     AddPage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1484,6 +1488,7 @@ impl Edit {
             Self::RotatePage { .. } => "rotate_page",
             Self::MovePage { .. } => "move_page",
             Self::KeepPages { .. } => "keep_pages",
+            Self::DuplicatePages { .. } => "duplicate_pages",
             Self::AddPage { .. } => "add_page",
             Self::ImportPages { .. } => "import_pages",
             Self::AddBookmark { .. } => "add_bookmark",

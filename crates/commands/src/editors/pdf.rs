@@ -2,6 +2,7 @@
 //! изображение страницы `2/i1`, закладка `b1`, ссылка `2/l1`, поле формы `f1`.
 
 pub(crate) use content::check_content;
+pub(crate) use pages::duplicate_pages;
 
 use std::collections::HashSet;
 

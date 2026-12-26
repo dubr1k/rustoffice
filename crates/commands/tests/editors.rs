@@ -2274,6 +2274,39 @@ fn pdf_link_commands_validate_targets_and_round_trip() {
 }
 
 #[test]
+fn pdf_duplicate_pages_uses_current_order_and_rejects_bad_lists_atomically() {
+    let mut doc = pdf();
+    let before = items(&doc, None, RU).unwrap();
+    for pages in [
+        json!([]),
+        json!([0]),
+        json!([3]),
+        json!([1, 1]),
+        json!([2, 1]),
+    ] {
+        let request = edits(json!([
+            {"op":"add_page"},
+            {"op":"duplicate_pages","pages":pages},
+        ]));
+        assert!(plan(&doc, &request, LABEL, RU).is_err());
+        assert_eq!(items(&doc, None, RU).unwrap(), before);
+    }
+    let changes = run(
+        &mut doc,
+        json!([
+            {"op":"add_page"},
+            {"op":"add_page"},
+            {"op":"duplicate_pages","pages":[1,3]},
+        ]),
+        RU,
+    )
+    .unwrap();
+    assert_eq!(changes[2], change("4", "", "Total: 50"));
+    assert_eq!(changes[3], change("5", "", ""));
+    assert_eq!(items(&doc, Some("4/1"), RU).unwrap()[0].text, "Total: 50");
+}
+
+#[test]
 fn pdf_renumber_preview_reports_the_old_and_new_values() {
     let document = pdf();
     let request = edits(json!([

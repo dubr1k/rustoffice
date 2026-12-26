@@ -132,6 +132,7 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
                     | "преобразование"
                     | "замена рисунка"
                     | "номера PDF"
+                    | "дублирование PDF"
                     | "перенумерация PDF"
                     | "ссылки PDF"
             )
@@ -139,6 +140,14 @@ pub fn compare(folders: &Folders, mut call: impl FnMut(&Step) -> Value) {
             assert!(wanted.get("error").is_none(), "{wanted}");
         }
         let found = call(&other);
+        if other.arguments["key"] == "дублирование PDF" {
+            assert_eq!(found["changes"][0]["at"], "4", "{found}");
+            assert_eq!(found["changes"][1]["at"], "5", "{found}");
+            assert_eq!(
+                folders.write.join("Дубликаты.pdf").is_file(),
+                other.tool == "apply"
+            );
+        }
         if other.tool == "read" && other.arguments["at"] == "1/l1" {
             let item = &found["items"][0];
             assert_eq!(item["to_page"], 2, "{found}");
@@ -365,6 +374,11 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
             {"op":"replace_picture","at":"p1","image":source("печать.png"),"fit":"fit"},
             {"op":"format","at":"p1","layout":"image_correction","layout_value":"10 -15"}]
     });
+    let duplicate = json!({
+        "path":source("F01.pdf"), "revision":revision(&source("F01.pdf")),
+        "output":copy("Дубликаты.pdf"), "key":"дублирование PDF",
+        "edits":[{"op":"duplicate_pages","pages":[1,3]}]
+    });
     let invoice = source("invoice.pdf");
     let stamp = |image: &str| {
         json!({
@@ -534,6 +548,8 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
             json!({"path":copy("Ссылки.pdf"), "at":"1/l1"}),
             &["read", &copy("Ссылки.pdf"), "--at", "1/l1"],
         ),
+        edit("preview", duplicate.clone()),
+        edit("apply", duplicate),
         edit("preview", stale),
         edit("preview", outside),
         edit("preview", chart.clone()),

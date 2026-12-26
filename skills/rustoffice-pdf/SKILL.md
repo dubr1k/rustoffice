@@ -55,7 +55,7 @@ For TXT, select pages with `pages` (e.g. `"1,4"`). Only the page text and confir
 - `annotate` adds a `highlight`, `underline`, `strikeout`, `rectangle`, `note`, `text` or `redaction` mark. `draw` draws lines with optional integer `opacity` in percent (1–100, default 100), `set_annotation` changes the look.
 - `redact` removes an area for good: see the reference. `fill_field` fills in a form.
 - `add_image` places a PNG or JPEG file from an allowed folder over the page. It is fitted into `rect`, without `rect` it goes to the middle of the page. Put a description for screen readers in `text`. A placed image is an annotation with `shape: "stamp"`: `set_annotation` moves or replaces it.
-- Pages (`rotate_page`, `move_page`, `add_page`, `import_pages`, `keep_pages`, `delete` with a page address): read the reference below before merging, splitting or reordering.
+- Pages (`rotate_page`, `move_page`, `add_page`, `import_pages`, `duplicate_pages`, `keep_pages`, `delete` with a page address): read the reference below before merging, splitting or reordering.
 - Bookmarks: `add_bookmark`, `set_bookmark`, `move_bookmark`, plus `set_text` and `delete` with `b1`.
 - `set_properties`, `remove_hidden`. Details of all operations: [references/operations.md](references/operations.md).
 - A scan has `has_text: false` and a rectangle in `images`. `recognize` adds an invisible text layer to `rect`, without it to all scans of `page`, without `page` to the whole document. Areas with text are refused. Use `languages: "auto"` to try Russian or English for each region. Both dictionaries are required. The default stays `rus+eng`.

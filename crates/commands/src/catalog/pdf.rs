@@ -550,6 +550,22 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     },
     OperationInfo {
+        name: "duplicate_pages",
+        kinds: &[Pdf],
+        about: Phrase::new(
+            "Вставляет копии страниц текущего PDF после последней выбранной страницы. Листы с полями формы не копируются.",
+            "Inserts copies from the current PDF after the last selected page. Pages with form fields are rejected.",
+        ),
+        fields: &[field(
+            "pages",
+            FieldType::Pages,
+            true,
+            "номера с единицы по возрастанию без повторов",
+            "one-based page numbers in strictly increasing order",
+        )],
+        example: same(r#"{"op":"duplicate_pages","pages":[1,3]}"#),
+    },
+    OperationInfo {
         name: "keep_pages",
         kinds: &[Pdf],
         about: Phrase::new(

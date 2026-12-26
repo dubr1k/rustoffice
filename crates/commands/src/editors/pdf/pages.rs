@@ -261,20 +261,49 @@ pub(super) fn import(
         .model()
         .import_pages(at, &[(Arc::clone(source), wanted)]);
     scratch.commit(edit.map_err(|e| message(&e))?)?;
-    let added = scratch
-        .model()
+    Ok(inserted(scratch.model(), at, count))
+}
+
+pub(crate) fn duplicate_pages(
+    scratch: &mut Scratch<Document>,
+    file: &ro_pdf_format::PdfFile,
+    pages: &[usize],
+) -> Changes {
+    let Some(&at) = pages
+        .last()
+        .filter(|_| pages.windows(2).all(|p| p[0] < p[1]))
+    else {
+        return Err(CommandError::invalid(&Phrase::new(
+            "укажите непустой список страниц по возрастанию без повторений",
+            "list at least one page in strictly increasing order",
+        )));
+    };
+    let model = scratch.model();
+    let selected = pages
+        .iter()
+        .map(|&page| page_index(model, page))
+        .collect::<Result<Vec<_>, _>>()?;
+    let edit = file
+        .duplicate_pages(model, &selected)
+        .map_err(|e| message(&e))?;
+    scratch.commit(edit)?;
+    // Номер последнего оригинала с единицы равен индексу первой копии с нуля.
+    Ok(inserted(scratch.model(), at, selected.len()))
+}
+
+fn inserted(model: &Document, at: usize, count: usize) -> Vec<Change> {
+    model
         .pages
         .iter()
         .enumerate()
         .skip(at)
-        .take(count);
-    Ok(added
+        .take(count)
         .map(|(index, page)| Change {
             at: (index + 1).to_string(),
             after: excerpt(page),
             ..Change::default()
         })
-        .collect())
+        .collect()
 }
 
 impl Edit {
@@ -303,6 +332,7 @@ impl Edit {
             Self::RotatePage { .. }
             | Self::MovePage { .. }
             | Self::KeepPages { .. }
+            | Self::DuplicatePages { .. }
             | Self::AddPage { .. }
             | Self::ImportPages { .. } => true,
             Self::Delete { at } => parse_span(at).is_some(),

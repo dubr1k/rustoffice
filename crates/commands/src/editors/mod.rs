@@ -49,8 +49,8 @@ mod writer_source;
 mod writer_style;
 mod writer_table;
 
-pub(crate) use pdf::check_content;
 pub use pdf::{PdfImage, ocr_doubts, pdf_image};
+pub(crate) use pdf::{check_content, duplicate_pages};
 
 use std::ops::Range;
 

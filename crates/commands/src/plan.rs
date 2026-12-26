@@ -51,6 +51,7 @@ fn prepare<M: Surface>(
     edits: &[Edit],
     label: Phrase,
     language: Language,
+    apply: impl Fn(&mut Scratch<M>, &Edit, Language) -> Result<Vec<Change>, CommandError>,
 ) -> Result<Prepare<M>, CommandError>
 where
     M::Error: ro_i18n::Localize,
@@ -59,7 +60,7 @@ where
     let mut changes = Vec::new();
     for (index, edit) in edits.iter().enumerate() {
         let done = crate::details::edit(&mut scratch, edit)
-            .unwrap_or_else(|| M::edit(&mut scratch, edit, language))
+            .unwrap_or_else(|| apply(&mut scratch, edit, language))
             .map_err(|error| error.in_edit(index))?;
         changes.extend(done.into_iter().map(|change| Change {
             edit: Some(index),
@@ -93,7 +94,8 @@ pub fn plan(
             build!($opened, $variant, $opened.session.model())
         };
         ($opened:expr, $variant:ident, $model:expr) => {{
-            let (transaction, changes, consequences) = prepare($model, edits, label, language)?;
+            let (transaction, changes, consequences) =
+                prepare($model, edits, label, language, Surface::edit)?;
             (Prepared::$variant(transaction), changes, consequences)
         }};
     }
@@ -103,11 +105,21 @@ pub fn plan(
         OpenDocument::Slides(opened) => build!(opened, Slides),
         OpenDocument::Markdown(opened) | OpenDocument::Latex(opened) => build!(opened, Source),
         OpenDocument::Pdf(opened) => {
-            let built = build!(opened, Pdf);
-            if let Prepared::Pdf(transaction) = &built.0 {
-                crate::editors::check_content(opened, transaction)?;
-            }
-            built
+            // Копия должна ссылаться на исходные потоки того же файла.
+            let (transaction, changes, consequences) = prepare(
+                opened.session.model(),
+                edits,
+                label,
+                language,
+                |scratch, edit, language| match edit {
+                    Edit::DuplicatePages { pages } => {
+                        crate::editors::duplicate_pages(scratch, &opened.file, pages)
+                    }
+                    _ => Surface::edit(scratch, edit, language),
+                },
+            )?;
+            crate::editors::check_content(opened, &transaction)?;
+            (Prepared::Pdf(transaction), changes, consequences)
         }
     };
     Ok(Plan {
@@ -126,8 +138,8 @@ pub fn plan(
 // таблицы. Вложенная замена рисунка тоже требует прежней ревизии.
 fn needs_snapshot(edits: &[Edit]) -> bool {
     edits.iter().any(|edit| match edit {
-        // Абзац занимает соседние строки. Новая ревизия могла изменить их места.
-        Edit::SetParagraph { .. } => true,
+        // Новая ревизия могла сдвинуть строки абзаца или изменить содержимое копируемых страниц.
+        Edit::SetParagraph { .. } | Edit::DuplicatePages { .. } => true,
         Edit::TransformRange { .. } | Edit::ReplacePicture { .. } => true,
         Edit::EditBand { edits, .. } => needs_snapshot(edits),
         _ => crate::editors::is_table_edit(edit),

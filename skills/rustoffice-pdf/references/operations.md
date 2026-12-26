@@ -6,6 +6,7 @@ Field lists come from `capabilities` with `kind` set to `pdf`. Pages are numbere
 - When `set_text` corrects a recognized word, `changes` may carry `doubts`: changed digits, a word that was read with confidence or an unlike word. Compare it with the scan.
 - `rotate_page` turns pages clockwise by `degrees`: 90, 180 or 270. Annotations and recognized text turn with the page.
 - `move_page` moves pages, `to` is the number the first of them gets.
+- `{"op":"duplicate_pages","pages":[1,3]}` inserts copies of pages 1 and 3 of the current file at positions 4 and 5. Supply one or more distinct page numbers in increasing order. Selecting any page with form fields rejects the whole operation.
 - `delete` with a page address removes pages. At least one page must stay.
 - `add_page` inserts a blank page. `size` is `[width, height]` in points, without it the page next to it is copied in size.
 - `import_pages` inserts pages of another PDF. `document` must be readable, `source_revision` is its `inspect` revision. `pages` lists source pages in the order of insertion, without it all pages are taken. Password-protected files are refused.
