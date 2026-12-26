@@ -1,5 +1,6 @@
 mod blank;
 mod book;
+mod fit;
 pub use blank::BlankTool;
 mod region;
 mod thumbnail;
@@ -7,8 +8,8 @@ mod thumbnail;
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{
-    Align2, Color32, CursorIcon, FontId, Key, PointerButton, Pos2, Response, ScrollArea, Sense,
-    Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+    Align2, Color32, CursorIcon, FontId, Key, PointerButton, Pos2, Response, Sense, Shape, Stroke,
+    StrokeKind, Ui, Vec2, pos2, vec2,
 };
 use ro_i18n::{Localize, tr};
 use ro_pdf::{
@@ -81,6 +82,7 @@ pub struct PdfView {
     corner: Option<(usize, Point)>,
     seen: Option<Selection>,
     current: usize,
+    fit: fit::Fit,
     displayed: std::ops::Range<usize>,
     pub(crate) travel: Travel,
     /// Ссылка, которую нажали в этом кадре.
@@ -127,6 +129,7 @@ struct Place {
     origin: Pos2,
     width: f32,
     scale: f32,
+    fit_height: Option<f32>,
 }
 
 impl PdfView {
@@ -151,15 +154,27 @@ impl PdfView {
         let widest = pages.iter().map(|page| page.width).fold(1.0, f32::max);
         let total = self.tops.last().copied().unwrap_or(0.0) * scale;
         let height = total + GAP * (pages.len() as f32 + 1.0);
-        let area = ScrollArea::both().id_salt(id).auto_shrink(false);
+        let width = widest * scale + 2.0 * GAP;
+        let fit = self.fitted_zoom().is_some();
+        let count = pages.len();
+        let area = self
+            .scroll_area(session, ui.available_size(), scale, width)
+            .id_salt(id.with(fit))
+            .auto_shrink(false);
         let mut erased = None;
         let shown = area.show_viewport(ui, |ui, viewport| {
-            let size = vec2(widest * scale + 2.0 * GAP, height).max(viewport.size());
+            let size = if fit {
+                vec2(viewport.width(), viewport.height() * count as f32)
+            } else {
+                vec2(width, height)
+            }
+            .max(viewport.size());
             ui.set_min_size(size);
             let place = Place {
                 origin: ui.min_rect().min,
                 width: size.x,
                 scale,
+                fit_height: fit.then_some(viewport.height()),
             };
             let field = egui::Rect::from_min_size(place.origin, size);
             let response = ui.interact(field, id, Sense::click_and_drag());
@@ -168,6 +183,7 @@ impl PdfView {
             self.displayed = visible.clone();
             self.others = kit.people.known(session.guests());
             self.follow(session, place, view, visible.clone());
+            self.update_zoom(ui, session, place);
             self.mark_place(session.model(), place, view);
             if session.model().read_only.is_some() || self.review.is_some() {
                 self.spare = self.pen.take().or(self.spare.take());
@@ -234,6 +250,7 @@ impl PdfView {
             self.request(ui, session.model(), place, view, visible.clone());
             for page in visible {
                 let area = self.area(session.model(), place, page);
+                let scale = place.scale_for(&session.model().pages[page]);
                 self.page(ui, kit, session, Sheet { area, scale }, page, false);
                 let is_open = session.model().read_only.is_none();
                 if is_open
@@ -441,11 +458,15 @@ impl PdfView {
     }
 
     fn area(&self, model: &Document, place: Place, page: usize) -> egui::Rect {
-        let size = model
-            .pages
-            .get(page)
-            .map_or(Vec2::ZERO, |page| vec2(page.width, page.height));
-        let size = size * place.scale;
+        let Some(sheet) = model.pages.get(page) else {
+            return egui::Rect::from_min_size(place.origin, Vec2::ZERO);
+        };
+        let size = vec2(sheet.width, sheet.height) * place.scale_for(sheet);
+        if let Some(height) = place.fit_height {
+            let center = vec2(place.width * 0.5, (page as f32 + 0.5) * height);
+            let corner = place.origin + (center - size * 0.5).round();
+            return egui::Rect::from_min_size(corner, size);
+        }
         let top = self.tops.get(page).copied().unwrap_or(0.0) * place.scale;
         let left = ((place.width - size.x) / 2.0).max(GAP).round();
         let corner = place.origin + vec2(left, (top + GAP * (page as f32 + 1.0)).round());
@@ -474,11 +495,16 @@ impl PdfView {
         let selection = *session.selection();
         let model = session.model();
         let middle = view.center().y;
-        let found = visible
-            .clone()
-            .find(|page| self.area(model, place, *page).bottom() + GAP >= middle);
-        if let Some(page) = found.or(visible.last()) {
-            self.current = page;
+        if let Some(height) = place.fit_height {
+            let page = ((middle - place.origin.y) / height) as usize;
+            self.current = page.min(model.pages.len().saturating_sub(1));
+        } else {
+            let found = visible
+                .clone()
+                .find(|page| self.area(model, place, *page).bottom() + GAP >= middle);
+            if let Some(page) = found.or(visible.last()) {
+                self.current = page;
+            }
         }
         let is_settled = self.seen == Some(selection);
         let is_free = selection.region.is_none()
@@ -501,6 +527,10 @@ impl PdfView {
 
     /// Запоминает место у верхнего края окна: к нему ведёт возврат.
     fn mark_place(&mut self, model: &Document, place: Place, view: egui::Rect) {
+        if place.fit_height.is_some() {
+            self.travel.here = (self.current, 0.);
+            return;
+        }
         let last = model.pages.len().saturating_sub(1);
         let page = partition(model.pages.len(), |page| {
             self.area(model, place, page).bottom() < view.top()
@@ -518,7 +548,7 @@ impl PdfView {
         view: egui::Rect,
         visible: std::ops::Range<usize>,
     ) {
-        let dense = place.scale * ui.ctx().pixels_per_point();
+        let pixels = ui.ctx().pixels_per_point();
         let max_side = ui.input(|input| input.max_texture_side.min(8192)) as f32;
         let mut jobs = Vec::new();
         let mut details = Vec::new();
@@ -527,6 +557,8 @@ impl PdfView {
         let before = visible.start.saturating_sub(1)..visible.start;
         for page in visible.clone().chain(near).chain(before) {
             let sheet = &model.pages[page];
+            let page_scale = place.scale_for(sheet);
+            let dense = page_scale * pixels;
             let scale = Raster::page_scale(sheet.width, sheet.height, dense, max_side);
             let raster = self.raster.as_mut();
             let Some(key) = raster.and_then(|raster| raster.key(sheet)) else {
@@ -547,9 +579,9 @@ impl PdfView {
                 continue;
             }
             // Границы кратны сетке, чтобы мелкая прокрутка не меняла задание.
-            let step = (view.size().max_elem() / place.scale / 4.0).max(1.0);
+            let step = (view.size().max_elem() / page_scale / 4.0).max(1.0);
             let grid = |value: f32, up: bool| {
-                let cells = value / place.scale / step;
+                let cells = value / page_scale / step;
                 step * if up { cells.ceil() } else { cells.floor() }
             };
             let (from, to) = (shown.min - area.min, shown.max - area.min);
@@ -853,7 +885,7 @@ impl PdfView {
                     let area = self.area(model, place, page);
                     let sheet = Sheet {
                         area,
-                        scale: place.scale,
+                        scale: place.scale_for(&model.pages[page]),
                     };
                     crate::eraser::hit(&model.pages[page], sheet, at).map(|id| (page, id))
                 });
@@ -888,7 +920,7 @@ impl PdfView {
             })
         });
         let page = page.min(count.checked_sub(1)?);
-        let local = (at - self.area(model, place, page).min) / place.scale;
+        let local = (at - self.area(model, place, page).min) / place.scale_for(&model.pages[page]);
         let (x, y) = (local.x, local.y);
         Some((page, Point { x, y }))
     }
@@ -1037,8 +1069,8 @@ impl PdfView {
                 false => response.hover_pos(),
             };
             let found = at.and_then(locate);
-            let found =
-                found.and_then(|point| Some((grip::part(&chosen, point, place.scale)?, point)));
+            let scale = place.scale_for(&session.model().pages[chosen.page]);
+            let found = found.and_then(|point| Some((grip::part(&chosen, point, scale)?, point)));
             let Some((side, point)) = found else {
                 return false;
             };
@@ -1048,7 +1080,7 @@ impl PdfView {
                 && let Held::Part(part @ Part::Image(_)) = chosen.held
             {
                 let sheet = &session.model().pages[chosen.page];
-                if grip::inside_scan(sheet, chosen.rect, point, place.scale)
+                if grip::inside_scan(sheet, chosen.rect, point, scale)
                     || sheet.annotation_at(point).is_some()
                     || content::image_at(sheet, point) != Some(part)
                 {
@@ -1124,7 +1156,11 @@ impl PdfView {
             });
             session.select(self.seen.unwrap_or_default());
         }
-        let step = view.y * 0.9;
+        let step = if self.fitted_zoom().is_some() {
+            view.y
+        } else {
+            view.y * 0.9
+        };
         let shift = ui.input(|input| input.modifiers.shift);
         let delta = [
             (Key::ArrowDown, vec2(0.0, -48.0)),
@@ -1175,6 +1211,16 @@ impl PdfView {
     /// Прокручивает к выделению, выбранному не указателем.
     fn reveal(&mut self, ui: &Ui, session: &PdfSession, place: Place) {
         let selection = *session.selection();
+        if place.fit_height.is_some() {
+            // Переходы по клавишам и ссылкам применит scroll_area в начале кадра.
+            if self.pen.is_some() {
+                self.seen = Some(selection);
+            }
+            if self.travel.aim.is_some() || self.seen != Some(selection) {
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
         if let Some((page, point)) = self.travel.aim.take() {
             self.seen = Some(selection);
             let area = self.area(session.model(), place, page);

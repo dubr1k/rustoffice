@@ -62,10 +62,10 @@ impl PdfView {
             if release.is_some()
                 && self.review.is_none()
                 && let Some(chosen) = grip::chosen(session).filter(|c| c.page == page)
-                && let Some(side) = grip::part(&chosen, point, place.scale)
+                && let Some(side) = grip::part(&chosen, point, place.scale_for(sheet))
                 && !(side == (0, 0)
                     && matches!(chosen.held, Held::Part(Part::Image(_)))
-                    && grip::inside_scan(sheet, chosen.rect, point, place.scale))
+                    && grip::inside_scan(sheet, chosen.rect, point, place.scale_for(sheet)))
             {
                 return None;
             }
@@ -73,6 +73,8 @@ impl PdfView {
         } else {
             previous?
         };
+        // Пока удерживали кнопку мыши, лист могли удалить.
+        let sheet = model.pages.get(page)?;
         let area = self.area(model, place, page);
         let position = if down {
             self.corner = Some((page, corner));
@@ -84,7 +86,7 @@ impl PdfView {
             end
         } else {
             let end = release?;
-            let start = area.min + vec2(corner.x, corner.y) * place.scale;
+            let start = area.min + vec2(corner.x, corner.y) * place.scale_for(sheet);
             let tolerance = ui.ctx().options(|o| o.input_options.max_click_dist);
             if !response.drag_stopped_by(PointerButton::Primary) && start.distance(end) <= tolerance
             {

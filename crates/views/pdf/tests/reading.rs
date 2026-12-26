@@ -70,6 +70,10 @@ struct Desk {
 
 impl Desk {
     fn new() -> Self {
+        Self::with_size(800., 600.)
+    }
+
+    fn with_size(width: f32, height: f32) -> Self {
         let (file, document) = PdfFile::open(sample(), Limits::default()).unwrap();
         let file = Arc::new(file);
         let source = PdfSource {
@@ -77,7 +81,7 @@ impl Desk {
             marked: Arc::new(move |document, import| file.marked(document, import).ok().flatten()),
         };
         let mut desk = Self {
-            stage: Stage::new(800.0, 600.0),
+            stage: Stage::new(width, height),
             kit: Kit::new(Language::Russian),
             view: PdfView::default(),
             session: PdfSession::new(document),
@@ -186,6 +190,76 @@ fn zooming_out_discards_the_high_resolution_crop() {
         visible.iter().all(|rect| rect.width() == 400.0),
         "{visible:?}"
     );
+}
+
+#[test]
+fn fitted_landscape_page_maps_drags_to_pdf_points() {
+    // Второй лист после поворота — 400×300. С полями по 14 экранных точек
+    // помещаются 80×60 по ширине или 600×450 по высоте.
+    for (width, height, scale) in [(108., 400., 0.2), (800., 478., 1.5)] {
+        let mut desk = Desk::with_size(width, height);
+        desk.view.toggle_fit_page();
+        desk.send(Vec::new());
+        let turn = desk.session.model().turn_pages(1..2, 1).unwrap();
+        desk.session.commit(turn).unwrap();
+        desk.send(Vec::new());
+        assert_eq!(desk.view.current_page(), 2);
+        let zoom = desk.view.fitted_zoom().unwrap();
+        assert!((zoom * ro_view_kit::SCREEN_PER_POINT - scale).abs() < 0.001);
+
+        let (x, y) = (width / 2., height / 2.);
+        let (dx, dy) = (100. * scale, 90. * scale);
+        desk.send(press(x - dx, y - dy));
+        desk.send(drag(x + dx, y + dy));
+        desk.send(release(x + dx, y + dy));
+        let selection = desk.session.selection();
+        assert_eq!(selection.page, 1);
+        let rect = selection.region.expect("область на повёрнутой странице");
+        assert!(
+            (rect.x - 100.).abs() < 0.1 && (rect.y - 60.).abs() < 0.1,
+            "{rect:?}"
+        );
+        assert!(
+            (rect.width - 200.).abs() < 0.1 && (rect.height - 180.).abs() < 0.1,
+            "{rect:?}"
+        );
+    }
+}
+
+#[test]
+fn drag_is_cancelled_when_its_page_is_removed() {
+    let mut desk = Desk::new();
+    desk.view.toggle_fit_page();
+    desk.session.select(Selection {
+        page: 2,
+        ..Selection::default()
+    });
+    desk.send(Vec::new());
+    assert_eq!(desk.view.current_page(), 3);
+    desk.send(press(370., 270.));
+    desk.send(drag(400., 300.));
+    let remove = desk.session.model().remove_pages(2..3).unwrap();
+    desk.session.commit(remove).unwrap();
+    desk.send(release(430., 330.));
+    assert!(desk.session.selection().region.is_none());
+    assert_eq!(desk.view.current_page(), 2);
+}
+
+#[test]
+fn fitted_page_follows_keyboard_and_keeps_the_current_sheet_on_exit() {
+    let mut desk = Desk::new();
+    desk.view.toggle_fit_page();
+    desk.send(click(400., 300.));
+    for (key_code, page) in [(Key::PageDown, 2), (Key::Space, 3), (Key::PageUp, 2)] {
+        desk.send(key(key_code, Modifiers::NONE));
+        (0..10).for_each(|_| desk.send(Vec::new()));
+        assert_eq!(desk.view.current_page(), page);
+        assert_eq!(desk.session.selection().page + 1, page);
+    }
+    desk.view.toggle_fit_page();
+    desk.send(Vec::new());
+    assert_eq!(desk.view.fitted_zoom(), None);
+    assert_eq!(desk.view.current_page(), 2);
 }
 
 #[test]
