@@ -51,8 +51,8 @@ impl Place {
 }
 
 impl PdfView {
-    /// Восстанавливаем лист сразу по центру. Даже при нескольких видимых
-    /// страницах следующий запуск не должен переносить читателя дальше.
+    /// Если лист крупнее окна, начинаем с верхнего левого края. Маленький
+    /// центрируем, чтобы при следующем запуске не перейти на соседний.
     pub fn resume_at(&mut self, page: usize) {
         self.fit.resume = Some(page);
     }
@@ -184,7 +184,10 @@ impl PdfView {
         {
             self.fit.pin = Some(Position {
                 page: n,
-                local: vec2(page.width, page.height) * 0.5,
+                local: (vec2(page.width, page.height) * 0.5).min(
+                    (viewport * 0.5 - Vec2::splat(GAP)).max(Vec2::ZERO)
+                        / (manual * SCREEN_PER_POINT),
+                ),
                 screen: viewport * 0.5,
             });
             self.seen = Some(selection);

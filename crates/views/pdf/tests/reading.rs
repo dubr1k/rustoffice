@@ -193,6 +193,48 @@ fn zooming_out_discards_the_high_resolution_crop() {
 }
 
 #[test]
+fn resuming_shows_the_start_of_a_large_sheet_and_centers_a_small_one() {
+    for zoom in [2., 0.5] {
+        // При повторном открытии нет прокрутки, начатой в прежнем окне.
+        let mut desk = Desk::new();
+        desk.view = PdfView::default();
+        desk.stage = Stage::new(800., 600.);
+        desk.session.select(Selection {
+            page: 1,
+            ..Default::default()
+        });
+        desk.view.resume_at(1);
+        for _ in 0..4 {
+            desk.stage.frame(Vec::new(), |ui| {
+                desk.view
+                    .show(ui, &desk.kit, &mut desk.session, zoom, &desk.source);
+            });
+        }
+        assert_eq!(desk.view.current_page(), 2);
+        let start = Instant::now();
+        while !desk.view.is_drawn(desk.session.model(), 1) {
+            assert!(start.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(5));
+            desk.stage.frame(Vec::new(), |ui| {
+                desk.view
+                    .show(ui, &desk.kit, &mut desk.session, zoom, &desk.source);
+            });
+        }
+        let scale = zoom * ro_view_kit::SCREEN_PER_POINT;
+        let x = (400. - 150. * scale).max(14.);
+        let y = (300. - 200. * scale).max(14.);
+        let pages = desk.stage.pictures();
+        assert!(
+            pages
+                .iter()
+                .any(|(_, rect)| (rect.min - egui::pos2(x, y)).length() < 1.
+                    && (rect.width() - 300. * scale).abs() < 1.),
+            "{zoom}: {pages:?}"
+        );
+    }
+}
+
+#[test]
 fn zoom_at_cursor_and_lens_keep_the_underlying_pdf_point() {
     let mut desk = Desk::new();
     desk.wait(0);
