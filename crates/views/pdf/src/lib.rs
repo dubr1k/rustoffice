@@ -21,4 +21,4 @@ pub use grip::Placed;
 pub use measure::{MAX_VERTICES, MeasureTool, MeasureUnit, Measurement};
 pub use pen::{Drawn, Pen};
 pub use raster::PdfSource;
-pub use view::{BlankTool, PdfShown, PdfView, Review};
+pub use view::{BlankTool, FitMode, PdfShown, PdfView, Review};

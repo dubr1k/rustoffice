@@ -1,7 +1,9 @@
 mod blank;
 mod book;
 mod fit;
+mod panes;
 pub use blank::BlankTool;
+pub use fit::FitMode;
 mod region;
 mod thumbnail;
 
@@ -83,6 +85,8 @@ pub struct PdfView {
     seen: Option<Selection>,
     current: usize,
     fit: fit::Fit,
+    pub magnifier: bool,
+    companion: Option<Box<panes::Companion>>,
     displayed: std::ops::Range<usize>,
     pub(crate) travel: Travel,
     /// Ссылка, которую нажали в этом кадре.
@@ -142,6 +146,19 @@ impl PdfView {
         source: &PdfSource,
     ) -> PdfShown {
         self.update(ui, session, source);
+        if self.companion.is_some() {
+            return self.show_split(ui, kit, session, zoom, source);
+        }
+        self.show_editor(ui, kit, session, zoom)
+    }
+
+    fn show_editor(
+        &mut self,
+        ui: &mut Ui,
+        kit: &Kit,
+        session: &mut PdfSession,
+        zoom: f32,
+    ) -> PdfShown {
         let canvas = if self.reads_at_night() {
             night::CANVAS
         } else {
@@ -149,26 +166,12 @@ impl PdfView {
         };
         ui.painter().rect_filled(ui.max_rect(), 0.0, canvas);
         let id = ui.scope_id().with("pdf");
-        let scale = zoom * SCREEN_PER_POINT;
-        let pages = &session.model().pages;
-        let widest = pages.iter().map(|page| page.width).fold(1.0, f32::max);
-        let total = self.tops.last().copied().unwrap_or(0.0) * scale;
-        let height = total + GAP * (pages.len() as f32 + 1.0);
-        let width = widest * scale + 2.0 * GAP;
-        let fit = self.fitted_zoom().is_some();
-        let count = pages.len();
-        let area = self
-            .scroll_area(session, ui.available_size(), scale, width)
-            .id_salt(id.with(fit))
-            .auto_shrink(false);
+        let fit = self.fit_mode() == Some(FitMode::Page);
+        let (area, canvas, scale) = self.canvas(session, ui.available_size(), zoom);
+        let area = area.id_salt(id.with(fit)).auto_shrink(false);
         let mut erased = None;
         let shown = area.show_viewport(ui, |ui, viewport| {
-            let size = if fit {
-                vec2(viewport.width(), viewport.height() * count as f32)
-            } else {
-                vec2(width, height)
-            }
-            .max(viewport.size());
+            let size = canvas.max(viewport.size());
             ui.set_min_size(size);
             let place = Place {
                 origin: ui.min_rect().min,
@@ -183,7 +186,7 @@ impl PdfView {
             self.displayed = visible.clone();
             self.others = kit.people.known(session.guests());
             self.follow(session, place, view, visible.clone());
-            self.update_zoom(ui, session, place);
+            self.update_zoom(ui, session, place, view, zoom);
             self.mark_place(session.model(), place, view);
             if session.model().read_only.is_some() || self.review.is_some() {
                 self.spare = self.pen.take().or(self.spare.take());
@@ -267,6 +270,11 @@ impl PdfView {
                         }
                     }
                 }
+            }
+            if self.magnifier
+                && let Some(at) = response.hover_pos()
+            {
+                self.lens(ui, kit, session, place, at);
             }
             self.reveal(ui, session, place);
             response
@@ -1037,6 +1045,23 @@ impl PdfView {
                 .filter(|part| !part.is_blank())
                 .map(|part| part.rect)
                 .find(|rect| rect.contains(point));
+            let sheet = &model.pages[page];
+            if found.is_none()
+                && sheet.bounds().contains(point)
+                && sheet.link_at(point).is_none()
+                && content::image_at(sheet, point).is_none()
+                && self.review.is_none()
+                && self.blank_tool.is_none()
+            {
+                let next = if self.fit_mode() == Some(FitMode::Page) {
+                    FitMode::Width
+                } else {
+                    FitMode::Page
+                };
+                self.set_fit_mode(Some(next));
+                ui.ctx().request_repaint();
+                return;
+            }
             next = found.map(|region| Selection {
                 page,
                 region: Some(region),
@@ -1156,7 +1181,7 @@ impl PdfView {
             });
             session.select(self.seen.unwrap_or_default());
         }
-        let step = if self.fitted_zoom().is_some() {
+        let step = if self.fit_mode() == Some(FitMode::Page) {
             view.y
         } else {
             view.y * 0.9

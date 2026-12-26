@@ -193,6 +193,119 @@ fn zooming_out_discards_the_high_resolution_crop() {
 }
 
 #[test]
+fn zoom_at_cursor_and_lens_keep_the_underlying_pdf_point() {
+    let mut desk = Desk::new();
+    desk.wait(0);
+    let pointer = egui::pos2(350., 150.);
+    let at = egui::vec2(112.5, 102.);
+    desk.view.manual_zoom(Some(pointer));
+    desk.view.magnifier = true;
+    for _ in 0..3 {
+        desk.stage.frame(vec![Event::PointerMoved(pointer)], |ui| {
+            desk.view
+                .show(ui, &desk.kit, &mut desk.session, 3., &desk.source);
+        });
+    }
+    for scale in [4., 10.] {
+        let pages = desk.stage.pictures();
+        assert!(
+            pages
+                .iter()
+                .any(|(_, rect)| (rect.width() - 300. * scale).abs() < 1.
+                    && (rect.min + at * scale - pointer).length() < 1.),
+            "{scale}: {pages:?}"
+        );
+    }
+    assert_eq!(desk.session.undo_depth(), 0);
+}
+
+#[test]
+fn scrolling_up_in_width_mode_does_not_jump_to_top_of_previous_sheet() {
+    let mut desk = Desk::new();
+    desk.view.set_fit_mode(Some(ro_pdf_view::FitMode::Width));
+    desk.session.select(Selection {
+        page: 1,
+        ..Default::default()
+    });
+    desk.send(vec![]);
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0., 20.),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Trackpad,
+        modifiers: Modifiers::NONE,
+    };
+    for _ in 0..20 {
+        desk.send(vec![
+            Event::PointerMoved(egui::pos2(220., 240.)),
+            wheel.clone(),
+        ]);
+    }
+    desk.wait(0);
+    desk.send(vec![]);
+    assert_eq!(desk.view.current_page(), 1);
+    let pages = desk.stage.pictures();
+    assert!(
+        pages
+            .iter()
+            .any(|(_, rect)| rect.top() < -400. && rect.bottom() > 300.),
+        "{pages:?}"
+    );
+}
+
+#[test]
+fn width_height_content_and_region_fit_the_editable_canvas() {
+    use ro_pdf_view::FitMode;
+    let mut desk = Desk::new();
+    desk.wait(0);
+    let scale = |desk: &Desk| desk.view.fitted_zoom().unwrap() * ro_view_kit::SCREEN_PER_POINT;
+    desk.view.set_fit_mode(Some(FitMode::Width));
+    desk.send(Vec::new());
+    assert!((scale(&desk) * 300. - 772.).abs() < 0.1);
+    desk.view.set_fit_mode(Some(FitMode::Height));
+    desk.send(Vec::new());
+    assert!((scale(&desk) * 400. - 572.).abs() < 0.1);
+    desk.view.set_fit_mode(Some(FitMode::Content));
+    desk.send(Vec::new());
+    // В содержимое входят заголовок и квадрат у нижнего края.
+    assert!(
+        scale(&desk) > 572. / 400. && scale(&desk) < 572. / 240.,
+        "{}",
+        scale(&desk)
+    );
+    desk.session.select(Selection {
+        region: Some(Rect::new(95., 155., 110., 90.)),
+        ..Default::default()
+    });
+    desk.view.set_fit_mode(Some(FitMode::Region));
+    desk.send(Vec::new());
+    assert!((scale(&desk) * 90. - 572.).abs() < 0.1);
+    assert_eq!(desk.view.previous_view(), Some(1.));
+    desk.send(Vec::new());
+    assert_eq!(desk.view.fit_mode(), Some(FitMode::Content));
+    assert_eq!(
+        desk.session.selection().region,
+        Some(Rect::new(95., 155., 110., 90.))
+    );
+}
+
+#[test]
+fn blank_double_click_and_text_double_click_do_not_compete() {
+    let mut desk = Desk::new();
+    let (x, y) = Desk::at(210., 245.);
+    desk.send(click(x, y));
+    desk.send(click(x, y));
+    assert_eq!(desk.view.fit_mode(), Some(ro_pdf_view::FitMode::Page));
+    let mut text = Desk::new();
+    let rect = text.session.model().pages[0].text[0].rect;
+    let (x, y) = Desk::at(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    text.send(click(x, y));
+    text.send(click(x, y));
+    assert_eq!(text.view.fit_mode(), None);
+    assert_eq!(text.session.selection().region, Some(rect));
+}
+
+#[test]
 fn fitted_landscape_page_maps_drags_to_pdf_points() {
     // Второй лист после поворота — 400×300. С полями по 14 экранных точек
     // помещаются 80×60 по ширине или 600×450 по высоте.

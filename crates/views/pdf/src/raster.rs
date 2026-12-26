@@ -87,11 +87,13 @@ struct Done {
     epoch: u64,
     job: Job,
     image: Result<ColorImage, RenderError>,
+    ink: Option<Rect>,
 }
 
 pub(crate) struct Picture {
     pub job: Job,
     pub texture: TextureHandle,
+    ink: Option<Rect>,
     /// Основа, из которой оно нарисовано.
     epoch: u64,
     /// Кадр, в котором изображение последний раз понадобилось.
@@ -188,7 +190,15 @@ impl Raster {
                 Ok(image) => {
                     let name = format!("pdf page {page:?}");
                     let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
+                    // Смена плотности растра не должна менять границы подгонки.
+                    let ink = self
+                        .pages
+                        .get(&page)
+                        .filter(|p| p.epoch == done.epoch)
+                        .and_then(|p| p.ink)
+                        .or(done.ink);
                     let picture = Picture {
+                        ink,
                         job: done.job,
                         texture,
                         epoch: done.epoch,
@@ -212,6 +222,10 @@ impl Raster {
         // Округляем только конечные размеры растра в Renderer. Округление
         // масштаба до 1/64 заставляло повторно растягивать даже страницу A4.
         scale.min(limit).min(max_side / width.max(height))
+    }
+
+    pub fn ink(&self, page: ImageKey) -> Option<Rect> {
+        self.pages.get(&page).filter(|p| p.epoch == self.epoch)?.ink
     }
 
     pub fn page(&mut self, page: ImageKey) -> Option<&Picture> {
@@ -396,11 +410,63 @@ fn work(shared: &Shared, sender: &Sender<Done>, ctx: &Context, source: &PdfSourc
             Some(Err(error)) => Err(*error),
             None => Err(RenderError::Unreadable),
         };
-        if sender.send(Done { epoch, job, image }).is_err() {
+        let ink = if !job.page.thumbnail && job.region.is_none() {
+            image
+                .as_ref()
+                .ok()
+                .and_then(|img| ink_bounds(img, job.scale, job.page.night))
+        } else {
+            None
+        };
+        if sender
+            .send(Done {
+                epoch,
+                job,
+                image,
+                ink,
+            })
+            .is_err()
+        {
             return;
         }
         ctx.request_repaint();
     }
+}
+
+/// Оцениваем поля в потоке отрисовки, в том числе у сканов и чертежей.
+fn ink_bounds(image: &ColorImage, scale: f32, night: bool) -> Option<Rect> {
+    let [width, height] = image.resolution();
+    if width == 0 || height == 0 || scale <= 0. {
+        return None;
+    }
+    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
+    let stride = (width.max(height) / 1400).max(1);
+    for y in (0..height).step_by(stride) {
+        let row = &image.pixels()[y * width..(y + 1) * width];
+        for x in (0..width).step_by(stride) {
+            let pixel = row[x];
+            let colored = if night {
+                pixel.r().max(pixel.g()).max(pixel.b()) > 90
+            } else {
+                pixel.r().min(pixel.g()).min(pixel.b()) < 224
+            };
+            if pixel.a() > 32 && colored {
+                left = left.min(x);
+                right = right.max(x + stride);
+                top = top.min(y);
+                bottom = bottom.max(y + stride);
+            }
+        }
+    }
+    if right <= left || bottom <= top {
+        return None;
+    }
+    Some(Rect::new(
+        left as f32 / scale,
+        top as f32 / scale,
+        (right - left) as f32 / scale,
+        (bottom - top) as f32 / scale,
+    ))
 }
 
 fn draw(renderer: &Renderer, job: Job, page: Option<&Page>) -> Result<ColorImage, RenderError> {
