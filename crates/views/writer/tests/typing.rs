@@ -61,6 +61,30 @@ impl Desk {
 const NONE: Modifiers = Modifiers::NONE;
 
 #[test]
+fn fit_page_and_width_keep_the_document_and_manual_zoom() {
+    let mut desk = Desk::new(Document::from_lines(["тест"]));
+    let original = desk.view.page_size(0).unwrap();
+    desk.view.fit_page(false);
+    desk.send(Vec::new());
+    let page = desk.view.page_size(0).unwrap();
+    assert_eq!(desk.view.fits_width(), Some(false));
+    assert!((page.y - 644.0).abs() <= 1.0 && page.x <= 964.0);
+    let zoom = desk.view.fitted_zoom().unwrap();
+    desk.view.fit_page(true);
+    desk.send(Vec::new());
+    assert_eq!(desk.view.fits_width(), Some(true));
+    assert!((desk.view.page_size(0).unwrap().x - 964.0).abs() <= 1.0);
+    assert!(desk.view.fitted_zoom().unwrap() > zoom);
+    desk.view.clear_fit();
+    desk.send(Vec::new());
+    assert_eq!(desk.view.fits_width(), None);
+    assert_eq!(desk.view.fitted_zoom(), None);
+    assert_eq!(desk.view.page_size(0), Some(original));
+    assert_eq!(desk.head(), (0, 0));
+    assert_eq!(desk.lines(), ["тест"]);
+}
+
+#[test]
 fn typing_is_undone_by_words() {
     let mut desk = Desk::new(Document::from_lines([""]));
     for letter in ["П", "р", "и", "в", "е", "т", " ", "м", "и", "р"] {

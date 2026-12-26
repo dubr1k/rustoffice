@@ -13,12 +13,15 @@ use crate::shape::Shaper;
 
 use crate::paper::GAP;
 
+mod fit;
+
 /// Вид одного документа: вёрстка, картинки и состояние ввода.
 #[derive(Default)]
 pub struct WriterView {
     /// Экранные знаки без изменения содержимого и вёрстки.
     pub formatting_marks: bool,
     pub focus_mode: bool,
+    pub(crate) fit: fit::Fit,
     pub(crate) layout: Layout,
     pub(crate) pictures: Pictures,
     stamp: Option<Stamp>,
@@ -91,7 +94,6 @@ impl WriterView {
         editable: bool,
         resource: &dyn Fn(&str) -> Option<&'a [u8]>,
     ) -> WriterShown {
-        let scale = zoom * SCREEN_PER_POINT;
         let language = kit.language;
         let id = ui.scope_id().with("writer");
         let mut error = None;
@@ -108,6 +110,7 @@ impl WriterView {
         if editable && let Err(reason) = self.band_bar(ui, kit, session, id) {
             error = Some(reason.localize(language));
         }
+        let scale = self.page_zoom(ui, session, zoom) * SCREEN_PER_POINT;
         self.update(ui.ctx(), kit, session, scale);
         if ui.memory(|memory| memory.has_focus(id)) {
             ro_view_kit::keep_keys(ui, id);
@@ -120,7 +123,9 @@ impl WriterView {
             }
         }
         let area = ScrollArea::both().id_salt(id).auto_shrink(false);
+        let area = self.align_page(area, ui.available_size());
         let shown = area.show_viewport(ui, |ui, viewport| {
+            self.track_page(viewport);
             self.height = viewport.height();
             let canvas = self.canvas(viewport.size());
             ui.set_min_size(canvas);

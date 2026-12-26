@@ -84,9 +84,11 @@ impl WriterView {
         }
         self.preview_bar(ui, kit);
         preview.view.formatting_marks = self.formatting_marks;
+        preview.view.fit = self.fit;
         let shown = preview
             .view
             .show(ui, kit, &mut preview.session, zoom, false, resource);
+        self.fit = preview.view.fit;
         let selection = *preview.session.selection();
         if preview.linked.1 != selection {
             let own = mapped(selection, |at| session.model().place_behind(accept, at));
