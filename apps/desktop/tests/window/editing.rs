@@ -125,18 +125,18 @@ fn emoji_selection_reports_one_character_and_survives_theme_change() {
     desk.press(Key::N, COMMAND);
     desk.send(text("Тест🙂"));
     desk.press(Key::ArrowLeft, Modifiers::SHIFT);
-    assert!(desk.sees("Выделено: 1 символ"));
+    assert!(desk.sees("1 из 5 зн."));
     assert!(desk.sees("Символов в выделении"));
     desk.open_commands();
     desk.send(text("Тёмная тема"));
     desk.press(Key::Enter, Modifiers::NONE);
     assert_eq!(desk.app.window().theme, ro_shell::Theme::Dark);
-    assert!(desk.sees("Выделено: 1 символ"));
+    assert!(desk.sees("1 из 5 зн."));
     desk.send(text("!"));
     assert_eq!(desk.writer_text(), "Тест!");
     desk.press(Key::Z, COMMAND);
     assert_eq!(desk.writer_text(), "Тест🙂");
-    assert!(desk.sees("Выделено: 1 символ"));
+    assert!(desk.sees("1 из 5 зн."));
 }
 
 #[test]

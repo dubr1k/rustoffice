@@ -32,7 +32,6 @@ pub(super) use reference::Editor as ReferenceEditor;
 pub(super) use review::show as review;
 use ro_i18n::Language;
 use ro_markdown::{LineEnding, MarkdownSession};
-use ro_session::{DocumentId, Revision};
 use ro_shell::actions::FigureAction;
 use ro_shell::{Action, TextState};
 use ro_view_kit::Kit;
@@ -43,32 +42,14 @@ pub(super) use style::Editor as StyleEditor;
 use super::{grid, heading, row};
 use crate::request::Request;
 
-/// Не копируем большое выделение повторно в каждом кадре.
-#[derive(Default)]
-pub(super) struct SelectionSize {
-    previous: Option<(DocumentId, Revision, ro_writer::Selection)>,
-    characters: usize,
-}
-
-impl SelectionSize {
-    pub fn show(&mut self, ui: &mut Ui, language: Language, session: &WriterSession) {
-        let selection = session.selection();
-        if selection.is_caret() {
-            return;
-        }
-        let key = (session.id(), session.revision(), *selection);
-        if self.previous != Some(key) {
-            self.characters = session.model().selected_text(selection).chars().count();
-            self.previous = Some(key);
-        }
-        grid(ui, "selection-size", |ui| {
-            row(
-                ui,
-                language.pick("Символов в выделении", "Selected characters"),
-                &self.characters.to_string(),
-            );
-        });
-    }
+pub(super) fn selection_size(ui: &mut Ui, language: Language, characters: usize) {
+    grid(ui, "selection-size", |ui| {
+        row(
+            ui,
+            language.pick("Символов в выделении", "Selected characters"),
+            &characters.to_string(),
+        );
+    });
 }
 
 pub fn writer(

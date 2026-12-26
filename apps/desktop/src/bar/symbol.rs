@@ -25,6 +25,7 @@ pub(crate) fn command(command: &Command) -> Option<Icon> {
         C::Copy => Icon::Copy,
         C::Paste | C::PastePlain => Icon::Paste,
         C::Find | C::Palette => Icon::Search,
+        C::WordCount => Icon::ChartBars,
         C::Toggle(Panel::Outline) => Icon::Outline,
         C::Toggle(Panel::Inspector) => Icon::Inspector,
         C::Toggle(Panel::Assistant) => Icon::Assistant,

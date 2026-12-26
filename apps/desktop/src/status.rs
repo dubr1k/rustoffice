@@ -54,7 +54,7 @@ pub struct Signs {
 
 pub fn show(
     ui: &mut Ui,
-    kit: &Kit,
+    (kit, counters): (&Kit, &mut crate::word_count::Counters),
     tab: Option<&Tab>,
     view: Option<&View>,
     jobs: &Jobs,
@@ -67,9 +67,21 @@ pub fn show(
         let width = ui.available_width();
         let small = width < 790.;
         let reserve = zoom::reserve(width, view);
+        if let (Some(ro_documents::OpenDocument::Writer(opened)), Some(View::Writer(writer))) =
+            (tab.map(|t| &t.document), view)
+        {
+            counters.show(
+                ui,
+                language,
+                &opened.session,
+                writer,
+                width - reserve,
+                output,
+            );
+        }
         egui::ScrollArea::horizontal()
             .id_salt("activity")
-            .max_width((width - reserve).max(64.))
+            .max_width((ui.available_width() - reserve).max(1.))
             .auto_shrink([false, true])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
@@ -100,14 +112,19 @@ fn status_items(
 ) {
     let language = kit.language;
     if let Some(tab) = tab {
-        let summary = text(tab, view, language);
-        if let ro_documents::OpenDocument::Pdf(opened) = &tab.document {
-            page::show(ui, language, &opened.session, &summary, small, output);
-        } else if small {
-            ui.add_sized([115., 26.], egui::Label::new(&summary).truncate())
-                .on_hover_text(&summary);
-        } else {
-            ui.label(summary);
+        if !matches!(
+            (&tab.document, view),
+            (ro_documents::OpenDocument::Writer(_), Some(View::Writer(_)))
+        ) {
+            let summary = text(tab, view, language);
+            if let ro_documents::OpenDocument::Pdf(opened) = &tab.document {
+                page::show(ui, language, &opened.session, &summary, small, output);
+            } else if small {
+                ui.add_sized([115., 26.], egui::Label::new(&summary).truncate())
+                    .on_hover_text(&summary);
+            } else {
+                ui.label(summary);
+            }
         }
         let (state, color) = match (&tab.source, tab.document.is_dirty()) {
             (_, true) => (

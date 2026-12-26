@@ -31,6 +31,7 @@ pub(crate) use chart::kind_title;
 
 /// Настройки окна, которые правят прямо в панели.
 pub struct Kept<'a> {
+    pub writer_counts: crate::word_count::Counters,
     /// Языки распознавания.
     pub ocr: &'a mut String,
     /// Подписи и штампы текущего запуска.
@@ -46,7 +47,6 @@ pub struct Kept<'a> {
 /// Правки в полях панели до подтверждения.
 #[derive(Default)]
 pub struct Inspector {
-    selection: text::SelectionSize,
     link: text::LinkEditor,
     bookmark: text::BookmarkEditor,
     reference: text::ReferenceEditor,
@@ -218,7 +218,13 @@ impl Inspector {
                             mode,
                             None | Some(ProtectionMode::Comments | ProtectionMode::TrackedChanges)
                         );
-                        self.selection.show(ui, kit.language, &opened.session);
+                        let source = match &view {
+                            Some(View::Writer(v)) => v.statistics_source(&opened.session).1,
+                            _ => &opened.session,
+                        };
+                        if let Some(stats) = kept.writer_counts.selection(ui.ctx(), source) {
+                            text::selection_size(ui, kit.language, stats.characters);
+                        }
                         self.protection.show(ui, kit, &opened.session, output);
                         self.equation
                             .show(ui, kit, &opened.session, editable, output);

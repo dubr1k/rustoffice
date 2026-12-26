@@ -235,6 +235,7 @@ fn checked(checked: &[Checked], language: Language) -> String {
 fn count_name(name: &str) -> Phrase {
     match name {
         "paragraphs" => Phrase::new("абзацы", "paragraphs"),
+        "styles" => Phrase::new("стили", "styles"),
         "tables" => Phrase::new("таблицы", "tables"),
         "notes" => Phrase::new("сноски", "notes"),
         "revisions" => Phrase::new("правки", "tracked changes"),

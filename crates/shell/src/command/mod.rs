@@ -103,6 +103,8 @@ pub enum Command {
     Find,
     /// Пройти по ошибкам правописания.
     Spelling,
+    /// Статистика текста или выделенного фрагмента Writer.
+    WordCount,
     /// Перейти от имени у каретки LaTeX к метке, источнику или файлу.
     FollowName,
     /// Показать или убрать собранные страницы LaTeX.
@@ -289,7 +291,7 @@ impl Keys {
 pub struct Entry {
     pub command: Command,
     pub title: Phrase,
-    /// Другие слова, по которым команду ищут.
+    /// Ключевые слова поиска. После | можно перечислить точные названия через |.
     pub words: Phrase,
     pub keys: Option<Keys>,
 }
@@ -361,7 +363,9 @@ impl Command {
                 | Self::Language(_),
                 _,
             ) => true,
-            (Self::FormattingMarks, doc) => matches!(doc, Some(OpenDocument::Writer(_))),
+            (Self::FormattingMarks | Self::WordCount, doc) => {
+                matches!(doc, Some(OpenDocument::Writer(_)))
+            }
             (_, None) => false,
             (Self::FollowName | Self::ShowPages, Some(document)) => {
                 document.kind() == DocumentKind::Latex
@@ -558,22 +562,26 @@ pub fn search(
     document: Option<&OpenDocument>,
 ) -> Vec<&'static Entry> {
     let plain = |text: &str| text.to_lowercase().replace('ё', "е");
-    let query = plain(query);
+    let query = plain(query.trim());
     let words: Vec<&str> = query.split_whitespace().collect();
     let mut found: Vec<(usize, &Entry)> = catalog()
         .iter()
         .filter(|entry| entry.command.is_available(document))
         .filter_map(|entry| {
             let title = plain(entry.title.get(language));
-            let all = format!("{title} {}", plain(entry.words.get(language)));
-            let matches = words.iter().all(|word| all.contains(word));
+            let aliases = plain(entry.words.get(language));
+            let all = format!("{title} {aliases}");
+            if !words.iter().all(|word| all.contains(word)) {
+                return None;
+            }
             let rank = match words.first() {
                 Some(_) if title.starts_with(&query) => 0,
+                Some(_) if aliases.split('|').skip(1).any(|s| s.trim() == query) => 0,
                 Some(word) if title.split(' ').any(|part| part.starts_with(word)) => 1,
                 Some(_) => 2,
                 None => 0,
             };
-            matches.then_some((rank, entry))
+            Some((rank, entry))
         })
         .collect();
     found.sort_by_key(|(rank, _)| *rank);
@@ -640,6 +648,42 @@ mod tests {
         );
         // Без документа правка недоступна.
         assert_eq!(first("полужирный", Language::Russian), None);
+    }
+
+    #[test]
+    fn word_count_is_specific_to_writer_and_distinct_from_inserting_a_field() {
+        assert!(!Command::WordCount.is_available(None));
+        for kind in DocumentKind::ALL {
+            if kind != DocumentKind::Pdf {
+                let document = OpenDocument::blank(kind, &OpenOptions::default()).unwrap();
+                assert_eq!(
+                    Command::WordCount.is_available(Some(&document)),
+                    kind == DocumentKind::Writer
+                );
+            }
+        }
+        let writer = OpenDocument::blank(DocumentKind::Writer, &OpenOptions::default()).unwrap();
+        for (query, language) in [
+            ("Статистика", Language::Russian),
+            ("число слов", Language::Russian),
+            ("количество символов", Language::Russian),
+            ("знаки", Language::Russian),
+            ("word count", Language::English),
+            ("characters", Language::English),
+        ] {
+            assert_eq!(
+                search(query, language, Some(&writer))
+                    .first()
+                    .map(|e| &e.command),
+                Some(&Command::WordCount),
+                "{query}"
+            );
+        }
+        let fields = search("поле число слов", Language::Russian, Some(&writer));
+        assert!(matches!(
+            fields.first().map(|e| &e.command),
+            Some(Command::Edit(Action::Fields(_)))
+        ));
     }
 
     #[test]

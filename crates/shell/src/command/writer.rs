@@ -11,6 +11,15 @@ use crate::actions::Action;
 
 pub(super) const ENTRIES: &[Entry] = &[
     entry(
+        Command::WordCount,
+        p("Статистика…", "Word Count…"),
+        p(
+            "счётчик подсчёт количество символов абзацев строк страниц с пробелами без пробелов выделения | число слов | число знаков | слова | знаки | символы",
+            "paragraphs lines pages spaces selection | words | characters | character count | statistics",
+        ),
+        None,
+    ),
+    entry(
         Command::EditNote(Some(NoteKind::Footnote)),
         p("Вставить сноску…", "Insert footnote…"),
         p("примечание внизу страницы", "note page bottom"),

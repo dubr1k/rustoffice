@@ -12,11 +12,12 @@ pub fn summary(document: &OpenDocument, language: Language) -> String {
     match document {
         OpenDocument::Writer(opened) => {
             let document = opened.session.model();
-            let selected = document.selected_text(opened.session.selection());
-            if !selected.is_empty() {
-                let count = ro_text::count_words(&selected);
+            let selected = *opened.session.selection();
+            if !selected.is_caret() {
+                let stats = document.text_statistics(Some(selected), true);
+                let count = stats.words;
                 let size = if count == 0 {
-                    let n = selected.chars().count();
+                    let n = stats.characters;
                     let unit = plural(
                         language,
                         n as u64,
@@ -29,10 +30,7 @@ pub fn summary(document: &OpenDocument, language: Language) -> String {
                 };
                 return tr!(language, "Выделено: {size}", "Selected: {size}");
             }
-            let count = document.paragraphs().iter();
-            let count = count
-                .map(|paragraph| ro_text::count_words(paragraph.text()))
-                .sum();
+            let count = document.whole().text_statistics(None, true).words;
             word_count(count, language)
         }
         OpenDocument::Sheets(opened) => cells(&opened.session, language),

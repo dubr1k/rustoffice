@@ -399,6 +399,7 @@ impl App {
                 self.proofer = None;
                 self.finder.get_or_insert_with(Finder::default).focus();
             }
+            Command::WordCount => self.open_word_count(),
             Command::Spelling => {
                 self.finder = None;
                 self.proofer = Some(Proofer::default());

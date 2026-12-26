@@ -108,6 +108,7 @@ pub struct App {
     pub(crate) unlocking: Option<crate::passwords::Closed>,
     pub(crate) printing: Option<crate::printing::Printing>,
     pub(crate) details: Option<crate::details::Details>,
+    pub(crate) word_count: Option<crate::word_count::Dialog>,
     pub(crate) history: Option<crate::history::History>,
     pub(crate) notice: Option<Notice>,
     pub(crate) present: Option<Present>,
@@ -259,6 +260,7 @@ impl App {
             unlocking: None,
             printing: None,
             details: None,
+            word_count: None,
             history: None,
             notice: None,
             present: None,
@@ -483,6 +485,7 @@ impl App {
         self.question.is_some()
             || self.printing.is_some()
             || self.details.is_some()
+            || self.word_count.is_some()
             || self
                 .history
                 .as_ref()

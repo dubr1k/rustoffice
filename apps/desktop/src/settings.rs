@@ -35,6 +35,7 @@ pub struct Settings {
     pub theme: String,
     pub interface: String,
     pub formatting_marks: bool,
+    pub writer_counts: crate::word_count::Counters,
     pub outline: bool,
     pub outline_width: u16,
     /// Явный выбор режима для каждого редактора.
@@ -65,6 +66,7 @@ impl Default for Settings {
             theme: Theme::default().id().to_owned(),
             interface: ro_shell::Interface::default().id().to_owned(),
             formatting_marks: false,
+            writer_counts: Default::default(),
             outline: panels.outline,
             outline_width: 220,
             thumbnails: Default::default(),

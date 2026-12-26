@@ -59,6 +59,7 @@ fn group(command: &Command) -> usize {
             | Action::Background(_),
         ) => 2,
         Command::Edit(_)
+        | Command::WordCount
         | Command::RenameSheet
         | Command::RenameSection
         | Command::EditMaster

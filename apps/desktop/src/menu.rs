@@ -195,6 +195,7 @@ pub fn document(
             Command::EditIndex,
             Command::EditSources,
             Command::EditMailing,
+            Command::WordCount,
             Command::AddComment,
             Command::EditNote(Some(NoteKind::Footnote)),
             Command::EditNote(Some(NoteKind::Endnote)),

@@ -322,6 +322,9 @@ impl Tools<'_> {
                         self.tile(ui, Icon::Hidden, Redact, "Удалить в копии", "Redact copy");
                     } else {
                         self.tile(ui, Icon::Check, Spelling, "Правописание", "Spelling");
+                        if kind == K::Writer {
+                            self.tile(ui, Icon::ChartBars, WordCount, "Статистика", "Word Count");
+                        }
                         if kind != K::Latex {
                             self.tile(
                                 ui,

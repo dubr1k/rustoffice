@@ -16,3 +16,4 @@ mod sorting;
 #[cfg(target_os = "macos")]
 mod trackpad;
 mod versions;
+mod word_count;

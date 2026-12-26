@@ -26,6 +26,7 @@ pub(super) fn reserve(width: f32, view: Option<&View>) -> f32 {
             }
         }
         Some(View::Markdown(_) | View::Latex(..)) => 365.,
+        Some(View::Writer(_)) => 245.,
         _ => 310.,
     };
     (base + if width >= 790. { 174. } else { 0. }).min(width - 74.)

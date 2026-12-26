@@ -76,6 +76,7 @@ mod typesetting;
 mod views;
 mod what_if;
 mod windows;
+mod word_count;
 mod words;
 
 pub use app::{App, FramePhase, Start};

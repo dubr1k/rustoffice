@@ -118,7 +118,15 @@ impl App {
                         coediting: self.coediting.sign(id, language),
                     });
                     let signs = signs.unwrap_or_default();
-                    status::show(ui, &self.shared.kit, tab, view, &self.jobs, signs, output);
+                    status::show(
+                        ui,
+                        (&self.shared.kit, &mut self.shared.settings.writer_counts),
+                        tab,
+                        view,
+                        &self.jobs,
+                        signs,
+                        output,
+                    );
                 });
         }
         if let Some(notice) = self
@@ -387,6 +395,7 @@ impl App {
                     let view = self.views.get_mut(&id);
                     if let Some(tab) = self.window.tab(id) {
                         let kept = crate::inspector::Kept {
+                            writer_counts: self.shared.settings.writer_counts,
                             ocr: &mut self.shared.settings.ocr,
                             stamps: &mut self.shared.stamps,
                             author: &mut self.shared.settings.author,
@@ -532,6 +541,7 @@ impl App {
         }
         self.show_printing(ui.ctx());
         self.show_details(ui.ctx());
+        self.show_word_count(ui.ctx());
         self.show_versions(ui.ctx());
         self.show_macro(ui.ctx());
         self.show_coediting_dialog(ui.ctx());
@@ -551,6 +561,7 @@ impl App {
         self.palette = None;
         self.printing = None;
         self.details = None;
+        self.word_count = None;
         self.history = None;
         self.question = Some(question);
         // Кнопки вопроса получают фокус сами.

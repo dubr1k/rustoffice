@@ -468,6 +468,7 @@ fn application_menu(
         &[
             Command::Find,
             Command::Spelling,
+            Command::WordCount,
             Command::FollowName,
             Command::ShowPages,
             Command::StartShow,

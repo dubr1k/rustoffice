@@ -3,40 +3,33 @@
 use ro_i18n::Phrase;
 use ro_properties::{Properties, Property};
 use ro_session::Transaction;
-use ro_writer::{Document, EditError, OBJECT, Operation, ReviewScope};
+use ro_writer::{Document, EditError, Operation, ReviewScope};
 
 use crate::{CLEANING, Count, Inspected, Trace, count};
 
 impl Inspected for Document {
     fn statistics(&self) -> Vec<Count> {
-        let texts = || self.paragraphs().iter().map(|one| one.text());
-        let symbols = || texts().flat_map(str::chars).filter(|one| *one != OBJECT);
-        let words = texts().map(ro_text::count_words).sum();
-        let filled = texts().filter(|text| !text.trim().is_empty()).count();
-        let dense = symbols().filter(|one| !one.is_whitespace()).count();
+        let doc = self.whole();
+        let stats = doc.text_statistics(None, true);
         vec![
-            count("words", Phrase::new("Слова", "Words"), words),
+            count("words", Phrase::new("Слова", "Words"), stats.words),
             count(
                 "characters",
                 Phrase::new("Знаки с пробелами", "Characters with spaces"),
-                symbols().count(),
+                stats.characters,
             ),
             count(
                 "characters_no_spaces",
                 Phrase::new("Знаки без пробелов", "Characters without spaces"),
-                dense,
+                stats.characters_no_spaces,
             ),
             count(
                 "filled_paragraphs",
                 Phrase::new("Абзацы с текстом", "Paragraphs with text"),
-                filled,
+                stats.paragraphs,
             ),
-            count(
-                "tables",
-                Phrase::new("Таблицы", "Tables"),
-                self.tables.len(),
-            ),
-            count("notes", Phrase::new("Сноски", "Notes"), self.notes.len()),
+            count("tables", Phrase::new("Таблицы", "Tables"), doc.tables.len()),
+            count("notes", Phrase::new("Сноски", "Notes"), doc.notes.len()),
         ]
     }
 
