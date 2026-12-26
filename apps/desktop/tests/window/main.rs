@@ -13,6 +13,7 @@ mod pdf_thumbnails;
 mod recognition;
 mod slides;
 mod sorting;
+mod spacing;
 #[cfg(target_os = "macos")]
 mod trackpad;
 mod versions;

@@ -19,6 +19,7 @@ pub(crate) mod modes;
 mod overflow;
 mod ribbon;
 mod slides;
+mod spacing;
 pub(crate) mod stepper;
 pub(crate) mod styles;
 pub(crate) mod typeface;

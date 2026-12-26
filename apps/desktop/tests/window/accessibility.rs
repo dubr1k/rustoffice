@@ -460,7 +460,8 @@ fn narrow_toolbar_reaches_commands_and_restores_the_first_page() {
     desk.choose("Следующие команды");
     desk.choose("Предыдущие команды");
     desk.choose("Следующие команды");
-    desk.choose("Отступы и интервалы");
+    desk.choose("Интервалы между строками и абзацами");
+    desk.choose("Другие варианты междустрочных интервалов");
     assert!(desk.sees("Межстрочный"));
     desk.choose("Значение");
     assert!(desk.sees("1,5 ×"));
@@ -765,7 +766,8 @@ fn paragraph_controls_join_the_field_list_and_arrows() {
     desk.click_on("report.docx");
     desk.click_on("Компактный ▾");
     desk.click_on("Вкладочный интерфейс");
-    desk.choose("Отступы и интервалы");
+    desk.choose("Интервалы между строками и абзацами");
+    desk.choose("Другие варианты междустрочных интервалов");
     let nodes = &tree(&desk).nodes;
     // Проверяем отдельно всплывающую панель и инспектор с такими же подписями.
     for inspector in [false, true] {
