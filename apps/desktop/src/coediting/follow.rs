@@ -203,6 +203,14 @@ impl Follow {
                         self.stage = Stage::Live;
                         self.told = None;
                         let Some(document) = document else { return };
+                        // Право могли отозвать во время разрыва. Для правки,
+                        // набранной без связи, ещё нет отправленного пакета и
+                        // отказа ведущего не будет. Окно сохранит её отдельно
+                        // при получении новой копии, как при отзыве в сети.
+                        if self.right == Right::Read && document.has_pending() {
+                            self.start_over();
+                            return news.push(FollowNews::Diverged);
+                        }
                         if document.has_pending() && document.seen() < welcome.last {
                             self.catching = Some(Catching {
                                 last: welcome.last,
