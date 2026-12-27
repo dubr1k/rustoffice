@@ -1,0 +1,146 @@
+//! Разметка исходника для подсветки и проверки. Состояние хранит только
+//! переходы между строками. Все смещения в байтах UTF-8.
+use crate::CodeLanguage as Lang;
+use std::ops::Range;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Code,
+    Comment,
+    String,
+}
+
+/// Состояние перед первым байтом строки. Одиночные кавычки переносятся
+/// через перевод строки только при экранировании.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
+pub enum State {
+    #[default]
+    Plain,
+    Block(usize),
+    String(&'static str),
+}
+
+fn quoted(rest: &str, skip: usize, delimiter: &'static str, state: &mut State) -> usize {
+    let mut escaped = false;
+    for (i, c) in rest.char_indices().skip(skip) {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if c == '\\' {
+            escaped = true;
+            continue;
+        }
+        if rest[i..].starts_with(delimiter) {
+            *state = State::Plain;
+            return i + delimiter.len();
+        }
+    }
+    *state = if escaped || delimiter.len() == 3 || delimiter == "`" {
+        State::String(delimiter)
+    } else {
+        State::Plain
+    };
+    rest.len()
+}
+
+fn comment(rest: &str, from: usize, mut depth: usize, nested: bool, state: &mut State) -> usize {
+    let bytes = rest.as_bytes();
+    let mut pos = from;
+    while pos + 1 < bytes.len() {
+        match &bytes[pos..pos + 2] {
+            b"*/" => {
+                depth -= 1;
+                pos += 2;
+                if depth == 0 {
+                    *state = State::Plain;
+                    return pos;
+                }
+            }
+            b"/*" if nested => {
+                depth += 1;
+                pos += 2;
+            }
+            _ => pos += 1,
+        }
+    }
+    *state = State::Block(depth);
+    rest.len()
+}
+
+/// Непересекающиеся участки одной строки без перевода строки.
+pub fn scan(
+    text: &str,
+    language: Lang,
+    state: &mut State,
+    mut visit: impl FnMut(Range<usize>, Kind),
+) {
+    if language == Lang::Plain {
+        return;
+    }
+    let hash = matches!(
+        language,
+        Lang::Python | Lang::Shell | Lang::Toml | Lang::Yaml
+    );
+    let slash = !hash && !matches!(language, Lang::Sql | Lang::Json);
+    let nested = matches!(language, Lang::Rust | Lang::Swift | Lang::Kotlin);
+    let mut pos = 0;
+    let mut start = 0;
+    while pos < text.len() {
+        let rest = &text[pos..];
+        let Some(c) = rest.chars().next() else { break };
+        let (size, kind) = if let State::Block(depth) = *state {
+            (comment(rest, 0, depth, nested, state), Kind::Comment)
+        } else if let State::String(delimiter) = *state {
+            (quoted(rest, 0, delimiter, state), Kind::String)
+        } else if (hash
+            && c == '#'
+            && (language != Lang::Shell
+                || pos == 0
+                || text[..pos].ends_with(|c: char| {
+                    c.is_whitespace() || matches!(c, ';' | '|' | '&' | '(' | ')')
+                })))
+            || (slash && rest.starts_with("//"))
+            || (language == Lang::Sql && rest.starts_with("--"))
+        {
+            (rest.len(), Kind::Comment)
+        } else if (slash || language == Lang::Sql) && rest.starts_with("/*") {
+            (comment(rest, 2, 1, nested, state), Kind::Comment)
+        } else if language == Lang::Rust
+            && c == '\''
+            && rest[1..].starts_with(|ch: char| ch.is_alphabetic() || ch == '_')
+            && rest[1..].chars().nth(1) != Some('\'')
+        {
+            pos += 1;
+            continue;
+        } else if matches!(c, '\'' | '"' | '`') {
+            let multi = matches!(
+                language,
+                Lang::Python | Lang::Swift | Lang::Kotlin | Lang::Toml
+            );
+            let delimiter = match c {
+                '\'' if multi && rest.starts_with("'''") => "'''",
+                '"' if multi && rest.starts_with("\"\"\"") => "\"\"\"",
+                '\'' => "'",
+                '"' => "\"",
+                _ => "`",
+            };
+            (
+                quoted(rest, delimiter.len(), delimiter, state),
+                Kind::String,
+            )
+        } else {
+            pos += c.len_utf8();
+            continue;
+        };
+        if start < pos {
+            visit(start..pos, Kind::Code);
+        }
+        visit(pos..pos + size, kind);
+        pos += size;
+        start = pos;
+    }
+    if start < pos {
+        visit(start..pos, Kind::Code);
+    }
+}

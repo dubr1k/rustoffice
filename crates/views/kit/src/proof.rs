@@ -62,7 +62,15 @@ impl Proof {
 
     /// Добавляет слово в личный словарь.
     pub fn learn(&mut self, word: &str) {
+        self.skipped.remove(word);
         self.own.add(word);
+        self.forget();
+    }
+
+    /// Возвращает слово в проверку, в том числе после временного пропуска.
+    pub fn unlearn(&mut self, word: &str) {
+        self.own.remove(word);
+        self.skipped.remove(word);
         self.forget();
     }
 
@@ -123,11 +131,51 @@ impl Proof {
         text: &str,
         symbol: impl Fn(usize) -> usize,
     ) {
+        self.mark_except(painter, galley, at, text, symbol, |r| {
+            self.unfinished.as_deref() == Some(&text[r])
+        });
+    }
+
+    /// Отдельный редактор со своей кареткой (например, модуль VBA).
+    pub fn mark_all(
+        &self,
+        painter: &Painter,
+        galley: &Galley,
+        at: Pos2,
+        text: &str,
+        symbol: impl Fn(usize) -> usize,
+    ) {
+        self.mark_except(painter, galley, at, text, symbol, |_| false);
+    }
+
+    /// Редактор знает позицию каретки внутри этого фрагмента. Остальные
+    /// вхождения того же слова в документе остаются подчёркнутыми.
+    pub fn mark_at(
+        &self,
+        painter: &Painter,
+        galley: &Galley,
+        at: Pos2,
+        text: &str,
+        symbol: impl Fn(usize) -> usize,
+        caret: Option<usize>,
+    ) {
+        self.mark_except(painter, galley, at, text, symbol, |r| Some(r.end) == caret);
+    }
+
+    fn mark_except(
+        &self,
+        painter: &Painter,
+        galley: &Galley,
+        at: Pos2,
+        text: &str,
+        symbol: impl Fn(usize) -> usize,
+        skip: impl Fn(Range<usize>) -> bool,
+    ) {
         if !self.is_on {
             return;
         }
         for range in self.mistakes(text).iter() {
-            if self.unfinished.as_deref() == Some(&text[range.clone()]) {
+            if skip(range.clone()) {
                 continue;
             }
             for line in lines(galley, symbol(range.start)..symbol(range.end)) {

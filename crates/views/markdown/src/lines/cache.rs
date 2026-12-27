@@ -24,10 +24,13 @@ pub(super) struct Cache {
     /// После нескольких правок совпадение проверяем за последней из них.
     match_from: usize,
     next: Option<(usize, State)>,
+    /// Вход последней раскрашенной строки нужен для проверки слов в том же кадре.
+    current: Option<(usize, code::State)>,
 }
 
 impl Cache {
     pub fn splice(&mut self, first: usize, removed: usize, added: usize) {
+        self.current = None;
         let after = first + removed;
         let shift = |line: usize| line.saturating_sub(after) + first + added;
         let tail = self.points.split_off(&after);
@@ -112,6 +115,16 @@ impl Lines {
         result
     }
 
+    pub fn code_state(&self, row: usize) -> code::State {
+        let mut cache = self.cache.borrow_mut();
+        if let Some((index, state)) = cache.current
+            && row == index
+        {
+            return state;
+        }
+        cache.before(self, row).code
+    }
+
     pub fn colors(&self, row: usize) -> Vec<(std::ops::Range<usize>, Option<crate::grammar::Ink>)> {
         let range = self.range(row);
         let Some(lang) = self.language else {
@@ -119,6 +132,7 @@ impl Lines {
         };
         let mut cache = self.cache.borrow_mut();
         let mut state = cache.before(self, row);
+        cache.current = Some((row, state.code));
         let mut inks = Vec::new();
         code::scan(
             &self.text[range.clone()],

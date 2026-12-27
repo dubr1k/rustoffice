@@ -19,7 +19,7 @@ pub use prose::{is_split, prose};
 pub use remarks::remarks;
 pub use ro_source::{
     CodeLanguage, EditError, LineEnding, Operation, Selection, Source,
-    SourceSession as MarkdownSession, SourceTransaction as MarkdownTransaction, Syntax,
+    SourceSession as MarkdownSession, SourceTransaction as MarkdownTransaction, Syntax, code,
 };
 
 pub use table::{GfmEdit, GfmTable, insert_table};

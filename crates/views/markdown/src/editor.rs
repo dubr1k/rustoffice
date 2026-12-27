@@ -9,7 +9,7 @@ use egui::{
     Vec2, pos2, vec2,
 };
 use ro_i18n::Localize;
-use ro_markdown::{MarkdownSession, Selection, Source};
+use ro_markdown::{MarkdownSession, Selection};
 use ro_session::Revision;
 use ro_view_kit::{Colors, KindColor, Kit, caret};
 
@@ -244,7 +244,7 @@ impl Editor {
     ) {
         let colors = &kit.colors.clone();
         let revision = Some(session.revision());
-        if kit.proof.is_on && self.prose.0 != revision {
+        if kit.proof.is_on && self.lines.language.is_none() && self.prose.0 != revision {
             // Большой файл разбирался бы заметно дольше кадра.
             let is_small = session.model().text().len() <= MAX_PROSE;
             let prose = is_small.then(|| match self.lines.grammar {
@@ -317,14 +317,7 @@ impl Editor {
                 }
             }
             row.paint(ui, at + vec2(row.x, 0.0), colors.text);
-            self.proof(
-                kit,
-                session.model(),
-                &painter,
-                &row,
-                &range,
-                at + vec2(row.x, 0.0),
-            );
+            self.proof(kit, session, &painter, &row, &range, at + vec2(row.x, 0.0));
             line += 1;
             if self.visual.is_some() {
                 continue;
@@ -374,13 +367,36 @@ impl Editor {
     fn proof(
         &self,
         kit: &Kit,
-        source: &Source,
+        session: &MarkdownSession,
         painter: &egui::Painter,
         row: &Row,
         line: &Range<usize>,
         at: Pos2,
     ) {
-        let text = source.text();
+        let text = session.model().text();
+        if !kit.proof.is_on {
+            return;
+        }
+        if let Some(lang) = self.lines.language {
+            // На минифицированной строке пересчёт координат всех волн
+            // занял бы весь кадр. Фоновая проверка по F7 работает без отсечки.
+            if line.len() > 8192 {
+                return;
+            }
+            let code = &text[line.clone()];
+            let mut state = self.lines.code_state(self.lines.line_of(line.start));
+            ro_markdown::code::prose_line(code, lang, &mut state, |part| {
+                let symbol = |offset| row.symbol(code, part.start + offset);
+                let selection = session.selection();
+                let caret = selection
+                    .head
+                    .checked_sub(line.start + part.start)
+                    .filter(|_| selection.anchor == selection.head);
+                kit.proof
+                    .mark_at(painter, &row.galley, at, &code[part.clone()], symbol, caret);
+            });
+            return;
+        }
         let prose = &self.prose.1;
         let first = prose.partition_point(|part| part.end <= line.start);
         let parts = prose[first..].iter();

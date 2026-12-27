@@ -9,7 +9,7 @@ pub fn prose(source: &Source) -> Vec<Range<usize>> {
     match source.syntax() {
         Syntax::Markdown => ro_markdown::prose(source),
         Syntax::Latex => ro_latex::prose(source),
-        Syntax::Code(_) => Vec::new(),
+        Syntax::Code(_) => ro_source::code::prose(source),
     }
 }
 
