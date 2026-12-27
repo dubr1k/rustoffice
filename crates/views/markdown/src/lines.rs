@@ -1,5 +1,6 @@
 //! Строки исходника. После правки пересчитываются только изменённые.
 
+mod blocks;
 mod cache;
 
 use std::ops::Range;
@@ -24,6 +25,9 @@ pub(crate) struct Lines {
     /// Раскраска всего текста на другом языке.
     pub inks: Vec<(Range<usize>, Ink)>,
     pub stack: Stack,
+    pub folds: ro_view_kit::code::Folds,
+    pub detected: ro_view_kit::code::Indent,
+    pair: Option<(usize, Option<[usize; 2]>)>,
 }
 
 impl Lines {
@@ -34,6 +38,16 @@ impl Lines {
         if changed_language {
             self.previous_language = self.language;
             self.cache = Default::default();
+            self.folds.clear();
+            self.stack.hide(&[]);
+            use ro_markdown::CodeLanguage as Lang;
+            use ro_view_kit::code::Indent;
+            let fallback = match self.language {
+                Some(Lang::Go | Lang::Plain) => Indent::Tab,
+                Some(Lang::Yaml) => Indent::Two,
+                _ => Indent::Four,
+            };
+            self.detected = Indent::detect(text, fallback);
         }
         let estimate =
             |line: &str| line.chars().count().div_ceil(columns.max(1)).max(1) as f32 * row;
@@ -55,6 +69,8 @@ impl Lines {
             let new_end = text.len() - (self.text.len() - end);
             let changed = &text[from..new_end];
             let added = changed.matches('\n').count() + 1;
+            self.folds.splice(first_line, last + 1 - first_line, added);
+            self.stack.hide(self.folds.hidden());
             if !is_restyled {
                 self.stack
                     .splice(first_line..last + 1, changed.split('\n').map(estimate));
@@ -75,6 +91,7 @@ impl Lines {
         } else if !changed_language {
             return;
         }
+        self.pair = None;
         if self.language.is_none()
             && let Some(grammar) = self.grammar
         {

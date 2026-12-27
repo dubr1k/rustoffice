@@ -1,4 +1,6 @@
 //! Лексическая подсветка исходников. Даже незавершённый файл остаётся обычным текстом.
+pub(crate) mod folding;
+pub(crate) mod indent;
 use crate::grammar::{Grammar, Ink, Inks};
 use ro_markdown::{CodeLanguage as Lang, MarkdownTransaction, Selection, Source, Syntax};
 use std::ops::Range;
@@ -24,23 +26,19 @@ pub fn grammar(language: Lang) -> &'static Grammar {
 }
 
 fn enter(source: &Source, selection: &Selection, line: Range<usize>) -> MarkdownTransaction {
-    let end = selection.range().start.clamp(line.start, line.end);
-    let prefix = &source.text()[line.start..end];
-    let indent = &prefix[..prefix.len() - prefix.trim_start_matches([' ', '\t']).len()];
-    let mut next = format!("\n{indent}");
-    if let Syntax::Code(language) = source.syntax()
-        && language != Lang::Plain
-    {
-        let before = prefix.trim_end();
-        if before.ends_with(['{', '[', '(']) || language == Lang::Python && before.ends_with(':') {
-            next.push_str(if indent.contains('\t') {
-                "\t"
-            } else {
-                grammar(language).step
-            });
-        }
-    }
-    source.insert_text(selection, &next)
+    use ro_view_kit::code::Indent;
+    let fallback = if source.syntax() == Syntax::Code(Lang::Go) {
+        Indent::Tab
+    } else {
+        Indent::Four
+    };
+    indent::enter(
+        source,
+        selection,
+        line,
+        Indent::detect(source.text(), fallback),
+        State::Plain,
+    )
 }
 
 fn keyword(word: &str, language: Lang) -> bool {

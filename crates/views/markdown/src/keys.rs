@@ -19,6 +19,9 @@ impl Editor {
     ) -> Result<(), EditError> {
         let selection = *session.selection();
         self.attend(session, true);
+        if self.boundary(&input, session) {
+            return Ok(());
+        }
         if let Input::Move { motion, extend } = input {
             let head = self.moved(ui, kit, session, motion, extend, metrics);
             let anchor = if extend { selection.anchor } else { head };
@@ -37,13 +40,24 @@ impl Editor {
         self.goal = None;
         let source = session.model();
         let line = self.lines.range(self.lines.line_of(selection.head));
+        let code = self.lines.is_code();
+        let step = self.lines.style(kit.code).indent;
         match input {
             Input::Text(text) => {
                 self.preedit.clear();
                 if !selection.range().is_empty() {
                     self.burst += 1;
                 }
-                let edit = source.insert_text(&selection, &text);
+                let close = match text.as_bytes() {
+                    [ch @ (b')' | b']' | b'}')] if code => Some(*ch),
+                    _ => None,
+                };
+                let edit = close
+                    .and_then(|ch| self.lines.dedent(source, selection, step, Some(ch)))
+                    .unwrap_or_else(|| source.insert_text(&selection, &text));
+                if close.is_some() {
+                    self.burst += 1;
+                }
                 commit(session, edit, Some(self.burst))?;
                 // Слово с пробелом после него — один шаг отмены.
                 if text.ends_with(char::is_whitespace) {
@@ -65,6 +79,16 @@ impl Editor {
                 self.burst += 1;
                 let edit = match (shift, self.lines.grammar) {
                     (true, _) => source.insert_text(&selection, "\n"),
+                    (false, _) if code => {
+                        let first = self.lines.line_of(selection.range().start);
+                        crate::code::indent::enter(
+                            source,
+                            &selection,
+                            self.lines.range(first),
+                            step,
+                            self.lines.code_state(first),
+                        )
+                    }
                     (false, Some(grammar)) => (grammar.enter)(source, &selection, line),
                     (false, None) => lists::enter(source, &selection, line),
                 };
@@ -72,6 +96,10 @@ impl Editor {
             }
             Input::Tab { back } => {
                 self.burst += 1;
+                if code {
+                    let edit = self.lines.tab(source, selection, step, back);
+                    return commit(session, edit, None);
+                }
                 let range = selection.range();
                 let first = self.lines.line_of(range.start);
                 let last = self.lines.line_of(range.end);
@@ -88,6 +116,13 @@ impl Editor {
                 commit(session, edit, None)
             }
             Input::Backspace { word } => {
+                if code
+                    && !word
+                    && let Some(edit) = self.lines.dedent(source, selection, step, None)
+                {
+                    self.burst += 1;
+                    return commit(session, edit, None);
+                }
                 let edit = match word && selection.range().is_empty() && selection.head > line.start
                 {
                     true => {
@@ -198,7 +233,10 @@ impl Editor {
                     return 0;
                 }
                 if y > self.lines.stack.total() {
-                    return text.len();
+                    return self
+                        .lines
+                        .range(self.lines.visible_line(self.lines.len() - 1))
+                        .end;
                 }
                 self.hit(ui, text, vec2(x, y), metrics, kit)
             }

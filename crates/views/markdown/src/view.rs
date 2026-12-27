@@ -40,6 +40,19 @@ pub struct MarkdownShown {
 }
 
 impl MarkdownView {
+    pub fn unfold_all(&mut self) {
+        self.editor.lines.folds.clear();
+        self.editor.lines.stack.hide(&[]);
+    }
+
+    pub fn has_folds(&self) -> bool {
+        !self.editor.lines.folds.hidden().is_empty()
+    }
+
+    pub fn detected_indent(&self) -> ro_view_kit::code::Indent {
+        self.editor.lines.detected
+    }
+
     pub fn cancel_composition(&mut self) {
         self.editor.preedit.clear();
     }
@@ -64,6 +77,9 @@ impl MarkdownView {
             self.editor.lines.grammar = Some(crate::code::grammar(language));
             self.editor.lines.language = Some(language);
             self.mode = Mode::Source;
+        } else {
+            self.editor.lines.grammar = None;
+            self.editor.lines.language = None;
         }
         let whole = ui.max_rect();
         // В узком окне две половины были бы нечитаемы.

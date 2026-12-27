@@ -9,6 +9,7 @@ pub(crate) struct Stack {
     is_exact: Vec<bool>,
     /// Верхний край каждого элемента и общий низ последним.
     tops: Vec<f32>,
+    hidden: Vec<Range<usize>>,
 }
 
 impl Stack {
@@ -60,11 +61,29 @@ impl Stack {
         }
     }
 
+    /// Высоты сохраняются, чтобы раскрытие блока не требовало перевёрстки.
+    pub fn hide(&mut self, ranges: &[Range<usize>]) {
+        if self.hidden != ranges {
+            self.hidden.clear();
+            self.hidden.extend_from_slice(ranges);
+            self.rebuild(0);
+        }
+    }
+
     fn rebuild(&mut self, from: usize) {
         self.tops.resize(self.heights.len() + 1, 0.0);
         let mut top = self.tops[from];
+        let mut hidden = self.hidden.partition_point(|range| range.end <= from);
         for index in from..self.heights.len() {
             self.tops[index] = top;
+            if let Some(range) = self.hidden.get(hidden)
+                && index >= range.start
+            {
+                if index + 1 == range.end {
+                    hidden += 1;
+                }
+                continue;
+            }
             top += self.heights[index];
         }
         self.tops[self.heights.len()] = top;

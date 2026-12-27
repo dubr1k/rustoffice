@@ -13,6 +13,7 @@ use ro_markdown::{MarkdownSession, Selection};
 use ro_session::Revision;
 use ro_view_kit::{Colors, KindColor, Kit, caret};
 
+use crate::code::folding::GUTTER;
 use crate::figure::Figures;
 use crate::grammar::{Grammar, Ink};
 use crate::highlight::{Tone, spans};
@@ -92,6 +93,7 @@ impl Editor {
         let digits = self.lines.len().max(99).ilog10() + 1;
         let gutter = match is_visual {
             true => 2.0 * PADDING,
+            false if self.lines.is_code() => symbol * digits as f32 + 2.0 * PADDING + GUTTER,
             false => symbol * digits as f32 + 2.0 * PADDING,
         };
         let bar = ui.spacing().scroll.allocated_width();
@@ -108,6 +110,7 @@ impl Editor {
         let columns = (width / symbol.max(1.0)) as usize;
         self.lines
             .update(session.model().text(), columns, row, is_restyled);
+        self.lines.reveal(*session.selection());
         self.dress(ui, kit, session, width, sheet.as_mut());
 
         let mut error = None;
@@ -121,6 +124,7 @@ impl Editor {
         }
         if has_focus {
             ro_view_kit::keep_keys(ui, id);
+            self.fold_keys(ui, session);
             for input in ro_view_kit::read_input(ui) {
                 let result = self.input(ui, kit, session, input, metrics, editable);
                 if let Err(reason) = result {
@@ -128,6 +132,7 @@ impl Editor {
                 }
                 self.lines
                     .update(session.model().text(), columns, row, false);
+                self.lines.reveal(*session.selection());
                 if let Some(visual) = &mut self.visual {
                     visual.track(session.model().text());
                 }
@@ -145,6 +150,7 @@ impl Editor {
             let field = Rect::from_min_size(corner, size);
             let response = ui.interact(field, id, Sense::click_and_drag());
             self.pointer(ui, kit, session, &response, origin, metrics, editable);
+            self.lines.reveal(*session.selection());
             if !is_down {
                 self.attend(session, response.has_focus());
             }
@@ -258,6 +264,14 @@ impl Editor {
         let selection = *session.selection();
         let chosen = selection.range();
         let current = self.lines.line_of(selection.head);
+        let code = self.lines.is_code();
+        let style = self.lines.style(kit.code);
+        let pair = if code && chosen.is_empty() {
+            self.lines.pair(selection.head)
+        } else {
+            None
+        };
+        let mut toggle = None;
         let painter = ui.painter().clone();
         let mut picked = None;
         let (from, to) = (viewport.top() - PADDING, viewport.bottom());
@@ -267,6 +281,10 @@ impl Editor {
             line = first;
         }
         while line < self.lines.len() && self.lines.stack.top(line) < to {
+            if let Some(hidden) = self.lines.folds.covering(line) {
+                line = hidden.end;
+                continue;
+            }
             let at = origin + vec2(0.0, self.lines.stack.top(line));
             if let Some((piece, first, last)) = self.piece(line)
                 && let Some(figures) = figures.as_deref_mut()
@@ -296,6 +314,31 @@ impl Editor {
             is_moved |= self.lines.stack.measure(line, row.galley.size().y);
             marks::backdrop(ui, &row, at, metrics, colors);
             let range = self.lines.range(line);
+            if code {
+                if current == line {
+                    let band = Rect::from_x_y_ranges(
+                        ui.clip_rect().x_range(),
+                        at.y..=at.y + row.galley.size().y,
+                    );
+                    painter.rect_filled(band, 0., style.band(colors));
+                }
+                for (i, part) in row.galley.rows.iter().enumerate() {
+                    style.marks(&painter, part, at, colors, i == 0);
+                }
+                if let Some(pair) = pair {
+                    for byte in pair.into_iter().filter(|b| range.contains(b)) {
+                        let char = row.symbol(&text[range.clone()], byte - range.start);
+                        if let Some((_, rect)) = caret::symbol(&row.galley, char) {
+                            style.bracket(&painter, rect.translate(at.to_vec2()), colors);
+                        }
+                    }
+                }
+                if let Some(part) = row.galley.rows.first()
+                    && self.fold_handle(ui, kit, line, at, part.size.y, part.size.x)
+                {
+                    toggle = Some(line);
+                }
+            }
             let is_inside = chosen.start <= range.end && chosen.end >= range.start;
             if is_inside && !chosen.is_empty() {
                 let symbols = symbols(text, &row, &range, &chosen);
@@ -322,14 +365,25 @@ impl Editor {
             if self.visual.is_some() {
                 continue;
             }
-            let number = pos2(origin.x - PADDING, at.y + metrics.font * 0.1);
-            let color = if line == current + 1 {
+            let number = pos2(
+                origin.x - PADDING - if code { GUTTER } else { 0. },
+                at.y + metrics.font * 0.1,
+            );
+            let color = if code && line == current + 1 {
+                style.accent(colors)
+            } else if line == current + 1 {
                 colors.text
             } else {
                 colors.weak
             };
             let font = FontId::monospace(metrics.font * 0.9);
             painter.text(number, Align2::RIGHT_TOP, line, font, color);
+        }
+        if let Some(line) = toggle {
+            self.toggle_block(line, session);
+            response.request_focus();
+            ui.ctx().request_repaint();
+            return;
         }
         if is_moved {
             ui.ctx().request_repaint();
@@ -418,6 +472,9 @@ impl Editor {
         kit: &mut Kit,
     ) -> Option<Rect> {
         let line = self.lines.line_of(offset);
+        if self.lines.folds.owner(line).is_some() {
+            return None;
+        }
         let range = self.lines.range(line);
         let row = self.row(ui, text, line, metrics, kit);
         let symbol = row.symbol(&text[range.clone()], offset.checked_sub(range.start)?);
@@ -427,7 +484,7 @@ impl Editor {
 
     /// Байт текста под точкой, отсчитанной от начала текста.
     pub fn hit(&self, ui: &Ui, text: &str, point: Vec2, metrics: Metrics, kit: &mut Kit) -> usize {
-        let line = self.lines.stack.at(point.y);
+        let line = self.lines.visible_line(self.lines.stack.at(point.y));
         if let Some((_, first, last)) = self.piece(line) {
             let top = self.lines.stack.top(first);
             let height = (self.lines.stack.top(last + 1) - top).max(1.0);
