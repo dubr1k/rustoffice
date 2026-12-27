@@ -373,7 +373,6 @@ impl Command {
                 document.kind() == DocumentKind::Latex
             }
             (Self::Password, Some(document)) => document.can_lock(),
-            (Self::Spelling, Some(document)) => document.kind() != DocumentKind::Pdf,
             (
                 Self::StartShow
                 | Self::StartShowHere

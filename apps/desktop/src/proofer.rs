@@ -2,6 +2,8 @@
 
 use egui::{Button, Key, Modifiers, Ui};
 use ro_i18n::tr;
+use ro_markdown::code::Issue;
+use ro_shell::find::Match;
 use ro_shell::spelling::Mistake;
 use ro_shell::{Tab, Target};
 use ro_view_kit::{Icon, Kit, icon_button};
@@ -19,6 +21,8 @@ pub struct Proofer {
     known: Option<Subject>,
     asked: Option<Subject>,
     mistakes: Vec<Mistake>,
+    issue: Option<Issue>,
+    dictionary: crate::words::Dictionary,
     /// Номер показанной ошибки. После правки на этом месте оказывается
     /// следующая.
     at: usize,
@@ -43,7 +47,12 @@ impl Proofer {
     }
 
     /// Принимает ошибки. Возвращает ту, которую нужно показать.
-    pub fn found(&mut self, key: Subject, mistakes: Vec<Mistake>) -> Option<Mistake> {
+    pub fn found(
+        &mut self,
+        key: Subject,
+        mistakes: Vec<Mistake>,
+        issue: Option<Issue>,
+    ) -> Option<Mistake> {
         self.asked = None;
         let is_same = |old: &Subject| old.0.tab == key.0.tab;
         if !self.known.as_ref().is_some_and(is_same) {
@@ -51,6 +60,7 @@ impl Proofer {
         }
         self.known = Some(key);
         self.mistakes = mistakes;
+        self.issue = issue;
         if self.at >= self.mistakes.len() {
             self.at = 0;
         }
@@ -80,21 +90,55 @@ impl Proofer {
         let is_current = self.known == Some((tab.target(), kit.proof.version));
         ui.horizontal_wrapped(|ui| {
             ui.set_min_height(34.0);
+            if let Some(Issue {
+                line,
+                offset,
+                expected,
+            }) = self.issue.filter(|_| is_current)
+            {
+                let message = match expected {
+                    Some(end) => tr!(
+                        language,
+                        "Строка {line} · ожидается {end}",
+                        "Line {line} · expected {end}"
+                    ),
+                    None => tr!(
+                        language,
+                        "Строка {line} · лишняя скобка",
+                        "Line {line} · extra bracket"
+                    ),
+                };
+                if ui
+                    .button(egui::RichText::new(message).color(kit.colors.error))
+                    .clicked()
+                {
+                    output.push(Request::Select(Match::Source(offset..offset + 1)));
+                    output.push(Request::FocusDocument);
+                }
+                ui.separator();
+            }
             match self.mistakes.get(self.at).cloned() {
-                None if !is_current => {
+                _ if !is_current => {
                     ui.spinner();
                     ui.label(language.pick("Проверка…", "Checking…"));
                 }
+                None if matches!(tab.document, ro_documents::OpenDocument::Pdf(_)) => {
+                    ui.label(language.pick(
+                        "В доступном тексте ошибок нет. Для сканов требуется распознавание.",
+                        "No mistakes in available text. Scans require OCR.",
+                    ));
+                }
                 None => {
-                    ui.label(language.pick("Ошибок нет", "No mistakes"));
+                    ui.label(language.pick("Опечаток нет", "No spelling mistakes"));
                 }
                 Some(mistake) => {
-                    // Пока список не обновился, места в нём могут быть прежними.
-                    ui.add_enabled_ui(is_current, |ui| {
-                        self.mistake(ui, kit, tab, &mistake, output);
-                    });
+                    self.mistake(ui, kit, tab, &mistake, output);
                 }
             }
+            ui.toggle_value(
+                &mut self.dictionary.visible,
+                language.pick("Словарь", "Dictionary"),
+            );
             let title = language.pick("Закрыть проверку", "Close the check");
             let escape = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
             if icon_button(ui, Icon::Close, title, true).clicked() || escape {
@@ -102,6 +146,9 @@ impl Proofer {
                 is_open = false;
             }
         });
+        if self.dictionary.visible {
+            self.dictionary.show(ui, kit, output);
+        }
         is_open
     }
 
@@ -132,7 +179,16 @@ impl Proofer {
         ui.colored_label(kit.colors.error, egui::RichText::new(word).strong());
         ui.separator();
         let mut with = None;
-        if tab.document.read_only().is_none() {
+        if matches!(mistake.place, ro_shell::find::Match::Page(..))
+            || tab.document.read_only().is_some()
+        {
+            let hints = kit.proof.suggest(word);
+            if !hints.is_empty() {
+                ui.label(hints[..hints.len().min(HINTS)].join(", "));
+            }
+            ui.weak(language.pick("Без автозамены", "Suggestions only"));
+            ui.separator();
+        } else {
             for hint in kit.proof.suggest(word).iter().take(HINTS) {
                 if ui.button(hint).clicked() {
                     with = Some(hint.clone());
@@ -150,16 +206,23 @@ impl Proofer {
             if ui.add_enabled(is_new, one).clicked() || (enter && is_new) {
                 with = Some(self.with.1.clone());
             }
-            let all = Button::new(language.pick("Заменить все", "Replace all"));
-            if ui.add_enabled(is_new, all).clicked() {
-                let same = self.mistakes.iter().filter(|other| other.word == *word);
-                let places = same.map(|other| other.place.clone()).collect();
-                let request = Request::Correct {
-                    places,
-                    word: word.clone(),
-                    with: self.with.1.clone(),
-                };
-                self.send(request, output);
+            // В исходном коде даже обычная строка может быть частью протокола.
+            // Каждую замену в таком файле подтверждают отдельно.
+            let code = matches!(&tab.document, ro_documents::OpenDocument::Markdown(opened)
+                if matches!(opened.session.model().syntax(), ro_markdown::Syntax::Code(lang)
+                    if lang != ro_markdown::CodeLanguage::Plain));
+            if !code {
+                let all = Button::new(language.pick("Заменить все", "Replace all"));
+                if ui.add_enabled(is_new, all).clicked() {
+                    let same = self.mistakes.iter().filter(|other| other.word == *word);
+                    let places = same.map(|other| other.place.clone()).collect();
+                    let request = Request::Correct {
+                        places,
+                        word: word.clone(),
+                        with: self.with.1.clone(),
+                    };
+                    self.send(request, output);
+                }
             }
             ui.separator();
         }

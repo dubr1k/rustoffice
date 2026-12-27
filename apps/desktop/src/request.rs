@@ -96,6 +96,8 @@ pub enum Request {
     SkipWord(String),
     /// Добавить слово в личный словарь.
     LearnWord(String),
+    /// Удалить слово из личного словаря.
+    ForgetWord(String),
     /// Открыть файл из списка недавних.
     OpenFile(PathBuf),
     Library(LibraryEdit),

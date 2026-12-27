@@ -119,6 +119,72 @@ fn undo_touches_only_the_active_tab() {
 }
 
 #[test]
+fn pdf_spelling_selects_text_and_accepted_ocr_without_editing() {
+    use ro_pdf::{Caption, OcrLayer, OcrWord, PdfSession, Rect, TextFragment};
+    use ro_shell::find::{self, Match, Needle};
+    use ro_shell::{Command, spelling};
+    use ro_spelling::Own;
+
+    let mut document = OpenDocument::open(PAGE.as_bytes().to_vec(), &options()).unwrap();
+    assert!(Command::Spelling.is_available(Some(&document)));
+    let OpenDocument::Pdf(opened) = &mut document else {
+        unreachable!()
+    };
+    let line = Rect::new(10., 10., 90., 12.);
+    let hidden = Rect::new(10., 40., 90., 12.);
+    let scan = Rect::new(25., 70., 45., 12.);
+    let mut model = opened.session.model().clone();
+    model.pages.push(model.pages[0].clone());
+    model.pages[0].text = vec![
+        TextFragment {
+            text: "привет превет".into(),
+            rect: line,
+        },
+        TextFragment {
+            text: "Малоко".into(),
+            rect: hidden,
+        },
+    ];
+    opened.session = PdfSession::new(model);
+    let edit = opened.session.model().redact(0, hidden, Caption::default());
+    opened.session.commit(edit.unwrap()).unwrap();
+    let layer = OcrLayer {
+        region: scan,
+        words: vec![OcrWord {
+            text: "recieve".into(),
+            rect: scan,
+            line: 1,
+            corrected: true,
+            confidence: 99.,
+        }],
+        ..Default::default()
+    };
+    let edit = opened.session.model().accept_ocr(1, layer).unwrap();
+    opened.session.commit(edit).unwrap();
+
+    let before = document.revision();
+    let found = spelling::mistakes(&document, &Own::default());
+    let words: Vec<_> = found.iter().map(|error| error.word.as_str()).collect();
+    assert_eq!(words, ["превет", "recieve"]);
+    let own = Own::new(["превет".into()]);
+    assert_eq!(spelling::mistakes(&document, &own), found[1..]);
+    let places: Vec<_> = found.into_iter().map(|error| error.place).collect();
+    assert_eq!(places, [Match::Page(0, line), Match::Page(1, scan)]);
+    find::select(&mut document, &places[1]);
+    assert_eq!(find::selected(&document, &places), Some(1));
+    let needle = Needle::Word("recieve");
+    let count = find::replace(
+        &mut document,
+        &places[1..],
+        needle,
+        "receive",
+        Language::English,
+    );
+    assert_eq!(count.unwrap(), 0);
+    assert_eq!(document.revision(), before);
+}
+
+#[test]
 fn background_result_goes_to_its_document() {
     let (mut window, tabs) = five();
     let target = window.tab(tabs[1]).unwrap().target();

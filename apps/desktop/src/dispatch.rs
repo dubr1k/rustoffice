@@ -281,6 +281,7 @@ impl App {
             }
             Request::SkipWord(word) => self.shared.kit.proof.skip(&word),
             Request::LearnWord(word) => self.shared.kit.proof.learn(&word),
+            Request::ForgetWord(word) => self.shared.kit.proof.unlearn(&word),
             Request::OpenFile(path) => self.enqueue(vec![path]),
             Request::Library(edit) => self.edit_library(&edit),
             Request::Create(origin) => self.create_from(origin),
@@ -771,7 +772,13 @@ impl App {
         let (document, accepted) = (tab.document.clone(), proof.accepted());
         let title = ro_i18n::Phrase::new("Правописание", "Spelling");
         self.jobs.start(title, None, move || {
-            Report::Misspelled(key, spelling::mistakes(&document, &accepted))
+            let issue = match &document {
+                ro_documents::OpenDocument::Markdown(opened) => {
+                    ro_markdown::code::first_issue(opened.session.model())
+                }
+                _ => None,
+            };
+            Report::Misspelled(key, spelling::mistakes(&document, &accepted), issue)
         });
     }
 
@@ -930,9 +937,9 @@ impl App {
                     find::select(&mut tab.document, &place);
                 }
             }
-            Report::Misspelled(key, mistakes) => {
+            Report::Misspelled(key, mistakes, issue) => {
                 let proofer = self.proofer.as_mut();
-                let next = proofer.and_then(|proofer| proofer.found(key, mistakes));
+                let next = proofer.and_then(|proofer| proofer.found(key, mistakes, issue));
                 if let (Some(mistake), Some(tab)) = (next, self.window.active_mut())
                     && tab.target() == key.0
                 {

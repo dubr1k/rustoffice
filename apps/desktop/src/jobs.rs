@@ -79,7 +79,11 @@ pub enum Report {
     History(crate::history::Outcome),
     Found(Target, String, Vec<Match>),
     /// Ошибки правописания документа.
-    Misspelled(crate::proofer::Subject, Vec<ro_shell::spelling::Mistake>),
+    Misspelled(
+        crate::proofer::Subject,
+        Vec<ro_shell::spelling::Mistake>,
+        Option<ro_markdown::code::Issue>,
+    ),
     Settings(Result<(), String>),
     /// Записан личный словарь.
     Words(Result<(), String>),

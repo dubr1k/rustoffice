@@ -1370,3 +1370,48 @@ fn sidebar_width_menu_does_not_require_dragging() {
         assert!(!desk.document().is_dirty());
     }
 }
+
+#[test]
+fn code_spelling_distinguishes_variables_and_dictionary_persists_between_windows() {
+    let root = folder("code-proof");
+    let file = root.join("test.py");
+    fs::write(&file, "превет = 1\nprint(превет] #превет").unwrap();
+    let state = root.join("state");
+    let saved = || fs::read_to_string(state.join("words.json")).unwrap_or_default();
+    let mut desk = Desk::new(&state, vec![file.clone()]);
+    desk.stage.ctx.enable_accesskit();
+    desk.press(Key::F7, Modifiers::NONE);
+    desk.wait("проверка кода", |d| d.sees("Пропускать"));
+    assert!(desk.sees("1 из 1"));
+    assert!(!desk.sees("Заменить все"));
+    desk.choose("Строка 2 · ожидается )");
+    let ro_documents::OpenDocument::Markdown(opened) = desk.document() else {
+        unreachable!()
+    };
+    assert_eq!(
+        &opened.session.model().text()[opened.session.selection().range()],
+        "]"
+    );
+    desk.choose("В словарь");
+    desk.wait("запись слова", |d| {
+        d.sees("Опечаток нет") && saved().contains("превет")
+    });
+    assert!(!desk.document().is_dirty());
+    drop(desk);
+
+    let mut desk = Desk::new(&state, vec![file]);
+    desk.stage.ctx.enable_accesskit();
+    desk.press(Key::F7, Modifiers::NONE);
+    desk.wait("чтение словаря", |d| d.sees("Опечаток нет"));
+    desk.choose("Словарь");
+    desk.choose("Убрать «превет»");
+    desk.wait("повторная проверка", |d| {
+        d.sees("Пропускать") && saved().trim() == "[]"
+    });
+    desk.choose("Пропускать");
+    desk.wait("временный пропуск", |d| {
+        d.sees("Опечаток нет")
+    });
+    assert!(!desk.document().is_dirty());
+    assert_eq!(saved().trim(), "[]");
+}

@@ -297,6 +297,7 @@ impl Tools<'_> {
             }),
             Section::Review => {
                 group(ui, l.pick("Правописание", "Proofing"), |ui| {
+                    self.tile(ui, Icon::Check, Spelling, "Правописание", "Spelling");
                     if kind == K::Pdf {
                         self.tile(
                             ui,
@@ -321,19 +322,16 @@ impl Tools<'_> {
                         );
                         self.tile(ui, Icon::Hidden, Redact, "Удалить в копии", "Redact copy");
                     } else {
-                        self.tile(ui, Icon::Check, Spelling, "Правописание", "Spelling");
                         if kind == K::Writer {
                             self.tile(ui, Icon::ChartBars, WordCount, "Статистика", "Word Count");
                         }
-                        if kind != K::Latex {
-                            self.tile(
-                                ui,
-                                Icon::Letter,
-                                MarkMistakes,
-                                "Показать ошибки",
-                                "Mark Mistakes",
-                            );
-                        }
+                        self.tile(
+                            ui,
+                            Icon::Letter,
+                            MarkMistakes,
+                            "Подчёркивать ошибки",
+                            "Mark Mistakes",
+                        );
                     }
                 });
                 if matches!(kind, K::Writer | K::Sheets | K::Slides) {
