@@ -433,14 +433,17 @@ fn random_edits_survive_saving() {
 fn extreme_numbers_use_short_lossless_xml_for_values_and_formula_results() {
     let mut opened = open(Parts::default());
     opened.enter("Данные!D1", "1E300");
-    opened.enter("Данные!D2", "=-(10^-290)");
+    // У литерала точное представление одинаковое. Результат powf может
+    // отличаться на несколько младших битов между macOS и Windows GNU.
+    opened.enter("Данные!D2", "=-1E-290");
     opened.enter("Данные!D3", "=ФАКТР(170)");
+    opened.enter("Данные!D4", "=-(10^-290)");
     let (package, saved) = opened.save();
     let xml = part(&package, "xl/worksheets/sheet1.xml");
     assert!(xml.contains("<v>1E300</v>"), "{xml}");
     assert!(xml.contains("<v>-1E-290</v>"), "{xml}");
     assert!(xml.contains("E306</v>"), "{xml}");
-    for key in ["Данные!D1", "Данные!D2", "Данные!D3"] {
+    for key in ["Данные!D1", "Данные!D2", "Данные!D3", "Данные!D4"] {
         assert_eq!(saved.value(key), opened.value(key));
     }
 }
