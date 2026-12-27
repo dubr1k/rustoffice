@@ -171,6 +171,9 @@ fn whole(table: &Table, cells: &Cells, prefix: &str) -> String {
     };
     let total: u32 = table.widths.iter().sum();
     let borders = super::borders::lines(p, table);
+    // У Word без стиля таблицы поля по умолчанию меньше, чем в Writer.
+    // Сохраняем размеры модели явно, в порядке сторон элемента tblCellMar.
+    let [left, top, right, bottom] = table.margins.0;
     let columns: String = table
         .widths
         .iter()
@@ -178,7 +181,9 @@ fn whole(table: &Table, cells: &Cells, prefix: &str) -> String {
         .collect();
     let mut output = format!(
         "<{p}tbl{declared}><{p}tblPr><{p}tblW {p}w=\"{total}\" {p}type=\"dxa\"/>\
-         <{p}tblBorders>{borders}</{p}tblBorders><{p}tblLayout {p}type=\"fixed\"/></{p}tblPr>\
+         <{p}tblBorders>{borders}</{p}tblBorders><{p}tblLayout {p}type=\"fixed\"/>\
+         <{p}tblCellMar><{p}top {p}w=\"{top}\" {p}type=\"dxa\"/><{p}left {p}w=\"{left}\" {p}type=\"dxa\"/>\
+         <{p}bottom {p}w=\"{bottom}\" {p}type=\"dxa\"/><{p}right {p}w=\"{right}\" {p}type=\"dxa\"/></{p}tblCellMar></{p}tblPr>\
          <{p}tblGrid>{columns}</{p}tblGrid>"
     );
     let blank = format!("<{p}p/>");

@@ -101,6 +101,12 @@ fn blank_document_gets_a_table() {
     assert_eq!(table.widths.iter().sum::<u32>(), 9355);
     let source = saved(&file, &session);
     assert!(source.contains("<w:tblW w:w=\"9355\" w:type=\"dxa\"/>"));
+    // Если в DOCX нет стиля обычной таблицы, Word выбирает другие поля.
+    assert!(source.contains(concat!(
+        r#"<w:tblCellMar><w:top w:w="0" w:type="dxa"/>"#,
+        r#"<w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/>"#,
+        r#"<w:right w:w="108" w:type="dxa"/></w:tblCellMar>"#,
+    )));
     assert!(source.contains("<w:insideV w:val=\"single\""));
     // Новая таблица сразу поддерживает правку строк, столбцов и ширины.
     let at = caret(session.model(), 0);
