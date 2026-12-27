@@ -23,6 +23,10 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 
 `keep_pages` leaves only the listed `pages` in the listed order. Send one `apply` per part with its own `output` and `key`. The source stays as it was.
 
+## Page numbers and headers
+
+Use `{"op":"add_page_labels","at":"1:3","prefix":"R-","start":17,"digits":5}` for visible, fixed page numbers R-00017 through R-00019. Check the range and preview first. Numbers remain on their pages if you reorder them. Use `top` for headers and `numbering:"none"` for text alone. Use `align` (`left`, `center`, `right`), `edge_margin` and, for side alignment, `side_margin` in points. After a reorder, repeat the same settings with `"renumber":true` to update a complete set of unmodified RustOffice numbers. If it fails, do not add overlapping numbers.
+
 ## Bookmarks and links
 
 - `inspect` lists bookmarks as `b1` with `level` and `to_page`. `read` also lists the links of a page as `2/l1` with `to_page` or `url`. `is_blocked` marks an action that is never run.
@@ -34,6 +38,7 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 
 ## Annotations
 
+- `add_image` places a PNG or JPEG file from an allowed folder as an annotation with `shape: "stamp"`. It fits within `rect` while keeping its proportions. Without `rect` it appears at the center of the page. Put a description for screen readers in `text`.
 - `underline` and `strikeout` follow the text lines inside `rect`: take `rect` from `read`. On a scan without text the whole `rect` gets one line.
 - `text` prints `text` over the page in `size` points, 12 by default. The box grows down to fit. Latin, Cyrillic and Greek letters are available, other characters are refused.
 - `draw` takes `strokes`: lines of `[x, y]` points in the same units as `rect`. `width` is 1.5 by default. Use `opacity` for an integer percentage from 1 to 100 (default 100).
@@ -86,7 +91,41 @@ Take the first file as `path` and add one `import_pages` per remaining file, all
 - `remove_hidden` takes `what`, a list of kinds: `annotations`, `properties`. It deletes data, so use it only when the user asked and name what was removed.
 - `hidden.other` lists what RustOffice cannot remove, such as macros or embedded files. Tell the user about it before they send the file.
 
-## Look, folders
+## Export
+
+For a local conversion use a new `.docx`, `.xlsx` or `.pptx` output. Explain that Word receives text and illustrations, spreadsheet columns are inferred from coordinates, and each slide is a rendered page by default. Choose `format: "pptx_text"` to put simple lines on white backgrounds into editable text boxes. Check fonts, position and any warnings about slides exported as images. For a report on visible annotations choose `format: "annotations"` and a fresh TXT path. Pass on the warnings.
+
+For one simple table per page, use `format: "xlsx_table"` with an `.xlsx` destination. Check numeric cells, totals, leading zeroes, missing cells and the header filters. Default `xlsx` keeps cells as text. For TXT and Word verify reading order across columns.
+
+For a print copy, set `format` to `flat_pdf` with a fresh `.pdf` output only when the user requests merging annotations into the page. Links and form widgets stay interactive. Ordinary PDF export keeps editable annotations. Run `rustoffice export /input/report.pdf /output/print.pdf --format flat_pdf` to create a print copy.
+
+For JPEG, choose `.jpg` or `.jpeg`, select `pages` and optionally specify `dpi`.
+
+For TXT, select pages with `pages` (e.g. `"1,4"`). Only the page text and confirmed OCR are included. Apply pending redactions to a separate copy before exporting its text. To get UTF-8 text from pages 1 and 4, run `rustoffice export /input/report.pdf /output/report.txt --pages 1,4` or call `office_export` with `{"path":"/input/report.pdf","output":"/output/report.txt","pages":"1,4"}`. Images, annotations and form fields are omitted. Export does not run OCR.
+
+## Scan processing
+
+To process selected pages in a complete PDF copy, use `process` with `pages`. Examples are `crop:5,12,5,8` or `clean:5,12,5,8` (left, top, right, bottom in mm), `size:148,210`, `split:50` (percent from the left), `mono`, `color`, `deskew`, `compress:75`. Split creates two separate rasters. Process full-page scans before cropping and OCR. Crop hides recoverable content. Use `redact` to remove confidential data only on explicit request.
+
+For a flat page photographed at an angle, use `perspective:8,5,96,2,98,97,5,99` with the actual corners in clockwise order from top left. Each x,y pair is a percentage of width and height from 0 to 100. The enclosed area fills the output page. Anything outside the frame is cut off. Verify the edges before using the same frame on multiple scans.
+
+For curved text near a spine, use `book:left,8` or `book:right,-4.5` on a full-page scan before OCR. Set the direction and actual bend in percent of page height (0.1–15 in magnitude, positive for downward curves). Group pages by side and bend. Check the corrected page and opposite edge.
+
+## OCR and word corrections
+
+A scan has `has_text: false` and a rectangle in `images`. `recognize` adds an invisible text layer to `rect`. Omit `rect` to process every scan on `page`. Omit `page` as well to process the whole document. Areas with text are refused. Use `languages: "auto"` to try Russian or English for each region. Both dictionaries are required. For mixed or ambiguous text the engine uses both. The default is `rus+eng`.
+
+1. `capabilities` shows whether OCR is available and its languages. Without Tesseract read existing text only and never guess missing words.
+2. `preview` with `recognize` writes nothing and returns the text line by line. Each line carries its `rect` and the address of its first word. For example, if `1/w10` is `Quantity: 4`, the number is `1/w11`. `warnings` lists the words Tesseract is unsure about. Compare them and every number with the user's data.
+3. Correct a wrong word in the same request. Add `set_text` with the word address after `recognize`. To highlight a recognized line, add `annotate` with its `rect` to that request too. One `apply` writes everything.
+4. To correct a saved scan, use `read` on the current page. For an item of kind `recognized`, preview a change such as `{"op":"set_text","at":"1/w2","text":"106"}` with the current revision. Check the image, the original digits and `changes[].doubts`. Apply to a new copy and read that word again. This works without Tesseract. Get the new address after a page move.
+5. If only ordinary lines are available, report the warning. Older, foreign or ambiguous layers are read-only. Never overlay a second layer. Corrections leave the image visible and invalidate the signature on a rebuilt copy. Use `redact` for permanent removal only when requested.
+
+## Image snapshots
+
+Use `snapshot` with `image` from `read` for a single bitmap. Angled page images return visible pixels with transparent corners. Other objects may include cropped edges. For example, `rustoffice snapshot /input/report.pdf --image 3/i1 --json` returns the page image and `office_snapshot` with `{"path":"/input/report.pdf","image":"a1"}` reads a stamp. Omit `page`, `dpi` and `changes`. The PNG limit is 4 MiB. CLI returns Base64 in `data`, MCP returns an image block. Only request the full object when the user has authorized it.
+
+## Pages, folders and open tabs
 
 - `snapshot` with `path` and `page` shows a page as an image and writes nothing. Look at the finished copy before you report.
 - `folder` does one job for every document of a folder: `match` picks names such as `*.docx`, `edits` or an export format say what to do, `output` is the folder for the new files. Without them it only lists the files.
