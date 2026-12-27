@@ -8,6 +8,9 @@ use ro_desktop::App;
 
 use crate::{measure::memory, steps::key};
 
+mod progress;
+pub use progress::Progress;
+
 #[derive(Debug)]
 struct File(PathBuf);
 
@@ -26,7 +29,7 @@ pub struct Cycles {
     pub limit: usize,
     pub completed: usize,
     pub opening: bool,
-    pub since: Instant,
+    pub progress: Progress,
     pub ready: Option<Instant>,
 }
 
@@ -35,10 +38,6 @@ impl eframe::App for Cycles {
         input.focused = true;
         input.events.clear();
         input.dropped_files.clear();
-        assert!(
-            self.since.elapsed() < Duration::from_secs(60),
-            "вкладки не открылись или не закрылись"
-        );
         let count = self.app.window().tabs().len();
         if !self.opening && count > 0 {
             input.events = key(Key::W, Modifiers::COMMAND);
@@ -65,7 +64,7 @@ impl eframe::App for Cycles {
         }
         self.opening = !self.opening;
         self.ready = None;
-        self.since = Instant::now();
+        self.progress.next(self.completed, self.opening);
     }
 
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {

@@ -83,7 +83,7 @@ pub fn run(mut plan: Plan, cycles: bool, motion: bool) {
                 )?,
                 completed: 0,
                 opening: false,
-                since: std::time::Instant::now(),
+                progress: crate::cycles::Progress::start(context.egui_ctx.clone())?,
                 ready: None,
             }) as Box<dyn eframe::App>);
         }
@@ -95,6 +95,11 @@ pub fn run(mut plan: Plan, cycles: bool, motion: bool) {
     };
     if let Err(error) = eframe::run_native("RustOffice", options, Box::new(create)) {
         eprintln!("{error}");
+        std::process::exit(1);
+    }
+    // Успешный прогон cycles завершается из последнего замера.
+    if cycles {
+        eprintln!("Окно закрыто до завершения всех циклов");
         std::process::exit(1);
     }
 }
