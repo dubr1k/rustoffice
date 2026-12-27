@@ -1,11 +1,15 @@
 #!/bin/sh
-# Кросс-сборка ZIP RustOffice by dubr1k для Windows x64 на Linux в Docker.
+# ZIP RustOffice by dubr1k для Windows x64. Git Bash на Windows или кросс-сборка.
 # Без подписи и публикации.
 set -eu
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 [ "$#" -le 1 ] || fail 'Укажите один новый каталог для результата.'
-command -v python3 > /dev/null || fail 'Для упаковки ZIP нужен python3.'
+case "$(uname -s)" in
+    MINGW*|MSYS*) native=yes; python=python ;;
+    *) native=no; python=python3 ;;
+esac
+command -v "$python" > /dev/null || fail 'Для упаковки ZIP нужен Python 3.'
 here=$(CDPATH='' cd "$(dirname "$0")" && pwd)
 cd "$here/../.."
 root=$PWD
@@ -18,7 +22,13 @@ esac
 
 image=rustoffice-windows-build:1.100.1-xwin0.25.0
 build='cargo xwin build --locked --release --target x86_64-pc-windows-msvc -p ro-desktop -p ro-cli -p ro-mcp'
-if cargo xwin --version > /dev/null 2>&1; then
+if [ "$native" = yes ]; then
+    # На штатном раннере Windows уже есть MSVC, SDK и LLVM.
+    PATH="$PATH:/c/Program Files/LLVM/bin"
+    command -v llvm-objdump > /dev/null || fail 'Для проверки библиотек нужен llvm-objdump.'
+    target=${CARGO_TARGET_DIR:-$root/target}
+    cargo build --locked --release --target x86_64-pc-windows-msvc -p ro-desktop -p ro-cli -p ro-mcp
+elif cargo xwin --version > /dev/null 2>&1; then
     # Внутри образа сборки, например в CI, или при установленном cargo-xwin.
     target=${CARGO_TARGET_DIR:-$root/target}
     $build
@@ -46,12 +56,14 @@ imports() {
     fi
 }
 for exe in rustoffice-desktop rustoffice rustoffice-mcp; do
-    if imports "$release/$exe.exe" | grep -i -E 'DLL Name: (vcruntime|msvcp|api-ms-win-crt)'; then
+    table=$(imports "$release/$exe.exe") || fail "Не удалось проверить импорт $exe.exe."
+    printf '%s\n' "$table" | grep -qi 'DLL Name:' || fail "Пустая таблица импорта $exe.exe."
+    if printf '%s\n' "$table" | grep -i -E 'DLL Name: (vcruntime|msvcp|api-ms-win-crt)'; then
         fail "$exe.exe зависит от библиотек Visual C++, которых нет в чистой Windows."
     fi
 done
 
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+version=$(sed -n 's/^version = "\([^"]*\)"[[:space:]]*$/\1/p' Cargo.toml | head -n 1)
 [ -n "$version" ] || fail 'Не найдена версия в Cargo.toml.'
 name="RustOffice-$version-windows-x64"
 parent=$(dirname "$out")
@@ -68,7 +80,7 @@ done
 install -m 644 "$here/rustoffice.ico" "$dest/rustoffice.ico"
 sh "$here/../document-icons.sh" windows "$dest" "$version"
 grep -Eq '@(VERSION|FORMATS)@' "$dest/install.ps1" && fail 'Не заполнен шаблон install.ps1.'
-(cd "$stage" && python3 -m zipfile -c "$name.zip" "$name")
+(cd "$stage" && "$python" -m zipfile -c "$name.zip" "$name")
 
 # Только после проверки занимаем новое имя. Чужой каталог не заменяем.
 mkdir "$out"

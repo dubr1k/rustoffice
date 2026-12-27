@@ -8,3 +8,6 @@
 # Подпись действительна только для неизменных байтов.
 /crates/formats/pdf/tests/samples/*.pdf -text -whitespace
 /crates/objects/signatures/tests/samples/*.p7s -text -whitespace
+# Git Bash читает сценарии и список форматов непосредственно из рабочего дерева.
+*.sh text eol=lf
+/packaging/document-icons.txt text eol=lf
