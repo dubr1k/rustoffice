@@ -340,6 +340,7 @@ impl App {
         }
         self.check_agent_runs();
         self.window.interface = ro_shell::Interface::from_id(&self.shared.settings.interface);
+        self.window.editor_tint = self.shared.settings.editor_tint;
         self.window.formatting_marks = self.shared.settings.formatting_marks;
         self.shared.kit.fonts.update(&ctx);
         self.recolor(&ctx);

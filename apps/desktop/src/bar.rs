@@ -15,13 +15,25 @@ use crate::windows::Neighbour;
 
 const HEIGHT: f32 = 32.0;
 
-pub fn source_language(tab: &Tab) -> Option<&'static str> {
+fn code_language(tab: &Tab) -> Option<ro_markdown::CodeLanguage> {
     if let ro_documents::OpenDocument::Markdown(own) = &tab.document
         && let ro_markdown::Syntax::Code(code) = own.session.model().syntax()
     {
-        return Some(code.name());
+        return Some(code);
     }
     None
+}
+
+pub fn source_language(tab: &Tab) -> Option<&'static str> {
+    code_language(tab).map(ro_markdown::CodeLanguage::name)
+}
+
+pub(super) fn editor_color(tab: &Tab) -> KindColor {
+    match code_language(tab) {
+        Some(ro_markdown::CodeLanguage::Plain) => KindColor::Plain,
+        Some(_) => KindColor::Code,
+        None => kind_look(tab.document.kind()).1,
+    }
 }
 
 pub fn kind_look(kind: DocumentKind) -> (Icon, KindColor) {
@@ -84,9 +96,10 @@ pub fn show(
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let mut places = Vec::new();
+                let tint = window.tints_panels();
                 for tab in window.tabs() {
                     let is_active = window.active_id() == Some(tab.id());
-                    let response = tab_button(ui, kit, tab, is_active, output);
+                    let response = tab_button(ui, kit, tab, is_active, tint, output);
                     if reveal && is_active {
                         response.scroll_to_me(None);
                     }
@@ -259,10 +272,12 @@ fn tab_button(
     kit: &Kit,
     tab: &Tab,
     is_active: bool,
+    editor_tint: bool,
     output: &mut Vec<Request>,
 ) -> Response {
     let (language, colors) = (kit.language, kit.colors);
     let (icon, kind) = kind_look(tab.document.kind());
+    let kind = if editor_tint { editor_color(tab) } else { kind };
     let color = if is_active { colors.text } else { colors.weak };
     let font = egui::TextStyle::Body.resolve(ui.style());
     let mut job = egui::text::LayoutJob::simple_singleline(tab.name.clone(), font, color);
@@ -294,6 +309,13 @@ fn tab_button(
             Stroke::new(1.0, colors.border),
             StrokeKind::Inside,
         );
+        if editor_tint {
+            let line = Rect::from_center_size(
+                rect.center_bottom() - vec2(0., 1.),
+                vec2(rect.width() - 16., 2.),
+            );
+            painter.rect_filled(line, 1., colors.accent);
+        }
     } else if response.hovered() {
         painter.rect_filled(rect, 6.0, colors.hover);
     }
@@ -306,8 +328,10 @@ fn tab_button(
         );
     }
     let mark = Rect::from_center_size(rect.left_center() + vec2(16.0, 0.0), vec2(16.0, 16.0));
-    match source_language(tab) {
-        Some("TXT") => paint_icon(painter, mark, Icon::Text, colors.kind(kind)),
+    match code_language(tab) {
+        Some(ro_markdown::CodeLanguage::Plain) => {
+            paint_icon(painter, mark, Icon::Text, colors.kind(kind))
+        }
         Some(_) => {
             painter.text(
                 mark.center(),
@@ -517,6 +541,18 @@ fn application_menu(
         for theme in Theme::ALL {
             let is_on = window.theme == theme;
             item(ui, language, &Command::Theme(theme), is_on, output);
+        }
+        ui.separator();
+        let label = hint(&Command::EditorTint, language, ui.ctx().os().is_mac());
+        let mut enabled = window.editor_tint;
+        let tint = ui
+            .checkbox(&mut enabled, label)
+            .on_hover_text(language.pick(
+                "Цвет панелей зависит от активной вкладки. В контрастной теме цвета не меняются.",
+                "Panels follow the active tab. High contrast keeps its own colors.",
+            ));
+        if tint.changed() {
+            output.push(Command::EditorTint.into());
         }
     });
     ui.menu_button(language.pick("Язык", "Language"), |ui| {

@@ -2,6 +2,7 @@
 
 use egui::{CentralPanel, Context, Frame, Id, Margin, Panel as Side, Ui, UiBuilder};
 use ro_shell::{Panel, TabId};
+use ro_view_kit::KindColor;
 
 use crate::app::App;
 use crate::dialogs::{self, Question};
@@ -9,6 +10,9 @@ use crate::landmarks::{self, Region};
 use crate::request::Request;
 use crate::views::{Shown, View};
 use crate::{bar, menu, start, status, toolbar};
+
+#[cfg(test)]
+mod tint_tests;
 
 /// Отступы меню от краёв окна вместе с его рамкой.
 const MENU_MARGIN: f32 = 32.0;
@@ -26,7 +30,7 @@ fn steady(ui: &mut Ui, name: &'static str, tab: TabId, content: impl FnOnce(&mut
 
 impl App {
     pub(crate) fn draw(&mut self, ui: &mut Ui, output: &mut Vec<Request>) {
-        let (colors, language) = (self.shared.kit.colors, self.shared.kit.language);
+        let (base, language) = (self.shared.kit.colors, self.shared.kit.language);
         let strip = |fill| {
             Frame::new()
                 .fill(fill)
@@ -45,6 +49,19 @@ impl App {
             && self.finder.is_none()
             && self.proofer.is_none()
             && !egui::Popup::is_any_open(ui.ctx());
+        // Kit переходит от окна к окну. До отрисовки кода и документа
+        // возвращаем исходные цвета, включая подсветку синтаксиса.
+        let original = self
+            .window
+            .active()
+            .filter(|_| self.window.tints_panels())
+            .map(|tab| {
+                let style = ui.style().clone();
+                self.shared.kit.colors = base.tinted(bar::editor_color(tab));
+                self.shared.kit.colors.apply_local(ui);
+                style
+            });
+        let colors = self.shared.kit.colors;
         if !focused {
             Side::top("tabs").frame(strip(colors.bar)).show(ui, |ui| {
                 Region::TABS.mark(ui, language);
@@ -149,6 +166,10 @@ impl App {
             }
         }
         self.sides(ui, output);
+        if let Some(original) = original {
+            self.shared.kit.colors = base;
+            ui.set_style(original);
+        }
         self.macros_panel(ui, output);
         let typed = self.macros.typed(ui.ctx());
         output.extend(typed.into_iter().map(Request::Code));
@@ -420,6 +441,11 @@ impl App {
             return;
         }
         let (id, language) = (tab.id(), self.shared.kit.language);
+        let base = self.shared.kit.colors;
+        let tint = self
+            .window
+            .tints_panels()
+            .then(|| base.tinted(KindColor::Code));
         let height = ui.available_height();
         let below = Side::bottom("macros")
             .resizable(true)
@@ -427,10 +453,16 @@ impl App {
             .size_range(120.0..=(height - 120.0).max(121.0))
             .frame(
                 Frame::new()
-                    .fill(self.shared.kit.colors.panel)
+                    .fill(tint.map_or(base.panel, |colors| colors.panel))
                     .inner_margin(Margin::symmetric(10, 6)),
             );
         let shown = below.show(ui, |ui| {
+            if let Some(colors) = tint {
+                colors.apply_local(ui);
+                let top = ui.max_rect().top() - 5.;
+                ui.painter()
+                    .hline(ui.max_rect().x_range(), top, (2., colors.accent));
+            }
             Region::MACROS.mark(ui, language);
             self.macros.show(ui, &self.shared.kit, id, &tab.document)
         });

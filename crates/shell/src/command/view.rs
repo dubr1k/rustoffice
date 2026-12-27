@@ -148,6 +148,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::EditorTint,
+        p("Цвет окна по редактору", "Tint window by editor"),
+        p(
+            "тема оформление цветные панели вкладки",
+            "theme appearance color tabs",
+        ),
+        None,
+    ),
+    entry(
         Command::Language(Language::Russian),
         p("Русский язык", "Russian"),
         p("russian интерфейс", "русский interface language"),

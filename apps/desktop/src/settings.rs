@@ -33,6 +33,7 @@ pub struct Settings {
     /// Метка языка. Без неё язык задаёт система.
     pub language: Option<String>,
     pub theme: String,
+    pub editor_tint: bool,
     pub interface: String,
     pub formatting_marks: bool,
     pub writer_counts: crate::word_count::Counters,
@@ -64,6 +65,7 @@ impl Default for Settings {
         Self {
             language: None,
             theme: Theme::default().id().to_owned(),
+            editor_tint: false,
             interface: ro_shell::Interface::default().id().to_owned(),
             formatting_marks: false,
             writer_counts: Default::default(),

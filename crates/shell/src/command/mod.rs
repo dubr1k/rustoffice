@@ -125,6 +125,7 @@ pub enum Command {
     Interface(crate::Interface),
     FormattingMarks,
     Theme(Theme),
+    EditorTint,
     Language(Language),
     /// Показ с первого слайда.
     StartShow,
@@ -360,6 +361,7 @@ impl Command {
                 | Self::MarkMistakes
                 | Self::Interface(_)
                 | Self::Theme(_)
+                | Self::EditorTint
                 | Self::Language(_),
                 _,
             ) => true,
@@ -646,6 +648,11 @@ mod tests {
             first("night", Language::English),
             Some(Command::Theme(Theme::Dark))
         );
+        assert_eq!(
+            first("цвет окна", Language::Russian),
+            Some(Command::EditorTint)
+        );
+        assert_eq!(first("tint", Language::English), Some(Command::EditorTint));
         // Без документа правка недоступна.
         assert_eq!(first("полужирный", Language::Russian), None);
     }

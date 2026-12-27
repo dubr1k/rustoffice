@@ -261,6 +261,42 @@ fn draft_survives_a_crash() {
 }
 
 #[test]
+fn editor_tint_is_independent_of_theme_and_survives_restart() {
+    let folder = folder("editor-tint");
+    let settings = folder.join("settings.json");
+    fs::write(&settings, r#"{"theme":"dark"}"#).unwrap();
+    let mut desk = Desk::new(&folder, Vec::new());
+    let toggle = |desk: &mut Desk| {
+        desk.open_commands();
+        desk.send(text("Цвет окна по редактору"));
+        desk.press(Key::Enter, Modifiers::NONE);
+    };
+    assert!(!desk.app.window().editor_tint);
+    toggle(&mut desk);
+    desk.wait("цвет окна", |_| {
+        fs::read_to_string(&settings).is_ok_and(|s| s.contains(r#""editor_tint": true"#))
+    });
+    drop(desk);
+    let mut desk = Desk::new(&folder, Vec::new());
+    desk.press(Key::N, COMMAND);
+    assert!(desk.app.window().editor_tint);
+    assert_eq!(desk.app.window().theme, ro_shell::Theme::Dark);
+    assert!(!desk.document().is_dirty());
+    desk.send(text("Тест🙂"));
+    desk.press(Key::ArrowLeft, Modifiers::SHIFT);
+    toggle(&mut desk);
+    desk.wait("обычный цвет окна", |_| {
+        fs::read_to_string(&settings).is_ok_and(|s| s.contains(r#""editor_tint": false"#))
+    });
+    assert!(!desk.app.window().editor_tint);
+    assert_eq!(desk.app.window().theme, ro_shell::Theme::Dark);
+    desk.send(text("!"));
+    assert_eq!(desk.writer_text(), "Тест!");
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(desk.writer_text(), "Тест🙂");
+}
+
+#[test]
 fn palette_switches_language_and_theme() {
     let folder = folder("palette");
     let mut desk = Desk::new(&folder, Vec::new());

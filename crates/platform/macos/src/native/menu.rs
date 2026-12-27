@@ -290,6 +290,7 @@ impl Menus {
                 Command::RecordMacro => state.is_recording,
                 Command::Language(language) => language == state.language,
                 Command::Theme(theme) => theme == state.theme,
+                Command::EditorTint => state.editor_tint,
                 _ => false,
             };
             let available = enabled(&entry.command);

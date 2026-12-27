@@ -12,6 +12,8 @@ pub struct Window {
     next: u64,
     pub panels: Panels,
     pub theme: Theme,
+    /// Цвет панелей следует за активной вкладкой независимо от темы.
+    pub editor_tint: bool,
     pub interface: crate::Interface,
     pub formatting_marks: bool,
     /// Подчёркиваются ли ошибки правописания.
@@ -68,6 +70,10 @@ impl Window {
 
     pub fn active_id(&self) -> Option<TabId> {
         self.active
+    }
+
+    pub fn tints_panels(&self) -> bool {
+        self.editor_tint && self.theme != Theme::Contrast && !self.panels.focus
     }
 
     pub fn tab(&self, id: TabId) -> Option<&Tab> {

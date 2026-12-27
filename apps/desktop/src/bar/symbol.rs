@@ -31,6 +31,7 @@ pub(crate) fn command(command: &Command) -> Option<Icon> {
         C::Toggle(Panel::Assistant) => Icon::Assistant,
         C::Toggle(Panel::Macros) => Icon::SourceCode,
         C::Focus => Icon::Frame,
+        C::EditorTint => Icon::Paint,
         C::ShowPages => Icon::SplitView,
         C::StartShow | C::StartShowHere => Icon::Play,
         C::StartPresenter => Icon::Presenter,

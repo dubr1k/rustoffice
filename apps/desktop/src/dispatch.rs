@@ -438,6 +438,10 @@ impl App {
                 self.wants_focus = true;
             }
             Command::Theme(theme) => self.set_theme(theme),
+            Command::EditorTint => {
+                self.shared.settings.editor_tint ^= true;
+                self.window.editor_tint = self.shared.settings.editor_tint;
+            }
             Command::Language(language) => self.set_language(language),
             Command::StartShow => self.start_show(ctx, Opening::First),
             Command::StartShowHere => self.start_show(ctx, Opening::Current),
