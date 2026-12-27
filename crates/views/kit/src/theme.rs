@@ -1,6 +1,8 @@
 use egui::{Color32, CornerRadius, Shadow, Stroke, Visuals};
 use ro_shell::Theme;
 
+mod tint;
+
 pub fn rgb([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
@@ -14,6 +16,8 @@ pub enum KindColor {
     Markdown,
     Pdf,
     Latex,
+    Code,
+    Plain,
 }
 
 /// Цвета окна по назначению. Страница, слайд и рисунки документа от темы не
@@ -181,7 +185,16 @@ impl Colors {
     }
 
     pub fn kind(&self, kind: KindColor) -> Color32 {
-        self.kinds[kind as usize]
+        // Ссылки на диапазоны Sheets используют прежнюю последовательность
+        // из шести цветов. Для исходников и простого текста она не меняется.
+        match kind {
+            _ if self.border == self.text => self.text,
+            KindColor::Code if self.is_dark => rgb([0xFF, 0xD4, 0x6B]),
+            KindColor::Code => rgb([0x75, 0x4C, 0x00]),
+            KindColor::Plain if self.is_dark => rgb([0xBF, 0xD5, 0xEC]),
+            KindColor::Plain => rgb([0x37, 0x50, 0x6A]),
+            _ => self.kinds[kind as usize],
+        }
     }
 
     fn line(&self) -> f32 {
@@ -205,8 +218,7 @@ fn contrast(a: Color32, b: Color32) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// Настраивает элементы egui под выбранную тему.
-pub fn apply(ctx: &egui::Context, colors: &Colors) {
+fn visuals(colors: &Colors) -> Visuals {
     let mut visuals = match colors.is_dark {
         true => Visuals::dark(),
         false => Visuals::light(),
@@ -268,6 +280,12 @@ pub fn apply(ctx: &egui::Context, colors: &Colors) {
         state.corner_radius = radius;
         state.expansion = 0.0;
     }
+    visuals
+}
+
+/// Настраивает элементы egui под выбранную тему.
+pub fn apply(ctx: &egui::Context, colors: &Colors) {
+    let visuals = visuals(colors);
     crate::control_font::install(ctx);
     ctx.all_styles_mut(|style| {
         style.visuals = visuals.clone();
