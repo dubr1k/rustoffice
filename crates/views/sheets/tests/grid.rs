@@ -19,7 +19,10 @@ struct Desk {
 
 impl Desk {
     fn new(language: Language) -> Self {
-        let mut book = Workbook::with_sheet("Лист1").unwrap();
+        Self::with_book(language, Workbook::with_sheet("Лист1").unwrap())
+    }
+
+    fn with_book(language: Language, mut book: Workbook) -> Self {
         book.book.environment.language = language;
         let sheet = book.first_sheet().unwrap();
         let mut session = SheetsSession::new(book);
@@ -87,6 +90,92 @@ impl Desk {
     fn active(&self) -> String {
         self.session.selection().active.to_string()
     }
+}
+
+/// Считаем именно линии проверки, а не текст или подсказки словаря.
+fn waves(frame: &egui::FullOutput) -> usize {
+    frame
+        .shapes
+        .iter()
+        .filter(|shape| {
+            if let egui::Shape::Path(path) = &shape.shape
+                && let egui::epaint::ColorMode::Solid(color) = &path.stroke.color
+            {
+                return *color == egui::Color32::from_rgb(0xE0, 0x3E, 0x36);
+            }
+            false
+        })
+        .count()
+}
+
+fn grid_waves(desk: &mut Desk) -> usize {
+    let mut frame = desk.stage.ctx.run_ui(Default::default(), |ui| {
+        desk.view
+            .show(ui, &mut desk.kit, &mut desk.session, 1.0, true, &|_| None);
+    });
+    frame.textures_delta.clear();
+    waves(&frame)
+}
+
+#[test]
+fn spelling_marks_only_visible_committed_text_and_never_prints() {
+    use std::time::{Duration, Instant};
+
+    let mut book = Workbook::with_sheet("Лист1").unwrap();
+    let sheet = book.first_sheet().unwrap();
+    let at = |address| CellKey::new(sheet, Cell::parse(address).unwrap());
+    for address in ["A1", "A3", "A4", "D1"] {
+        book.book
+            .set_value(at(address), Value::from("превет"))
+            .unwrap();
+    }
+    book.book.set_hidden_rows(sheet, [2], [3]);
+    book.layouts[0].hidden_columns.insert(3);
+    book.book.enter_formula(at("B1"), "=A3:A4").unwrap();
+    book.book.set_value(at("C1"), Value::Number(1.0)).unwrap();
+    book.formats[0].number = ro_sheets::NumberFormat::new(r#"0" teh""#);
+    book.book.recalculate();
+    assert!(book.shown(at("C1"), Language::Russian).text.contains("teh"));
+    assert_eq!(book.book.value(at("B1")), Value::from("превет"));
+    assert_eq!(book.book.view(at("B2")).spilled_from, Some(at("B1").cell));
+    let mut desk = Desk::with_book(Language::Russian, book);
+    let start = Instant::now();
+    while !desk.kit.proof.prepare(&desk.stage.ctx) {
+        assert!(start.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    desk.kit.proof.is_on = false;
+    assert_eq!(grid_waves(&mut desk), 0);
+    desk.kit.proof.is_on = true;
+    assert_eq!(grid_waves(&mut desk), 1);
+
+    let mut page = desk.stage.ctx.run_ui(Default::default(), |ui| {
+        ro_sheets_view::SheetPages::default().draw(
+            ui,
+            &mut desk.kit,
+            (&mut desk.session, sheet),
+            0,
+            &Default::default(),
+            &|_| None,
+        );
+    });
+    page.textures_delta.clear();
+    assert!(
+        page.shapes.iter().any(
+            |shape| matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == "превет")
+        )
+    );
+    assert_eq!(waves(&page), 0);
+
+    desk.view
+        .enter(&mut desk.session, Language::Russian)
+        .unwrap();
+    assert!(desk.view.is_entering());
+    assert_eq!(grid_waves(&mut desk), 0);
+    desk.send(key(Key::Escape, NONE));
+    assert_eq!(grid_waves(&mut desk), 1);
+    desk.kit.proof.learn("превет");
+    assert_eq!(grid_waves(&mut desk), 0);
 }
 
 #[test]

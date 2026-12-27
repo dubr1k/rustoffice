@@ -6,7 +6,9 @@ use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     Align2, Color32, FontId, Galley, Painter, Rect, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
-use ro_calc::{CalculationState, Cell, CellKey, Range, SheetId, Value, column_name};
+use ro_calc::{
+    CalculationState, Cell, CellKey, CellView, Range, SheetId, Value, ValueSource, column_name,
+};
 use ro_i18n::Language;
 use ro_sheets::{
     CellBorders, CellFormat, ChartAnchor, Corner, HorizontalAlign, SheetLayout, SheetsSession,
@@ -344,7 +346,24 @@ impl SheetsView {
         let painter = pane
             .painter
             .with_clip_rect(clip.intersect(pane.painter.clip_rect()));
-        painter.galley(pos2(x, y), galley, color);
+        let at = pos2(x, y);
+        // Проверяем только введённый текст, без результатов формул (включая
+        // разлив) и подстановок формата. Волна обрезается так же, как текст.
+        if kit.proof.is_on
+            && !sheet.is_print
+            && !shown.is_number
+            && painter.clip_rect().is_positive()
+            && let CellView {
+                source: ValueSource::Input,
+                value: Value::Text(text),
+                ..
+            } = sheet.book.book.view(key)
+            && text.as_ref() == shown.text
+        {
+            let symbol = |offset| text[..offset].chars().count();
+            kit.proof.mark(&painter, &galley, at, &text, symbol);
+        }
+        painter.galley(at, galley, color);
     }
 
     /// Место для длинного текста: пустые соседние ячейки.
