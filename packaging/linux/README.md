@@ -1,5 +1,7 @@
 # Сборка RustOffice by dubr1k для Linux
 
+Для установки готового архива из GitHub Actions см. [инструкцию для Linux](../../docs/install.ru.md#linux).
+
 В корне проекта выполните
 
 ```sh

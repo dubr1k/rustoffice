@@ -3,15 +3,15 @@
   <img src="apps/desktop/assets/ink/logo.png" alt="RustOffice by dubr1k" width="420">
 </picture>
 
-[English](README.md) · **Русский**
+[English](README.md) · **Русский** · [![Сборка для трёх ОС](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml)
 
 # RustOffice
 
-[Редакторы](#пять-редакторов) · [Запуск](#запуск-из-исходников) · [Карта проекта](#карта-проекта) · [Как внести изменения](#как-внести-изменения)
+[Скачать 0.1.0](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) · [Установка](docs/install.ru.md) · [Редакторы](#пять-редакторов) · [Сборка из исходников](#запуск-из-исходников) · [Как внести изменения](#как-внести-изменения)
 
 RustOffice — настольный офисный пакет на Rust для macOS, Windows и Linux. В одном окне можно открыть отчёт, таблицу с расчётами, презентацию, заметки в Markdown и накладную в PDF. Каждая вкладка запоминает выделение, масштаб и историю правок. Интерфейс доступен на русском и английском языках.
 
-**Версия в разработке.** Проверки перед выпуском 1.0 ещё идут. Начните с копий своих файлов. В [матрице совместимости](docs/compatibility.md) указано, что можно редактировать, что доступно только для просмотра и что может измениться при сохранении.
+**Версия 0.1.0.** Первая тестовая сборка доступна через GitHub Actions. Начните с копий своих файлов. В [матрице совместимости](docs/compatibility.md) указано, что можно редактировать, что доступно только для просмотра и что может измениться при сохранении.
 
 ## Пять редакторов
 
@@ -32,6 +32,19 @@ RustOffice — настольный офисный пакет на Rust для m
 | Slides | PPTX | Выровнять фигуры по направляющим, задать равные промежутки и сменить шрифт сразу у нескольких фигур. |
 | Markdown | MD, TXT, файлы кода | Править текст, списки задач и таблицы. В [редакторе кода](docs/decisions/0124-code-editing.md) выбирать отступ, видеть парные скобки и сворачивать блоки. |
 | PDF | PDF | Править текст и рисунки, удалять конфиденциальные данные и распознавать сканы с помощью OCR. |
+
+## Установка
+
+Войдите в GitHub, откройте [успешный запуск Build RustOffice](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) и скачайте свой архив в разделе **Artifacts**. Сверьте SHA-256 по сводке запуска. Архивы хранятся 14 дней. В каждый входят приложение, CLI и сервер MCP. Устанавливать Rust не нужно.
+
+| Система | Архив 0.1.0 | После распаковки |
+|---|---|---|
+| [Mac с чипом Apple](docs/install.ru.md#macos) | `RustOffice-0.1.0-macos-arm64.zip` | Перенесите `RustOffice.app` в «Программы». |
+| [Mac с процессором Intel](docs/install.ru.md#macos) | `RustOffice-0.1.0-macos-x86_64.zip` | Перенесите `RustOffice.app` в «Программы». |
+| [Windows x64](docs/install.ru.md#windows) | `RustOffice-0.1.0-windows-x64.zip` | Выполните `install.ps1` из распакованной папки в PowerShell. |
+| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | `rustoffice-0.1.0-linux-x86_64.tar.gz` | В каталоге с установщиком выполните `sh install.sh` без sudo. |
+
+[Полная инструкция](docs/install.ru.md) объясняет, как проверить архив, пройти первый запуск, подключить OCR, обновить приложение, вернуться к предыдущей сборке и удалить программу. У сборок Mac локальная подпись без нотаризации. Программы для Windows не подписаны.
 
 ## Запуск из исходников
 
@@ -58,13 +71,15 @@ Cargo соберёт приложение и откроет окно. Для п�
 
 ### Сборка пакетов
 
-Запускайте сценарии из корня репозитория. Для каждой сборки выбирайте новый каталог. По ссылкам в таблице доступны инструкции по установке и удалению.
+[GitHub Actions](.github/workflows/build.yml) собирает пакеты автоматически при изменениях исходников или упаковки в `main`. Для запуска вручную выберите **Actions → Build RustOffice → Run workflow**. [Устройство и проверки сборки](tools/ci/README.md).
+
+Для локальной сборки запускайте сценарии из корня репозитория. Каждый раз выбирайте новый каталог.
 
 | Платформа | Команда | Результат |
 |---|---|---|
 | [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | `artifacts/macos/RustOffice.app` с локальной подписью, без нотаризации. |
 | [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | Архив `.tar.gz` с установщиком для текущего пользователя. |
-| [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | ZIP без подписи. Сборка идёт на Linux через Docker или `cargo-xwin`. |
+| [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | ZIP с программами MSVC. Сборка в Git Bash на Windows или на Linux через Docker или `cargo-xwin`. |
 
 Для распознавания сканов нужны [Tesseract 5](https://github.com/tesseract-ocr/tesseract) и языковые данные, например `eng` или `rus`. Открывать и редактировать PDF можно и без него.
 

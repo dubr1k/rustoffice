@@ -1,5 +1,7 @@
 # Локальная сборка RustOffice для macOS
 
+Для установки готового ZIP см. [инструкцию для Mac](../../docs/install.ru.md#macos). Файлы для Apple Silicon и Intel различаются.
+
 В корне проекта выполните
 
 ```sh
@@ -8,7 +10,16 @@ open "artifacts/macos/RustOffice.app"
 artifacts/macos/bin/rustoffice capabilities --json
 ```
 
-Нужны Rust 1.95 или новее, Command Line Tools и системные утилиты macOS. Проверили сборку на Apple Silicon с macOS 27.3. Пакет предназначен для текущего Mac. Указанная в Info.plist нижняя граница 11.2 отражает доступность системных API. Более ранние версии системы и Intel отдельно не проверяли.
+Нужны Rust 1.95 или новее, Command Line Tools и системные утилиты macOS. По умолчанию пакет предназначен для текущего Mac. Указанная в Info.plist нижняя граница 11.2 отражает доступность системных API. Запуск на этой версии macOS не проверен.
+
+[GitHub Actions](../../.github/workflows/build.yml) использует два отдельных задания macOS на Intel, чтобы сборка для Apple Silicon не зависела от очереди ARM-раннеров. Чтобы получить ZIP для Apple Silicon на Mac с SDK обеих архитектур, выполните
+
+```sh
+rustup target add aarch64-apple-darwin
+CARGO_BUILD_TARGET=aarch64-apple-darwin bash tools/ci/package.sh artifacts/macos-arm64
+```
+
+Для Intel используйте цель `x86_64-apple-darwin` и другой каталог. При кросс-сборке проверяются подпись, архитектура всех трёх программ и версии пакетов. Запуск команд из архива проверяйте на Mac с соответствующим процессором.
 
 Путь к новому каталогу можно передать первым аргументом, например `sh packaging/macos/build.sh artifacts/macos-2`. Относительные пути отсчитываются от корня проекта. Скрипт отказывается писать в существующий каталог. Он собирает release по Cargo.lock, проверяет размеры RustOffice Ink и копирует исходный RustOffice.icns, подписывает утилиты и пакет локальной подписью ad hoc, затем проверяет их и переносит в новый каталог. Для офлайн-сборки с уже загруженными зависимостями задайте `CARGO_NET_OFFLINE=true`. Публикация, подпись Developer ID и нотариальное заверение не выполняются.
 

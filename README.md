@@ -3,15 +3,15 @@
   <img src="apps/desktop/assets/ink/logo.png" alt="RustOffice by dubr1k" width="420">
 </picture>
 
-**English** · [Русский](README.ru.md)
+**English** · [Русский](README.ru.md) · [![Build for macOS, Windows and Linux](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml)
 
 # RustOffice
 
-[Editors](#five-editors) · [Run from source](#run-from-source) · [Project map](#project-map) · [Contributing](#contributing)
+[Download 0.1.0](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) · [Installation](docs/install.md) · [Editors](#five-editors) · [Run from source](#run-from-source) · [Contributing](#contributing)
 
 RustOffice is a desktop office suite written in Rust for macOS, Windows and Linux. Keep a report, its spreadsheet, a slide deck, your Markdown notes and a PDF open in the same window. Each tab keeps its own selection, zoom level and undo history. The interface is available in English and Russian.
 
-**Development build.** Testing for 1.0 is still in progress. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
+**Version 0.1.0.** The first test build is available through GitHub Actions. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
 
 ## Five editors
 
@@ -32,6 +32,19 @@ These macOS screenshots show five documents from a fictional City Gardens projec
 | Slides | PPTX | Snap shapes to guides, space them evenly and change the font across a selection. |
 | Markdown | MD, TXT, source files | Edit text, task lists and tables. Choose indentation, highlight matching brackets and fold blocks in the [code editor](docs/decisions/0124-code-editing.md). |
 | PDF | PDF | Edit text and images, redact content and recognize scanned text with optional OCR. |
+
+## Installation
+
+Sign in to GitHub, open a [successful Build RustOffice run](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) and download the archive for your system under **Artifacts**. Compare its SHA-256 with the run summary. Downloads expire after 14 days. Each archive includes the desktop app, CLI and MCP server. You can install it without Rust.
+
+| System | Archive for 0.1.0 | After extraction |
+|---|---|---|
+| [Mac with Apple silicon](docs/install.md#macos) | `RustOffice-0.1.0-macos-arm64.zip` | Drag `RustOffice.app` to Applications. |
+| [Intel Mac](docs/install.md#macos) | `RustOffice-0.1.0-macos-x86_64.zip` | Drag `RustOffice.app` to Applications. |
+| [Windows x64](docs/install.md#windows) | `RustOffice-0.1.0-windows-x64.zip` | Run `install.ps1` in PowerShell from the extracted folder. |
+| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | `rustoffice-0.1.0-linux-x86_64.tar.gz` | Run `sh install.sh` in the installer directory without sudo. |
+
+The [installation guide](docs/install.md) covers verification, first launch, optional OCR, updates, rollback and removal. Mac builds use ad hoc signing without notarization. Windows executables are unsigned.
 
 ## Run from source
 
@@ -58,13 +71,15 @@ Cargo builds and opens the desktop app. For a first test, copy the [month-end sa
 
 ### Packaging
 
-Run the script from the repository root. Choose a new output directory for each build. The linked guides cover installation and removal.
+[GitHub Actions](.github/workflows/build.yml) builds packages when source or packaging files change on `main`. To start a build manually, choose **Actions → Build RustOffice → Run workflow**. See the [build and verification notes](tools/ci/README.md) in Russian.
+
+For a local build, run the script from the repository root. Choose a new output directory for each build.
 
 | Target | Command | Result |
 |---|---|---|
 | [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | Locally signed `artifacts/macos/RustOffice.app`, not notarized. |
 | [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | A `.tar.gz` archive with a per-user installer. |
-| [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | An unsigned ZIP built on Linux with Docker or `cargo-xwin`. |
+| [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | A ZIP of MSVC binaries built in Git Bash on Windows or with Docker or `cargo-xwin` on Linux. |
 
 Scan recognition requires [Tesseract 5](https://github.com/tesseract-ocr/tesseract) and language data such as `eng` or `rus`. You can open and edit PDFs without it.
 

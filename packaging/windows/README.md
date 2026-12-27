@@ -1,12 +1,16 @@
 # Сборка RustOffice by dubr1k для Windows
 
-Архив для Windows x64 собирается на Linux в контейнере Docker:
+Для установки готового архива 0.1.0 см. [пошаговую инструкцию](../../docs/install.ru.md#windows).
+
+В [GitHub Actions](../../.github/workflows/build.yml) архив собирается на Windows x64. Для повторения на Windows нужны Git Bash, Rust с целью `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, LLVM с `llvm-objdump` и Python 3 под именем `python`. Запустите из корня проекта в Git Bash
 
 ```sh
 sh packaging/windows/build.sh
 ```
 
-Если `cargo xwin` уже доступен, например в задании CI, скрипт собирает без Docker. Иначе он создаёт образ из [Dockerfile](Dockerfile) с Rust 1.100.1 и cargo-xwin 0.25.0, собирает release по Cargo.lock для `x86_64-pc-windows-msvc` и складывает в новый каталог `artifacts/windows` папку и ZIP с тремя программами, значком и сценарием установки. При первой сборке cargo-xwin загружает заголовки и библиотеки Windows SDK и MSVC CRT. Их использование регулирует лицензия Microsoft. Кэш зависимостей хранится в `target/windows-cache`, промежуточная сборка — в `target/windows`. Каталоги можно сменить переменными `RUSTOFFICE_WINDOWS_CACHE` и `RUSTOFFICE_WINDOWS_TARGET`. Скрипт отказывается писать в существующий каталог результата.
+Сценарий собирает release по Cargo.lock, проверяет таблицу импорта DLL для каждой программы и создаёт в новом каталоге `artifacts/windows` папку и ZIP с тремя программами, значками, уведомлениями и сценарием установки. Чтобы сменить каталог результата, передайте новый путь первым аргументом. В Git Bash используйте относительный путь или путь вида `/d/build`.
+
+На Linux та же команда запускает кросс-сборку. Если доступны `cargo xwin` и `llvm-objdump`, скрипт обходится без Docker. Для сборки в контейнере используется [Dockerfile](Dockerfile) с Rust 1.100.1 и cargo-xwin 0.25.0. При первой сборке cargo-xwin загружает заголовки и библиотеки Windows SDK и MSVC CRT. Их использование регулирует лицензия Microsoft. Кэш контейнера хранится в `target/windows-cache`, промежуточная сборка — в `target/windows`. Каталоги можно сменить переменными `RUSTOFFICE_WINDOWS_CACHE` и `RUSTOFFICE_WINDOWS_TARGET`.
 
 Программы не подписаны. При первом запуске SmartScreen может предупредить о неизвестном издателе. Публикация, подпись Authenticode и установщик MSI не выполняются.
 
