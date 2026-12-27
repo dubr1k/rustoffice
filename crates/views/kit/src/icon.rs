@@ -26,6 +26,7 @@ pub enum Icon {
     Undo,
     Redo,
     Search,
+    Keyboard,
     Outline,
     Inspector,
     Assistant,
@@ -369,6 +370,17 @@ impl Icon {
                 ]),
             ],
             Self::Search => &[Circle(7.0, 7.0, 4.2), Line(&[(10.2, 10.2), (13.5, 13.5)])],
+            Self::Keyboard => &[
+                Box(1., 3., 15., 13., 1.5),
+                Dot(3.5, 5.75, 0.75),
+                Dot(6.5, 5.75, 0.75),
+                Dot(9.5, 5.75, 0.75),
+                Dot(12.5, 5.75, 0.75),
+                Dot(5., 8., 0.75),
+                Dot(8., 8., 0.75),
+                Dot(11., 8., 0.75),
+                Line(&[(5., 10.5), (11., 10.5)]),
+            ],
             Self::Outline => &[
                 Box(2.0, 3.0, 14.0, 13.0, 1.5),
                 Line(&[(6.0, 3.0), (6.0, 13.0)]),
@@ -843,6 +855,8 @@ mod tests {
         for side in [16., 26.] {
             let target = Rect::from_center_size(Pos2::new(50., 50.), vec2(side, side));
             for icon in [
+                Icon::Keyboard,
+                Icon::Search,
                 Icon::TextTop,
                 Icon::TextMiddle,
                 Icon::TextBottom,
