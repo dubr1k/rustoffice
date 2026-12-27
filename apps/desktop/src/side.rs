@@ -147,14 +147,10 @@ impl Side {
                     (true, language.pick("Закладки", "Bookmarks")),
                 ];
                 for (value, name) in choices {
-                    if ui
-                        .add(
-                            egui::Button::new(name)
-                                .frame_when_inactive(false)
-                                .selected(self.has_bookmarks == value),
-                        )
-                        .clicked()
-                    {
+                    let button = egui::Button::new(name)
+                        .frame_when_inactive(false)
+                        .selected(self.has_bookmarks == value);
+                    if crate::buttons::center_captions(ui, |ui| ui.add(button)).clicked() {
                         self.has_bookmarks = value;
                     }
                 }

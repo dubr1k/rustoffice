@@ -86,8 +86,8 @@ impl BorderGrid {
         let button = match active {
             Some(active) => button.selected(active),
             None => button,
-        }
-        .atom_ui(ui);
+        };
+        let button = crate::buttons::center_captions(ui, |ui| button.atom_ui(ui));
         if let Some(rect) = button.rect(grid) {
             self.paint(ui, &button.response, rect);
         }

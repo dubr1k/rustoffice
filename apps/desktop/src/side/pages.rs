@@ -233,6 +233,6 @@ fn row(
             .max_rect(place)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    line.add(label);
+    crate::buttons::center_captions(&mut line, |ui| ui.add(label));
     response
 }

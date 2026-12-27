@@ -4,6 +4,34 @@ use egui::{Button, Color32, Rect, Ui, pos2, vec2};
 use ro_i18n::Language;
 use ro_view_kit::{Icon, control_font, illustrated, paint_icon};
 
+/// Выравнивает однострочные подписи по видимым контурам после хинтинга.
+/// Кнопки сохраняют размеры, фокус и доступные имена. Смещение на целые
+/// пиксели сохраняет резкость и не затрагивает значки и текст документов.
+pub(crate) fn center_captions<R>(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> R) -> R {
+    let layer = ui.layer_id();
+    let first = ui
+        .ctx()
+        .graphics_mut(|layers| layers.entry(layer).next_idx());
+    let result = draw(ui);
+    let scale = ui.pixels_per_point();
+    ui.ctx().graphics_mut(|layers| {
+        let list = layers.entry(layer);
+        for index in first.0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(index), |shape| {
+                if let egui::Shape::Text(text) = &mut shape.shape
+                    && text.galley.rows.len() == 1
+                    && text.galley.mesh_bounds.is_finite()
+                {
+                    let line = text.galley.rect.center().y;
+                    let ink = text.galley.mesh_bounds.center().y;
+                    text.pos.y += ((line - ink) * scale).trunc() / scale;
+                }
+            });
+        }
+    });
+    result
+}
+
 /// Оставляем высоту и отступы темы даже для однострочной подписи.
 /// У Button::small рамка по высоте совпадает со строкой текста.
 pub(crate) fn pill(label: &str) -> Button<'_> {
@@ -84,4 +112,51 @@ pub(crate) fn strip<T: Copy + PartialEq, const N: usize>(
     let changed = picked != *current;
     *current = picked;
     changed
+}
+
+#[test]
+fn captions_follow_the_ink_without_moving_other_text_or_repeating_a_click() {
+    use egui::{Align2, FontId, Rect, pos2};
+    let mut stage = ro_stage::Stage::new(380., 200.);
+    ro_view_kit::apply(&stage.ctx, &ro_view_kit::Colors::light());
+    let family = egui::TextStyle::Body
+        .resolve(&stage.ctx.global_style())
+        .family;
+    let base = stage.ctx.fonts(|fonts| fonts.definitions().clone());
+    let mut original = None;
+    for offset in [0., -3., 3.] {
+        // Имитируем отклонение обоих знаков при смене системного шрифта.
+        let mut defs = base.clone();
+        let name = &defs.families[&family][0];
+        let face = std::sync::Arc::make_mut(defs.font_data.get_mut(name).unwrap());
+        face.tweak.y_offset += offset;
+        stage.ctx.set_fonts(defs);
+        let mut button = Rect::NOTHING;
+        let mut clicks = 0;
+        for pass in 0..3 {
+            let events = if pass == 1 {
+                let at = button.center();
+                ro_stage::click(at.x, at.y)
+            } else {
+                Vec::new()
+            };
+            stage.frame(events, |ui| {
+                ui.painter().text(
+                    pos2(20., 100.),
+                    Align2::LEFT_TOP,
+                    "Документ",
+                    FontId::proportional(16.),
+                    Color32::BLACK,
+                );
+                let response = center_captions(ui, |ui| ui.button("Внешние"));
+                button = response.rect;
+                clicks += usize::from(response.clicked());
+            });
+            let ink = stage.find("Внешние").unwrap();
+            assert!((ink.center().y - button.center().y).abs() <= 1.);
+            let document = stage.find("Документ").unwrap();
+            assert_eq!(document, *original.get_or_insert(document));
+        }
+        assert_eq!(clicks, 1);
+    }
 }
