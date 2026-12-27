@@ -11,6 +11,7 @@ pub(super) const GRAMMAR: Grammar = Grammar {
     spans,
     prose,
     opens,
+    blocks,
 };
 
 fn spans(code: &str) -> Vec<Span> {
@@ -95,6 +96,10 @@ fn opens(line: &str) -> bool {
         .filter(|own| !matches!(own.kind, TokenKind::Comment | TokenKind::LineEnd))
         .map(|own| line[own.range].to_lowercase())
         .collect();
+    starts_block(&words)
+}
+
+fn starts_block(words: &[String]) -> bool {
     let mut start = words.iter().map(String::as_str).skip_while(|own| {
         let scopes = ["public", "private", "friend", "static", "global"];
         scopes.contains(own)
@@ -112,9 +117,64 @@ fn opens(line: &str) -> bool {
     }
 }
 
+/// Закрываем блоки по ключевым словам. В старых модулях VBA отступы
+/// часто отсутствуют даже внутри процедур.
+fn blocks(text: &str) -> Vec<(usize, usize)> {
+    let mut result = Vec::new();
+    let mut stack = Vec::<(String, usize)>::new();
+    let (mut i, mut seen) = (0, 0);
+    let tokens = ro_basic::tokens(text);
+    for line in tokens.split(|token| token.kind == TokenKind::LineEnd) {
+        let Some(first) = line.first() else { continue };
+        i += text[seen..first.range.start].matches('\n').count();
+        seen = first.range.start;
+        let parts: Vec<String> = line
+            .iter()
+            .filter(|t| t.kind != TokenKind::Comment)
+            .map(|t| text[t.range.clone()].to_ascii_lowercase())
+            .collect();
+        let mut words = parts.iter().skip_while(|w| {
+            matches!(
+                w.as_str(),
+                "private" | "public" | "global" | "friend" | "static"
+            )
+        });
+        let Some(word) = words.next() else { continue };
+        let end = match word.as_str() {
+            "end" => words.next().map(String::as_str),
+            "endif" => Some("if"),
+            "next" => Some("for"),
+            "loop" => Some("do"),
+            "wend" => Some("while"),
+            _ => None,
+        };
+        if let Some(end) = end {
+            if let Some(at) = stack.iter().rposition(|(name, _)| name == end) {
+                result.push((stack[at].1, i));
+                stack.truncate(at);
+            }
+        } else if !matches!(word.as_str(), "else" | "elseif" | "case")
+            && starts_block(&parts)
+            && stack.len() < 4096
+        {
+            stack.push((word.clone(), i));
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod editing;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fold_vba_without_indentation() {
+        let sample = "Public Sub Пример()\r\nIf x Then\r\nFor i = 1 To 2\r\nMsgBox \"End If\"\r\nNext\r\nElse\r\n' End If\r\nEnd If\r\nEnd Sub";
+        assert_eq!(blocks(sample), [(2, 4), (1, 7), (0, 8)]);
+    }
 
     #[test]
     fn vba_proof_uses_comment_and_message_tokens_only() {

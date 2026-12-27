@@ -54,6 +54,9 @@ pub(crate) fn mark(parts: &[Part], proof: &Proof, painter: &Painter, galley: &Ga
         if at.y + row.rect().top() > clip.bottom() {
             break;
         }
+        if row.size.y == 0. {
+            continue;
+        }
         let Some(text) = galley.text().get(part.bytes.clone()) else {
             continue;
         };
