@@ -147,6 +147,7 @@ For input such as `East|2.5`, pass `{"split":{"column":1,"delimiter":"|","parts"
 
 ## Spelling
 
+- Only input text is checked. Computed, cached and spilled results are excluded.
 - `spelling` lists mistakes in Russian and English words with `at`, `word`, `occurrence`, `context` and `suggestions`. It changes nothing.
 - Fix a mistake with `set_cells` with the whole corrected text. Names and terms are often correct: ask or pass them in `ignore` instead of changing them.
 

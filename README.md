@@ -47,7 +47,9 @@ Cargo builds and opens the desktop app. For a first test, copy the [month-end sa
 
 ### Working in the window
 
-- Press **Ctrl+Shift+P** (**⇧⌘P** on Mac) to find a command. Type part of its name, use the arrow keys and press Enter. In a narrow window, use the magnifying glass next to the toolbar selector.
+- Press **Ctrl+Shift+P** (**⇧⌘P** on Mac) to find a command. Type part of its name, use the arrow keys and press Enter. In a narrow window, use the keyboard icon.
+- Click the magnifying glass or press **Ctrl+F** (**⌘F** on Mac) to find and replace text in the document.
+- Press **F7** to check Russian and US English spelling offline. **Ignore** lasts until you quit. **Add to dictionary** remembers the word on this computer. Use **Dictionary** to find, add or remove words. Toggle **Underline mistakes** to hide or show the red squiggles.
 - Switch between the compact toolbar, the two-row toolbar and the tabbed ribbon. In Writer, Sheets and Slides, click a font size arrow or drag it horizontally. Undo the whole drag in one step. The **Aa** button in the left pane changes its text size (12–24 pt), not the document.
 - In Markdown, choose **Edit** to type in formatted text. **Preview** shows the result without a text cursor in the body. Tasks and table cells remain interactive.
 - Click the **clock** next to the inspector or choose **File → Version history**. Select a version on the right, then choose **Compare**, **Open a copy** or **Restore…**. Before a major change, click **Save version** and give it a name such as “Before review”. Use the **Named** filter to find it later. [History is local](docs/decisions/0061-versions.md) and tied to the file path.

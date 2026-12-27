@@ -72,4 +72,4 @@ The check is done, the table needs the new total.
 
 - `preview` lists every changed line. There must be no lines the user did not ask about.
 - Links and HTML are not opened or run.
-- Check the text you wrote with `spelling`.
+- Check the text you wrote with `spelling`. For source files, review each proposed correction in its line context. A literal may be part of a protocol. The occurrence counts matches across the full line, including identifiers.

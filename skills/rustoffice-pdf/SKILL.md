@@ -62,5 +62,6 @@ Recognize the upper part of the invoice and highlight the quantity.
 
 ## Before you finish
 
+- `spelling` checks page text and accepted OCR words outside pending redactions. Review suggestions in context. Redaction marks alone do not erase the original text.
 - `verify` with `source`: the number of pages is what you expect. The original file is kept whole inside the copy, except after pages were removed or their content changed: then the file is rebuilt and `changed_parts` lists `document`.
 - Changed page text: `read` those lines in the copy.
