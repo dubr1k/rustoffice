@@ -30,11 +30,12 @@ struct Here {
 }
 
 /// Текст ячейки, который ввёл человек. Итог формулы правят в самой формуле.
-fn cell_text(book: &ro_sheets::Workbook, key: CellKey) -> Option<String> {
-    if book.book.formula(key).is_some() {
+pub(crate) fn cell_text(book: &ro_sheets::Workbook, key: CellKey) -> Option<String> {
+    let view = book.book.view(key);
+    if view.source != ro_calc::ValueSource::Input {
         return None;
     }
-    match book.book.value(key) {
+    match view.value {
         Value::Text(text) => Some(text.to_string()),
         _ => None,
     }
@@ -61,7 +62,7 @@ fn visit(document: &OpenDocument, sink: &mut dyn FnMut(&str, &Name<'_>) -> bool)
                     let Some(text) = cell_text(book, key) else {
                         continue;
                     };
-                    if !sink(&text, &|_| Match::Cell(key)) {
+                    if !sink(&text, &|range| Match::CellWord(key, range)) {
                         return;
                     }
                 }
@@ -94,8 +95,22 @@ fn visit(document: &OpenDocument, sink: &mut dyn FnMut(&str, &Name<'_>) -> bool)
                 }
             }
         }
-        // Текст страниц PDF пока только показывается.
-        OpenDocument::Pdf(_) => {}
+        OpenDocument::Pdf(opened) => {
+            for (index, page) in opened.session.model().pages.iter().enumerate() {
+                // У строки PDF известна рамка фрагмента, у принятого OCR — слова.
+                let parts = page.text.iter().map(|part| (&part.text, part.rect));
+                let words = page.ocr.iter().flat_map(|layer| &layer.words);
+                let words = words.map(|word| (&word.text, word.rect));
+                for (text, rect) in parts.chain(words) {
+                    if !page.can_check_text(text, &rect) {
+                        continue;
+                    }
+                    if !sink(text, &|_| Match::Page(index, rect)) {
+                        return;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -187,6 +202,12 @@ fn at_caret(document: &OpenDocument) -> Option<Here> {
 
 /// Слово, в конце которого стоит курсор: его, возможно, ещё набирают.
 pub fn unfinished(document: &OpenDocument) -> Option<String> {
+    // В исходном коде вид сам знает положение каретки в проверяемой строке.
+    if let OpenDocument::Markdown(opened) = document
+        && matches!(opened.session.model().syntax(), ro_source::Syntax::Code(_))
+    {
+        return None;
+    }
     let Here { text, caret, .. } = at_caret(document)?;
     let range = words(&text).find(|range| range.end == caret)?;
     Some(text[range].to_owned())
@@ -200,32 +221,36 @@ pub fn mistake_here(document: &OpenDocument, accepted: &Own) -> Option<Mistake> 
         let text = cell_text(opened.session.model(), key)?;
         let range = speller.mistakes(&text, accepted).into_iter().next()?;
         return Some(Mistake {
-            place: Match::Cell(key),
+            place: Match::CellWord(key, range.clone()),
             word: text[range].to_owned(),
         });
     }
-    let Here { text, caret, name } = at_caret(document)?;
-    let range = words(&text).find(|range| range.start <= caret && caret <= range.end)?;
-    let word = &text[range.clone()];
-    if speller.is_right(word) || accepted.has(word) {
+    let (word, place) =
+        if let OpenDocument::Markdown(opened) | OpenDocument::Latex(opened) = document {
+            let source = opened.session.model();
+            let text = source.text();
+            // Меню работает в кадре. В больших исходниках доступна фоновая F7.
+            if text.len() > 1024 * 1024 {
+                return None;
+            }
+            let caret = opened.session.selection().head;
+            let part = ro_documents::prose(source)
+                .into_iter()
+                .find(|part| part.start <= caret && caret <= part.end)?;
+            let start = part.start;
+            let range =
+                words(&text[part]).find(|r| start + r.start <= caret && caret <= start + r.end)?;
+            let range = start + range.start..start + range.end;
+            (text[range.clone()].to_owned(), Match::Source(range))
+        } else {
+            let Here { text, caret, name } = at_caret(document)?;
+            let range = words(&text).find(|range| range.start <= caret && caret <= range.end)?;
+            (text[range.clone()].to_owned(), name(range))
+        };
+    if speller.is_right(&word) || accepted.has(&word) {
         return None;
     }
-    let place = name(range.clone());
-    if let (OpenDocument::Markdown(opened) | OpenDocument::Latex(opened), Match::Source(range)) =
-        (document, &place)
-    {
-        let prose = ro_documents::prose(opened.session.model());
-        let is_prose = prose
-            .iter()
-            .any(|part| part.start <= range.start && range.end <= part.end);
-        if !is_prose {
-            return None;
-        }
-    }
-    is_checked(document, &place).then(|| Mistake {
-        place,
-        word: word.to_owned(),
-    })
+    is_checked(document, &place).then_some(Mistake { place, word })
 }
 
 #[cfg(test)]
@@ -235,6 +260,78 @@ mod tests {
 
     use super::*;
     use crate::find::{Needle, replace};
+
+    #[test]
+    fn code_corrections_never_rename_variables_and_undo_together() {
+        let text = "превет = f'превет {превет}' #превет\r\nprint(превет)";
+        let mut document =
+            OpenDocument::open_own(text.as_bytes().to_vec(), "py", &OpenOptions::default())
+                .unwrap();
+        let accepted = Own::default();
+        let found = mistakes(&document, &accepted);
+        assert_eq!(found.len(), 2);
+        assert!(mistake_here(&document, &accepted).is_none());
+        crate::find::select(&mut document, &found[1].place);
+        assert_eq!(mistake_here(&document, &accepted), Some(found[1].clone()));
+        let places: Vec<_> = found.into_iter().map(|one| one.place).collect();
+        replace(
+            &mut document,
+            &places,
+            Needle::Word("превет"),
+            "привет",
+            Language::Russian,
+        )
+        .unwrap();
+        let OpenDocument::Markdown(opened) = &mut document else {
+            unreachable!()
+        };
+        assert_eq!(
+            opened.session.model().text(),
+            "превет = f'привет {превет}' #привет\r\nprint(превет)"
+        );
+        assert!(opened.session.undo());
+        assert_eq!(opened.session.model().text(), text);
+    }
+
+    #[test]
+    fn sheets_replaces_one_occurrence_or_all_once_and_keeps_literal_text() {
+        let mut document =
+            OpenDocument::blank(DocumentKind::Sheets, &OpenOptions::default()).unwrap();
+        let OpenDocument::Sheets(opened) = &mut document else {
+            unreachable!()
+        };
+        let key = opened.session.selection().key();
+        let edit = opened
+            .session
+            .model()
+            .set_value(key, Value::from("=teh teh"));
+        opened.session.commit(edit).unwrap();
+        let places: Vec<_> = mistakes(&document, &Own::default())
+            .into_iter()
+            .map(|one| one.place)
+            .collect();
+        assert_eq!(places.len(), 2);
+        let value = |doc: &OpenDocument| {
+            let OpenDocument::Sheets(opened) = doc else {
+                unreachable!()
+            };
+            opened.session.model().book.value(key)
+        };
+        let word = Needle::Word("teh");
+        assert_eq!(
+            replace(&mut document, &places[1..], word, "the", Language::English).unwrap(),
+            1
+        );
+        assert_eq!(value(&document), Value::from("=teh the"));
+        document.undo();
+        assert_eq!(
+            replace(&mut document, &places, word, "teh teh", Language::English).unwrap(),
+            2
+        );
+        assert_eq!(value(&document), Value::from("=teh teh teh teh"));
+        document.undo();
+        assert_eq!(value(&document), Value::from("=teh teh"));
+    }
 
     #[test]
     fn mistake_is_replaced_as_a_word() {

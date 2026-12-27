@@ -18,6 +18,8 @@ const LIMIT: usize = 10_000;
 pub enum Match {
     Text(ParagraphId, Range<usize>),
     Cell(CellKey),
+    /// В отличие от обычного поиска, F7 идёт по словам внутри ячейки.
+    CellWord(CellKey, Range<usize>),
     Shape {
         place: TextPlace,
         paragraph: usize,
@@ -174,7 +176,7 @@ pub fn select(document: &mut OpenDocument, place: &Match) {
         (OpenDocument::Writer(opened), Match::Text(id, range)) => {
             opened.session.select(Selection::within(*id, range.clone()));
         }
-        (OpenDocument::Sheets(opened), Match::Cell(key)) => {
+        (OpenDocument::Sheets(opened), Match::Cell(key) | Match::CellWord(key, _)) => {
             opened.session.select(ro_sheets::Selection::cell(*key));
         }
         (
@@ -211,7 +213,7 @@ pub fn selected(document: &OpenDocument, places: &[Match]) -> Option<usize> {
         (OpenDocument::Writer(opened), Match::Text(id, range)) => {
             *opened.session.selection() == Selection::within(*id, range.clone())
         }
-        (OpenDocument::Sheets(opened), Match::Cell(key)) => {
+        (OpenDocument::Sheets(opened), Match::Cell(key) | Match::CellWord(key, _)) => {
             opened.session.selection().key() == *key
         }
         (
@@ -248,12 +250,44 @@ pub fn replace(
     // Две замены подряд остаются разными шагами истории.
     let step = MergeKey(u64::MAX / 2 + document.revision().value());
     // С конца документа: прежние места остаются верными.
-    for place in places.iter().rev() {
-        let result = match (&mut *document, place) {
+    let same_cell = |a: &Match, b: &Match| {
+        matches!((a,b),
+        (Match::CellWord(first, _), Match::CellWord(second, _)) if first == second)
+    };
+    for group in places.chunk_by(same_cell).rev() {
+        let result = match (&mut *document, &group[0]) {
             (OpenDocument::Writer(opened), Match::Text(id, range)) => {
                 let selection = Selection::within(*id, range.clone());
                 let edit = opened.session.model().insert_text(&selection, with);
                 merge(&mut opened.session, edit, step, language)
+            }
+            (OpenDocument::Sheets(opened), Match::CellWord(key, _)) => {
+                // Все диапазоны считаются от исходного текста. Подстановка
+                // может сама содержать искомое слово или начинаться с "=".
+                let Some(source) = crate::spelling::cell_text(opened.session.model(), *key) else {
+                    continue;
+                };
+                let Needle::Word(word) = needle else { continue };
+                let ranges: Vec<_> = group
+                    .iter()
+                    .filter_map(|place| match place {
+                        Match::CellWord(_, r) if source.get(r.clone()) == Some(word) => {
+                            Some(r.clone())
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if ranges.len() != group.len()
+                    || ranges.windows(2).any(|pair| pair[0].end > pair[1].start)
+                {
+                    continue;
+                }
+                let text = substitute(&source, &ranges, with);
+                let edit = opened
+                    .session
+                    .model()
+                    .set_value(*key, ro_calc::Value::text(&text));
+                merge(&mut opened.session, Ok(edit), step, language)
             }
             (OpenDocument::Sheets(opened), Match::Cell(key)) => {
                 let source = opened.session.model().edit_text(*key, language);
@@ -294,7 +328,7 @@ pub fn replace(
             }
             return Err(reason);
         }
-        count += 1;
+        count += group.len();
     }
     Ok(count)
 }

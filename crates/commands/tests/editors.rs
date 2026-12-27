@@ -443,6 +443,36 @@ fn sheets_rows_columns_and_names() {
 }
 
 #[test]
+fn slide_spelling_reports_the_title_once_at_its_shape() {
+    let mut document = blank(DocumentKind::Slides);
+    let list = edits(json!([{"op":"set_text", "at":"#1/title", "text":"превет"}]));
+    plan(&document, &list, LABEL, RU)
+        .unwrap()
+        .apply(&mut document)
+        .unwrap();
+    let shape = items(&document, Some("#1/title"), RU).unwrap()[0]
+        .at
+        .clone();
+    for at in [None, Some("#1"), Some("#1/title")] {
+        let mut found = Vec::new();
+        ro_commands::misspellings(
+            &document,
+            at,
+            RU,
+            &ro_spelling::Own::default(),
+            &mut |issue| {
+                if issue.word == "превет" {
+                    found.push(issue.at);
+                }
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(found.as_slice(), std::slice::from_ref(&shape));
+    }
+}
+
+#[test]
 fn slides() {
     let mut document = blank(DocumentKind::Slides);
     let found = items(&document, Some("#1"), RU).unwrap();
@@ -793,6 +823,45 @@ fn reopened_ocr_counts_as_text_on_an_otherwise_blank_page() {
     run(&mut doc,json!([{"op":"add_text_layer","page":1,"rect":[10,200,100,20],"words":[{"text":"106","rect":[12,202,30,14],"confidence":90}]}]),RU).unwrap();
     let doc = OpenDocument::open(doc.write().unwrap(), &options(RU)).unwrap();
     assert_eq!(overview(&doc, RU).outline[0].details["has_text"], true);
+}
+
+#[test]
+fn pdf_spelling_skips_redacted_text_and_ocr_without_changing_read() {
+    fn mistakes(document: &OpenDocument, at: Option<&str>) -> Vec<String> {
+        let own = ro_spelling::Own::default();
+        let mut found = Vec::new();
+        ro_commands::misspellings(document, at, RU, &own, &mut |issue| {
+            found.push(issue.at);
+            true
+        })
+        .unwrap();
+        found
+    }
+
+    let mut document = pdf_with_content("BT /F 20 Tf 30 300 Td (recieve) Tj ET");
+    let layer = edits(json!([{
+        "op": "add_text_layer", "page": 1, "rect": [10, 200, 150, 20],
+        "words": [
+            {"text": "Малоко", "rect": [12, 202, 30.004, 14], "confidence": 95},
+            {"text": "превет", "rect": [70, 202, 35, 14], "confidence": 95}
+        ]
+    }]));
+    let add = plan(&document, &layer, LABEL, RU).unwrap();
+    add.apply(&mut document).unwrap();
+    assert_eq!(mistakes(&document, None), ["1/1", "1/w1", "1/w2"]);
+
+    // Край первого слова OCR пересекает отметку всего на 0,004 пункта.
+    let marks = edits(json!([
+        {"op": "annotate", "shape": "redaction", "page": 1, "rect": [10, 60, 200, 80], "text": ""},
+        {"op": "annotate", "shape": "redaction", "page": 1, "rect": [42, 200, 10, 20], "text": ""}
+    ]));
+    let mark = plan(&document, &marks, LABEL, RU).unwrap();
+    mark.apply(&mut document).unwrap();
+    assert_eq!(mistakes(&document, None), ["1/w2"]);
+    assert!(mistakes(&document, Some("1/1")).is_empty());
+    assert!(mistakes(&document, Some("1/w1")).is_empty());
+    assert_eq!(texts(&document, Some("1/1"))[0].1, "recieve");
+    assert_eq!(texts(&document, Some("1/w1"))[0].1, "Малоко");
 }
 
 #[test]
