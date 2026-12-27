@@ -17,7 +17,7 @@ use ro_i18n::Phrase;
 use ro_pdf::{OcrLayer, PagePlace, Picture};
 use ro_session::Revision;
 use ro_shell::find::Match;
-use ro_shell::{Loaded, OutlineItem, Refusal, Saved, TabId, Target};
+use ro_shell::{Loaded, Refusal, Saved, TabId, Target};
 use ro_storage::Draft;
 use ro_tasks::Cancel;
 
@@ -101,7 +101,7 @@ pub enum Report {
     Papers(Box<(crate::papers::Key, crate::papers::Read)>),
     /// Страницы LaTeX собраны.
     Typeset(Box<(crate::papers::Key, crate::typesetting::Built)>),
-    Outline(side::Key, Vec<OutlineItem>, Duration),
+    Outline(side::Key, side::Items, Duration),
     /// Работа остановилась из-за ошибки в программе.
     Broken(Phrase),
 }

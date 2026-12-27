@@ -45,7 +45,7 @@ const PAUSE: Duration = Duration::from_millis(400);
 pub struct Side {
     /// Для чего собран список.
     key: Option<Key>,
-    items: Vec<OutlineItem>,
+    items: Items,
     current: Option<usize>,
     /// Высота строки и первая видимая строка с дробной частью.
     scroll: Option<(f32, f32)>,
@@ -70,6 +70,24 @@ pub struct Side {
 
 /// Документ, его ревизия, выделенный пункт и язык.
 pub type Key = (Target, String, Language);
+
+/// Подписи групп строк нужны только миниатюрам. Пока фоновый сбор
+/// не завершён, они не должны попадать в обычное оглавление.
+#[derive(Default)]
+pub struct Items {
+    rows: Vec<OutlineItem>,
+    sections: bool,
+}
+
+impl Items {
+    fn for_mode(&self, thumbnails: bool) -> &[OutlineItem] {
+        if self.sections && !thumbnails {
+            &[]
+        } else {
+            &self.rows
+        }
+    }
+}
 
 impl Side {
     pub fn show(
@@ -179,10 +197,11 @@ impl Side {
             }
         }
         self.update(ui.ctx(), tab, language, jobs);
-        if self.thumbnails && samples::show(ui, kit, tab, &self.items, output) {
+        let items = self.items.for_mode(self.thumbnails);
+        if self.thumbnails && samples::show(ui, kit, tab, items, output) {
             return;
         }
-        if self.items.is_empty() {
+        if items.is_empty() {
             let text = match &tab.document {
                 OpenDocument::Markdown(own)
                     if matches!(own.session.model().syntax(), ro_markdown::Syntax::Code(_)) =>
@@ -200,7 +219,7 @@ impl Side {
             ui.label(RichText::new(text).weak());
             return;
         }
-        let current = self.items.iter().position(|item| item.is_current);
+        let current = items.iter().position(|item| item.is_current);
         let height = (ui.text_style_height(&egui::TextStyle::Body) + 10.0)
             .ceil()
             .max(26.0);
@@ -214,8 +233,8 @@ impl Side {
         }
         self.current = current;
         ui.spacing_mut().item_spacing.y = 0.0;
-        let list = area.show_rows(ui, height, self.items.len(), |ui, rows| {
-            for item in &self.items[rows] {
+        let list = area.show_rows(ui, height, items.len(), |ui, rows| {
+            for item in &items[rows] {
                 row(ui, kit, item, height, output);
             }
         });
@@ -227,14 +246,15 @@ impl Side {
         let thumbs = self.thumbnails;
         let key = (tab.target(), format!("{}:{thumbs}", place(tab)), language);
         let collect = move |doc: &OpenDocument| {
-            let items = outline(doc, language);
-            if thumbs && items.is_empty() {
-                samples::sections(doc, language)
-            } else {
-                items
+            let mut rows = outline(doc, language);
+            let sections = thumbs && rows.is_empty();
+            if sections {
+                rows = samples::sections(doc, language);
             }
+            Items { rows, sections }
         };
         if self.key.as_ref() == Some(&key) {
+            self.changed = None;
             return;
         }
         let same = self.key.as_ref();
@@ -248,6 +268,7 @@ impl Side {
             self.items = collect(&tab.document);
             self.cost = started.elapsed();
             self.key = Some(key);
+            self.changed = None;
             return;
         }
         // Большой документ: список обновится, когда набор остановится.
@@ -277,11 +298,16 @@ impl Side {
     }
 
     /// Принимает список, собранный в фоне.
-    pub fn receive(&mut self, key: Key, items: Vec<OutlineItem>, cost: Duration) {
+    pub fn receive(&mut self, key: Key, items: Items, cost: Duration) {
         self.is_asked = false;
-        let same = self.key.as_ref();
-        if same.is_some_and(|(old, ..)| old.document == key.0.document) {
+        // За время сбора могли поменяться вкладка, правка или режим панели.
+        if self
+            .changed
+            .as_ref()
+            .is_some_and(|(wanted, _)| *wanted == key)
+        {
             (self.key, self.items, self.cost) = (Some(key), items, cost);
+            self.changed = None;
         }
     }
 }
@@ -339,5 +365,39 @@ fn row(ui: &mut Ui, kit: &Kit, item: &OutlineItem, height: f32, output: &mut Vec
     line.add(egui::Label::new(text).truncate().selectable(false));
     if response.clicked() {
         output.push(Request::Jump(item.jump));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ro_documents::{DocumentKind, OpenOptions};
+    use ro_shell::{Window, blank};
+
+    #[test]
+    fn slow_outline_keeps_line_groups_out_of_the_compact_list() {
+        let ctx = egui::Context::default();
+        let mut jobs = Jobs::new(ctx.clone());
+        let lang = Language::Russian;
+        let mut window = Window::new(lang);
+        let (name, doc) = blank(DocumentKind::Markdown, &OpenOptions::default()).unwrap();
+        window.open(name, None, doc);
+        let tab = window.active().unwrap();
+        let mut side = Side {
+            thumbnails: true,
+            ..Side::default()
+        };
+        side.update(&ctx, tab, lang, &mut jobs);
+        assert_eq!(side.items.for_mode(true)[0].text, "Строка 1");
+        // Имитируем дорогой сбор и отложенный ответ без ожидания по таймеру.
+        side.cost = FAST;
+        side.thumbnails = false;
+        side.update(&ctx, tab, lang, &mut jobs);
+        assert!(side.items.for_mode(false).is_empty());
+        let (pending, _) = side.changed.clone().unwrap();
+        side.thumbnails = true;
+        side.update(&ctx, tab, lang, &mut jobs);
+        side.receive(pending, Items::default(), FAST);
+        assert_eq!(side.items.for_mode(true)[0].text, "Строка 1");
     }
 }
