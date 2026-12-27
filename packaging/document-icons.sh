@@ -45,3 +45,4 @@ case "$1" in
     *) exit 1 ;;
 esac
 install -m 644 "$base/macos/DocumentIcons/$license" "$root/$license"
+install -m 644 "$base/../apps/desktop/assets/agents/AGENT-ICONS-NOTICES.txt" "$root/"

@@ -59,6 +59,10 @@ while read -r ext mime; do
 done < "$formats"
 grep -Fq '<mime-type type="text/rtf"><icon name="rustoffice-rtf"/></mime-type>' "$conflict"
 cmp "$win/SPACE-GROTESK-LICENSE.txt" "$prefix/share/rustoffice/SPACE-GROTESK-LICENSE.txt"
+notices=AGENT-ICONS-NOTICES.txt
+cmp "$base/../apps/desktop/assets/agents/$notices" "$win/$notices"
+cmp "$win/$notices" "$prefix/share/rustoffice/$notices"
+grep -Fq "\$files += '$notices'" "$win/install.ps1"
 run_install --uninstall
 while IFS= read -r file; do [ ! -e "$file" ]; done < "$tmp/first"
 if grep -Fq ':rustoffice-' "$prefix/share/mime/icons" 2>/dev/null; then exit 1; fi
