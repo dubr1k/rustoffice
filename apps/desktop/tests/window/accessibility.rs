@@ -179,6 +179,13 @@ fn find_and_replace_keep_their_names_when_filled() {
         act(&mut desk, Role::TextInput, replace, Action::Focus);
         desk.send(text("Апрель"));
         assert_eq!(focus(&desk).label(), Some(replace));
+        desk.choose(if find == "Найти" {
+            "Найти в документе"
+        } else {
+            "Find in document"
+        });
+        assert_eq!(focus(&desk).label(), Some(find));
+        assert!(desk.sees("Апрель"));
         desk.press(Key::Escape, Modifiers::NONE);
         assert!(!desk.document().is_dirty());
         if find == "Найти" {
@@ -195,6 +202,46 @@ fn command_query_has_a_name_while_typing() {
     desk.open_commands();
     desk.send(text("англ"));
     assert_eq!(focus(&desk).label(), Some("Найти команду"));
+}
+
+#[test]
+fn narrow_code_tab_keeps_command_palette_and_document_search_separate() {
+    let root = folder("search-python");
+    let file = root.join("sample.py");
+    let original = "def double(completed):\r\n    return completed * 2\r\n";
+    fs::write(&file, original).unwrap();
+    let mut desk = Desk::sized(560., 500., &root.join("state"), vec![file.clone()]);
+    desk.choose("Палитра команд");
+    assert_eq!(focus(&desk).label(), Some("Найти команду"));
+    desk.press(Key::Escape, Modifiers::NONE);
+    desk.choose("Найти в документе");
+    assert_eq!(focus(&desk).label(), Some("Найти"));
+    // Быстрый ввод может доставить несколько отдельных букв в одном кадре.
+    let query = "completed";
+    desk.send(
+        query
+            .chars()
+            .map(|ch| Event::Text(ch.to_string()))
+            .collect(),
+    );
+    assert_eq!(focus(&desk).value(), Some(query));
+    desk.wait("поиск в коде", |desk| desk.sees("1 из 2"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    assert!(desk.sees("2 из 2"));
+    assert!(!desk.document().is_dirty());
+    act(&mut desk, Role::TextInput, "Заменить на", Action::Focus);
+    desk.send(text("number"));
+    desk.click_on("Заменить все");
+    desk.press(Key::Escape, Modifiers::NONE);
+    assert!(desk.document().is_dirty());
+    desk.press(Key::S, COMMAND);
+    desk.wait("сохранение кода", |desk| {
+        !desk.document().is_dirty()
+    });
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        original.replace(query, "number")
+    );
 }
 
 #[test]
@@ -638,7 +685,14 @@ fn navigation_and_zoom_fit_five_editors_at_different_widths() {
                     matches!(name, "invoice.pdf" | "report.docx"),
                     "{width} {new} {name}"
                 );
-                desk.press(Key::F, COMMAND);
+                let shortcut = if desk.stage.ctx.os().is_mac() {
+                    "⌘F"
+                } else {
+                    "Ctrl+F"
+                };
+                let search = bounds(&desk, &format!("Найти в документе ({shortcut})"));
+                assert!(search.x0 >= bounds(&desk, "Создать").x1 && search.x1 <= f64::from(width));
+                desk.tap((search.x0 + 14.) as f32, (search.y0 + 14.) as f32);
                 let find = focus(&desk);
                 assert_eq!(find.label(), Some("Найти"), "{width} {new} {name}");
                 let find = find.bounds().unwrap();

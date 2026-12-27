@@ -51,6 +51,10 @@ pub fn kind_look(kind: DocumentKind) -> (Icon, KindColor) {
 pub fn hint(command: &Command, language: Language, is_mac: bool) -> String {
     let entry = catalog().iter().find(|entry| entry.command == *command);
     let title = entry.map_or("", |entry| entry.title.get(language));
+    with_shortcut(title, command, is_mac)
+}
+
+fn with_shortcut(title: &str, command: &Command, is_mac: bool) -> String {
     match shortcut(command) {
         Some(keys) => format!("{title} ({})", keys.label(is_mac)),
         None => title.to_owned(),
@@ -74,7 +78,8 @@ pub fn show(
         }
         let expanded = ui.available_width() >= 820.0;
         let buttons = if window.active_id().is_some() {
-            148.0
+            // Инспектор, навигация, версии, фокусировка и поиск в документе.
+            5.0 * (28.0 + ui.spacing().item_spacing.x)
         } else {
             0.0
         } + 3.0 * 32.0
@@ -195,6 +200,14 @@ pub fn show(
                 if icon_button(ui, Icon::Frame, &title, true).clicked() {
                     output.push(Command::Focus.into());
                 }
+                let title = with_shortcut(
+                    language.pick("Найти в документе", "Find in document"),
+                    &Command::Find,
+                    ui.ctx().os().is_mac(),
+                );
+                if icon_button(ui, Icon::Search, &title, true).clicked() {
+                    output.push(Command::Find.into());
+                }
             }
             let title = hint(&Command::Palette, language, ui.ctx().os().is_mac());
             let palette = if expanded {
@@ -204,7 +217,7 @@ pub fn show(
                         .min_size(vec2(0.0, 28.0)),
                 )
             } else {
-                icon_button(ui, Icon::Search, &title, true)
+                icon_button(ui, Icon::Keyboard, &title, true)
             };
             if palette.clicked() {
                 output.push(Command::Palette.into());

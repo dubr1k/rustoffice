@@ -55,6 +55,52 @@ fn four_editors_are_typed_into_and_saved() {
 }
 
 #[test]
+fn document_search_selects_editable_text_in_each_source_language() {
+    let root = folder("search-sources");
+    let samples = [
+        ("py", "Python", "count = 17"),
+        ("rs", "Rust", "const COUNT: u32 = 17;"),
+        ("c", "C", "int count = 17;"),
+        ("cpp", "C++", "constexpr int count = 17;"),
+        ("swift", "Swift", "let count = 17"),
+        ("js", "JavaScript", "const count = 17;"),
+        ("ts", "TypeScript", "const count: number = 17;"),
+        ("java", "Java", "class Demo { int count = 17; }"),
+        ("kt", "Kotlin", "val count = 17"),
+        ("go", "Go", "package demo\n\nconst count = 17"),
+        ("cs", "C#", "int count = 17;"),
+        ("sh", "Shell", "count=17"),
+        ("sql", "SQL", "SELECT 17 AS count;"),
+        ("json", "JSON", r#"{"count": 17}"#),
+        ("yaml", "YAML", "count: 17"),
+        ("toml", "TOML", "count = 17"),
+    ];
+    let files = samples.map(|(ext, _, source)| {
+        let file = root.join(format!("sample.{ext}"));
+        fs::write(&file, source).unwrap();
+        file
+    });
+    let mut desk = Desk::new(&root.join("state"), files.to_vec());
+    for (file, (_, language, source)) in files.iter().zip(samples) {
+        desk.press(Key::Tab, COMMAND);
+        assert!(desk.sees(language), "{language}");
+        desk.choose("Найти в документе");
+        desk.send(text("17"));
+        desk.wait(language, |desk| desk.sees("1 из 1"));
+        desk.press(Key::Escape, Modifiers::NONE);
+        desk.send(text("42"));
+        assert!(desk.document().is_dirty(), "{language}");
+        desk.press(Key::S, COMMAND);
+        desk.wait(language, |desk| !desk.document().is_dirty());
+        assert_eq!(
+            fs::read_to_string(file).unwrap(),
+            source.replace("17", "42"),
+            "{language}"
+        );
+    }
+}
+
+#[test]
 fn late_ime_commit_does_not_follow_the_user_into_another_tab() {
     let folder = folder("composition-switch");
     let mut desk = Desk::new(&folder, Vec::new());
