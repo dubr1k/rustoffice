@@ -56,7 +56,9 @@ impl Counter {
             _ => {}
         }
         self.previous = c;
-        if !matches!(c, '\r' | '\n') {
+        // Внутри абзаца \n — ручной разрыв строки. Word учитывает его
+        // только в числе знаков с пробелами. Границы абзацев сюда не попадают.
+        if c != '\r' {
             self.totals.characters += 1;
         }
         // Тонкий пробел и узкий неразрывный в числе 12 345 входят в слово.
@@ -80,6 +82,21 @@ impl Counter {
         self.totals.words += 1;
         self.has_text = true;
         self.in_word = true;
+    }
+
+    fn list_label(&mut self, label: &str) {
+        // Считаем метку после текста пункта, когда уже известно, что в
+        // выделение попал видимый текст. Разделитель отделяет её от слова.
+        self.push('\t');
+        if label == "•" {
+            // В отличие от ✓ и ▪ стандартный маркер Word не образует слова.
+            self.totals.characters += 1;
+            self.totals.characters_no_spaces += 1;
+        } else {
+            for c in label.chars() {
+                self.push(c);
+            }
+        }
     }
 
     fn end_paragraph(&mut self) {
@@ -134,6 +151,7 @@ impl Document {
         let mut extra = Counter::default();
         for (index, paragraph) in paragraphs.iter().enumerate().take(last + 1).skip(first) {
             let content = &paragraph.content;
+            let before = body.totals.characters;
             let from = if index == first { start } else { 0 };
             let to = if index == last { end } else { usize::MAX };
             let mut objects = content.objects().iter();
@@ -177,6 +195,13 @@ impl Document {
                         }
                     }
                 }
+            }
+            if from == 0
+                && body.totals.characters > before
+                && let Some(mark) = &paragraph.list
+                && !mark.label.is_empty()
+            {
+                body.list_label(&mark.label);
             }
             body.end_paragraph();
         }
@@ -281,6 +306,73 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn word_includes_the_label_only_when_the_selection_starts_the_item() {
+        use crate::{ListEdit, ListPreset};
+
+        let mut session = WriterSession::new(Document::from_lines(["АБВ", "ГДЕ", "ЖЗИ"]));
+        let all = Selection {
+            anchor: Position::default(),
+            head: Position::new(ParagraphId(2), "ЖЗИ".len()),
+        };
+        let edit = session
+            .model()
+            .make_list(&all, ListPreset::Numbers)
+            .unwrap();
+        session.commit(edit).unwrap();
+        let doc = session.model();
+        assert_eq!(counts(doc, None, true), [6, 15, 18, 3]);
+        let at = |i, text: &str| Position::new(ParagraphId(i), text.len());
+        for (anchor, head, expected) in [
+            (at(0, ""), at(0, "А"), [2, 3, 4]),
+            (at(0, "А"), at(0, "АБВ"), [1, 2, 2]),
+            (at(0, ""), at(1, ""), [2, 5, 6]),
+            (at(1, "Г"), at(0, "А"), [3, 5, 6]),
+            (at(1, ""), at(1, ""), [0, 0, 0]),
+        ] {
+            let range = Selection { anchor, head };
+            assert_eq!(counts(doc, Some(range), true)[..3], expected);
+        }
+
+        // Разрядность очередного номера берём из уже размеченного списка.
+        let edit = doc.edit_list(&all, &ListEdit::Restart(9)).unwrap();
+        session.commit(edit).unwrap();
+        assert_eq!(counts(session.model(), None, false), [6, 17, 20, 3]);
+        assert!(session.undo());
+        assert_eq!(counts(session.model(), None, true), [6, 15, 18, 3]);
+        let edit = session
+            .model()
+            .make_list(&all, ListPreset::Bullets)
+            .unwrap();
+        session.commit(edit).unwrap();
+        assert_eq!(counts(session.model(), None, true), [3, 12, 15, 3]);
+        let range = Selection::within(ParagraphId(0), 0.."А".len());
+        assert_eq!(counts(session.model(), Some(range), true)[..3], [1, 2, 3]);
+    }
+
+    #[test]
+    fn empty_items_and_manual_breaks_match_word_counts() {
+        let mut session = WriterSession::new(Document::from_lines([""]));
+        let edit = session
+            .model()
+            .make_list(&Selection::default(), crate::ListPreset::Numbers)
+            .unwrap();
+        session.commit(edit).unwrap();
+        assert!(
+            !session.model().paragraphs()[0]
+                .list
+                .as_ref()
+                .unwrap()
+                .label
+                .is_empty()
+        );
+        assert_eq!(counts(session.model(), None, true), [0; 4]);
+        let doc = Document::from_lines(["АБВ\nГДЕ", "ЖЗИ"]);
+        assert_eq!(counts(&doc, None, true), [3, 9, 10, 2]);
+        let range = Selection::within(ParagraphId(0), "АБВ".len().."АБВ\n".len());
+        assert_eq!(counts(&doc, Some(range), true), [0, 0, 1, 0]);
     }
 
     #[test]
