@@ -138,6 +138,10 @@ pub(crate) fn read(package: &Package, main: &str) -> Result<Opened, DocxError> {
     let mode = settings.as_ref().and_then(compatibility_mode);
     document.has_old_tables = mode.is_none_or(|mode| mode < 15);
     if let Some(tree) = settings {
+        document.adds_paragraph_spacing = tree
+            .child(tree.root(), ns::WORD, "compat")
+            .and_then(|compat| toggle(&tree, compat, "doNotUseHTMLParagraphAutoSpacing"))
+            .unwrap_or(false);
         document.has_even = toggle(&tree, tree.root(), "evenAndOddHeaders").unwrap_or(false);
         document.tracks_changes = toggle(&tree, tree.root(), "trackRevisions").unwrap_or(false);
         document.protection = crate::protection::read(&tree);

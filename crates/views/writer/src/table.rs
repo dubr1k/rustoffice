@@ -188,8 +188,8 @@ impl Flow<'_> {
                 }
             };
             let placed = self.text(shaper, index, room.x, room.width);
-            let (above, below) = gaps(shaper, index);
-            y += (above - previous).max(0.0);
+            let (above, below) = gaps(shaper, index, previous);
+            y += above;
             let entry = &mut self.layout.placed[placed];
             let height = row_top(&entry.galley, usize::MAX);
             entry.cell = Some(cell);

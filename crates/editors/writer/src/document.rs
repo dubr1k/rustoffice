@@ -157,6 +157,8 @@ pub struct Document {
     /// Таблицы стоят по правилам Word до версии 2013: левее текста на поле
     /// ячейки.
     pub has_old_tables: bool,
+    /// Соседние числовые интервалы складываются, режим «авто» не действует.
+    pub adds_paragraph_spacing: bool,
 }
 
 impl Document {

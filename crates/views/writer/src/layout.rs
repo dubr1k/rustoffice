@@ -286,27 +286,31 @@ pub(crate) fn row_heights(galley: &Galley) -> Vec<f32> {
 }
 
 /// Интервалы до и после абзаца. Между соседями одного стиля их может не быть.
-pub(crate) fn gaps(shaper: &Shaper<'_>, index: usize) -> (f32, f32) {
+pub(crate) fn gaps(shaper: &Shaper<'_>, index: usize, previous: f32) -> (f32, f32) {
     let (before, after) = paragraph_gaps(shaper.document, index);
-    (twips(before, shaper.scale), twips(after, shaper.scale))
+    let mut before = twips(before, shaper.scale);
+    // Предыдущий абзац уже занял место для своего интервала.
+    if !shaper.document.adds_paragraph_spacing {
+        before = (before - previous).max(0.0);
+    }
+    (before, twips(after, shaper.scale))
 }
 
 fn paragraph_gaps(document: &ro_writer::Document, index: usize) -> (i32, i32) {
-    // Исходная оценка для обычного текста та же, что у manuscript-docx.
-    // Реальные координаты ещё предстоит сверить с Word на одинаковых шрифтах.
+    // В Word для Mac 16.118.1 обычный автоматический интервал равен 14 пт.
     const AUTO: i32 = 280;
     let paragraphs = document.paragraphs();
     let own = &paragraphs[index];
     let format = document.paragraph_format(own);
-    let space = |value: Option<i32>, auto: Option<bool>, neighbor: Option<usize>| {
+    let space = |value: Option<i32>, auto: Option<bool>, neighbor: Option<usize>, fallback: i32| {
         let other = neighbor
             .and_then(|n| paragraphs.get(n))
             .filter(|other| other.place == own.place);
         if format.contextual == Some(true) && other.is_some_and(|p| p.style == own.style) {
             return 0;
         }
-        if auto != Some(true) {
-            return value.unwrap_or(0).max(0);
+        if document.adds_paragraph_spacing || auto != Some(true) {
+            return value.unwrap_or(fallback).max(0);
         }
         // Снаружи ячейки остаются её собственные поля. Внутри одного
         // списка убираем только автоматическую сторону промежутка.
@@ -322,13 +326,26 @@ fn paragraph_gaps(document: &ro_writer::Document, index: usize) -> (i32, i32) {
             AUTO
         }
     };
+    // При doNotUseHTMLParagraphAutoSpacing Word берёт числовые значения
+    // даже при «авто». Без заданного значения после абзаца остаются 8 пт.
+    let default_after = if document.adds_paragraph_spacing {
+        160
+    } else {
+        0
+    };
     (
         space(
             format.space_before,
             format.auto_before,
             index.checked_sub(1),
+            0,
         ),
-        space(format.space_after, format.auto_after, Some(index + 1)),
+        space(
+            format.space_after,
+            format.auto_after,
+            Some(index + 1),
+            default_after,
+        ),
     )
 }
 
@@ -536,7 +553,6 @@ impl Flow<'_> {
         let paragraph = &shaper.document.paragraphs()[index];
         let format = shaper.document.paragraph_format(paragraph);
         let scale = shaper.scale;
-        let gaps = gaps(shaper, index);
         let mut breaks_before =
             format.page_break_before == Some(true) || self.ends_with_break(shaper, index);
         // Предыдущий блок уже занял свой интервал после абзаца.
@@ -545,7 +561,15 @@ impl Flow<'_> {
             .last()
             .filter(|_| !breaks_before)
             .map_or(0.0, |block| block.after);
-        let before = (gaps.0 - previous).max(0.);
+        let (mut before, after) = gaps(shaper, index, previous);
+        // Word не добавляет автоматический отступ на первой странице
+        // и после принудительного разрыва. Явное число остаётся в силе.
+        if (index == 0 || breaks_before)
+            && format.auto_before == Some(true)
+            && !shaper.document.adds_paragraph_spacing
+        {
+            before = 0.0;
+        }
         let continuation = match !breaks_before && wrapping::can_continue(paragraph) {
             true => {
                 let (_, inner) = room(shaper, paragraph, width);
@@ -588,7 +612,7 @@ impl Flow<'_> {
             self.blocks.push(Block {
                 rows: heights[start..*end].to_vec(),
                 before: if number == 0 { before + above } else { 0.0 },
-                after: if *end == heights.len() { gaps.1 } else { 0.0 },
+                after: if *end == heights.len() { after } else { 0.0 },
                 breaks_before,
                 keeps_with_next: (exclusion.is_none() || *end == heights.len())
                     && format.keep_with_next == Some(true),
@@ -875,7 +899,8 @@ mod tests {
         let first = &layout.placed[0].pieces[0];
         let second = &layout.placed[1].pieces[0];
         assert_eq!(first.rows, 0..2);
-        assert_eq!(second.y - first.y, 36.0 + 14.0);
+        assert_eq!(first.y, layout.pages[0].sheet.top);
+        assert!((second.y - first.y - (36.0 + 14.0)).abs() < 0.01);
         b.format.page_break_before = Some(true);
         let broken = Document::from_paragraphs(vec![a.clone(), b.clone()]);
         let mut pages = Layout::default();
@@ -888,6 +913,7 @@ mod tests {
             })
         });
         assert_eq!(pages.placed[1].pieces[0].page, 1);
+        assert_eq!(pages.placed[1].pieces[0].y, first.y);
         b.format.page_break_before = None;
         for p in [&mut a, &mut b] {
             p.place = Place::Cell {
@@ -920,6 +946,38 @@ mod tests {
         let separate = Document::from_paragraphs(vec![a, b]);
         assert_eq!(paragraph_gaps(&separate, 0), (0, 0));
         assert_eq!(paragraph_gaps(&separate, 1), (80, 0));
+    }
+
+    #[test]
+    fn word_compatibility_adds_numeric_gaps_even_with_auto_flags() {
+        let mut a = Paragraph::new(ParagraphId(1), "А");
+        a.format.line = Some(LineSpacing::Exact(360));
+        a.format.auto_before = Some(true);
+        a.format.auto_after = Some(true);
+        a.format.space_before = Some(120);
+        a.format.space_after = Some(300);
+        let mut b = a.clone();
+        b.id = ParagraphId(2);
+        let mut doc = Document::from_paragraphs(vec![a, b]);
+        doc.adds_paragraph_spacing = true;
+        let mut stage = ro_stage::Stage::new(800.0, 600.0);
+        let mut kit = ro_view_kit::Kit::new(ro_i18n::Language::Russian);
+        let mut layout = Layout::default();
+        stage.frame(vec![], |ui| {
+            layout.update(&mut Shaper {
+                ctx: ui.ctx(),
+                fonts: &mut kit.fonts,
+                document: &doc,
+                scale: 1.0,
+            })
+        });
+        let first = &layout.placed[0].pieces[0];
+        let second = &layout.placed[1].pieces[0];
+        assert_eq!(first.y, layout.pages[0].sheet.top + 6.0);
+        assert!((second.y - first.y - (18.0 + 15.0 + 6.0)).abs() < 0.01);
+        let mut blank = Document::from_paragraphs(vec![Paragraph::new(ParagraphId(1), "")]);
+        blank.adds_paragraph_spacing = true;
+        assert_eq!(paragraph_gaps(&blank, 0), (0, 160));
     }
 
     #[test]

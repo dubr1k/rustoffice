@@ -285,6 +285,36 @@ fn tables_follow_the_version_of_word_named_in_the_file() {
 }
 
 #[test]
+fn paragraph_spacing_compatibility_survives_text_edit() {
+    let path = "word/settings.xml";
+    for (flag, expected) in [
+        ("", false),
+        (r#"<w:doNotUseHTMLParagraphAutoSpacing w:val="0"/>"#, false),
+        ("<w:doNotUseHTMLParagraphAutoSpacing/>", true),
+    ] {
+        let body = "<w:p><w:r><w:t>Один</w:t></w:r></w:p>";
+        let mut package = Package::open(package(body), Limits::default()).unwrap();
+        let settings = String::from_utf8(package.part(path).unwrap().to_vec()).unwrap();
+        let settings = settings.replace("<w:compat>", &format!("<w:compat>{flag}"));
+        package.replace(path, settings.as_bytes().to_vec()).unwrap();
+        let bytes = package.to_bytes().unwrap();
+        let (file, document) = DocxFile::open(bytes.clone(), Limits::default()).unwrap();
+        assert_eq!(document.adds_paragraph_spacing, expected);
+        let mut opened = Opened {
+            file,
+            session: WriterSession::new(document),
+            bytes,
+        };
+        opened.type_over("Один", "Два");
+        let saved = opened.file.write(opened.session.model()).unwrap();
+        let (file, doc) = DocxFile::open(saved, Limits::default()).unwrap();
+        assert_eq!(doc.adds_paragraph_spacing, expected);
+        assert_eq!(file.package().part(path).unwrap(), settings.as_bytes());
+        assert_eq!(texts(&doc), ["Два"]);
+    }
+}
+
+#[test]
 fn untouched_document_keeps_every_byte() {
     let opened = open(BODY);
     assert_eq!(

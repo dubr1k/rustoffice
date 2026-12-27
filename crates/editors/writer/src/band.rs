@@ -190,6 +190,7 @@ impl Document {
             numbering: self.numbering.clone(),
             tab_step: self.tab_step,
             has_old_tables: self.has_old_tables,
+            adds_paragraph_spacing: self.adds_paragraph_spacing,
             theme: std::sync::Arc::clone(&self.theme),
             last_section: Section {
                 page,
