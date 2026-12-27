@@ -13,6 +13,7 @@ use ro_view_kit::{Icon, Kit, icon_button, rgb, toggle_button};
 use ro_writer::LayoutEdit;
 
 mod charts;
+pub(crate) mod code;
 mod fields;
 mod figures;
 pub(crate) mod modes;
@@ -469,7 +470,7 @@ fn trim(size: f64, language: Language) -> String {
 
 fn tools(
     ui: &mut Ui,
-    kit: &Kit,
+    kit: &mut Kit,
     fonts: &Arc<[String]>,
     (tab, window): (&Tab, &Window),
     view: Option<&mut View>,
@@ -548,7 +549,11 @@ fn tools(
             {
                 ui.strong(code.name());
                 ui.separator();
-                ui.label(kit.language.pick("Исходный текст", "Source text"));
+                if code == ro_markdown::CodeLanguage::Plain {
+                    ui.label(kit.language.pick("Исходный текст", "Source text"));
+                } else {
+                    code::controls(ui, kit, view);
+                }
                 return;
             }
             if let Some(View::Markdown(view)) = view {

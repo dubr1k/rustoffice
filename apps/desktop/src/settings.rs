@@ -34,6 +34,10 @@ pub struct Settings {
     pub language: Option<String>,
     pub theme: String,
     pub editor_tint: bool,
+    /// 0 — по файлу, 1 — табуляция, 2 и 4 — пробелы.
+    pub code_indent: u8,
+    pub code_whitespace: bool,
+    pub code_guides: bool,
     pub interface: String,
     pub formatting_marks: bool,
     pub writer_counts: crate::word_count::Counters,
@@ -66,6 +70,9 @@ impl Default for Settings {
             language: None,
             theme: Theme::default().id().to_owned(),
             editor_tint: false,
+            code_indent: 0,
+            code_whitespace: false,
+            code_guides: true,
             interface: ro_shell::Interface::default().id().to_owned(),
             formatting_marks: false,
             writer_counts: Default::default(),
@@ -85,6 +92,33 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn code_style(&self, tinted: bool) -> ro_view_kit::code::Style {
+        use ro_view_kit::code::{Indent, Style};
+        Style {
+            indent: match self.code_indent {
+                1 => Indent::Tab,
+                2 => Indent::Two,
+                4 => Indent::Four,
+                _ => Indent::Auto,
+            },
+            whitespace: self.code_whitespace,
+            guides: self.code_guides,
+            tinted,
+        }
+    }
+
+    pub fn remember_code(&mut self, style: ro_view_kit::code::Style) {
+        use ro_view_kit::code::Indent;
+        self.code_indent = match style.indent {
+            Indent::Auto => 0,
+            Indent::Tab => 1,
+            Indent::Two => 2,
+            Indent::Four => 4,
+        };
+        self.code_whitespace = style.whitespace;
+        self.code_guides = style.guides;
+    }
+
     /// Повреждённые настройки не мешают запуску: берутся обычные.
     pub fn load(folder: &Path) -> Self {
         let bytes = read(&path(folder), MAX_BYTES).unwrap_or_default();

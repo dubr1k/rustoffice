@@ -463,7 +463,8 @@ impl App {
                     .hline(ui.max_rect().x_range(), top, (2., colors.accent));
             }
             Region::MACROS.mark(ui, language);
-            self.macros.show(ui, &self.shared.kit, id, &tab.document)
+            self.macros
+                .show(ui, &mut self.shared.kit, id, &tab.document)
         });
         landmarks::splitter(ui, "macros", landmarks::MACROS_HEIGHT, language);
         output.extend(shown.inner.edits.into_iter().map(Request::Code));

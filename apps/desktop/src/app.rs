@@ -399,7 +399,9 @@ impl App {
         self.watch_papers(&ctx);
         self.typeset();
         enter(FramePhase::Draw);
+        self.shared.kit.code = self.shared.settings.code_style(self.window.tints_panels());
         self.draw(ui, &mut requests);
+        self.shared.settings.remember_code(self.shared.kit.code);
         self.remember_pdf_view(None);
         enter(FramePhase::Apply);
         if cancelled.is_some() {

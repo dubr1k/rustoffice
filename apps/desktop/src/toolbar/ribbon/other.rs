@@ -11,7 +11,13 @@ use ro_shell::{Action, Command, Tab, actions::PageAction};
 use ro_view_kit::Icon;
 
 impl Tools<'_> {
-    pub(super) fn other_home(&mut self, ui: &mut Ui, tab: &Tab, view: Option<&mut View>) {
+    pub(super) fn other_home(
+        &mut self,
+        ui: &mut Ui,
+        tab: &Tab,
+        view: Option<&mut View>,
+        kit: &mut ro_view_kit::Kit,
+    ) {
         let l = self.language;
         if tab.document.kind() == DocumentKind::Pdf {
             group(
@@ -94,12 +100,12 @@ impl Tools<'_> {
             });
             return;
         }
-        if let Some(name) = crate::bar::source_language(tab) {
+        if let Some(language) = crate::bar::code_language(tab) {
             group(
                 ui,
                 l.pick("Исходный текст", "Source Code"),
                 |ui| {
-                    ui.strong(name);
+                    ui.strong(language.name());
                     self.tile(
                         ui,
                         Icon::Outline,
@@ -109,6 +115,11 @@ impl Tools<'_> {
                     );
                 },
             );
+            if language != ro_markdown::CodeLanguage::Plain {
+                group(ui, l.pick("Код", "Code"), |ui| {
+                    crate::toolbar::code::controls(ui, kit, view)
+                });
+            }
             return;
         }
         let md = tab.document.kind() == DocumentKind::Markdown;

@@ -113,7 +113,13 @@ pub fn fits(document: &OpenDocument) -> bool {
 
 impl Macros {
     /// Рисует панель.
-    pub fn show(&mut self, ui: &mut Ui, kit: &Kit, tab: TabId, document: &OpenDocument) -> Shown {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        kit: &mut Kit,
+        tab: TabId,
+        document: &OpenDocument,
+    ) -> Shown {
         let mut output = Shown {
             is_open: true,
             launch: None,
@@ -337,7 +343,7 @@ impl Macros {
     fn heading(
         &mut self,
         ui: &mut Ui,
-        kit: &Kit,
+        kit: &mut Kit,
         project: Option<&Project>,
         edits: &mut Vec<CodeEdit>,
         tab: TabId,
@@ -355,6 +361,18 @@ impl Macros {
                     key: None,
                 }));
             });
+            if project.is_some() {
+                ui.menu_button(language.pick("Вид кода", "Code view"), |ui| {
+                    crate::toolbar::code::options(ui, kit);
+                    if ui
+                        .button(language.pick("Развернуть всё", "Expand all"))
+                        .clicked()
+                    {
+                        self.view.unfold_all();
+                        ui.close();
+                    }
+                });
+            }
             let weak = |text: String| egui::Label::new(RichText::new(text).weak()).truncate();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let title = language.pick("Закрыть", "Close");

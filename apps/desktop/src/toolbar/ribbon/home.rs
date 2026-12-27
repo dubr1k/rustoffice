@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 pub(in crate::toolbar) fn show(
     ui: &mut Ui,
-    kit: &Kit,
+    kit: &mut Kit,
     fonts: &Arc<[String]>,
     (tab, window): (&Tab, &Window),
     view: Option<&mut View>,
@@ -193,7 +193,7 @@ pub(in crate::toolbar) fn show(
                 }),
             }
         } else {
-            t.other_home(ui, tab, view);
+            t.other_home(ui, tab, view, kit);
         }
         group(ui, l.pick("Редактирование", "Editing"), |ui| {
             t.tile(ui, Icon::Search, Command::Find, "Найти", "Find");

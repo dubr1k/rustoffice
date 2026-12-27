@@ -15,7 +15,7 @@ use crate::windows::Neighbour;
 
 const HEIGHT: f32 = 32.0;
 
-fn code_language(tab: &Tab) -> Option<ro_markdown::CodeLanguage> {
+pub(crate) fn code_language(tab: &Tab) -> Option<ro_markdown::CodeLanguage> {
     if let ro_documents::OpenDocument::Markdown(own) = &tab.document
         && let ro_markdown::Syntax::Code(code) = own.session.model().syntax()
     {

@@ -2,6 +2,7 @@
 
 mod accessibility;
 mod assistant;
+mod code;
 mod desk;
 mod editing;
 mod entry;
