@@ -129,10 +129,11 @@ if ((Test-Path -LiteralPath $folder) -and -not (Test-Path -LiteralPath $marker) 
 Assert-NotRunning
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
 foreach ($file in $files) {
-    Copy-Item -LiteralPath (Join-Path $here $file) -Destination (Join-Path $folder $file) -Force
+    $target = Join-Path $folder $file
+    Copy-Item -LiteralPath (Join-Path $here $file) -Destination $target -Force
+    # Метку архива снимаем только с установленного файла из нашего списка.
+    Unblock-File -LiteralPath $target
 }
-# Архив из интернета помечает файлы. Установленная копия выбрана пользователем.
-Get-ChildItem -LiteralPath $folder -File | Unblock-File
 Set-Content -LiteralPath $marker -Value $version -Encoding UTF8
 
 $program = Join-Path $folder 'rustoffice-desktop.exe'
