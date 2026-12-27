@@ -188,6 +188,7 @@ impl Reader<'_> {
             .unwrap_or_default();
         let table = self.tables.len() as u32;
         let properties = tree.child(node, ns::WORD, "tblPr");
+        let edges = table_styles::table(tree, node, &self.styles.tables);
         let mut margins = CellMargins::default();
         if let Some(listed) = properties.and_then(|node| tree.child(node, ns::WORD, "tblCellMar")) {
             // В новых документах стороны названы по направлению письма.
@@ -205,6 +206,14 @@ impl Reader<'_> {
                     *margin = value.clamp(0, 1440);
                 }
             }
+        } else if edges.style.is_none()
+            && properties
+                .and_then(|node| tree.child(node, ns::WORD, "tblStyle"))
+                .is_none()
+        {
+            // При отсутствии стиля и полей Word для Mac 16.118.1 сам
+            // записывает по 10 твипов слева и справа при пересохранении.
+            margins = CellMargins([10, 0, 10, 0]);
         }
         let indent = properties
             .and_then(|node| tree.child(node, ns::WORD, "tblInd"))
@@ -218,7 +227,7 @@ impl Reader<'_> {
         self.tables.push(Table {
             borders: super::borders::read(tree, node),
             border_styles: super::borders::styles(tree, node),
-            edges: table_styles::table(tree, node, &self.styles.tables),
+            edges,
             place,
             widths,
             margins,

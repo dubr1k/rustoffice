@@ -241,6 +241,30 @@ fn row_height_and_cell_look_are_read() {
 }
 
 #[test]
+fn word_uses_half_a_point_without_table_style_or_margins() {
+    let body = r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
+        <w:tr><w:tc><w:p><w:r><w:t>Один</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>"#;
+    let mut opened = open(body);
+    assert_eq!(opened.session.model().tables[0].margins.0, [10, 0, 10, 0]);
+    opened.type_over("Один", "Два");
+    let (xml, doc) = opened.save();
+    assert!(!xml.contains("tblCellMar"));
+    assert_eq!(doc.tables[0].margins.0, [10, 0, 10, 0]);
+
+    let mut package = Package::open(package(body), Limits::default()).unwrap();
+    let path = "word/styles.xml";
+    let styles = String::from_utf8(package.part(path).unwrap().to_vec()).unwrap();
+    let styles = styles.replace(
+        "</w:styles>",
+        r#"<w:style w:type="table" w:default="1" w:styleId="TableNormal">
+            <w:name w:val="Normal Table"/></w:style></w:styles>"#,
+    );
+    package.replace(path, styles.into_bytes()).unwrap();
+    let (_, doc) = DocxFile::open(package.to_bytes().unwrap(), Limits::default()).unwrap();
+    assert_eq!(doc.tables[0].margins.0, [108, 0, 108, 0]);
+}
+
+#[test]
 fn table_alignment_is_read() {
     let table = |jc: &str| {
         let body = format!(
