@@ -5,6 +5,7 @@
 //! сообщает владелец.
 
 mod paint;
+mod prose;
 mod typing;
 mod view;
 

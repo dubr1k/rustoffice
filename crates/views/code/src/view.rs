@@ -1,5 +1,6 @@
 //! Окно с кодом.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use egui::text::{CCursor, CCursorRange, LayoutJob};
@@ -11,7 +12,7 @@ use egui::{
 use ro_view_kit::{Colors, Kit};
 
 use crate::paint::{self, Span};
-use crate::typing;
+use crate::{prose, typing};
 
 /// Просвет между номерами строк и текстом.
 const GAP: f32 = 12.0;
@@ -22,6 +23,8 @@ const MARK: f32 = 4.0;
 pub struct Grammar {
     /// Участки текста по порядку, без пересечений.
     pub spans: fn(&str) -> Vec<Span>,
+    /// Байты исходника с обычным текстом внутри участка кода.
+    pub prose: fn(&str, &Span) -> Option<Range<usize>>,
     /// Начинает ли строка блок: следующая получает отступ больше.
     pub opens: fn(&str) -> bool,
 }
@@ -49,6 +52,7 @@ struct Prepared {
     text: String,
     colors: Colors,
     job: LayoutJob,
+    prose: Option<Vec<prose::Part>>,
 }
 
 /// Состояние окна с кодом: прокрутка и подготовленная раскраска.
@@ -123,28 +127,39 @@ impl CodeView {
         );
         let gutter = digits.size().x + GAP;
         let prepared = &mut self.prepared;
-        let mut layouter = |ui: &Ui, buffer: &dyn TextBuffer, _: f32| -> Arc<Galley> {
-            let text = buffer.as_str();
-            let is_ready = |known: &&mut Prepared| known.text == text && known.colors == colors;
-            let job = match prepared.as_mut().filter(is_ready) {
-                Some(known) => known.job.clone(),
-                None => {
-                    let job = paint::job(text, &(grammar.spans)(text), &font, &colors);
-                    let known = Prepared {
-                        text: text.to_owned(),
-                        colors,
-                        job: job.clone(),
-                    };
-                    *prepared = Some(known);
-                    job
-                }
-            };
-            ui.painter().layout_job(job)
-        };
         let wanted = &mut self.wanted;
         let area = ScrollArea::both().id_salt(id).auto_shrink([false, false]);
         let line = &mut self.line;
         let shown = area.show(ui, |ui| {
+            let mut layouter = |ui: &Ui, buffer: &dyn TextBuffer, _: f32| -> Arc<Galley> {
+                let text = buffer.as_str();
+                let is_ready = |known: &&mut Prepared| {
+                    known.text == text
+                        && known.colors == colors
+                        && (!kit.proof.is_on || known.prose.is_some())
+                };
+                let job = match prepared.as_mut().filter(is_ready) {
+                    Some(known) => known.job.clone(),
+                    None => {
+                        let spans = (grammar.spans)(text);
+                        let job = paint::job(text, &spans, &font, &colors);
+                        let prose = kit.proof.is_on.then(|| {
+                            let ranges =
+                                spans.iter().filter_map(|span| (grammar.prose)(text, span));
+                            prose::parts(text, ranges)
+                        });
+                        let known = Prepared {
+                            text: text.to_owned(),
+                            colors,
+                            job: job.clone(),
+                            prose,
+                        };
+                        *prepared = Some(known);
+                        job
+                    }
+                };
+                ui.painter().layout_job(job)
+            };
             let under = ui.painter().add(Shape::Noop);
             let output = ui
                 .horizontal_top(|ui| {
@@ -171,6 +186,17 @@ impl CodeView {
             let top = output.galley_pos.y;
             ui.painter()
                 .set(under, bands(ui, &output.galley, top, &colors, marks));
+            if kit.proof.is_on
+                && let Some(parts) = prepared.as_ref().and_then(|own| own.prose.as_deref())
+            {
+                prose::mark(
+                    parts,
+                    &kit.proof,
+                    ui.painter(),
+                    &output.galley,
+                    output.galley_pos,
+                );
+            }
             numbers(ui, &output.galley, top, gutter, &colors, marks);
             if let Some(range) = output.cursor_range {
                 let before = output.galley.text().chars().take(range.primary.index.0);
