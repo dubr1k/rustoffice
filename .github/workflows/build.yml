@@ -13,13 +13,14 @@ on:
       - apps/**
       - crates/**
       - packaging/**
+      - '!packaging/**/*.md'
       - tools/ci/package.sh
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,8 +32,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS arm64 иногда не получает раннер за 15 минут. SDK на Intel
+          # позволяет собрать обе архитектуры в независимых заданиях.
           - name: macOS · Apple Silicon
-            runner: macos-26
+            runner: macos-26-intel
+            target: aarch64-apple-darwin
           - name: macOS · Intel
             runner: macos-26-intel
           - name: Windows · x64 MSVC
@@ -45,7 +49,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: "1.100.1"
       CARGO_INCREMENTAL: "0"
-      CARGO_BUILD_JOBS: ${{ matrix.runner == 'macos-26' && '2' || '4' }}
+      CARGO_BUILD_JOBS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,6 +67,12 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           rustc -vV
           cargo --version
+
+      - name: Install Apple silicon target
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: |
+          rustup target add aarch64-apple-darwin
+          echo 'CARGO_BUILD_TARGET=aarch64-apple-darwin' >> "$GITHUB_ENV"
 
       - name: Build, unpack and test
         id: package
@@ -84,6 +94,14 @@ jobs:
           UPLOADED_SHA256: ${{ steps.upload.outputs.artifact-digest }}
           DOWNLOAD: ${{ steps.upload.outputs.artifact-url }}
         run: |
-          test -n "$SHA256" && test "$UPLOADED_SHA256" = "$SHA256" || exit 1
-          printf '### [%s](%s)\n\nSHA-256 `%s`\n\nCommit `%s`\n' \
-            "${PACKAGE##*/}" "$DOWNLOAD" "$SHA256" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          test -n "$SHA256"
+          test "$UPLOADED_SHA256" = "$SHA256"
+          {
+            echo "### [${PACKAGE##*/}]($DOWNLOAD)"
+            echo
+            echo "SHA-256 \`$SHA256\`"
+            echo
+            echo "Commit \`$GITHUB_SHA\`"
+            echo
+            echo "[Установка]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/install.ru.md) · [Installation]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/install.md)"
+          } >> "$GITHUB_STEP_SUMMARY"

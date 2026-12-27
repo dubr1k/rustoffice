@@ -1,5 +1,5 @@
 #!/bin/sh
-# Локальная сборка для текущего Mac. Подпись ad hoc, без публикации.
+# Сборка на Mac. Подпись ad hoc, без публикации.
 set -eu
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -20,9 +20,15 @@ if [ -n "$data" ]; then
         fail 'Нужны проверенные словари, лицензия и конфигурация TSV.'
 fi
 
+case "${CARGO_BUILD_TARGET:-}" in
+    ''|aarch64-apple-darwin|x86_64-apple-darwin) ;;
+    *) fail "Для пакета macOS не подходит цель $CARGO_BUILD_TARGET." ;;
+esac
 cargo build --locked --release -p ro-desktop -p ro-cli -p ro-mcp
 target=$(cargo metadata --locked --offline --format-version 1 --no-deps |
     plutil -extract target_directory raw -o - -)
+# При явном выборе архитектуры Cargo добавляет цель перед именем профиля.
+if [ -n "${CARGO_BUILD_TARGET:-}" ]; then target="$target/$CARGO_BUILD_TARGET"; fi
 id=$(cargo pkgid --locked --offline -p ro-desktop)
 version=${id##*@}
 name='RustOffice.app'

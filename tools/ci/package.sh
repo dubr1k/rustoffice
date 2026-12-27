@@ -18,9 +18,14 @@ trap 'rm -rf "${scratch:?}"' EXIT
 
 exe=
 python=python3
+native=yes
 case "$platform" in
     macos)
-        arch=$(uname -m)
+        case "${CARGO_BUILD_TARGET:-}" in
+            aarch64-apple-darwin) arch=arm64 ;;
+            x86_64-apple-darwin) arch=x86_64 ;;
+            *) arch=$(uname -m) ;;
+        esac
         archive="$out/RustOffice-$version-macos-$arch.zip"
         ditto -c -k --keepParent --norsrc "$out/RustOffice.app" "$archive"
         ditto -x -k "$archive" "$scratch"
@@ -28,7 +33,7 @@ case "$platform" in
         codesign --verify --deep --strict "$app"
         [[ $(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist") == "$version" ]]
         bin="$app/Contents/MacOS"
-        lipo "$bin/rustoffice-desktop" -verify_arch "$arch"
+        if [[ $arch != "$(uname -m)" ]]; then native=no; fi
         ;;
     linux)
         name="rustoffice-$version-linux-$(uname -m)"
@@ -59,15 +64,27 @@ esac
 
 for program in rustoffice-desktop rustoffice rustoffice-mcp; do
     test -s "$bin/$program$exe"
+    if [[ $platform == macos ]]; then
+        lipo "$bin/$program" -verify_arch "$arch"
+    fi
 done
-"$bin/rustoffice$exe" --version | tr -d '\r' | grep -Fx "rustoffice $version (RustOffice by dubr1k)"
-"$bin/rustoffice-mcp$exe" --version | tr -d '\r' | grep -Fx "rustoffice-mcp $version"
-"$bin/rustoffice$exe" capabilities --json | "$python" -c '
+if [[ $native == yes ]]; then
+    "$bin/rustoffice$exe" --version | tr -d '\r' | grep -Fx "rustoffice $version (RustOffice by dubr1k)"
+    "$bin/rustoffice-mcp$exe" --version | tr -d '\r' | grep -Fx "rustoffice-mcp $version"
+    "$bin/rustoffice$exe" capabilities --json | "$python" -c '
 import json, sys
 info = json.load(sys.stdin.buffer)
 if (info["product"], info["version"]) != ("RustOffice by dubr1k", sys.argv[1]):
     sys.exit("Unexpected CLI capabilities")
 ' "$version"
+else
+    # Intel не исполняет arm64. Проверяем версии сборки без запуска программ.
+    for package in ro-cli ro-mcp; do
+        pkg=$(cargo pkgid --locked --offline -p "$package")
+        [[ ${pkg##*@} == "$version" ]]
+    done
+    echo "Cross-build for $arch. CLI and MCP execution requires a native Mac."
+fi
 
 if [[ $platform == linux ]]; then
     sh "$installer" --uninstall
