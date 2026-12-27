@@ -94,6 +94,41 @@ fn texts(document: &Document) -> Vec<String> {
 }
 
 #[test]
+fn word_statistics_of_mixed_scripts_in_merged_cells() {
+    // Word для Mac 16.118.1, документ с объединением и двумя абзацами в одной ячейке.
+    let mut opened = open(
+        r#"
+        <w:p><w:r><w:t>Итог</w:t></w:r></w:p>
+        <w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>
+        <w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>
+        <w:p><w:r><w:t>日本語の文章です</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:tc><w:p><w:r><w:t>한글</w:t></w:r></w:p>
+        <w:p><w:r><w:t>А</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>&#x200B;Б</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>12&#x202F;345 руб.</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:tc><w:p/></w:tc><w:tc><w:p><w:r><w:t>—</w:t></w:r></w:p></w:tc></w:tr>
+        </w:tbl><w:p/><w:sectPr/>
+        "#,
+    );
+    let counts = |doc: &Document| {
+        let t = doc.text_statistics(None, true);
+        [t.words, t.characters_no_spaces, t.characters, t.paragraphs]
+    };
+    let before = [14, 27, 28, 5];
+    let after = [10, 28, 30, 5];
+    assert_eq!(counts(opened.session.model()), before);
+    opened.type_over("日本語の文章です", "Россия 日本語");
+    assert_eq!(counts(opened.session.model()), after);
+    assert!(opened.session.undo());
+    assert_eq!(counts(opened.session.model()), before);
+    assert!(opened.session.redo());
+    let (xml, reopened) = opened.save();
+    assert_eq!(counts(&reopened), after);
+    assert_eq!(reopened.tables.len(), 1);
+    assert!(xml.contains(r#"<w:gridSpan w:val="2"/>"#));
+    assert!(xml.contains("&#x200B;Б"));
+}
+
+#[test]
 fn reads_structure() {
     let opened = open(BODY);
     let document = opened.session.model();

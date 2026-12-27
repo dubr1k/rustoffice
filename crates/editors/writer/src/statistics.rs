@@ -16,35 +16,77 @@ struct Counter {
     totals: TextStatistics,
     in_word: bool,
     has_text: bool,
+    previous: char,
+}
+
+// Границы групп сверены по числу слов в «a<символ>b» в Word 16.118.1.
+// Кана, хангыль, иероглифы и восточноазиатская пунктуация дают по слову.
+fn counts_as_word(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x1100..=0x11ff | 0x2e80..=0x2fff | 0x3001..=0x319f | 0x31f0..=0x4dbf
+            | 0x4e00..=0xa4cf | 0xa960..=0xa97f | 0xac00..=0xd7ff | 0xf900..=0xfaff
+            | 0xfe30..=0xfe6f | 0xff00..=0xffef | 0x1b000..=0x1b3ff | 0x20000..=0x337ff
+    )
+}
+
+// В арабском и индийских письменностях Word учитывает оба управляющих
+// знака соединения, в эмодзи — ZWJ. В кириллице и латинице пропускает оба.
+fn visible_joiner(previous: char, joiner: char) -> bool {
+    match previous as u32 {
+        0x0590..=0x109f | 0x1200..=0x1dff | 0xfb1d..=0xfdff | 0xfe70..=0xfefc => true,
+        0x2600..=0x26ff | 0x2764 | 0x1f000..=0x1faff => joiner == '\u{200d}',
+        _ => false,
+    }
 }
 
 impl Counter {
     fn push(&mut self, c: char) {
+        match c {
+            '\u{200b}' | '\u{feff}' => return,
+            '\u{200c}' | '\u{200d}' if !visible_joiner(self.previous, c) => return,
+            // Селектор начертания не добавляет знака и не отделяет
+            // следующее слово от предыдущего символа.
+            '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}' => {
+                if !self.in_word && !counts_as_word(self.previous) {
+                    self.start_word();
+                }
+                return;
+            }
+            _ => {}
+        }
+        self.previous = c;
         if !matches!(c, '\r' | '\n') {
             self.totals.characters += 1;
         }
-        if c.is_whitespace() {
+        // Тонкий пробел и узкий неразрывный в числе 12 345 входят в слово.
+        if matches!(c, ' ' | '\t' | '\r' | '\n' | '\u{a0}' | '\u{3000}') {
             self.in_word = false;
             return;
         }
-        self.has_text = true;
         self.totals.characters_no_spaces += 1;
-        // Тире разделяет слова, дефис внутри слова оставляет их вместе.
+        // Тире разделяет слова, но само не делает абзац непустым.
         if matches!(c, '—' | '–') {
             self.in_word = false;
-        } else if matches!(c as u32, 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0x20000..=0x323af) {
-            self.totals.words += 1;
+        } else if counts_as_word(c) {
+            self.start_word();
             self.in_word = false;
         } else if !self.in_word {
-            self.totals.words += 1;
-            self.in_word = true;
+            self.start_word();
         }
+    }
+
+    fn start_word(&mut self) {
+        self.totals.words += 1;
+        self.has_text = true;
+        self.in_word = true;
     }
 
     fn end_paragraph(&mut self) {
         self.totals.paragraphs += usize::from(self.has_text);
         self.in_word = false;
         self.has_text = false;
+        self.previous = '\0';
     }
 
     fn extra_text(&mut self, text: &str) {
@@ -57,6 +99,7 @@ impl Counter {
     }
 
     fn note_mark(&mut self) {
+        self.previous = OBJECT;
         self.totals.characters += 1;
         self.totals.characters_no_spaces += 1;
         self.has_text = true;
@@ -192,6 +235,50 @@ mod tests {
                     .text_statistics(None, true)
                     .words,
                 words
+            );
+        }
+    }
+
+    #[test]
+    fn word_counts_kana_hangul_and_fullwidth_characters_individually() {
+        for (text, expected) in [
+            ("日本語の文章です", [8, 8, 8, 1]),
+            ("한국어는 아름답다", [8, 8, 9, 1]),
+            ("ＡＢＣ１２３", [6, 6, 6, 1]),
+            ("ｶﾀｶﾅ", [4, 4, 4, 1]),
+            ("こんにちは。World!", [7, 12, 12, 1]),
+            ("北京2026年", [4, 7, 7, 1]),
+            ("а、б。в", [5, 5, 5, 1]),
+            ("a\u{31a0}b", [1, 3, 3, 1]),
+            ("a𠀀b", [3, 3, 3, 1]),
+        ] {
+            assert_eq!(
+                counts(&Document::from_lines([text]), None, true),
+                expected,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn word_treats_thin_spaces_dashes_and_format_marks_differently() {
+        for (text, expected) in [
+            ("— –", [0, 2, 3, 0]),
+            ("a\u{3000}b", [2, 2, 3, 1]),
+            ("12\u{202f}345 руб.", [2, 10, 11, 1]),
+            ("a\u{2009}b", [1, 3, 3, 1]),
+            ("А\u{200b}Б\u{feff}В", [1, 3, 3, 1]),
+            ("А\u{200c}Б\u{200d}В", [1, 3, 3, 1]),
+            ("ا\u{200c}ب", [1, 3, 3, 1]),
+            ("👩\u{200d}💻", [1, 3, 3, 1]),
+            ("❤\u{fe0f}", [1, 1, 1, 1]),
+            ("𠀀\u{e0100}", [1, 1, 1, 1]),
+            ("e\u{301} и\u{306}", [2, 4, 5, 1]),
+        ] {
+            assert_eq!(
+                counts(&Document::from_lines([text]), None, true),
+                expected,
+                "{text}"
             );
         }
     }
