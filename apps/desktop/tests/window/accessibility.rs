@@ -818,6 +818,71 @@ fn bounds(desk: &Desk, name: &str) -> egui::accesskit::Rect {
 }
 
 #[test]
+fn draft_actions_align_with_the_open_file_button() {
+    let state = folder("draft-alignment");
+    let drafts = ro_storage::Drafts::open(&state.join("drafts")).unwrap();
+    for (id, title) in [("a", "Отчёт за декабрь ".repeat(8)), ("b", "Plan".into())] {
+        let draft = ro_storage::Draft {
+            id: id.into(),
+            source: None,
+            source_revision: None,
+            title: format!("{title}.md"),
+            extension: "md".into(),
+            revision: String::new(),
+            saved_at: 0,
+        };
+        drafts.save(draft, b"example").unwrap();
+    }
+    for (settings, open, recover, delete) in [
+        (
+            r#"{"language":"ru","theme":"dark"}"#,
+            "Открыть файл…",
+            "Восстановить",
+            "Удалить",
+        ),
+        (
+            r#"{"language":"en","theme":"light"}"#,
+            "Open file…",
+            "Recover",
+            "Delete",
+        ),
+    ] {
+        fs::write(state.join("settings.json"), settings).unwrap();
+        for width in [1280., 560., 360.] {
+            let mut desk = Desk::sized(width, 1200., &state, Vec::new());
+            desk.stage.ctx.enable_accesskit();
+            desk.send(Vec::new());
+            let rows = |prefix: &str| {
+                let mut rects: Vec<_> = tree(&desk)
+                    .nodes
+                    .iter()
+                    .filter_map(|(_, node)| {
+                        let text = node.label().or_else(|| node.value())?;
+                        text.starts_with(prefix).then(|| node.bounds().unwrap())
+                    })
+                    .collect();
+                rects.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+                rects
+            };
+            let open = rows(open)[0];
+            let recover = rows(recover);
+            let delete = rows(delete);
+            assert_eq!((recover.len(), delete.len()), (2, 2));
+            for (recover, delete) in recover.iter().zip(delete) {
+                assert!(
+                    (delete.x1 - open.x1).abs() <= 1.,
+                    "{width}: {delete:?} {open:?}"
+                );
+                assert!(recover.x0 >= open.x0 - 1. && recover.x1 < delete.x0);
+                assert!((recover.y0 - delete.y0).abs() <= 1.);
+            }
+            let title = rows("Отчёт за декабрь")[0];
+            assert!(title.x1 < recover[0].x0 || title.y1 < recover[0].y0);
+        }
+    }
+}
+
+#[test]
 fn headers_tabs_and_zoom_are_centered_in_all_editors() {
     let mut desk = open_report("editor-centering");
     for name in FILES {

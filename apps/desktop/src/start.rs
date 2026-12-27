@@ -69,7 +69,7 @@ pub fn show(
                 }
                 if !drafts.is_empty() {
                     ui.add_space(28.0);
-                    recovered(ui, kit, drafts, output);
+                    recovered(ui, kit, used, drafts, output);
                 }
                 files::show(ui, kit, library, output);
                 templates::show(ui, kit, own, output);
@@ -184,7 +184,7 @@ fn card(ui: &mut Ui, kit: &Kit, kind: DocumentKind, output: &mut Vec<Request>) {
     }
 }
 
-fn recovered(ui: &mut Ui, kit: &Kit, drafts: &[Draft], output: &mut Vec<Request>) {
+fn recovered(ui: &mut Ui, kit: &Kit, width: f32, drafts: &[Draft], output: &mut Vec<Request>) {
     let language = kit.language;
     ui.label(
         RichText::new(language.pick(
@@ -194,23 +194,32 @@ fn recovered(ui: &mut Ui, kit: &Kit, drafts: &[Draft], output: &mut Vec<Request>
         .strong(),
     );
     ui.add_space(6.0);
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    let size = vec2(width, ui.spacing().interact_size.y);
+    let stacked = width == CARD.x;
     for draft in drafts {
-        ui.horizontal(|ui| {
-            let side = ((ui.available_width() - 560.0) / 2.0).max(0.0);
-            ui.add_space(side);
-            ui.allocate_ui(vec2(330.0, 24.0), |ui| {
-                ui.set_width(330.0);
-                let title = format!("{} — {}", draft.title, age(draft.saved_at, language));
-                ui.add(egui::Label::new(title).truncate());
+        let label = |ui: &mut Ui| {
+            let title = format!("{} — {}", draft.title, age(draft.saved_at, language));
+            ui.add(egui::Label::new(title).truncate());
+        };
+        if stacked {
+            ui.allocate_ui_with_layout(size, row, label);
+        }
+        ui.allocate_ui_with_layout(size, row, |ui| {
+            let actions = egui::Aligned::new(Align2::RIGHT_CENTER).id_salt(&draft.id);
+            actions.show(ui, |ui| {
+                if ui
+                    .button(language.pick("Восстановить", "Recover"))
+                    .clicked()
+                {
+                    output.push(Request::Restore(draft.clone()));
+                }
+                if ui.button(language.pick("Удалить", "Delete")).clicked() {
+                    output.push(Request::Discard(draft.clone()));
+                }
             });
-            if ui
-                .button(language.pick("Восстановить", "Recover"))
-                .clicked()
-            {
-                output.push(Request::Restore(draft.clone()));
-            }
-            if ui.button(language.pick("Удалить", "Delete")).clicked() {
-                output.push(Request::Discard(draft.clone()));
+            if !stacked {
+                label(ui);
             }
         });
     }
