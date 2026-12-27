@@ -111,7 +111,23 @@ impl Pattern {
     /// SEARCH разрешает начало поиска только внутри строки.
     pub fn find(&self, text: &str, from: usize) -> Option<usize> {
         let symbols = folded_units(text);
-        (from..symbols.len()).find(|start| self.match_from(&symbols, *start, false).is_some())
+        // Если совпал префикс до первой *, достаточно одной проверки остатка.
+        // Любое более позднее совпадение можно начать здесь же, отдав
+        // промежуток первой звёздочке. Повторный поиск с каждой позиции
+        // особенно дорог на длинной строке без подходящего окончания.
+        let prefix = self.parts.split(|p| *p == Part::Any).next()?;
+        let start = (from..symbols.len()).find(|&at| {
+            symbols.len() - at >= prefix.len()
+                && prefix
+                    .iter()
+                    .zip(&symbols[at..])
+                    .all(|(part, &unit)| Self::part_matches(part, unit))
+        })?;
+        if prefix.len() == self.parts.len() || self.match_from(&symbols, start, false).is_some() {
+            Some(start)
+        } else {
+            None
+        }
     }
 }
 
@@ -128,5 +144,32 @@ mod tests {
         assert_eq!(Pattern::new("e").find(text, 5), Some(6));
         assert_eq!(Pattern::new("t?m").find(text, 0), Some(3));
         assert_eq!(Pattern::new("zz").find(text, 0), None);
+    }
+
+    #[test]
+    fn first_prefix_covers_all_later_wildcard_matches() {
+        for mask in [
+            "", "*", "**", "a*b", "a??*b", "a*a*b", "?*?", "~**?", "~~*", "😀*a",
+        ] {
+            let pattern = Pattern::new(mask);
+            for text in ["", "b", "Aa", "aaaba", "aaab", "😀a😀b", "~ab", "*a"] {
+                let units = folded_units(text);
+                for from in 0..=units.len() + 1 {
+                    let expected = (from..units.len())
+                        .find(|&start| pattern.match_from(&units, start, false).is_some());
+                    assert_eq!(pattern.find(text, from), expected, "{mask} {text} {from}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn missing_suffix_in_repeated_text() {
+        let text = "a".repeat(4096);
+        for lead in ["*", "a*"] {
+            let pattern = Pattern::new(&format!("{lead}{}b", "a".repeat(512)));
+            assert_eq!(pattern.find(&text, 0), None);
+            assert_eq!(pattern.find(&format!("{text}b"), 5), Some(5));
+        }
     }
 }
