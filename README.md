@@ -30,7 +30,7 @@ These macOS screenshots show five documents from a fictional City Gardens projec
 | Writer | DOCX | Apply paragraph styles, edit tables, cite sources and generate a bibliography. |
 | Sheets | XLSX | Recalculate formulas, filter rows, build charts and run Goal Seek. |
 | Slides | PPTX | Snap shapes to guides, space them evenly and change the font across a selection. |
-| Markdown | MD, TXT | Edit text, task lists and tables. Source highlighting does not execute code. |
+| Markdown | MD, TXT, source files | Edit text, task lists and tables. Choose indentation, highlight matching brackets and fold blocks in the [code editor](docs/decisions/0124-code-editing.md). |
 | PDF | PDF | Edit text and images, redact content and recognize scanned text with optional OCR. |
 
 ## Run from source
