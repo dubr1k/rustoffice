@@ -46,6 +46,12 @@ impl CellXml<'_> {
         let p = self.prefix;
         let is_formula = !self.formula.is_empty();
         let (kind, body) = match value {
+            // Excel предлагает восстановить книгу, если запись результата
+            // вроде FACT(170) растянулась на сотни цифр. E без заданной
+            // точности сохраняет исходное значение f64 при чтении.
+            Value::Number(number) if *number != 0.0 && !(1e-15..1e16).contains(&number.abs()) => {
+                ("", format!("<{p}v>{number:E}</{p}v>"))
+            }
             Value::Number(number) => ("", format!("<{p}v>{number}</{p}v>")),
             Value::Bool(flag) => ("b", format!("<{p}v>{}</{p}v>", u8::from(*flag))),
             Value::Error(kind) => ("e", format!("<{p}v>{}</{p}v>", kind.code())),

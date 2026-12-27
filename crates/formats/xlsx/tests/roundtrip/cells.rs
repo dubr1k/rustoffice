@@ -428,3 +428,19 @@ fn random_edits_survive_saving() {
         assert_eq!(opened.save().1.bytes, opened.bytes);
     }
 }
+
+#[test]
+fn extreme_numbers_use_short_lossless_xml_for_values_and_formula_results() {
+    let mut opened = open(Parts::default());
+    opened.enter("Данные!D1", "1E300");
+    opened.enter("Данные!D2", "=-(10^-290)");
+    opened.enter("Данные!D3", "=ФАКТР(170)");
+    let (package, saved) = opened.save();
+    let xml = part(&package, "xl/worksheets/sheet1.xml");
+    assert!(xml.contains("<v>1E300</v>"), "{xml}");
+    assert!(xml.contains("<v>-1E-290</v>"), "{xml}");
+    assert!(xml.contains("E306</v>"), "{xml}");
+    for key in ["Данные!D1", "Данные!D2", "Данные!D3"] {
+        assert_eq!(saved.value(key), opened.value(key));
+    }
+}
