@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Из корня проекта. Проверяем именно распакованный архив перед загрузкой.
+set -euo pipefail
+
+out=${1:-artifacts/package}
+case "$(uname -s)" in
+    Darwin) platform=macos ;;
+    Linux) platform=linux ;;
+    MINGW*|MSYS*) platform=windows ;;
+    *) echo "Unsupported build host" >&2; exit 1 ;;
+esac
+sh "packaging/$platform/build.sh" "$out"
+id=$(cargo pkgid --locked --offline -p ro-desktop)
+version=${id##*@}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+scratch=$(mktemp -d "$out/check.XXXXXXXX")
+trap 'rm -rf "${scratch:?}"' EXIT
+
+exe=
+python=python3
+case "$platform" in
+    macos)
+        arch=$(uname -m)
+        archive="$out/RustOffice-$version-macos-$arch.zip"
+        ditto -c -k --keepParent --norsrc "$out/RustOffice.app" "$archive"
+        ditto -x -k "$archive" "$scratch"
+        app="$scratch/RustOffice.app"
+        codesign --verify --deep --strict "$app"
+        [[ $(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist") == "$version" ]]
+        bin="$app/Contents/MacOS"
+        lipo "$bin/rustoffice-desktop" -verify_arch "$arch"
+        ;;
+    linux)
+        name="rustoffice-$version-linux-$(uname -m)"
+        archive="$out/$name.tar.gz"
+        tar -xzf "$archive" -C "$scratch"
+        # Отдельный профиль и префикс, даже при локальном запуске.
+        HOME="$(cd "$scratch" && pwd)/home"
+        export HOME
+        prefix="$HOME/.local"
+        export XDG_DATA_HOME="$prefix/share" XDG_CONFIG_HOME="$HOME/.config"
+        installer="$scratch/$name/install.sh"
+        sh "$installer"
+        sh "$installer"
+        bin="$prefix/bin"
+        desktop-file-validate "$prefix/share/applications/rustoffice.desktop"
+        ldd "$bin/rustoffice-desktop" | tee "$scratch/libraries"
+        if grep -F 'not found' "$scratch/libraries"; then exit 1; fi
+        ;;
+    windows)
+        name="RustOffice-$version-windows-x64"
+        archive="$out/$name.zip"
+        python=python
+        python -m zipfile -e "$archive" "$scratch"
+        bin="$scratch/$name"
+        exe=.exe
+        ;;
+esac
+
+for program in rustoffice-desktop rustoffice rustoffice-mcp; do
+    test -s "$bin/$program$exe"
+done
+"$bin/rustoffice$exe" --version | tr -d '\r' | grep -Fx "rustoffice $version (RustOffice by dubr1k)"
+"$bin/rustoffice-mcp$exe" --version | tr -d '\r' | grep -Fx "rustoffice-mcp $version"
+"$bin/rustoffice$exe" capabilities --json | "$python" -c '
+import json, sys
+info = json.load(sys.stdin.buffer)
+if (info["product"], info["version"]) != ("RustOffice by dubr1k", sys.argv[1]):
+    sys.exit("Unexpected CLI capabilities")
+' "$version"
+
+if [[ $platform == linux ]]; then
+    sh "$installer" --uninstall
+    test ! -e "$bin/rustoffice-desktop"
+elif [[ $platform == windows && ${GITHUB_ACTIONS:-} == true ]]; then
+    # Меняет регистрацию в HKCU только в одноразовом профиле раннера.
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-zone.ps1 -Package "$bin"
+fi
+
+if [[ $platform == macos ]]; then
+    checksum=$(shasum -a 256 "$archive")
+else
+    checksum=$(sha256sum "$archive")
+fi
+echo "$checksum"
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    printf 'path=%s\nsha256=%s\n' "$archive" "${checksum%% *}" >> "$GITHUB_OUTPUT"
+fi

@@ -1,0 +1,89 @@
+name: Build RustOffice
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build.yml
+      - .gitattributes
+      - .cargo/**
+      - Cargo.toml
+      - Cargo.lock
+      - apps/**
+      - crates/**
+      - packaging/**
+      - tools/ci/package.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS · Apple Silicon
+            runner: macos-26
+          - name: macOS · Intel
+            runner: macos-26-intel
+          - name: Windows · x64 MSVC
+            runner: windows-2025
+          - name: Linux · x64
+            runner: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: "1.100.1"
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: ${{ matrix.runner == 'macos-26' && '2' || '4' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev desktop-file-utils shared-mime-info
+          sh packaging/test-document-icons.sh
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          rustc -vV
+          cargo --version
+
+      - name: Build, unpack and test
+        id: package
+        run: bash tools/ci/package.sh
+
+      - name: Upload the original archive
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Verify SHA-256 and link the download
+        env:
+          PACKAGE: ${{ steps.package.outputs.path }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          UPLOADED_SHA256: ${{ steps.upload.outputs.artifact-digest }}
+          DOWNLOAD: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          test -n "$SHA256" && test "$UPLOADED_SHA256" = "$SHA256" || exit 1
+          printf '### [%s](%s)\n\nSHA-256 `%s`\n\nCommit `%s`\n' \
+            "${PACKAGE##*/}" "$DOWNLOAD" "$SHA256" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
