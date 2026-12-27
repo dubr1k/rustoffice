@@ -116,8 +116,13 @@ impl App {
             }
         }
         self.events_bar(ui, output);
-        self.find_bar(ui, output);
-        self.proof_bar(ui, output);
+        let tools = strip(if original.is_some() {
+            colors.panel
+        } else {
+            colors.raised
+        });
+        self.find_bar(ui, tools, output);
+        self.proof_bar(ui, tools, output);
         if !focused {
             Side::bottom("status")
                 .frame(strip(colors.bar))
@@ -232,13 +237,10 @@ impl App {
         self.overlays(ui, output);
     }
 
-    fn find_bar(&mut self, ui: &mut Ui, output: &mut Vec<Request>) {
+    fn find_bar(&mut self, ui: &mut Ui, frame: Frame, output: &mut Vec<Request>) {
         let (Some(finder), Some(tab)) = (&mut self.finder, self.window.active()) else {
             return;
         };
-        let frame = Frame::new()
-            .fill(self.shared.kit.colors.raised)
-            .inner_margin(Margin::symmetric(8, 3));
         let shown = Side::top("find").frame(frame);
         let language = self.shared.kit.language;
         let is_open = shown.show(ui, |ui| {
@@ -251,14 +253,11 @@ impl App {
         }
     }
 
-    fn proof_bar(&mut self, ui: &mut Ui, output: &mut Vec<Request>) {
+    fn proof_bar(&mut self, ui: &mut Ui, frame: Frame, output: &mut Vec<Request>) {
         let (Some(proofer), Some(tab)) = (&mut self.proofer, self.window.active()) else {
             return;
         };
         let kit = &self.shared.kit;
-        let frame = Frame::new()
-            .fill(kit.colors.raised)
-            .inner_margin(Margin::symmetric(8, 3));
         let shown = Side::top("proof").frame(frame).show(ui, |ui| {
             Region::PROOF.mark(ui, kit.language);
             proofer.show(ui, kit, tab, output)

@@ -127,3 +127,39 @@ fn editor_tint_tracks_tabs_and_keeps_vba_local() {
     assert!(painted.contains(&Colors::dark().bar));
     assert!(!painted.contains(&Colors::dark().tinted(KindColor::Code).panel));
 }
+
+#[test]
+fn search_and_spelling_strips_follow_the_active_editor() {
+    let ctx = Context::default();
+    let mut app = window(&ctx);
+    let doc = OpenDocument::open_own(b"print(1)".to_vec(), "py", &app.options()).unwrap();
+    app.window.open("file.py", None, doc);
+    for (theme, base) in [
+        (Theme::Dark, Colors::dark()),
+        (Theme::Light, Colors::light()),
+        (Theme::Contrast, Colors::contrast()),
+    ] {
+        app.window.theme = theme;
+        for enabled in [false, true] {
+            app.shared.settings.editor_tint = enabled;
+            let fill = if enabled && theme != Theme::Contrast {
+                base.tinted(KindColor::Code).panel
+            } else {
+                base.raised
+            };
+            let count = |app: &mut App| {
+                strips(&ctx, app)
+                    .iter()
+                    .filter(|&&color| color == fill)
+                    .count()
+            };
+            let before = count(&mut app);
+            app.finder = Some(Default::default());
+            assert_eq!(count(&mut app), before + 1);
+            app.finder = None;
+            app.proofer = Some(Default::default());
+            assert_eq!(count(&mut app), before + 1);
+            app.proofer = None;
+        }
+    }
+}
