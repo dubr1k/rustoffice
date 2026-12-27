@@ -2,6 +2,7 @@
 
 pub mod caret;
 mod chart;
+pub mod code;
 mod control_font;
 mod figure;
 mod figure_field;
@@ -50,6 +51,7 @@ pub use warp::{Drawn, Placing};
 pub struct Kit {
     pub language: Language,
     pub colors: Colors,
+    pub code: code::Style,
     pub fonts: Fonts,
     /// Проверка правописания.
     pub proof: Proof,
@@ -62,6 +64,7 @@ impl Kit {
         Self {
             language,
             colors: Colors::light(),
+            code: Default::default(),
             fonts: Fonts::load(),
             proof: Proof::default(),
             people: People::default(),
@@ -73,6 +76,7 @@ impl Kit {
         Self {
             language,
             colors: Colors::light(),
+            code: Default::default(),
             fonts: Fonts::none(),
             proof: Proof::default(),
             people: People::default(),
