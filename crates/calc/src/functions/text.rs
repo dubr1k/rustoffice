@@ -98,11 +98,12 @@ pub(super) const TABLE: &[Row] = &[
     }),
     ("EXACT", "ss", |c| Ok(Value::Bool(c.text(0)? == c.text(1)?))),
     ("REPT", "ss", |c| {
-        let (text, times) = (c.text(0)?, c.integer(1)?);
-        if times < 0 || units(&text).len() as i64 * times > 32_767 {
+        let text = c.text(0)?;
+        let times = usize::try_from(c.integer(1)?).map_err(|_| ErrorKind::Value)?;
+        if text.encode_utf16().count().saturating_mul(times) > 32_767 {
             return Err(ErrorKind::Value);
         }
-        Ok(Value::from(text.repeat(times as usize)))
+        Ok(Value::from(text.repeat(times)))
     }),
     ("T", "r", |c| {
         Ok(match c.value(0) {
@@ -302,26 +303,27 @@ fn replace(call: &mut Call<'_, '_>) -> Output {
     let from = (start as usize - 1).min(text.len());
     let to = from.saturating_add(count as usize).min(text.len());
     text.splice(from..to, units(&call.text(3)?));
+    if text.len() > 32_767 {
+        return Err(ErrorKind::Value);
+    }
     Ok(string(&text))
 }
 
 fn search(call: &mut Call<'_, '_>, exact: bool) -> Output {
     let (wanted, text) = (call.text(0)?, call.text(1)?);
     let start = call.integer_or(2, 1)?;
-    let symbols: Vec<char> = text.chars().collect();
-    if start < 1 || start as usize > symbols.len() + 1 {
+    if start < 1 {
         return Err(ErrorKind::Value);
     }
+    // Начало и результат отсчитываются в одних и тех же единицах UTF-16.
     let from = start as usize - 1;
     let found = if exact {
-        let wanted: Vec<char> = wanted.chars().collect();
-        (from..=symbols.len()).find(|at| symbols[*at..].starts_with(&wanted))
+        let (text, wanted) = (units(&text), units(&wanted));
+        (from..=text.len()).find(|at| text[*at..].starts_with(&wanted))
     } else {
-        Pattern::new(&wanted).find(&symbols, from)
+        Pattern::new(&wanted).find(&text, from)
     };
-    let at = found.ok_or(ErrorKind::Value)?;
-    let before: usize = symbols[..at].iter().map(|symbol| symbol.len_utf16()).sum();
-    Ok(Value::Number(before as f64 + 1.0))
+    Ok(Value::Number(found.ok_or(ErrorKind::Value)? as f64 + 1.0))
 }
 
 fn substitute(call: &mut Call<'_, '_>) -> Output {
@@ -330,16 +332,28 @@ fn substitute(call: &mut Call<'_, '_>) -> Output {
         return Ok(Value::Text(text));
     }
     if call.is_missing(3) {
+        // Проверяем рост до replace. Две допустимые строки по 32 767
+        // символов при замене каждой буквы могут дать миллиард символов.
+        let growth = new
+            .encode_utf16()
+            .count()
+            .saturating_sub(old.encode_utf16().count());
+        if growth > 0 {
+            let extra = text.matches(&*old).count().saturating_mul(growth);
+            if text.encode_utf16().count().saturating_add(extra) > 32_767 {
+                return Err(ErrorKind::Value);
+            }
+        }
         return limited(text.replace(&*old, &new));
     }
     let number = call.integer(3)?;
     if number < 1 {
         return Err(ErrorKind::Value);
     }
-    Ok(match text.match_indices(&*old).nth(number as usize - 1) {
-        Some((at, _)) => Value::from(format!("{}{new}{}", &text[..at], &text[at + old.len()..])),
-        None => Value::Text(text),
-    })
+    match text.match_indices(&*old).nth(number as usize - 1) {
+        Some((at, _)) => limited(format!("{}{new}{}", &text[..at], &text[at + old.len()..])),
+        None => Ok(Value::Text(text)),
+    }
 }
 
 /// Число с постоянным числом знаков и разделителями разрядов.

@@ -123,7 +123,7 @@ impl Criterion {
         } else if let Some(kind) = parse_error(rest, language) {
             Operand::Error(kind)
         } else {
-            Operand::Text(rest.to_owned(), Pattern::new(rest))
+            Operand::Text(rest.to_owned(), Pattern::criterion(rest))
         };
         Self {
             operator,

@@ -1,4 +1,4 @@
-//! Первая серия проверок по группам. Ожидания ещё предстоит сверить с Excel.
+//! Сценарии пересчёта по группам с эталонными результатами из Excel для Mac.
 
 use std::collections::BTreeSet;
 
@@ -68,7 +68,14 @@ fn localized_groups_recalculate_and_reopen() {
             check(&saved.book, result, en, ru, after, row);
         }
     }
-    for group in ["lookup", "conditional", "date", "errors"] {
+    for group in [
+        "lookup",
+        "conditional",
+        "date",
+        "errors",
+        "combinatorics",
+        "text",
+    ] {
         for case in ["blank", "type", "bounds", "change"] {
             assert!(seen.contains(&(group, case)), "{group}/{case}");
         }

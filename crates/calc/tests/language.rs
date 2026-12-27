@@ -211,3 +211,31 @@ fn every_gap_is_explained() {
         );
     }
 }
+
+#[test]
+fn formula_literals_keep_fifteen_significant_digits_without_rounding() {
+    for (en, ru, stored) in [
+        ("=9007199254740991", "=9007199254740991", "9007199254740990"),
+        (
+            "=12345678901234.59",
+            "=12345678901234,59",
+            "12345678901234.5",
+        ),
+        (
+            "=1.234567890123459E-8",
+            "=1,234567890123459E-8",
+            "1.23456789012345E-08",
+        ),
+        (
+            "=0.001234567890123459",
+            "=0,001234567890123459",
+            "0.00123456789012345",
+        ),
+    ] {
+        for (text, language) in [(en, Language::English), (ru, Language::Russian)] {
+            let formula = parse(text, language);
+            assert_eq!(formula.for_file(), stored);
+            assert_eq!(parse(stored, Language::English), formula);
+        }
+    }
+}

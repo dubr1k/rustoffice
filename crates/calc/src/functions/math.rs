@@ -8,6 +8,8 @@ use crate::value::{Array, ErrorKind, Value};
 
 type Output = Result<Value, ErrorKind>;
 
+const INTEGER_LIMIT: f64 = 9_007_199_254_740_992.0; // 2^53
+
 pub(super) const TABLE: &[Row] = &[
     ("ABS", "s", |c| real(c, f64::abs)),
     ("ACOS", "s", |c| real(c, f64::acos)),
@@ -88,6 +90,10 @@ pub(super) const TABLE: &[Row] = &[
         divisors(c, |a, b| {
             if a == 0.0 || b == 0.0 {
                 0.0
+            } else if a > INTEGER_LIMIT {
+                // НОК уже вышел за предел. Ноль в следующем аргументе
+                // всё ещё может обнулить результат.
+                a
             } else {
                 a / gcd(a, b) * b
             }
@@ -96,7 +102,7 @@ pub(super) const TABLE: &[Row] = &[
     ("FACT", "s", factorial),
     ("FACTDOUBLE", "s", double_factorial),
     ("COMBIN", "ss", |c| {
-        let (n, k) = counts(c)?;
+        let (n, k) = counts(c.number(0)?, c.number(1)?)?;
         if k > n {
             Err(ErrorKind::Num)
         } else {
@@ -104,7 +110,12 @@ pub(super) const TABLE: &[Row] = &[
         }
     }),
     ("COMBINA", "ss", |c| {
-        let (n, k) = counts(c)?;
+        let (n, k) = (c.number(0)?, c.number(1)?);
+        // Если обе целые части нулевые, Excel принимает и дроби из (-1, 0).
+        if n.trunc() == 0.0 && k.trunc() == 0.0 {
+            return Ok(Value::Number(1.0));
+        }
+        let (n, k) = counts(n, k)?;
         if n == 0.0 && k > 0.0 {
             return Err(ErrorKind::Num);
         }
@@ -115,8 +126,8 @@ pub(super) const TABLE: &[Row] = &[
         }))
     }),
     ("PERMUT", "ss", |c| {
-        let (n, k) = counts(c)?;
-        if k > n || n == 0.0 {
+        let (n, k) = counts(c.number(0)?, c.number(1)?)?;
+        if k > n || k > 170.0 {
             return Err(ErrorKind::Num);
         }
         Ok(Value::number(
@@ -124,7 +135,7 @@ pub(super) const TABLE: &[Row] = &[
         ))
     }),
     ("PERMUTATIONA", "ss", |c| {
-        let (n, k) = counts(c)?;
+        let (n, k) = counts(c.number(0)?, c.number(1)?.trunc())?;
         Ok(Value::number(n.powf(k)))
     }),
     ("MULTINOMIAL", "r+", multinomial),
@@ -288,14 +299,19 @@ fn modulo(call: &mut Call<'_, '_>) -> Output {
     if divisor == 0.0 {
         return Err(ErrorKind::Div0);
     }
-    let ratio = steps(x, divisor);
-    if ratio.abs() >= 1.125_899_906_842_624e15 {
+    // В Excel 16.118.1 граница относится к модулю частного. Предварительное
+    // округление до целого теряет остаток от деления на десятичную дробь.
+    if (x / divisor).abs() >= 1_125_900_000_000.0 {
         return Err(ErrorKind::Num);
     }
-    if ratio.fract() == 0.0 {
-        return Ok(Value::Number(0.0));
+    let mut remainder = x % divisor;
+    if remainder != 0.0 && remainder.signum() != divisor.signum() {
+        remainder += divisor;
+        if remainder == divisor {
+            remainder = 0.0;
+        }
     }
-    Ok(Value::number(x - divisor * ratio.floor()))
+    Ok(Value::number(remainder))
 }
 
 fn quotient(call: &mut Call<'_, '_>) -> Output {
@@ -313,43 +329,61 @@ fn gcd(mut a: f64, mut b: f64) -> f64 {
     a
 }
 
-fn divisors(call: &mut Call<'_, '_>, combine: fn(f64, f64) -> f64) -> Output {
-    let mut numbers = Vec::new();
-    call.visit_numbers(0, |x| numbers.push(x.trunc()))?;
-    if numbers
-        .iter()
-        .any(|x| *x < 0.0 || *x >= 9_007_199_254_740_992.0)
-    {
-        return Err(ErrorKind::Num);
+/// GCD, LCM и MULTINOMIAL преобразуют и текст внутри диапазона,
+/// но не принимают логические значения даже в прямых аргументах.
+fn visit_counts(call: &mut Call<'_, '_>, mut action: impl FnMut(f64)) -> Result<(), ErrorKind> {
+    let language = call.language();
+    for index in 0..call.len() {
+        call.visit(index, |value, _| {
+            if matches!(value, Value::Bool(_)) {
+                return Err(ErrorKind::Value);
+            }
+            action(coerce::to_number(value, language)?);
+            Ok(())
+        })?;
     }
-    Ok(Value::number(
-        numbers.into_iter().reduce(combine).unwrap_or(0.0),
-    ))
+    Ok(())
 }
 
-fn counts(call: &mut Call<'_, '_>) -> Result<(f64, f64), ErrorKind> {
-    let (n, k) = (call.number(0)?.trunc(), call.number(1)?.trunc());
-    if n < 0.0 || k < 0.0 || n > 2_147_483_647.0 || k > 2_147_483_647.0 {
+fn divisors(call: &mut Call<'_, '_>, combine: fn(f64, f64) -> f64) -> Output {
+    let mut total = None;
+    let mut invalid = false;
+    visit_counts(call, |x| {
+        invalid |= !(0.0..=INTEGER_LIMIT).contains(&x);
+        if !invalid {
+            let n = x.trunc();
+            total = Some(total.map_or(n, |prev| combine(prev, n)));
+        }
+    })?;
+    let value = total.unwrap_or(0.0);
+    if invalid || value > INTEGER_LIMIT {
         return Err(ErrorKind::Num);
     }
-    Ok((n, k))
+    Ok(Value::number(value))
+}
+
+fn counts(n: f64, k: f64) -> Result<(f64, f64), ErrorKind> {
+    if n < 0.0 || k < 0.0 || n.trunc() > 2_147_483_647.0 || k.trunc() > 2_147_483_647.0 {
+        return Err(ErrorKind::Num);
+    }
+    Ok((n.trunc(), k.trunc()))
 }
 
 fn factorial(call: &mut Call<'_, '_>) -> Output {
-    let n = call.number(0)?.trunc();
-    if !(0.0..=170.0).contains(&n) {
+    let n = call.number(0)?;
+    if !(0.0..171.0).contains(&n) {
         return Err(ErrorKind::Num);
     }
     Ok(Value::number(special::factorial(n as u32)))
 }
 
 fn double_factorial(call: &mut Call<'_, '_>) -> Output {
-    let n = call.number(0)?.trunc();
-    if !(-1.0..=300.0).contains(&n) {
+    let n = call.number(0)?;
+    if !(-1.0..301.0).contains(&n) {
         return Err(ErrorKind::Num);
     }
     let mut total = 1.0;
-    let mut step = n;
+    let mut step = n.trunc();
     while step > 1.0 {
         total *= step;
         step -= 2.0;
@@ -361,11 +395,13 @@ fn multinomial(call: &mut Call<'_, '_>) -> Output {
     let mut total = 0.0;
     let mut result = 1.0;
     let mut failed = false;
-    call.visit_numbers(0, |x| {
-        let x = x.trunc();
-        failed |= x < 0.0;
-        total += x;
-        result *= special::choose(total, x);
+    visit_counts(call, |x| {
+        total += x.trunc();
+        // В Excel ограничен факториал суммы, даже если итог мал.
+        failed |= x < 0.0 || total > 170.0;
+        if !failed {
+            result *= special::choose(total, x.trunc());
+        }
     })?;
     if failed {
         return Err(ErrorKind::Num);

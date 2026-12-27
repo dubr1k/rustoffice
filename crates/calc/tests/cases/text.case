@@ -109,3 +109,35 @@ B2	г
 =CONCAT(A1:B2)	"абвг"
 =TEXTJOIN(",",TRUE,A1:B2)	"а,б,в,г"
 =CONCAT(A1:B2,"-",A1:A2)	"абвг-ав"
+## Позиции UTF-16, маски и предел длины в Excel для Mac 16.118.1
+=FIND("x","🙂Я🙂x",6)	6
+=FIND("","a🙂x",3)	3
+=FIND("","a🙂x",5)	5
+=SEARCH("x","🙂Я🙂x",6)	6
+=SEARCH("?x","🙂Я🙂x")	5
+=SEARCH("??Я","🙂Я")	1
+=SEARCH("*","")	#VALUE!
+=SEARCH("","x",2)	#VALUE!
+=SEARCH("~x","abcX")	4
+=MATCH("?",{"🙂"},0)	#N/A
+=MATCH("??",{"🙂"},0)	1
+=MATCH("x~",{"x"},0)	1
+=MATCH("x~y",{"xy"},0)	1
+=LEN(REPLACE(REPT("a",32767),1,0,"z"))	#VALUE!
+=LEN(SUBSTITUTE(REPT("a",32767),"a","zz",1))	#VALUE!
+=LEN(REPLACE(REPT("a",32767),1,1,"z"))	32767
+=LEN(SUBSTITUTE(REPT("a",32767),"a","z",1))	32767
+A1	🙂
+A2	x~
+A3	x~~
+=COUNTIF(A1,"?")	0
+=COUNTIF(A1,"??")	1
+=COUNTIF(A2,"x~")	1
+=COUNTIF(A2,"x~~")	0
+=COUNTIF(A3,"x~~")	1
+=COUNTIF(A3,"*~")	1
+## Превышение лимита при построении строки
+=LEN(REPT(REPT("a",32767),1000000000000000))	#VALUE!
+=LEN(SUBSTITUTE(REPT("a",32767),"a",REPT("я",32767)))	#VALUE!
+=LEN(SUBSTITUTE(REPT("a",16383),"a","🙂"))	32766
+=LEN(SUBSTITUTE(REPT("a",16384),"a","🙂"))	#VALUE!

@@ -406,6 +406,7 @@ impl<'a> Parser<'a> {
             }
         }
         let source = self.rest()[..end].replace(decimal, ".");
+        let source = literal_digits(source);
         let number: f64 = source
             .parse()
             .map_err(|_| self.error("неверная запись числа", "malformed number"))?;
@@ -1009,6 +1010,31 @@ fn may_be_reference(expr: &Expr) -> bool {
         ),
         _ => false,
     }
+}
+
+/// В записи числовой константы Excel оставляет 15 значащих цифр
+/// без округления. Показатель степени и результаты вычислений не меняем.
+fn literal_digits(source: String) -> String {
+    if source.len() <= 15 {
+        return source;
+    }
+    let mut significant = 0;
+    let mut output = String::with_capacity(source.len());
+    for (index, ch) in source.char_indices() {
+        if matches!(ch, 'e' | 'E') {
+            output.push_str(&source[index..]);
+            break;
+        }
+        if ch.is_ascii_digit() && (significant != 0 || ch != '0') {
+            significant += 1;
+        }
+        output.push(if significant > 15 && ch != '.' {
+            '0'
+        } else {
+            ch
+        });
+    }
+    output
 }
 
 /// Знак имени. Срединную точку японских слов Excel тоже пишет без кавычек.
