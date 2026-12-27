@@ -171,6 +171,17 @@ impl Page {
         })
     }
 
+    /// Можно ли показывать ошибки этого фрагмента текста или слова OCR.
+    /// Под отметкой удаления исходный текст может сохраняться вплоть до записи.
+    pub fn can_check_text(&self, text: &str, rect: &Rect) -> bool {
+        !text.trim().is_empty()
+            && rect.is_finite()
+            && rect.width > 0.0
+            && rect.height > 0.0
+            && self.bounds().intersects(rect)
+            && !self.may_hide_data(rect)
+    }
+
     pub fn plain_text(&self) -> String {
         let mut output = String::new();
         let mut previous: Option<&TextFragment> = None;

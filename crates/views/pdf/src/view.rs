@@ -740,11 +740,7 @@ impl PdfView {
         }
         if let Some(region) = selection.region.filter(|_| selection.page == page) {
             let rect = on_screen(area, scale, &region);
-            painter.rect_filled(
-                rect,
-                0.0,
-                Color32::from_rgba_unmultiplied(0x2F, 0x7A, 0xE5, 40),
-            );
+            painter.rect_filled(rect, 0.0, kit.colors.selection);
             dashed(&painter, rect, kit.colors.focus);
         }
         self.people(ui, &painter, sheet, (area, scale), page);
