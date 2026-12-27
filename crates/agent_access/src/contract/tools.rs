@@ -62,7 +62,7 @@ static TOOLS: [Tool; 16] = [
         name: "inspect",
         title: Phrase::new("Обзор документа", "Inspect a document"),
         about: Phrase::new(
-            "Вид, ревизия и структура DOCX, XLSX, PPTX, PDF или Markdown. Начинайте с него: он даёт адреса и revision для правок.",
+            "Начните здесь. Возвращает тип, структуру документа, адреса и revision для правок.",
             "Kind, revision and outline of a DOCX, XLSX, PPTX, PDF or Markdown file. Start here: it gives addresses and the revision needed for edits.",
         ),
         writes: false,
@@ -73,7 +73,7 @@ static TOOLS: [Tool; 16] = [
         name: "read",
         title: Phrase::new("Чтение", "Read"),
         about: Phrase::new(
-            "Содержимое по адресу: абзацы, ячейки с формулами и значениями, слайды, строки, страницы. Большой ответ продолжается по next_cursor.",
+            "Читает абзацы, ячейки с формулами и значениями, слайды, строки и страницы по адресу. Продолжение по next_cursor.",
             "Content at an address: paragraphs, cells with formulas and values, slides, lines, pages. Large answers continue with next_cursor.",
         ),
         writes: false,
@@ -95,7 +95,7 @@ static TOOLS: [Tool; 16] = [
         name: "spelling",
         title: Phrase::new("Правописание", "Spelling"),
         about: Phrase::new(
-            "Ошибки в русских и английских словах с адресами и подсказками. Код Markdown и итоги формул пропускает. Исправляют их операцией replace_text.",
+            "Проверяет русский и английский текст, кроме кода Markdown и итогов формул. Даёт адреса и подсказки для replace_text.",
             "Mistakes in Russian and English words with addresses and suggestions. Skips Markdown code and formula results. Fix them with replace_text.",
         ),
         writes: false,
@@ -106,7 +106,7 @@ static TOOLS: [Tool; 16] = [
         name: "preview",
         title: Phrase::new("Проверка правок", "Preview edits"),
         about: Phrase::new(
-            "Проверяет правки на копии в памяти и показывает изменения и их следствия. На диск ничего не пишет.",
+            "Проверяет правки в памяти и показывает их последствия без записи на диск.",
             "Checks edits on an in-memory copy and shows the changes and their consequences. Writes nothing to disk.",
         ),
         writes: false,
@@ -128,7 +128,7 @@ static TOOLS: [Tool; 16] = [
         name: "batch",
         title: Phrase::new("Пакет правок", "Batch edits"),
         about: Phrase::new(
-            "Несколько документов за один вызов с зависимостями между заданиями. Значение из одной копии можно подставить в другую.",
+            "Обрабатывает несколько документов за вызов. Задания могут брать значения из предыдущих копий.",
             "Several documents in one call with dependencies between items. A value from one copy can be used in another.",
         ),
         writes: true,
@@ -158,7 +158,7 @@ static TOOLS: [Tool; 16] = [
         name: "merge",
         title: Phrase::new("Рассылка", "Mail merge"),
         about: Phrase::new(
-            "Собирает из DOCX с полями MERGEFIELD и таблицы XLSX по документу DOCX или PDF на каждую строку. Файлы новые, исходники не меняются.",
+            "Создаёт новый DOCX или PDF для каждой строки XLSX по шаблону DOCX с полями MERGEFIELD. Сохраняет исходники.",
             "Builds one DOCX or PDF per table row from a DOCX with MERGEFIELD fields and an XLSX. The files are new, the sources are never modified.",
         ),
         writes: true,

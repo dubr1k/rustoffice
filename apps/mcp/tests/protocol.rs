@@ -62,12 +62,6 @@ fn modern_client_needs_no_handshake() {
         assert_eq!(tool["annotations"]["readOnlyHint"], !is_writer);
     }
     assert!(list["result"]["ttlMs"].is_u64());
-    // Описания входят в контекст модели при каждом разговоре.
-    assert!(
-        list.to_string().len() < 24_000,
-        "{}",
-        list.to_string().len()
-    );
     let answer = client.call(
         "office_inspect",
         json!({"path": folder.path("in/a.md")}),
@@ -76,6 +70,19 @@ fn modern_client_needs_no_handshake() {
     assert_eq!(answer["result"]["structuredContent"]["kind"], "markdown");
     let server = &answer["result"]["_meta"]["io.modelcontextprotocol/serverInfo"];
     assert_eq!(server["name"], "rustoffice-mcp");
+}
+
+#[test]
+fn tool_list_fits_context_in_both_languages() {
+    // Описания входят в контекст модели при каждом разговоре.
+    let folder = Folder::new("context");
+    for language in ["ru", "en"] {
+        let mut client = Client::start(&folder, &["--lang", language]);
+        let list = client.ask("tools/list", modern(json!({})));
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 16);
+        let bytes = list.to_string().len();
+        assert!(bytes < 24_000, "{language}: {bytes}");
+    }
 }
 
 #[test]
