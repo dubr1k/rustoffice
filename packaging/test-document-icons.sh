@@ -63,6 +63,12 @@ notices=AGENT-ICONS-NOTICES.txt
 cmp "$base/../apps/desktop/assets/agents/$notices" "$win/$notices"
 cmp "$win/$notices" "$prefix/share/rustoffice/$notices"
 grep -Fq "\$files += '$notices'" "$win/install.ps1"
+for locale in ru_RU en_US; do
+    file="SPELLING-LICENSE_$locale.txt"
+    cmp "$base/../crates/spelling/dictionaries/LICENSE_$locale.txt" "$win/$file"
+    cmp "$win/$file" "$prefix/share/rustoffice/$file"
+    grep -Fq "\$files += '$file'" "$win/install.ps1"
+done
 run_install --uninstall
 while IFS= read -r file; do [ ! -e "$file" ]; done < "$tmp/first"
 if grep -Fq ':rustoffice-' "$prefix/share/mime/icons" 2>/dev/null; then exit 1; fi

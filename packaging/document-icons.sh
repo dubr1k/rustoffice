@@ -4,7 +4,6 @@ set -eu
 base=$(CDPATH='' cd "$(dirname "$0")" && pwd)
 formats="$base/document-icons.txt"
 root=$2
-license=SPACE-GROTESK-LICENSE.txt
 case "$1" in
     windows)
         extensions=''
@@ -44,5 +43,4 @@ case "$1" in
         ;;
     *) exit 1 ;;
 esac
-install -m 644 "$base/macos/DocumentIcons/$license" "$root/$license"
-install -m 644 "$base/../apps/desktop/assets/agents/AGENT-ICONS-NOTICES.txt" "$root/"
+sh "$base/notices.sh" "$root"

@@ -28,6 +28,8 @@ $marker = Join-Path $folder 'installed-by-rustoffice.txt'
 $files = @('rustoffice-desktop.exe', 'rustoffice.exe', 'rustoffice-mcp.exe', 'rustoffice.ico', 'install.ps1')
 $files += 'SPACE-GROTESK-LICENSE.txt'
 $files += 'AGENT-ICONS-NOTICES.txt'
+$files += 'SPELLING-LICENSE_ru_RU.txt'
+$files += 'SPELLING-LICENSE_en_US.txt'
 # Общий идентификатор прежней версии остаётся доступен для старых
 # назначений и Markdown. Выбранный пользователем обработчик не меняем.
 $legacyId = 'RustOffice.Document'

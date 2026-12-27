@@ -75,8 +75,7 @@ while [ "$i" -lt "$count" ]; do
     fi
     i=$((i + 1))
 done
-cp "$here/DocumentIcons/SPACE-GROTESK-LICENSE.txt" "$assets/"
-cp apps/desktop/assets/agents/AGENT-ICONS-NOTICES.txt "$assets/"
+sh "$here/../notices.sh" "$assets"
 
 if [ -n "$data" ]; then
     dest="$assets/tessdata"
