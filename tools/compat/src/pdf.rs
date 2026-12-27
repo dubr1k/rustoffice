@@ -35,6 +35,31 @@ fn recognize(renderer: &Renderer, region: ro_pdf::Rect) -> Result<serde_json::Va
     )
 }
 
+fn check_scan(copy: &Sample, check: &mut Outcome) -> Result<(), String> {
+    let OpenDocument::Pdf(opened) = &copy.document else {
+        return Err("копия не PDF".to_owned());
+    };
+    let page = opened
+        .session
+        .model()
+        .pages
+        .get(1)
+        .ok_or("нет страницы скана")?;
+    // У распознанных слов отдельные адреса. Границы строк знает слой OCR.
+    let text = page.plain_text();
+    let found = text.lines().filter(|line| *line == "Количество: 4");
+    check.equal("строка скана найдена один раз", found.count(), 1);
+    let items = copy.items(Some("2"))?;
+    let pairs = items.windows(2).filter(|pair| {
+        pair[0].kind == "recognized"
+            && pair[0].text == "Количество:"
+            && pair[1].kind == "recognized"
+            && pair[1].text == "4"
+    });
+    check.equal("слова строки доступны по отдельности", pairs.count(), 1);
+    Ok(())
+}
+
 pub fn f01(folder: &Path) -> Result<Run, String> {
     let mut check = Outcome::default();
     let source = Sample::open(folder, "F01.pdf")?;
@@ -98,9 +123,7 @@ pub fn f01(folder: &Path) -> Result<Run, String> {
         on_page(&source, "1")?,
     );
     if recognized {
-        let scan = on_page(&copy, "2")?;
-        let found = scan.iter().filter(|(_, text)| text == "Количество: 4");
-        check.equal("строка скана найдена один раз", found.count(), 1);
+        check_scan(&copy, &mut check)?;
     }
     let notes = on_page(&copy, "4")?;
     let is_kept = notes.iter().any(|(_, text)| text == "Проверить приложение");
@@ -119,4 +142,24 @@ pub fn f01(folder: &Path) -> Result<Run, String> {
         outcome: check,
         copies: Vec::new(),
     })
+}
+
+#[test]
+fn scan_check_requires_the_same_line_even_without_tesseract() {
+    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic");
+    for (line, expected) in [(1, true), (2, false)] {
+        let mut sample = Sample::open(&samples, "F01.pdf").unwrap();
+        sample
+            .apply(json!([{
+                "op": "add_text_layer", "page": 2, "rect": [60, 160, 200, 80],
+                "language": "rus", "words": [
+                    {"text":"Количество:", "line": 1, "rect":[80,184,100,12]},
+                    {"text":"4", "line":line, "rect":[184,184,10,12]}
+                ]
+            }]))
+            .unwrap();
+        let mut check = Outcome::default();
+        check_scan(&sample.saved().unwrap(), &mut check).unwrap();
+        assert_eq!(check.is_passed(), expected);
+    }
 }
