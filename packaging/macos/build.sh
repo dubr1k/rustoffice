@@ -62,6 +62,8 @@ install_icon() {
     done
     cp "$1" "$assets/"
 }
+[ "$(plutil -extract CFBundleIconFile raw -o - "$info")" = RustOffice.icns ] ||
+    fail 'Info.plist должен указывать на RustOffice.icns'
 install_icon "$here/RustOffice.icns"
 cmp "$stage/RustOffice.iconset/icon_256x256.png" "$here/Dock.png" || fail 'Значок Dock отличается от RustOffice.icns'
 count=$(plutil -extract CFBundleDocumentTypes raw -o - "$info")

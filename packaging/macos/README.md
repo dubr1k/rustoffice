@@ -16,6 +16,12 @@ artifacts/macos/bin/rustoffice capabilities --json
 
 Переносить можно один пакет. Утилиты находятся внутри в `Contents/MacOS/rustoffice` и `Contents/MacOS/rustoffice-mcp`. Ссылки из соседнего каталога `bin` сохранят работоспособность при переносе общего каталога целиком. Подключение сервера описано в [руководстве для агентов](../../skills/README.ru.md).
 
+## Значок в Dock
+
+При запуске из пакета `.app` macOS выбирает размер из `RustOffice.icns`. [Настройки окна](../../apps/desktop/src/icon.rs) оставляют системный значок без изменений. Для запуска исполняемого файла из Cargo вне пакета используется `Dock.png`. Сборка проверяет ссылку в `Info.plist` и совпадение PNG с размером 256 × 256 из ICNS.
+
+Для проверки закрепите пакет в Dock и сравните значок до запуска, после появления окна и после выхода. Для отдельной проверки подмены значка запустите исполняемый файл из пакета под LLDB с точкой останова на `-[NSApplication setApplicationIconImage:]`. При открытии стартового окна RustOffice не должен вызывать этот метод.
+
 ## Открытие из Finder
 
 Выберите файл в Finder и укажите RustOffice в меню «Открыть в программе». Пакет объявляет [типы документов](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundledocumenttypes) с приоритетом `Alternate`. Сборка не назначает RustOffice программой по умолчанию. Список и порядок программ определяет macOS.
