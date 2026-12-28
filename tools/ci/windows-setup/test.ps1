@@ -69,16 +69,30 @@ if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw 'Setup failed' }
 $desktop = Join-Path $folder 'rustoffice-desktop.exe'
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 if ($link.TargetPath -ne $desktop -or (Get-Content $marker) -ne $version) { throw 'Shortcut or marker' }
-$app = $null
-for ($i = 0; $i -lt 100 -and !$app; $i++) {
+# При инициализации графики может появиться временное окно без заголовка.
+# Выбираем главное окно установленного процесса и исключаем диалоги ошибок.
+$main = $null
+for ($i = 0; $i -lt 100 -and !$main; $i++) {
     Start-Sleep -Milliseconds 300
     $app = Get-Process -Name rustoffice-desktop -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq $desktop -and $_.MainWindowHandle -ne [IntPtr]::Zero }
+        Where-Object { $_.Path -eq $desktop }
+    if (!$app) { continue }
+    $byId = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+    $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $byId)
+    foreach ($candidate in $windows) {
+        $info = $candidate.Current
+        if ($i % 20 -eq 0) { Write-Output "Window: $($info.ClassName) / $($info.Name)" }
+        if ($info.ClassName -ne '#32770' -and $info.Name -like '*RustOffice*' -and $info.BoundingRectangle.Width -ge 400) {
+            $main = [IntPtr]$info.NativeWindowHandle
+            Write-Output "Opened: $($info.Name) ($($info.ClassName))"
+            break
+        }
+    }
 }
-if (!$app) { throw 'No RustOffice window after Finish' }
-Write-Output "Opened: $($app.MainWindowTitle)"
+if (!$main) { throw 'No RustOffice window after Finish' }
 Run-Silent $false
-if (!$app.CloseMainWindow() -or !$app.WaitForExit(30000)) { throw 'Close RustOffice' }
+if (![RustOffice.Wizard]::PostMessageW($main, 0x0010, [UIntPtr]::Zero, [IntPtr]::Zero) -or
+    !$app.WaitForExit(30000) -or $app.ExitCode -ne 0) { throw 'Close RustOffice' }
 
 # Обновление сохраняет чужой файл и его NTFS-метку.
 Set-Content -LiteralPath $extra -Value 'test'
