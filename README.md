@@ -117,16 +117,18 @@ RustOffice — настольный офисный пакет на Rust для m
 
 [Список изменений](CHANGELOG.md) · **[Обновления RustOffice](docs/install.ru.md#обновление-и-откат)** доступны с 0.1.1. Откройте палитру команд и введите `GitHub`. Можно проверять обновления вручную, автоматически скачивать их или устанавливать при выходе. По умолчанию проверка ручная.
 
-Скачайте архив для своей системы из таблицы и до распаковки сверьте его контрольную сумму с [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS). В каждый архив входят приложение, CLI и сервер MCP. Для установки не нужны Rust и учётная запись GitHub.
+Выберите файл для своей системы. В каждый пакет входят приложение, CLI и сервер MCP. Для установки не нужны Rust и учётная запись GitHub.
 
-| Система | Архив 0.1.1 | После распаковки |
+| Система | Скачать 0.1.1 | Как установить |
 |---|---|---|
-| [Mac с чипом Apple](docs/install.ru.md#macos) | [RustOffice-0.1.1-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-arm64.zip) | Перенесите `RustOffice.app` в «Программы». |
-| [Mac с процессором Intel](docs/install.ru.md#macos) | [RustOffice-0.1.1-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-x86_64.zip) | Перенесите `RustOffice.app` в «Программы». |
-| [Windows x64](docs/install.ru.md#windows) | [RustOffice-0.1.1-windows-x64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip) | Выполните `install.ps1` из распакованной папки в PowerShell. |
-| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64.tar.gz) | В каталоге с установщиком выполните `sh install.sh` без sudo. |
+| [Mac с чипом Apple](docs/install.ru.md#macos) | [RustOffice-0.1.1-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-arm64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
+| [Mac с процессором Intel](docs/install.ru.md#macos) | [RustOffice-0.1.1-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-x86_64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
+| [Windows x64](docs/install.ru.md#windows) | **[Установщик EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe)** | Дважды щёлкните по файлу, нажмите **Установить** и **Готово**. |
+| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64.tar.gz) | Распакуйте архив и в папке с установщиком выполните `sh install.sh` без sudo. |
 
-[Полная инструкция](docs/install.ru.md) объясняет, как проверить архив, пройти первый запуск, подключить OCR, обновить приложение, вернуться к предыдущей сборке и удалить программу. У сборок Mac локальная подпись без нотаризации. Программы для Windows не подписаны.
+Для Windows также есть [ZIP без установки](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip). После распаковки откройте `rustoffice-desktop.exe`. Перед запуском сверьте [контрольную сумму установщика](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256) или [сумму архива](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS).
+
+[Полная инструкция](docs/install.ru.md) охватывает проверку загрузки, первый запуск, OCR, обновление, откат и удаление. У сборок Mac локальная подпись без нотаризации. Программы для Windows не подписаны.
 
 ## Работа в окне
 
@@ -163,6 +165,7 @@ Cargo соберёт приложение и откроет окно. Для п�
 | [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | `artifacts/macos/RustOffice.app` с локальной подписью, без нотаризации. |
 | [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | Архив `.tar.gz` с установщиком для текущего пользователя. |
 | [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | ZIP с программами MSVC. Сборка в Git Bash на Windows или на Linux через Docker или `cargo-xwin`. |
+| [Мастер Windows](packaging/windows/README.md#установщик-exe) | `bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.1-windows-x64.zip artifacts/setup` | Установщик EXE и файл SHA-256. Нужен NSIS. |
 
 Для распознавания сканов нужны [Tesseract 5](https://github.com/tesseract-ocr/tesseract) и языковые данные, например `eng` или `rus`. Открывать и редактировать PDF можно и без него.
 

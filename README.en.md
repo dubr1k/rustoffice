@@ -117,14 +117,16 @@ Writer lays out the pages for PDF and DOCX export. Line and page breaks can diff
 
 [Changelog](CHANGELOG.en.md) · **[RustOffice Updates](docs/install.md#updates-and-rollback)** are available from 0.1.1. Open the command palette and type `GitHub`. Check manually (the default), download automatically or install on exit.
 
-Download the archive for your system below and check its hash against [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS) before extracting it. Each archive includes the desktop app, CLI and MCP server. You can install it without Rust or a GitHub account.
+Choose the download for your system. Each package includes the desktop app, CLI and MCP server. You can install it without Rust or a GitHub account.
 
-| System | Archive for 0.1.1 | After extraction |
+| System | Download 0.1.1 | How to install |
 |---|---|---|
-| [Mac with Apple silicon](docs/install.md#macos) | [RustOffice-0.1.1-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-arm64.zip) | Drag `RustOffice.app` to Applications. |
-| [Intel Mac](docs/install.md#macos) | [RustOffice-0.1.1-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-x86_64.zip) | Drag `RustOffice.app` to Applications. |
-| [Windows x64](docs/install.md#windows) | [RustOffice-0.1.1-windows-x64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip) | Run `install.ps1` in PowerShell from the extracted folder. |
-| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64.tar.gz) | Run `sh install.sh` in the installer directory without sudo. |
+| [Mac with Apple silicon](docs/install.md#macos) | [RustOffice-0.1.1-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-arm64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
+| [Intel Mac](docs/install.md#macos) | [RustOffice-0.1.1-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-x86_64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
+| [Windows x64](docs/install.md#windows) | **[EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe)** | Double-click the file, choose **Install**, then **Finish**. |
+| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64.tar.gz) | Extract the archive and run `sh install.sh` in the installer directory without sudo. |
+
+To try RustOffice on Windows without installing it, extract the [Windows ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip) and run `rustoffice-desktop.exe`. Before running the software, verify the [installer checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256) or [archive checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS).
 
 The [installation guide](docs/install.md) covers verification, first launch, optional OCR, updates, rollback and removal. Mac builds use ad hoc signing without notarization. Windows executables are unsigned.
 
@@ -163,6 +165,7 @@ For a local build, run the script from the repository root. Choose a new output 
 | [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | Locally signed `artifacts/macos/RustOffice.app`, not notarized. |
 | [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | A `.tar.gz` archive with a per-user installer. |
 | [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | A ZIP of MSVC binaries built in Git Bash on Windows or with Docker or `cargo-xwin` on Linux. |
+| [Windows Setup](packaging/windows/README.md#установщик-exe) | `bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.1-windows-x64.zip artifacts/setup` | An EXE installer and its SHA-256 checksum. Requires NSIS. |
 
 Scan recognition requires [Tesseract 5](https://github.com/tesseract-ocr/tesseract) and language data such as `eng` or `rus`. You can open and edit PDFs without it.
 

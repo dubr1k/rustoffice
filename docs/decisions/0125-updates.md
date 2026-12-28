@@ -24,14 +24,16 @@ GitHub сообщает длину и SHA-256. Независимо провер
 
 ## Подготовка согласованного выпуска
 
-Сверить коммит, архитектуры и SHA-256 всех четырёх архивов из одного успешного запуска Actions. В отдельной папке с архивами задать путь к закрытому ключу P-256 через RO_SIGNING_KEY. Выполнить команды без изменения переводов строк. Сравнить открытый ключ с файлом из коммита сборки.
+Сверить коммит, архитектуры и SHA-256 всех четырёх архивов из одного успешного запуска Actions. В сводке [Windows Setup](../../tools/ci/README.md#установщик-windows) сверить номер этого запуска, сумму исходного ZIP и итогового EXE. Для нового выпуска положить проверенный установщик рядом с четырьмя архивами до подписания. В отдельной папке выдачи задать путь к закрытому ключу P-256 через RO_SIGNING_KEY. Выполнить команды без изменения переводов строк. Сравнить открытый ключ с файлом из коммита сборки.
+
+Встроенные обновления Windows по-прежнему используют ZIP. Установщик EXE добавлен в 0.1.1 после публикации, поэтому у него отдельная сумма `.exe.sha256`. Подпись SHA256SUMS в этом выпуске охватывает только четыре исходных архива. Подписанный список и его подпись сохранены.
 
 ```sh
 set -eu
 openssl ec -in "$RO_SIGNING_KEY" -pubout -outform DER | tail -c 65 | cmp - "$RO_SOURCE/apps/desktop/src/updates/public.sec1"
-shasum -a 256 RustOffice-*-macos-arm64.zip RustOffice-*-macos-x86_64.zip RustOffice-*-windows-x64.zip rustoffice-*-linux-x86_64.tar.gz > SHA256SUMS
+shasum -a 256 RustOffice-*-macos-arm64.zip RustOffice-*-macos-x86_64.zip RustOffice-*-windows-x64.zip rustoffice-*-linux-x86_64.tar.gz RustOffice-*-windows-x64-Setup.exe > SHA256SUMS
 openssl dgst -sha256 -sign "$RO_SIGNING_KEY" -out SHA256SUMS.sig SHA256SUMS
 openssl ec -in "$RO_SIGNING_KEY" -pubout | openssl dgst -sha256 -verify /dev/stdin -signature SHA256SUMS.sig SHA256SUMS
 ```
 
-RO_SOURCE указывает на корень исходников. Приложить к черновику выпуска четыре архива, SHA256SUMS, SHA256SUMS.sig и THIRD-PARTY-NOTICES.txt. После сверки опубликовать выпуск и проверить его из приложения. Без действительной подписи автоматическое обновление недоступно.
+RO_SOURCE указывает на корень исходников. Приложить к черновику выпуска четыре архива, установщик EXE, SHA256SUMS, SHA256SUMS.sig и THIRD-PARTY-NOTICES.txt. После сверки опубликовать выпуск и проверить его из приложения. Без действительной подписи автоматическое обновление недоступно.

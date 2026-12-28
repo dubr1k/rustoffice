@@ -7,9 +7,9 @@ Each download includes all five editors, the `rustoffice` command line tool and 
 ## Get the right download
 
 1. Open [release 0.1.1](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.1). You can download it without signing in to GitHub.
-2. Under **Assets**, choose the archive for your system and processor. The **Source code** links contain the source tree. You can also use the direct links in the [download table](../README.en.md#installation).
-3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS) from the same release. Open it in a text editor and locate the line with your archive’s filename.
-4. **Before extracting**, run the checksum command for your system below. Compare all 64 characters with the hash on that line. Letter case does not matter. If they differ, do not run the downloaded software.
+2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe). For macOS and Linux, choose the archive for your system and processor in the [download table](../README.en.md#installation). The **Source code** links contain the source tree.
+3. Save the [separate checksum for the EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256) or [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS) for the archives. Open the file in a text editor and locate the line with your download’s filename.
+4. Before running or extracting the file, check its hash using the instructions for your system. All 64 characters should match, ignoring case. If they differ, do not run the downloaded software.
 
 If you are testing a [new build from GitHub Actions](../tools/ci/README.md#github-actions), check its hash against that run’s summary. Two builds with the same version can have identical filenames and different contents.
 
@@ -44,24 +44,26 @@ codesign --verify --deep --strict "/Applications/RustOffice.app"
 
 ## Windows
 
-Choose `RustOffice-0.1.1-windows-x64.zip` for 64-bit Windows on Intel or AMD. Open PowerShell in the folder containing the ZIP and check its hash.
+1. Download [**RustOffice-0.1.1-windows-x64-Setup.exe**](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe) for 64-bit Windows on Intel or AMD. The installer works without a separate ZIP.
+2. If RustOffice is installed, save your documents and close the app, CLI and MCP server. Double-click the installer and choose **Install**.
+3. Leave **Launch RustOffice** selected and click **Finish**. Next time, open **Start → RustOffice by dubr1k**.
+
+Setup installs the programs for your account in `%LOCALAPPDATA%\Programs\RustOffice` and adds an **Open with** entry. Your default apps stay the same. You can install without administrator rights or typing any commands.
+
+The installer and Windows programs have no Authenticode signature. SmartScreen may show a warning. Verify the source and [installer checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256). Contact your administrator if your organization blocks installation.
+
+<details>
+<summary>Check the SHA-256 hash in PowerShell</summary>
+
+Open PowerShell in the download folder and compare the Hash value with the separate SHA-256 file. This command does not run the installer.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.1-windows-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.1-windows-x64-Setup.exe
 ```
 
-1. Choose **Extract All** in File Explorer. Open the nested folder containing both `install.ps1` and `rustoffice-desktop.exe`. To try the app without installing, keep the files together and run the EXE. The programs have no Authenticode signature, so SmartScreen may show a warning.
-2. To install, open PowerShell **in the folder containing install.ps1**. Administrator rights are unnecessary. Verify the download source and review the script. The [ExecutionPolicy option](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe?view=powershell-5.1#-executionpolicy) applies only to this PowerShell process. Contact your administrator if your organization blocks installation.
+</details>
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-```
-
-3. Open **Start → RustOffice by dubr1k**. The installer copies the programs to `%LOCALAPPDATA%\Programs\RustOffice` and adds an **Open with** entry. Your default apps stay unchanged. Check the installed version.
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\RustOffice\rustoffice.exe" --version
-```
+**Run without installing.** If you already have the [ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip), verify it against SHA256SUMS, choose **Extract All** and open **`rustoffice-desktop.exe`** in the nested folder. Keep the other files alongside it. The `rustoffice.exe` file is the command line tool.
 
 **Remove.** Quit the app and choose **Settings → Apps → Installed apps → RustOffice by dubr1k → Uninstall**. For a portable copy, move any personal files elsewhere and remove the extracted folder.
 
@@ -102,7 +104,7 @@ Restart RustOffice. Replace `--version` in the CLI check with `capabilities --js
 
 ## Updates and rollback
 
-From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new archive manually once.
+From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new version manually once.
 
 **What’s new** shows notes for one release. The installed version’s notes are available offline. When a check finds an update, its GitHub release notes appear here. Choose **Release history** for a short [summary of each release](../CHANGELOG.en.md). Select a version number to open its release page on GitHub. Choose **What’s new** to return to the details.
 
@@ -110,13 +112,13 @@ From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open 
 - **Download only** checks GitHub at startup and daily while running. Select **Show in folder** to install manually or **Install on exit** for a one-time installation.
 - **Download and install on exit** uses the same schedule. Wait for the ready message, stop CLI and MCP and quit normally. You can cancel installation before quitting. RustOffice will not close documents automatically.
 
-The verified archive stays in the `updates` subfolder of your profile. If the signature or checksum fails, installation is blocked. Move a corrupted cached archive out of this folder and check again. Built-in installation supports `/Applications/RustOffice.app`, `~/Applications/RustOffice.app`, Windows installations made with `install.ps1` and the standard Linux prefix `~/.local`. Install manually for portable copies and other locations.
+The verified archive stays in the `updates` subfolder of your profile. If the signature or checksum fails, installation is blocked. Move a corrupted cached archive out of this folder and check again. Built-in installation supports `/Applications/RustOffice.app`, `~/Applications/RustOffice.app`, Windows installations made with the EXE installer or `install.ps1` and the standard Linux prefix `~/.local`. Install manually for portable copies and other locations.
 
 A backup called `RustOffice-<version>-<number>.backup` is kept beside the app or the `bin` directory. On Mac move the new app aside and rename the backup to `RustOffice.app` to restore it. On Windows and Linux the backup contains the replaced files. Linux updates the three executables. Reinstall from the archive to refresh icons and menu entries. GitHub archives do not include optional OCR data from local builds.
 
 ### Manual installation and rollback
 
-1. Save your documents and stop the app, CLI and MCP server. Keep the previous archive, separate copies of your documents and a backup of your profile folder if it exists.
+1. Save your documents and stop the app, CLI and MCP server. Keep the previous installer or archive, separate copies of your documents and a backup of your profile folder if it exists.
 
 | System | Settings, drafts and version history |
 |---|---|
@@ -124,6 +126,6 @@ A backup called `RustOffice-<version>-<number>.backup` is kept beside the app or
 | Windows | `%LOCALAPPDATA%\RustOffice` |
 | Linux | `~/.local/state/rustoffice` or `$XDG_STATE_HOME/rustoffice` if XDG_STATE_HOME is an absolute path |
 
-2. Verify and extract the new archive into its own folder. Replace the entire app on Mac. On Windows run the installer from the **newly extracted folder**. On Linux repeat installation with the same prefix.
+2. On Windows, run the new EXE installer. On Mac and Linux, verify and extract the archive into its own folder. Replace the entire app on Mac. On Linux repeat installation with the same prefix.
 3. Verify the version, open a test copy and check your settings and history. Version history is associated with each document’s path.
-4. To roll back, quit the app and reinstall from the previous archive. If you also need the old profile, copy the current profile to a separate location before restoring the backup. Removing the application leaves the profile on disk. Profile migration across different versions has not been tested.
+4. To roll back, quit the app and reinstall from the previous installer or archive. If you also need the old profile, copy the current profile to a separate location before restoring the backup. Removing the application leaves the profile on disk. Profile migration across different versions has not been tested.

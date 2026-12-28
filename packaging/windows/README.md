@@ -1,6 +1,6 @@
 # Сборка RustOffice by dubr1k для Windows
 
-Для установки готового архива 0.1.1 см. [пошаговую инструкцию](../../docs/install.ru.md#windows).
+Для установки готовой версии 0.1.1 скачайте [мастер EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe) и следуйте [инструкции](../../docs/install.ru.md#windows). Ниже описана сборка пакетов.
 
 В [GitHub Actions](../../.github/workflows/build.yml) архив собирается на Windows x64. Для повторения на Windows нужны Git Bash, Rust с целью `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, LLVM с `llvm-objdump` и Python 3 под именем `python`. Запустите из корня проекта в Git Bash
 
@@ -14,7 +14,23 @@ sh packaging/windows/build.sh
 
 Программы не подписаны. При первом запуске SmartScreen может предупредить о неизвестном издателе. Публикация, подпись Authenticode и установщик MSI не выполняются.
 
-## Установка
+## Установщик EXE
+
+После сборки ZIP добавьте [NSIS 3.13](https://nsis.sourceforge.io/Download/) в PATH и выполните из корня проекта в Git Bash
+
+```sh
+bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.1-windows-x64.zip artifacts/setup
+```
+
+В новом каталоге появятся `RustOffice-0.1.1-windows-x64-Setup.exe` и файл `.exe.sha256`. Для установки достаточно одного EXE. Запустите мастер, нажмите **Установить**, оставьте флажок запуска приложения и нажмите **Готово**. Для установки без окна и запуска приложения предусмотрен параметр `/S`.
+
+[Сборщик](../../tools/ci/windows-setup/build.sh) берёт из проверенного ZIP три программы с точными именами. Значки, сценарий установки и уведомления, включая LICENSE и NOTICE, добавляет из исходников. Используйте архив того же выпуска и сверяйте SHA-256 до сборки. [Проверка на Windows](../../tools/ci/README.md#установщик-windows) проводится отдельно от сборки ZIP.
+
+[Мастер](../../tools/ci/windows-setup/setup.nsi) работает с правами текущего пользователя. Он распаковывает файлы во временный каталог, выполняет штатный `install.ps1` в системном PowerShell x64, проверяет результат и предлагает открыть установленное приложение. В случае ошибки запуск пропускается. Для обновления и удаления остаются прежние путь установки и регистрация в Windows.
+
+28 декабря 2026 года [мастер 0.1.1](https://github.com/dubr1k/rustoffice/actions/runs/52321431557) прошёл проверку на Windows Server 2025 x64. Программы взяты из [сборки MSVC release](https://github.com/dubr1k/rustoffice/actions/runs/52291594623) коммита `567c45c2`, мастер собран из `d6422fb9`. Проверены установка через окно, запуск и закрытие приложения, повторная установка, CLI, MCP, удаление и сохранность постороннего файла с меткой NTFS. Для Windows 11 нужна отдельная проверка мастера.
+
+## Установка из ZIP
 
 Распакуйте архив и в его папке выполните
 

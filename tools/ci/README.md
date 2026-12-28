@@ -30,6 +30,14 @@ gh run list --workflow build.yml --branch main --limit 5
 
 В [upload-artifact](https://github.com/actions/upload-artifact) передаётся по одному готовому файлу с `archive: false`. Это сохраняет структуру пакета и права исполнения. После загрузки задание сравнивает SHA-256 исходного архива с суммой, которую вернуло действие. Успешное задание выводит ссылку, SHA-256 и коммит в **Summary**. Срок хранения — 14 дней.
 
+### Установщик Windows
+
+После успешного **Build RustOffice** на `main` запускается [Windows Setup](../../.github/workflows/windows-setup.yml). Для повторной упаковки выберите **Actions → Windows Setup → Run workflow** и укажите номер успешного запуска **Build RustOffice** на `main`. ZIP должен быть доступен в артефактах и соответствовать версии в Cargo.toml.
+
+Сценарий сверяет источник и SHA-256 ZIP. [Мастер](../../packaging/windows/README.md#установщик-exe) собирается на Windows из готовых программ. [Тест](windows-setup/test.ps1) в одноразовом профиле проходит кнопки установки и запуска, проверяет отказ для занятой папки и запущенной программы, ярлык, версии CLI и MCP, повторную установку, сохранность чужих данных и удаление. В артефакты попадает проверенный EXE. Сводка содержит ссылку на исходную сборку и контрольные суммы ZIP и EXE. Публикация в Releases выполняется отдельно.
+
+Для упаковки выбран [NSIS 3.13](https://nsis.sourceforge.io/Docs/AppendixF.html) с Modern UI 2 и [сжатием zlib](https://nsis.sourceforge.io/License). Он позволяет использовать существующий сценарий установки без дублирования работы с реестром и без новых библиотек в приложении. Мастер запускается в Windows x64 как 32-разрядная программа, все три программы RustOffice остаются 64-разрядными. Сборка ZIP и встроенные обновления работают независимо от мастера.
+
 ### Локальная проверка
 
 Из корня репозитория выполните `bash tools/ci/package.sh` на целевой ОС. Нужны Bash, Python 3 и инструменты сборки для [Mac](../../packaging/macos/README.md), [Linux](../../packaging/linux/README.md) или [Windows](../../packaging/windows/README.md). На Linux установите также `desktop-file-utils` и `shared-mime-info`. Для нативной сборки Windows в Git Bash нужны Rust MSVC x64, Visual Studio Build Tools с компонентами C++ и Windows SDK, LLVM (`llvm-objdump`) и команда `python`. Проверка, меняющая реестр Windows, при обычном локальном запуске пропускается.
