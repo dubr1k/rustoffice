@@ -111,9 +111,14 @@ foreach ($file in 'rustoffice-desktop.exe','rustoffice.exe','rustoffice-mcp.exe'
     $source = if ($file.EndsWith('.exe')) { "original\RustOffice-$version-windows-x64\$file" } else { $file }
     if ((Get-FileHash $source).Hash -ne (Get-FileHash (Join-Path $folder $file)).Hash) { throw "Changed $file" }
 }
-foreach ($tool in 'rustoffice','rustoffice-mcp') {
+$versions = @{
+    'rustoffice' = "rustoffice $version (RustOffice by dubr1k)"
+    'rustoffice-mcp' = "rustoffice-mcp $version"
+}
+foreach ($tool in $versions.Keys) {
     $actual = & "$folder\$tool.exe" --version
-    if ($LASTEXITCODE -ne 0 -or $actual -ne "$tool $version (RustOffice by dubr1k)") { throw $tool }
+    if ($LASTEXITCODE -ne 0 -or $actual -ne $versions[$tool]) { throw "Unexpected version: $tool ($actual)" }
+    Write-Output $actual
 }
 
 $registration = Get-ItemProperty $key
