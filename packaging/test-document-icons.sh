@@ -59,6 +59,11 @@ while read -r ext mime; do
 done < "$formats"
 grep -Fq '<mime-type type="text/rtf"><icon name="rustoffice-rtf"/></mime-type>' "$conflict"
 cmp "$win/SPACE-GROTESK-LICENSE.txt" "$prefix/share/rustoffice/SPACE-GROTESK-LICENSE.txt"
+for file in LICENSE NOTICE; do
+    cmp "$base/../$file" "$win/$file"
+    cmp "$base/../$file" "$prefix/share/rustoffice/$file"
+    grep -Fq "\$files += '$file'" "$win/install.ps1"
+done
 notices=AGENT-ICONS-NOTICES.txt
 cmp "$base/../apps/desktop/assets/agents/$notices" "$win/$notices"
 cmp "$win/$notices" "$prefix/share/rustoffice/$notices"

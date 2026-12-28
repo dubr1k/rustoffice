@@ -33,6 +33,7 @@ case "$platform" in
         codesign --verify --deep --strict "$app"
         [[ $(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist") == "$version" ]]
         bin="$app/Contents/MacOS"
+        notices="$app/Contents/Resources"
         if [[ $arch != "$(uname -m)" ]]; then native=no; fi
         ;;
     linux)
@@ -48,6 +49,7 @@ case "$platform" in
         sh "$installer"
         sh "$installer"
         bin="$prefix/bin"
+        notices="$prefix/share/rustoffice"
         desktop-file-validate "$prefix/share/applications/rustoffice.desktop"
         ldd "$bin/rustoffice-desktop" | tee "$scratch/libraries"
         if grep -F 'not found' "$scratch/libraries"; then exit 1; fi
@@ -58,10 +60,15 @@ case "$platform" in
         python=python
         python -m zipfile -e "$archive" "$scratch"
         bin="$scratch/$name"
+        notices="$bin"
         exe=.exe
         ;;
 esac
 
+for file in LICENSE NOTICE; do
+    test -s "$file"
+    cmp "$file" "$notices/$file"
+done
 for program in rustoffice-desktop rustoffice rustoffice-mcp; do
     test -s "$bin/$program$exe"
     if [[ $platform == macos ]]; then

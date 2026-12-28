@@ -10,6 +10,8 @@ on:
       - .cargo/**
       - Cargo.toml
       - Cargo.lock
+      - LICENSE
+      - NOTICE
       - CHANGELOG.md
       - CHANGELOG.en.md
       - apps/**

@@ -37,6 +37,11 @@ try {
     Set-Content -LiteralPath $extra -Stream Zone.Identifier -Value '[ZoneTransfer]', 'ZoneId=3'
     $before = Get-Content -LiteralPath $extra -Stream Zone.Identifier -Raw
     Run-Installer
+    foreach ($file in 'LICENSE', 'NOTICE') {
+        $source = Get-FileHash -LiteralPath (Join-Path $Package $file)
+        $installed = Get-FileHash -LiteralPath (Join-Path $folder $file)
+        if ($source.Hash -ne $installed.Hash) { throw "Содержимое $file изменилось при установке." }
+    }
     $after = Get-Content -LiteralPath $extra -Stream Zone.Identifier -Raw -ErrorAction SilentlyContinue
     if ($before -cne $after -or (Get-Content -LiteralPath $extra) -cne 'test') {
         throw 'Обновление изменило посторонний файл или его метку Zone.Identifier.'
