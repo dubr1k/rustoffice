@@ -107,6 +107,8 @@ pub struct SlideShow {
     pub films: Films,
     /// Замер времени слайдов.
     rehearsal: Option<Rehearsal>,
+    /// Предпросмотр одного слайда в редакторе с номером предыдущего слайда.
+    preview_from: Option<Option<usize>>,
 }
 
 impl SlideShow {
@@ -134,6 +136,7 @@ impl SlideShow {
             orders: VecDeque::new(),
             films: Films::new(),
             rehearsal: None,
+            preview_from: None,
             player: None,
             show,
             curtain: Curtain::None,
@@ -168,6 +171,18 @@ impl SlideShow {
         self
     }
 
+    /// Предпросмотр одного слайда на холсте редактора.
+    pub(crate) fn preview(model: &Presentation, slide: SlideId) -> Option<Self> {
+        if slide.is_page() {
+            return None;
+        }
+        let index = model.index_of(slide).ok()?;
+        let mut show = Self::start(model, Begin::Slide(slide))?.once();
+        show.uses_timings = false;
+        show.preview_from = Some(index.checked_sub(1));
+        Some(show)
+    }
+
     pub fn slide(&self, model: &Presentation) -> Option<SlideId> {
         self.current().slide(model).map(|slide| slide.id)
     }
@@ -183,11 +198,15 @@ impl SlideShow {
 
     /// Запускает показ и меняет слайд, время которого вышло.
     pub(crate) fn ready(&mut self, model: &Presentation, now: f64) {
-        let player = self.player.get_or_insert_with(|| {
-            let player = Player::new(model, self.show.clone(), now);
-            match self.uses_timings {
-                true => player,
-                false => player.by_hand(),
+        let preview_from = self.preview_from;
+        let player = self.player.get_or_insert_with(|| match preview_from {
+            Some(from) => Player::preview(model, self.show.clone(), from, now),
+            None => {
+                let player = Player::new(model, self.show.clone(), now);
+                match self.uses_timings {
+                    true => player,
+                    false => player.by_hand(),
+                }
             }
         });
         self.clock.start(now);
@@ -237,17 +256,14 @@ impl SlideShow {
         self.asked = Some(Asked::Track(slide, shape.id, shape.name.clone()));
     }
 
-    /// Проигрывает анимацию без щелчков. `false` — слайд пройден.
+    /// Проигрывает анимацию одного слайда без щелчков. `false` — слайд пройден.
     pub(crate) fn rehearse(&mut self, model: &Presentation, slide: SlideId, now: f64) -> bool {
         self.ready(model, now);
-        let is_moving = self
+        let active = self
             .player
-            .as_ref()
-            .is_some_and(|own| own.settles_at() > now);
-        if !is_moving {
-            self.forward(model, now);
-        }
-        self.curtain == Curtain::None && self.slide(model) == Some(slide)
+            .as_mut()
+            .is_some_and(|own| own.rehearse_slide(now));
+        active && self.curtain == Curtain::None && self.slide(model) == Some(slide)
     }
 
     /// Рисует слайд и отвечает на клавиши. `now` — время в миллисекундах: у

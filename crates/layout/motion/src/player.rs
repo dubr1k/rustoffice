@@ -126,10 +126,103 @@ impl Player {
         player
     }
 
+    /// Предпросмотр одного слайда в редакторе с переходом от предыдущего слайда.
+    pub fn preview(deck: &Presentation, show: Show, from: Option<usize>, now: f64) -> Self {
+        let mut player = Self {
+            show,
+            from: None,
+            entered: now,
+            schedule: Schedule::default(),
+            effects: Vec::new(),
+            transition: None,
+            started: Vec::new(),
+            triggered: HashMap::new(),
+            cues: Vec::new(),
+            is_manual: true,
+        };
+        let from = from.filter(|index| *index < deck.slides.len() && *index != player.show.index());
+        player.enter(deck, from, now);
+        player
+    }
+
     /// Показ, который не меняет слайды сам и всегда отвечает на щелчок.
     pub fn by_hand(mut self) -> Self {
         self.is_manual = true;
         self
+    }
+
+    /// Шагает по анимации текущего слайда при проверке в редакторе, не переходя
+    /// на следующий слайд. Возвращает `false`, когда все шаги и переходы показаны.
+    pub fn rehearse_slide(&mut self, now: f64) -> bool {
+        const LEAD_MS: f64 = 220.0;
+        const STEP_MIN_MS: f64 = 320.0;
+        let has_clicks = self.schedule.steps.len() > 1 || !self.schedule.triggers.is_empty();
+        let step_hold = |step: &Step, is_click: bool| -> f64 {
+            if step.effects.is_empty() {
+                return 0.0;
+            }
+            let hides = step
+                .effects
+                .iter()
+                .any(|(index, _)| self.effects.get(*index).is_some_and(Effect::hides));
+            let base = f64::from(step.length);
+            let shown = if is_click {
+                base.max(STEP_MIN_MS)
+            } else {
+                base
+            };
+            if hides {
+                (base + LEAD_MS).max(shown)
+            } else {
+                shown
+            }
+        };
+        let mut ready_at = self.entered + self.passage_length();
+        if self.started.len() == 1
+            && has_clicks
+            && self.passage_length() == 0.0
+            && self
+                .schedule
+                .steps
+                .first()
+                .is_none_or(|s| s.effects.is_empty())
+        {
+            ready_at = ready_at.max(self.entered + LEAD_MS);
+        }
+        for (index, (&started, step)) in self.started.iter().zip(&self.schedule.steps).enumerate() {
+            ready_at = ready_at.max(started + step_hold(step, index > 0));
+        }
+        for (shape, started) in &self.triggered {
+            let steps = self
+                .schedule
+                .triggers
+                .iter()
+                .find(|(known, _)| known == shape)
+                .into_iter()
+                .flat_map(|(_, steps)| steps);
+            for (&time, step) in started.iter().zip(steps) {
+                ready_at = ready_at.max(time + step_hold(step, true));
+            }
+        }
+        if now < ready_at {
+            return true;
+        }
+        if self.started.len() < self.schedule.steps.len() {
+            let step = self.schedule.steps.get(self.started.len());
+            let cues = self.recordings(step, now);
+            self.cues.extend(cues);
+            self.started.push(now);
+            return true;
+        }
+        for (shape, steps) in &self.schedule.triggers {
+            let done = self.triggered.get(shape).map_or(0, Vec::len);
+            if done < steps.len() {
+                let shape = *shape;
+                self.trigger(shape, now);
+                return true;
+            }
+        }
+        false
     }
 
     pub fn show(&self) -> &Show {

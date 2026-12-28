@@ -18,7 +18,7 @@ use crate::people::{caret_spot, shade};
 use crate::picks::Picks;
 use crate::pointer::Drag;
 use crate::route::Tracing;
-use crate::show::{Begin, SlideShow};
+use crate::show::SlideShow;
 use crate::sorter::{Collapsed, Sorter};
 use crate::strip::page_name;
 use crate::turn::Turn;
@@ -219,8 +219,7 @@ impl SlidesView {
 
     /// Проигрывает переход и анимацию слайда на его месте в редакторе.
     pub fn play(&mut self, model: &Presentation, slide: SlideId) {
-        let show = SlideShow::start(model, Begin::Slide(slide));
-        self.preview = show.map(|show| (slide, show.once()));
+        self.preview = SlideShow::preview(model, slide).map(|show| (slide, show));
         self.sorter = Sorter::default();
     }
 
@@ -349,7 +348,11 @@ impl SlidesView {
             }
             if response.has_focus() {
                 ro_view_kit::keep_keys(ui, id);
-                for input in ro_view_kit::read_input(ui) {
+                let inputs = ro_view_kit::read_input(ui);
+                if !inputs.is_empty() {
+                    self.preview = None;
+                }
+                for input in inputs {
                     note(self.input(ui, kit, session, input, place, editable));
                 }
             }

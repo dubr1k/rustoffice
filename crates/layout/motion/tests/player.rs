@@ -272,3 +272,50 @@ fn grow_and_fly_change_the_place() {
     let look = player(&deck).looks(&deck, 0.0).remove(&BOX).unwrap().whole;
     assert!((look.place.x + look.base.width / 2.0).abs() < 1e-9);
 }
+
+#[test]
+fn preview_holds_instant_effects_triggers_and_slide_transitions() {
+    let instant_in = ro_slides::Preset::by_code("appear")
+        .unwrap()
+        .build(BOX, None);
+    let instant_out = ro_slides::Preset::by_code("disappear")
+        .unwrap()
+        .build(BOX, None);
+    let mut triggered = ro_slides::Preset::by_code("fade")
+        .unwrap()
+        .build(TEXT, None);
+    triggered.trigger = Some(BOX);
+
+    let mut deck = deck(vec![instant_in, instant_out, triggered]);
+    let mut own = Player::preview(&deck, Show::start(&deck, 0).unwrap(), None, 1000.0);
+    // До первого шага фигура с эффектом «Возникновение» скрыта, чтобы было видно само появление.
+    assert!(own.rehearse_slide(1000.0));
+    assert!(!own.looks(&deck, 1100.0)[&BOX].whole.is_visible);
+    // После короткой вводной паузы срабатывает шаг 1 (Возникновение, 0 мс) и удерживается.
+    assert!(own.rehearse_slide(1250.0));
+    assert!(own.looks(&deck, 1300.0)[&BOX].whole.is_visible);
+    assert!(own.rehearse_slide(1400.0));
+    // Затем срабатывает шаг 2 (Исчезновение, 0 мс) и тоже удерживается.
+    assert!(own.rehearse_slide(1600.0));
+    assert!(!own.looks(&deck, 1650.0)[&BOX].whole.is_visible);
+    // После основных шагов проигрывается и триггерный эффект на второй фигуре, не меняя слайд.
+    assert!(own.rehearse_slide(1950.0));
+    assert!((own.looks(&deck, 2200.0)[&TEXT].whole.opacity - 0.5).abs() < 1e-6);
+    assert!(own.rehearse_slide(2400.0));
+    assert!(!own.rehearse_slide(2600.0));
+    assert_eq!(own.show().index(), 0);
+
+    // Предпросмотр второго слайда передаёт номер первого слайда в переход.
+    deck.slides[1].transition = Some(Transition {
+        kind: Some(TransitionKind::Push(Direction::Left)),
+        duration: 400,
+        ..Transition::default()
+    });
+    let mut second = Player::preview(&deck, Show::start(&deck, 1).unwrap(), Some(0), 0.0);
+    let passage = second
+        .passage(200.0)
+        .expect("переход со слайда 1 на слайд 2");
+    assert_eq!(passage.from, Some(0));
+    assert!(second.rehearse_slide(200.0));
+    assert!(!second.rehearse_slide(450.0));
+}
