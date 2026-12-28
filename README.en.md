@@ -3,7 +3,7 @@
   <img src="apps/desktop/assets/ink/logo.png" alt="RustOffice by dubr1k" width="420">
 </picture>
 
-[Русский](README.md) · **English** · [![Build for macOS, Windows and Linux](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml)
+[Русский](README.md) · **English** · [![Build for macOS, Windows and Linux](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml) · [Apache-2.0](LICENSE)
 
 # RustOffice
 
@@ -266,4 +266,8 @@ When [reporting a problem](https://github.com/dubr1k/rustoffice/issues), include
 
 ## License
 
-No license has been selected for the project yet. Third-party materials retain their own licenses. [Third-party components and notices for 0.1.1](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/THIRD-PARTY-NOTICES.txt).
+RustOffice’s own code is licensed under the [Apache License 2.0](LICENSE). You can use it free of charge at home and at work, modify it and include it in commercial products.
+
+When redistributing the software, provide a copy of the license, mark modified files and retain applicable attribution notices. [NOTICE](NOTICE) identifies the author and links to the original project. See the [distribution guide in Russian](docs/distribution-options.md).
+
+Third-party materials retain their own licenses. [Third-party components and notices for 0.1.1](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/THIRD-PARTY-NOTICES.txt).

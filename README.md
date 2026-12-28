@@ -3,7 +3,7 @@
   <img src="apps/desktop/assets/ink/logo.png" alt="RustOffice by dubr1k" width="420">
 </picture>
 
-**Русский** · [English](README.en.md) · [![Сборка для трёх ОС](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml)
+**Русский** · [English](README.en.md) · [![Сборка для трёх ОС](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml) · [Apache-2.0](LICENSE)
 
 # RustOffice
 
@@ -266,4 +266,8 @@ git push -u origin fix/writer-selection
 
 ## Лицензия
 
-Лицензия проекта пока не выбрана. На сторонние материалы действуют их собственные лицензии. [Перечень компонентов и уведомления для 0.1.1](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/THIRD-PARTY-NOTICES.txt).
+Собственный код RustOffice распространяется по [Apache License 2.0](LICENSE). Программой можно бесплатно пользоваться дома и в организациях, изменять её и включать в коммерческие продукты.
+
+При распространении передайте копию лицензии, отметьте изменённые файлы и сохраните применимые уведомления об авторстве. В [NOTICE](NOTICE) указаны автор и ссылка на исходный проект. Подробнее об [условиях распространения](docs/distribution-options.md).
+
+На сторонние материалы действуют их собственные лицензии. [Перечень компонентов и уведомления для 0.1.1](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/THIRD-PARTY-NOTICES.txt).

@@ -11,6 +11,8 @@
 # Git Bash читает сценарии и список форматов непосредственно из рабочего дерева.
 *.sh text eol=lf
 /packaging/document-icons.txt text eol=lf
+/LICENSE text eol=lf
+/NOTICE text eol=lf
 
 # Байты открытого ключа обновлений не зависят от core.autocrlf.
 /apps/desktop/src/updates/public.sec1 -text -diff

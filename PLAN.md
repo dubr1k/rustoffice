@@ -185,5 +185,5 @@
 ## Открытые решения
 
 - Эталонные версии Office и набор ежедневных сценариев. Первую локальную сверку выполнили в Office для Mac 16.118. Для Windows нужен отдельный прогон.
-- Владелец разрешил публикацию тестовых версий [0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0) и [0.1.1](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.1) в GitHub Releases. [Выбор лицензии](docs/distribution-options.md) и публикация следующих версий требуют отдельных решений.
+- Владелец разрешил публикацию тестовых версий [0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0) и [0.1.1](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.1) в GitHub Releases. Собственный код распространяется по [Apache-2.0](docs/distribution-options.md). Для публикации следующих версий нужно отдельное решение.
 - Конкретные локальные модели, внешние поставщики ИИ и способ поставки Tesseract с языковыми данными. Проверить качество, скорость, размер и условия распространения до включения в дистрибутив.

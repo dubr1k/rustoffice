@@ -31,8 +31,8 @@ exceptions = [
     { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
     { crate = "arrayref", allow = ["BSD-2-Clause"] },
 ]
-# Лицензия самого продукта ещё не выбрана.
-private = { ignore = true }
+# Проверяем также собственные пакеты workspace с publish = false.
+private = { ignore = false }
 
 [bans]
 multiple-versions = "allow"

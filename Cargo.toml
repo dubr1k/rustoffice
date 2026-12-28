@@ -124,7 +124,7 @@ version = "0.1.1"
 edition = "2024"
 rust-version = "1.95"
 authors = ["dubr1k"]
-# Лицензия не назначена: решение принимает владелец, см. PLAN.md, раздел «Открытые решения».
+license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
