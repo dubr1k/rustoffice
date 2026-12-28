@@ -51,6 +51,16 @@ case "$platform" in
         bin="$prefix/bin"
         notices="$prefix/share/rustoffice"
         desktop-file-validate "$prefix/share/applications/rustoffice.desktop"
+        for icon in packaging/linux/icons/*.png; do
+            size=$(basename "$icon" .png)
+            cmp "$icon" "$prefix/share/icons/hicolor/${size}x$size/apps/rustoffice.png"
+        done
+        if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+            export XDG_RUNTIME_DIR="$HOME/runtime" XDG_STATE_HOME="$HOME/state" XDG_CACHE_HOME="$HOME/cache"
+            mkdir -m 700 "$XDG_RUNTIME_DIR"
+            env -u WAYLAND_DISPLAY GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 RUSTOFFICE_NEW_WINDOW=1 \
+                xvfb-run -a -s '-screen 0 1600x1000x24' /usr/bin/python3 tools/ci/linux-icon.py
+        fi
         ldd "$bin/rustoffice-desktop" | tee "$scratch/libraries"
         if grep -F 'not found' "$scratch/libraries"; then exit 1; fi
         ;;
@@ -93,9 +103,13 @@ else
     echo "Cross-build for $arch. CLI and MCP execution requires a native Mac."
 fi
 
+if [[ $platform == linux || $platform == windows ]]; then
+    "$python" packaging/test-app-icons.py
+fi
 if [[ $platform == linux ]]; then
     sh "$installer" --uninstall
     test ! -e "$bin/rustoffice-desktop"
+    test ! -e "$prefix/share/icons/hicolor/256x256/apps/rustoffice.png"
 elif [[ $platform == windows && ${GITHUB_ACTIONS:-} == true ]]; then
     # Меняет регистрацию в HKCU только в одноразовом профиле раннера.
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-zone.ps1 -Package "$bin"

@@ -2,6 +2,11 @@ name: Build RustOffice
 
 on:
   workflow_dispatch:
+    inputs:
+      repackage:
+        description: "Windows и Linux из тега текущей версии с упаковкой из main"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -19,34 +24,31 @@ on:
       - packaging/**
       - '!packaging/**/*.md'
       - tools/ci/package.sh
+      - tools/ci/linux-icon.py
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.repackage && 'repackage' || 'build' }}
   cancel-in-progress: true
 
 jobs:
   package:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.runner }} · ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # macOS arm64 иногда не получает раннер за 15 минут. SDK на Intel
-          # позволяет собрать обе архитектуры в независимых заданиях.
-          - name: macOS · Apple Silicon
-            runner: macos-26-intel
-            target: aarch64-apple-darwin
-          - name: macOS · Intel
-            runner: macos-26-intel
-          - name: Windows · x64 MSVC
-            runner: windows-2025
-          - name: Linux · x64
-            runner: ubuntu-24.04
+        # Обе архитектуры macOS собираются на Intel в независимых заданиях.
+        runner: ${{ fromJSON(inputs.repackage && '["windows-2025","ubuntu-24.04"]' || '["macos-26-intel","windows-2025","ubuntu-24.04"]') }}
+        arch: [x64, arm64]
+        exclude:
+          - runner: windows-2025
+            arch: arm64
+          - runner: ubuntu-24.04
+            arch: arm64
     defaults:
       run:
         shell: bash
@@ -58,12 +60,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.repackage && '0' || '1' }}
+
+      - name: Use released sources with current packaging
+        if: inputs.repackage
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          version=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha=$(git rev-parse --verify "refs/tags/v$version^{commit}")
+          git merge-base --is-ancestor "$sha" HEAD
+          mkdir repack
+          git archive "$sha" | tar -xf - -C repack
+          git archive HEAD packaging tools/ci apps/desktop/build.rs LICENSE NOTICE | tar -xf - -C repack
+          echo "App v$version: $sha · Packaging: $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Install Linux build tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev desktop-file-utils shared-mime-info
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev desktop-file-utils shared-mime-info \
+            xvfb xauth libgl1-mesa-dri python3-xlib python3-pil python3-gi gir1.2-gtk-4.0 hicolor-icon-theme
           sh packaging/test-document-icons.sh
 
       - name: Set up Rust
@@ -73,20 +91,21 @@ jobs:
           cargo --version
 
       - name: Install Apple silicon target
-        if: matrix.target == 'aarch64-apple-darwin'
+        if: matrix.arch == 'arm64'
         run: |
           rustup target add aarch64-apple-darwin
           echo 'CARGO_BUILD_TARGET=aarch64-apple-darwin' >> "$GITHUB_ENV"
 
       - name: Build, unpack and test
         id: package
+        working-directory: ${{ inputs.repackage && 'repack' || '.' }}
         run: bash tools/ci/package.sh
 
       - name: Upload the original archive
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ steps.package.outputs.path }}
+          path: ${{ inputs.repackage && 'repack/' || '' }}${{ steps.package.outputs.path }}
           archive: false
           if-no-files-found: error
           retention-days: 14
