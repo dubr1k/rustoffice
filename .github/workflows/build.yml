@@ -81,7 +81,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev desktop-file-utils shared-mime-info \
-            xvfb xauth libgl1-mesa-dri python3-xlib python3-pil python3-gi gir1.2-gtk-4.0 hicolor-icon-theme
+            xvfb xauth libxkbcommon-x11-0 libgl1-mesa-dri python3-xlib python3-pil python3-gi gir1.2-gtk-4.0 hicolor-icon-theme
           sh packaging/test-document-icons.sh
 
       - name: Set up Rust

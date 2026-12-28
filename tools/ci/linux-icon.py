@@ -27,7 +27,7 @@ for size in (16, 32, 128, 256):
     print(f"GTK menu: {path}", flush=True)
 
 
-def verify_window(pid):
+def verify_window(process):
     screen = display.Display()
     pid_key = screen.intern_atom("_NET_WM_PID")
     icon_key = screen.intern_atom("_NET_WM_ICON")
@@ -38,10 +38,13 @@ def verify_window(pid):
         ]
     deadline = monotonic() + 45
     while monotonic() < deadline:
+        status = process.poll()
+        if status is not None:
+            raise SystemExit(f"RustOffice exited before the window appeared: {status}")
         for win in screen.screen().root.query_tree().children:
             try:
                 owner = win.get_full_property(pid_key, Xatom.CARDINAL)
-                if not owner or owner.value[0] != pid or win.get_attributes().map_state != X.IsViewable:
+                if not owner or owner.value[0] != process.pid or win.get_attributes().map_state != X.IsViewable:
                     continue
                 classes = win.get_wm_class()
                 icon = win.get_full_property(icon_key, Xatom.CARDINAL, len(expected))
@@ -61,6 +64,6 @@ def verify_window(pid):
 
 with Popen([prefix / "bin/rustoffice-desktop"]) as desktop:
     try:
-        verify_window(desktop.pid)
+        verify_window(desktop)
     finally:
         desktop.terminate()
