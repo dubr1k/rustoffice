@@ -1,11 +1,8 @@
 //! Журнал установленной сборки доступен без сети. Текст нового выпуска
 //! показываем до установки, отдельно от таблицы загрузок GitHub.
-use egui::{Frame, RichText, Ui};
+use super::release::{Package, VERSION, number};
 use ro_i18n::Language;
 use ro_markdown::{Block, BlockKind};
-use ro_view_kit::Kit;
-
-use super::Updates;
 
 fn localized(body: &str, l: Language) -> &str {
     let (ru, en) = body.split_once("<details>").unwrap_or((body, ""));
@@ -56,60 +53,115 @@ fn clean(blocks: &mut Vec<Block>) {
 
 #[derive(Default)]
 pub(super) struct Notes {
-    pub latest: Option<(String, String)>,
-    cached: Option<(Language, String, Vec<Block>)>,
+    latest: Option<(String, String)>,
+    cached: Option<Journal>,
 }
 
-impl Updates {
-    pub(super) fn changelog(&mut self, ui: &mut Ui, kit: &mut Kit) {
-        let l = kit.language;
-        let notes = &mut self.notes;
-        let installed = l.pick(
-            include_str!("../../../../CHANGELOG.md"),
-            include_str!("../../../../CHANGELOG.en.md"),
-        );
-        let latest = notes
-            .latest
-            .as_ref()
-            .map(|(v, body)| (v, localized(body, l)))
-            .filter(|(_, s)| !s.is_empty());
-        let (version, markdown) = latest.map_or(("", installed), |(v, s)| (v.as_str(), s));
-        if notes
-            .cached
-            .as_ref()
-            .is_none_or(|(lang, key, _)| *lang != l || key != markdown)
-        {
-            let mut blocks = ro_markdown::preview(markdown);
-            clean(&mut blocks);
-            notes.cached = Some((l, markdown.into(), blocks));
-        }
-        let colors = kit.colors;
-        ui.add_space(4.);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(l.pick("Что нового", "What’s new"))
-                    .size(17.)
-                    .strong(),
-            );
-            if !version.is_empty() {
-                ui.label(RichText::new(version).color(colors.accent).strong());
-            }
-        });
-        Frame::NONE
-            .fill(colors.surface)
-            .stroke((1., colors.border))
-            .corner_radius(10.)
-            .inner_margin(16.)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                if let Some((_, _, blocks)) = &notes.cached
-                    && let Some(url) = ro_markdown_view::read_only(ui, kit, blocks)
-                    && url.starts_with("https://github.com/dubr1k/rustoffice/")
-                {
-                    let _ = ro_host::open_link(&url);
-                }
-            });
+pub(super) struct Journal {
+    language: Language,
+    pub version: String,
+    pub blocks: Vec<Block>,
+    pub history: Vec<(String, String)>,
+}
+
+impl Notes {
+    pub fn set_latest(&mut self, package: Option<&Package>) {
+        self.latest = package.map(|p| (p.version.clone(), p.body.clone()));
+        self.cached = None;
     }
+
+    pub fn journal(&mut self, l: Language) -> &Journal {
+        if self.cached.as_ref().is_some_and(|j| j.language != l) {
+            self.cached = None;
+        }
+        self.cached.get_or_insert_with(|| {
+            let installed = l.pick(
+                include_str!("../../../../CHANGELOG.md"),
+                include_str!("../../../../CHANGELOG.en.md"),
+            );
+            let mut journal = Journal {
+                language: l,
+                version: VERSION.into(),
+                blocks: Vec::new(),
+                history: Vec::new(),
+            };
+            if let Some((version, body)) = &self.latest {
+                journal.version.clone_from(version);
+                journal.add(localized(body, l), Some(version));
+            }
+            journal.add(installed, None);
+            journal
+        })
+    }
+}
+
+fn heading(block: &Block) -> Option<String> {
+    if block.kind != BlockKind::Heading(2) {
+        return None;
+    }
+    let version = block.text();
+    number(&version).ok().map(|_| version)
+}
+
+impl Journal {
+    fn add(&mut self, markdown: &str, remote: Option<&str>) {
+        let blocks = ro_markdown::preview(markdown);
+        // Только встроенный журнал задаёт перечень прошлых выпусков.
+        // В ответе GitHub берём раздел запрошенной версии либо текст без номера.
+        let mut sections = blocks.split(|b| heading(b).is_some());
+        let intro = sections.next().unwrap_or_default();
+        let mut releases = blocks.iter().filter_map(heading).zip(sections);
+        if let Some(version) = remote {
+            let section = releases
+                .find(|(v, _)| v == version)
+                .map_or(intro, |(_, section)| section);
+            self.section(version, section);
+        } else {
+            for (version, section) in releases {
+                self.section(&version, section);
+            }
+        }
+    }
+
+    fn section(&mut self, version: &str, section: &[Block]) {
+        let summary = section
+            .first()
+            .filter(|b| b.kind == BlockKind::Html)
+            .map(Block::text)
+            .unwrap_or_default();
+        let mut caption = summary
+            .trim()
+            .strip_prefix("<!-- summary:")
+            .and_then(|s| s.strip_suffix("-->"))
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if self.version == version {
+            self.blocks = section.to_vec();
+            clean(&mut self.blocks);
+            if caption.is_empty() {
+                caption = self.blocks.iter().find_map(first_line).unwrap_or_default();
+            }
+        }
+        if caption.is_empty() {
+            caption = self.language.pick("Без описания", "No description").into();
+        }
+        if let Some((end, _)) = caption.char_indices().nth(80) {
+            caption.truncate(end);
+            caption.push('…');
+        }
+        self.history.push((version.into(), caption));
+    }
+}
+
+fn first_line(block: &Block) -> Option<String> {
+    if matches!(block.kind, BlockKind::Paragraph | BlockKind::Item(_)) {
+        let text = block.text();
+        if let Some(line) = text.lines().next().filter(|s| !s.trim().is_empty()) {
+            return Some(line.trim().into());
+        }
+    }
+    block.children.iter().find_map(first_line)
 }
 
 #[test]

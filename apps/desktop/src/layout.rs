@@ -597,7 +597,7 @@ impl App {
         self.printing = None;
         self.details = None;
         self.word_count = None;
-        self.updates_open = false;
+        self.updates_page = None;
         self.history = None;
         self.question = Some(question);
         // Кнопки вопроса получают фокус сами.

@@ -1,4 +1,5 @@
 ## 0.1.1
+<!-- summary: Предпросмотр анимации и переходов, меню и обновления с GitHub -->
 
 ### Презентации
 
@@ -13,5 +14,6 @@
 [Установка и возврат предыдущей версии](https://github.com/dubr1k/rustoffice/blob/v0.1.1/docs/install.ru.md#обновление-и-откат)
 
 ## 0.1.0
+<!-- summary: Первый тестовый выпуск для macOS, Windows и Linux -->
 
 Первый публичный тестовый выпуск для macOS, Windows и Linux. В одном окне работают **Writer**, **Sheets**, **Slides**, **Markdown** и **PDF**. В комплект входят утилита `rustoffice` и сервер `rustoffice-mcp`.

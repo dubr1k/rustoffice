@@ -163,3 +163,64 @@ fn live_update_in_temporary_folder() {
     assert!(String::from_utf8_lossy(&output.stdout).contains(&pkg.version));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn bundled_updates_show_only_latest_and_summarize_each_release() {
+    let mut notes = notes::Notes::default();
+    for (lang, first) in [
+        (Language::Russian, "Первый тестовый выпуск"),
+        (Language::English, "First test release"),
+    ] {
+        let journal = notes.journal(lang);
+        assert_eq!(journal.version, VERSION);
+        assert_eq!(journal.history[0].0, VERSION);
+        assert!(!journal.blocks.is_empty());
+        assert!(
+            journal
+                .history
+                .iter()
+                .all(|(_, caption)| !caption.is_empty()
+                    && caption != lang.pick("Без описания", "No description"))
+        );
+        assert!(
+            journal
+                .blocks
+                .iter()
+                .all(|b| !b.text().contains("0.1.0") && !b.text().contains("summary:"))
+        );
+        assert!(journal.history.windows(2).all(
+            |pair| release::number(&pair[0].0).unwrap() > release::number(&pair[1].0).unwrap()
+        ));
+        assert!(journal.history.last().unwrap().1.starts_with(first));
+    }
+}
+
+#[test]
+fn remote_updates_do_not_mix_releases_or_keep_stale_notes() {
+    let mut notes = notes::Notes::default();
+    let mut pkg = package();
+    pkg.body =
+        "<!-- changes -->\n## 0.10.0\n\n**New**\n\n## 0.9.9\n\nOld\n<!-- /changes -->".into();
+    notes.set_latest(Some(&pkg));
+    let journal = notes.journal(Language::English);
+    assert_eq!(journal.version, "0.10.0");
+    assert_eq!(journal.blocks.len(), 1);
+    assert!(journal.blocks[0].inlines[0].style.bold);
+    assert_eq!(journal.history[0].1, "New");
+    assert_eq!(journal.history[1].0, VERSION);
+
+    pkg.body = format!("- **{}**", "я".repeat(90));
+    notes.set_latest(Some(&pkg));
+    assert_eq!(
+        notes.journal(Language::Russian).history[0].1,
+        format!("{}…", "я".repeat(80))
+    );
+
+    pkg.body.clear();
+    notes.set_latest(Some(&pkg));
+    let journal = notes.journal(Language::English);
+    assert!(journal.blocks.is_empty());
+    assert_eq!(journal.history[0].1, "No description");
+    notes.set_latest(None);
+    assert_eq!(notes.journal(Language::English).history[0].0, VERSION);
+}

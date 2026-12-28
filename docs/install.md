@@ -104,7 +104,7 @@ Restart RustOffice. Replace `--version` in the CLI check with `capabilities --js
 
 From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new archive manually once.
 
-Read the [changelog](../CHANGELOG.en.md) offline under **What’s new**. When an update is available, this section shows the new GitHub release notes. Scroll to read the full text.
+**What’s new** shows notes for one release. The installed version’s notes are available offline. When a check finds an update, its GitHub release notes appear here. Choose **Release history** for a short [summary of each release](../CHANGELOG.en.md). Select a version number to open its release page on GitHub. Choose **What’s new** to return to the details.
 
 - **Manual** is the default. Select **Check for updates**, then **Download** if a newer version is available.
 - **Download only** checks GitHub at startup and daily while running. Select **Show in folder** to install manually or **Install on exit** for a one-time installation.

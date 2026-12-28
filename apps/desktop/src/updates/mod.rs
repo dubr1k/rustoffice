@@ -1,4 +1,5 @@
 //! Один автомат обновлений на все окна. Установка только после штатного выхода.
+mod changelog;
 mod dialog;
 mod download;
 mod install;
@@ -15,6 +16,7 @@ use egui::Context;
 use ro_i18n::Language;
 use serde::{Deserialize, Serialize};
 
+pub(crate) use self::changelog::Page;
 use self::download::Progress;
 use self::release::{Package, VERSION};
 
@@ -141,9 +143,9 @@ impl Updates {
             };
             self.work = None;
             if let State::Available(pkg) = &self.state {
-                self.notes.latest = Some((pkg.version.clone(), pkg.body.clone()));
+                self.notes.set_latest(Some(pkg));
             } else if matches!(self.state, State::Current) {
-                self.notes.latest = None;
+                self.notes.set_latest(None);
             }
             if mode != Mode::Manual && matches!(self.state, State::Available(_)) {
                 self.fetch(ctx, folder);
@@ -172,7 +174,9 @@ impl Updates {
 impl crate::App {
     pub(crate) fn poll_updates(&mut self, ctx: &Context) {
         let mode = self.shared.settings.updates;
-        if self.shared.updates.tick(ctx, mode, self.folder.as_deref()) && !self.updates_open {
+        if self.shared.updates.tick(ctx, mode, self.folder.as_deref())
+            && self.updates_page.is_none()
+        {
             let l = self.window.language;
             let text = match self.shared.updates.state {
                 State::Failed(error) => error.message(l),

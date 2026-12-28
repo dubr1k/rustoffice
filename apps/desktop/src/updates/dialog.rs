@@ -10,9 +10,9 @@ use std::sync::atomic::Ordering::Relaxed;
 
 impl crate::App {
     pub(crate) fn show_updates(&mut self, ctx: &Context) {
-        if !self.updates_open {
+        let Some(page) = &mut self.updates_page else {
             return;
-        }
+        };
         let l = self.window.language;
         let frame = Frame::popup(&ctx.global_style()).inner_margin(18.);
         let shown = Modal::new(Id::unique("updates"))
@@ -32,7 +32,7 @@ impl crate::App {
                 ));
                 ui.separator();
                 ScrollArea::vertical()
-                    .max_height((ctx.content_rect().height() - 175.).clamp(96., 580.))
+                    .max_height((ctx.content_rect().height() - 175.).clamp(96., 720.))
                     .show(ui, |ui| {
                         self.shared.updates.controls(
                             ui,
@@ -40,7 +40,9 @@ impl crate::App {
                             &mut self.shared.settings.updates,
                             self.folder.as_deref(),
                         );
-                        self.shared.updates.changelog(ui, &mut self.shared.kit);
+                        self.shared
+                            .updates
+                            .changelog(ui, &mut self.shared.kit, page);
                     });
                 ui.separator();
                 ui.horizontal(|ui| {
@@ -58,7 +60,7 @@ impl crate::App {
                 .inner
             });
         if shown.should_close() || shown.inner {
-            self.updates_open = false;
+            self.updates_page = None;
             self.wants_focus = true;
         }
     }

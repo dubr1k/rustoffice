@@ -33,7 +33,7 @@ pub(super) struct Package {
     pub hash: String,
 }
 
-fn number(version: &str) -> Result<[u32; 3], Failure> {
+pub(super) fn number(version: &str) -> Result<[u32; 3], Failure> {
     let mut fields = version.split('.');
     let mut result = [0; 3];
     for part in &mut result {

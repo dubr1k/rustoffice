@@ -98,7 +98,7 @@ pub struct App {
     pub(crate) agents: crate::agents::Agents,
     pub(crate) coediting: crate::coediting::Coediting,
     pub(crate) macros: crate::macros::Macros,
-    pub(crate) updates_open: bool,
+    pub(crate) updates_page: Option<crate::updates::Page>,
     pub(crate) palette: Option<Palette>,
     pub(crate) finder: Option<Finder>,
     pub(crate) proofer: Option<Proofer>,
@@ -253,7 +253,7 @@ impl App {
             inspector: Inspector::default(),
             assistant: Assistant::default(),
             agents: crate::agents::Agents::default(),
-            updates_open: false,
+            updates_page: None,
             palette: None,
             finder: None,
             proofer: None,
@@ -491,7 +491,7 @@ impl App {
         self.question.is_some()
             || self.printing.is_some()
             || self.details.is_some()
-            || self.updates_open
+            || self.updates_page.is_some()
             || self.word_count.is_some()
             || self
                 .history
