@@ -25,6 +25,7 @@ set -- build --locked --release --target x86_64-pc-windows-msvc -p ro-desktop -p
 if [ "$native" = yes ]; then
     # На штатном раннере Windows уже есть MSVC, SDK и LLVM.
     PATH="$PATH:/c/Program Files/LLVM/bin"
+    command -v llvm-rc > /dev/null || command -v rc.exe > /dev/null || fail 'Для значка EXE нужен llvm-rc или rc.exe.'
     command -v llvm-objdump > /dev/null || fail 'Для проверки библиотек нужен llvm-objdump.'
     target=${CARGO_TARGET_DIR:-$root/target}
     cargo "$@"
