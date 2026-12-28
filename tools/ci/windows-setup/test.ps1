@@ -16,6 +16,7 @@ Add-Type -AssemblyName UIAutomationTypes
 Add-Type -Name Wizard -Namespace RustOffice -MemberDefinition @'
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, UIntPtr w, IntPtr l);
+    [DllImport("kernel32.dll")] public static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
 '@
 $wizard = (Get-Item -LiteralPath $Setup).FullName
 $version = (Get-Item $wizard).VersionInfo.ProductVersion
@@ -90,9 +91,15 @@ for ($i = 0; $i -lt 100 -and !$main; $i++) {
     }
 }
 if (!$main) { throw 'No RustOffice window after Finish' }
+# Процесс запущен мастером. Сохраняем дескриптор до закрытия окна.
+$handle = $app.Handle
 Run-Silent $false
-if (![RustOffice.Wizard]::PostMessageW($main, 0x0010, [UIntPtr]::Zero, [IntPtr]::Zero) -or
-    !$app.WaitForExit(30000) -or $app.ExitCode -ne 0) { throw 'Close RustOffice' }
+if (![RustOffice.Wizard]::PostMessageW($main, 0x0010, [UIntPtr]::Zero, [IntPtr]::Zero)) { throw 'WM_CLOSE failed' }
+if (!$app.WaitForExit(30000)) { throw 'RustOffice still running after WM_CLOSE' }
+[uint32]$code = 0
+if (![RustOffice.Wizard]::GetExitCodeProcess($handle, [ref]$code)) { throw 'Cannot read RustOffice exit code' }
+Write-Output "RustOffice exit code: $code"
+if ($code -ne 0) { throw "RustOffice exited with code $code" }
 
 # Обновление сохраняет чужой файл и его NTFS-метку.
 Set-Content -LiteralPath $extra -Value 'test'
