@@ -4,7 +4,7 @@ description: >-
   Bring several documents in line with RustOffice in one batch: recalculate a workbook, put the checked total into Word, PowerPoint and Markdown files, read a scan, and save verified copies. Use for a monthly report or any task where the same number appears in more than one file. Согласование отчёта: таблица, документ, слайды, план и скан за один пакет.
 compatibility: Needs the RustOffice MCP server (rustoffice-mcp) or the rustoffice command.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   contract: "1.0"
 ---
 

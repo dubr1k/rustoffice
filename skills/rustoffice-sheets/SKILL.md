@@ -4,7 +4,7 @@ description: >-
   Edit and recalculate Excel workbooks (XLSX, XLSM) with RustOffice. Change cells, formulas, ranges, names and totals, sort and filter rows. Таблицы Excel, формулы, расчёты, сортировка и фильтры.
 compatibility: Needs the RustOffice MCP server (rustoffice-mcp) or the rustoffice command.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   contract: "1.0"
 ---
 
@@ -61,5 +61,6 @@ The quantity becomes 4, the total must follow.
 
 ## Before you finish
 
+- Check entered text with `spelling` (formula results, spills and cached values are skipped).
 - `verify` with `expect` for the totals. Report errors, stale and unsupported cells from `warnings`.
 - Report `unsupported` edits and their cause. Never rebuild a sheet cell by cell.

@@ -4,7 +4,7 @@ description: >-
   Read, search and annotate PDF pages. Make scans searchable with OCR. Reorder, rotate, delete, merge and split pages. Распознавание сканов, выделение текста, рамки, пометки, изображения и страницы в PDF.
 compatibility: Needs the RustOffice MCP server (rustoffice-mcp) or the rustoffice command. Text recognition needs Tesseract 5 with the language data (rus, eng) installed. Reading and annotations work without it.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   contract: "1.0"
 ---
 

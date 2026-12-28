@@ -17,7 +17,7 @@ gh run list --workflow build.yml --branch main --limit 5
 
 ### Что проверяется
 
-Используются [стандартные машины GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), Rust 1.100.1, профиль release и `Cargo.lock`. Версию пакета задаёт `[workspace.package]` в [Cargo.toml](../../Cargo.toml). Сборка CLI и MCP должна сообщить ту же версию, что и пакет приложения. Версия 0.1.0 даёт четыре отдельных архива.
+Используются [стандартные машины GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), Rust 1.100.1, профиль release и `Cargo.lock`. Версию пакета задаёт `[workspace.package]` в [Cargo.toml](../../Cargo.toml). Сборка CLI и MCP должна сообщить ту же версию, что и пакет приложения. Версия 0.1.1 даёт четыре отдельных архива.
 
 | Машина | Платформа | Дополнительные проверки |
 |---|---|---|

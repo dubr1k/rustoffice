@@ -4,7 +4,7 @@ description: >-
   Edit plain text and source files (.txt, .py, .rs, .cpp, .swift), Markdown headings, paragraphs, tables and tasks in .md files and README, and LaTeX sources in .tex and .bib files. Правка заголовков, списков и таблиц с сохранением остальных строк, исходники LaTeX.
 compatibility: Needs the RustOffice MCP server (rustoffice-mcp) or the rustoffice command.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   contract: "1.0"
 ---
 

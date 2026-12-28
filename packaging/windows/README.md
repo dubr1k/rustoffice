@@ -1,6 +1,6 @@
 # Сборка RustOffice by dubr1k для Windows
 
-Для установки готового архива 0.1.0 см. [пошаговую инструкцию](../../docs/install.ru.md#windows).
+Для установки готового архива 0.1.1 см. [пошаговую инструкцию](../../docs/install.ru.md#windows).
 
 В [GitHub Actions](../../.github/workflows/build.yml) архив собирается на Windows x64. Для повторения на Windows нужны Git Bash, Rust с целью `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, LLVM с `llvm-objdump` и Python 3 под именем `python`. Запустите из корня проекта в Git Bash
 

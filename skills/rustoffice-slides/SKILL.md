@@ -4,7 +4,7 @@ description: >-
   Edit or build a PowerPoint presentation (PPTX, PPTM): slides, shapes, tables, pictures, themes and notes. Правка и сборка презентации с сохранением заметок и анимации.
 compatibility: Needs the RustOffice MCP server (rustoffice-mcp) or the rustoffice command.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   contract: "1.0"
 ---
 

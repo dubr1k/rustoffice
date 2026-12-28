@@ -1,4 +1,4 @@
-# Установка RustOffice by dubr1k 0.1.0
+# Установка RustOffice by dubr1k 0.1.1
 
 [English](install.md) · [На главную](../README.md) · [macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Обновление и откат](#обновление-и-откат)
 
@@ -6,9 +6,9 @@
 
 ## Где скачать
 
-1. Откройте [выпуск 0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0). Учётная запись GitHub не нужна.
+1. Откройте [выпуск 0.1.1](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.1). Учётная запись GitHub не нужна.
 2. В разделе **Assets** скачайте архив с названием вашей системы и архитектуры. Пункты **Source code** содержат исходники. Прямые ссылки на готовые программы есть в [таблице загрузок](../README.md#установка).
-3. Сохраните [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/SHA256SUMS) из того же выпуска. Откройте его в текстовом редакторе и найдите строку с именем вашего архива.
+3. Сохраните [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS) из того же выпуска. Откройте его в текстовом редакторе и найдите строку с именем вашего архива.
 4. **До распаковки** выполните команду проверки из раздела своей ОС. Сравните все 64 символа полученной суммы со значением в этой строке. Регистр букв не важен. Если суммы различаются, не запускайте содержимое архива.
 
 Если вы проверяете [новую сборку из GitHub Actions](../tools/ci/README.md#github-actions), сверьте сумму со сводкой конкретного запуска. Две сборки с одной версией могут иметь одинаковые имена файлов и разное содержимое.
@@ -17,13 +17,13 @@
 
 ## macOS
 
-В меню **Apple → Об этом Mac** посмотрите название чипа. Для Apple M1, M2 и следующих поколений нужен `RustOffice-0.1.0-macos-arm64.zip`. Для процессора Intel нужен `RustOffice-0.1.0-macos-x86_64.zip`. Если Safari распаковывает ZIP автоматически, сохраните исходный ZIP для проверки.
+В меню **Apple → Об этом Mac** посмотрите название чипа. Для Apple M1, M2 и следующих поколений нужен `RustOffice-0.1.1-macos-arm64.zip`. Для процессора Intel нужен `RustOffice-0.1.1-macos-x86_64.zip`. Если Safari распаковывает ZIP автоматически, сохраните исходный ZIP для проверки.
 
 В Терминале выполните команды и проверьте строку с именем своего архива.
 
 ```sh
 cd "$HOME/Downloads"
-shasum -a 256 RustOffice-0.1.0-macos-*.zip
+shasum -a 256 RustOffice-0.1.1-macos-*.zip
 ```
 
 1. Дважды нажмите на проверенный ZIP в Finder. Перенесите весь пакет `RustOffice.app` в «Программы» (`/Applications`). Для установки только себе можно использовать `~/Applications`. Тогда замените `/Applications` на `$HOME/Applications` и в командах ниже.
@@ -34,7 +34,7 @@ codesign --verify --deep --strict "/Applications/RustOffice.app"
 ```
 
 3. Откройте RustOffice из «Программ». Пакет подписан локально (ad hoc), без Developer ID и нотаризации. Если macOS не может подтвердить разработчика, для проверенного файла из доверенного источника следуйте [инструкции Apple](https://support.apple.com/ru-ru/102445) в разделе «Конфиденциальность и безопасность». При сообщении о повреждении или вредоносном ПО остановитесь.
-4. Проверьте версию. Ожидается `rustoffice 0.1.0 (RustOffice by dubr1k)`.
+4. Проверьте версию. Ожидается `rustoffice 0.1.1 (RustOffice by dubr1k)`.
 
 ```sh
 "/Applications/RustOffice.app/Contents/MacOS/rustoffice" --version
@@ -44,10 +44,10 @@ codesign --verify --deep --strict "/Applications/RustOffice.app"
 
 ## Windows
 
-Выберите `RustOffice-0.1.0-windows-x64.zip` для 64-разрядной Windows на Intel или AMD. Откройте папку с ZIP в Проводнике и запустите в ней PowerShell. Проверьте архив.
+Выберите `RustOffice-0.1.1-windows-x64.zip` для 64-разрядной Windows на Intel или AMD. Откройте папку с ZIP в Проводнике и запустите в ней PowerShell. Проверьте архив.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.0-windows-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.1-windows-x64.zip
 ```
 
 1. В Проводнике выберите **Извлечь все**. Откройте вложенную папку, где рядом лежат `install.ps1` и `rustoffice-desktop.exe`. Для запуска без установки оставьте всю папку вместе и откройте EXE. Программы без подписи Authenticode, поэтому возможна проверка SmartScreen.
@@ -67,19 +67,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 ## Linux
 
-Архив `rustoffice-0.1.0-linux-x86_64.tar.gz` собран на Ubuntu 24.04 для x86-64. Нужны glibc 2.39 или новее, библиотеки OpenSSL 3 (`libssl.so.3` и `libcrypto.so.3`) и графический сеанс Wayland или X11. Команда `uname -m` показывает архитектуру, `getconf GNU_LIBC_VERSION` — версию glibc.
+Архив `rustoffice-0.1.1-linux-x86_64.tar.gz` собран на Ubuntu 24.04 для x86-64. Нужны glibc 2.39 или новее, библиотеки OpenSSL 3 (`libssl.so.3` и `libcrypto.so.3`) и графический сеанс Wayland или X11. Команда `uname -m` показывает архитектуру, `getconf GNU_LIBC_VERSION` — версию glibc.
 
 ```sh
 cd "$HOME/Downloads"
-sha256sum rustoffice-0.1.0-linux-x86_64.tar.gz
+sha256sum rustoffice-0.1.1-linux-x86_64.tar.gz
 ```
 
 Распакуйте архив в пустую папку. Выполните установку от своего пользователя без `sudo`.
 
 ```sh
 work=$(mktemp -d "$HOME/rustoffice-install.XXXXXXXX") &&
-tar -xzf rustoffice-0.1.0-linux-x86_64.tar.gz -C "$work" &&
-cd "$work/rustoffice-0.1.0-linux-x86_64" &&
+tar -xzf rustoffice-0.1.1-linux-x86_64.tar.gz -C "$work" &&
+cd "$work/rustoffice-0.1.1-linux-x86_64" &&
 sh install.sh &&
 "$HOME/.local/bin/rustoffice" --version
 ```

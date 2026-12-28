@@ -4,7 +4,7 @@ description: >-
   Read or edit a single Word document (DOCX, DOCM), such as a report or letter. Change headings, text, styles or equations and review tracked changes. Правка документа Word, принятие и отклонение исправлений.
 compatibility: Needs the RustOffice MCP server (rustoffice-mcp) or the rustoffice command.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   contract: "1.0"
 ---
 
