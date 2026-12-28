@@ -65,39 +65,50 @@ fn add(
     let mut by_paragraph = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
     ui.horizontal(|ui| {
         let title = language.pick("Добавить эффект", "Add effect");
-        let button = ui.add_enabled(!shapes.is_empty(), egui::Button::new(title));
+        let button = ui.add_enabled(!shapes.is_empty(), egui::Button::new(title).right_text("▾"));
         let hint = language.pick("Сначала выберите фигуру", "Select a shape first");
         let button = button.on_disabled_hover_text(hint);
         Popup::menu(&button).show(|ui| {
             for (class, name) in CLASSES {
                 ui.menu_button(name.get(language), |ui| {
-                    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                        if class == EffectClass::Path {
-                            let title = language.pick("Нарисовать путь…", "Draw a path…");
-                            if ui.button(title).clicked() {
-                                output.push(Request::TraceRoute(slide.id, shapes.clone()));
-                                ui.close();
+                    ScrollArea::vertical()
+                        .max_height(420.0)
+                        .min_scrolled_height(420.0)
+                        .show(ui, |ui| {
+                            if class == EffectClass::Path {
+                                let title = language.pick("Нарисовать путь…", "Draw a path…");
+                                if ui.button(title).clicked() {
+                                    output.push(Request::TraceRoute(slide.id, shapes.clone()));
+                                    ui.close();
+                                }
+                                ui.separator();
                             }
-                            ui.separator();
-                        }
-                        let own = presets().iter().filter(|preset| preset.class == class);
-                        for preset in own.filter(|preset| !preset.is_custom()) {
-                            if ui.button(preset.name.get(language)).clicked() {
-                                let by_paragraph = by_paragraph && has_lines;
-                                ask(output, SlideAction::AddEffect(preset, by_paragraph));
-                                ui.close();
+                            let own = presets().iter().filter(|preset| preset.class == class);
+                            for preset in own.filter(|preset| !preset.is_custom()) {
+                                if ui.button(preset.name.get(language)).clicked() {
+                                    let by_paragraph = by_paragraph && has_lines;
+                                    ask(output, SlideAction::AddEffect(preset, by_paragraph));
+                                    ui.close();
+                                }
                             }
-                        }
-                    });
+                        });
                 });
             }
         });
-        let plays = !slide.effects.is_empty() || slide.transition.is_some();
+        let plays = !slide.effects.is_empty()
+            || slide.transition.as_ref().is_some_and(|t| t.kind.is_some());
         let title = language.pick("Проверить", "Preview");
         if ui.add_enabled(plays, egui::Button::new(title)).clicked() {
             output.push(Request::PlaySlide(slide.id));
         }
     });
+    if shapes.is_empty() && !slide.id.is_page() {
+        let hint = language.pick(
+            "Выберите фигуру на слайде, чтобы добавить эффект.",
+            "Select a shape on the slide to add an effect.",
+        );
+        ui.label(RichText::new(hint).weak());
+    }
     if has_lines {
         let title = language.pick("Абзацы по очереди", "One paragraph at a time");
         if ui.checkbox(&mut by_paragraph, title).changed() {

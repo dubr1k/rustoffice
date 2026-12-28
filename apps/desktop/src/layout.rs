@@ -48,7 +48,8 @@ impl App {
             && self.palette.is_none()
             && self.finder.is_none()
             && self.proofer.is_none()
-            && !egui::Popup::is_any_open(ui.ctx());
+            && !egui::Popup::is_any_open(ui.ctx())
+            && !crate::popover::is_any_open(ui.ctx());
         // Kit переходит от окна к окну. До отрисовки кода и документа
         // возвращаем исходные цвета, включая подсветку синтаксиса.
         let original = self
@@ -590,6 +591,7 @@ impl App {
 
     /// Вопрос о сохранении нужен только для изменённой вкладки.
     pub(crate) fn ask(&mut self, ctx: &Context, question: Question) {
+        crate::popover::close(ctx);
         self.palette = None;
         self.printing = None;
         self.details = None;

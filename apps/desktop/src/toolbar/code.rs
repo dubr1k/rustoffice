@@ -26,12 +26,14 @@ fn steps(ui: &mut Ui, kit: &mut Kit) {
 
 fn marks(ui: &mut Ui, kit: &mut Kit) {
     let l = kit.language;
-    ui.checkbox(
+    ro_view_kit::menu_checkbox(
+        ui,
         &mut kit.code.guides,
         l.pick("Направляющие", "Indent guides"),
     )
     .on_hover_text(l.pick("Показать уровни вложенности", "Show indentation levels"));
-    ui.checkbox(
+    ro_view_kit::menu_checkbox(
+        ui,
         &mut kit.code.whitespace,
         l.pick("Пробелы и табуляция", "Whitespace"),
     )

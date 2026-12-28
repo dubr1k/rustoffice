@@ -62,6 +62,7 @@ pub struct Inspector {
     comments: comments::Editor,
     cells: cells::State,
     shows: slides::Shows,
+    motion: bool,
 }
 
 impl Inspector {
@@ -155,6 +156,11 @@ impl Inspector {
     /// Открывает настройку показа.
     pub fn set_up_show(&mut self) {
         self.shows.open();
+    }
+
+    /// Открывает вкладку анимации на панели свойств презентации.
+    pub fn open_motion(&mut self) {
+        self.motion = true;
     }
 
     /// Открывает раздел внешних данных.
@@ -292,6 +298,7 @@ impl Inspector {
                                 comments: &mut self.comments,
                                 author: kept.author,
                                 shows: &mut self.shows,
+                                motion: &mut self.motion,
                             },
                             output,
                         );

@@ -28,28 +28,28 @@ impl Tools<'_> {
         let r = button(ui, l, enabled);
         let id = r.id.with(("paragraph-spacing", session.id()));
         let form_id = id.with("details");
-        let mut details = ui.data(|d| d.get_temp::<bool>(form_id)).unwrap_or_default();
         if !enabled || !ui.is_rect_visible(r.rect) {
             Popup::close_id(ui.ctx(), id);
-            details = false;
-        } else if details {
+            if crate::popover::is_open(ui.ctx(), form_id) {
+                crate::popover::close(ui.ctx());
+            }
+        } else if crate::popover::is_open(ui.ctx(), form_id) {
             // Независимое состояние оставляет форму на экране, пока во вложенном
             // списке выбирают единицы или режим наследования.
-            details = !r.clicked();
-            Popup::from_response(&r)
-                .id(form_id)
-                .open_bool(&mut details)
-                .layout(egui::Layout::top_down(egui::Align::Min))
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| fields(ui, l, session, self.output));
+            crate::popover::show_id(ui, &r, form_id, Some(242.), |ui| {
+                fields(ui, l, session, self.output);
+            });
         } else {
+            let mut open_details = false;
             Popup::menu(&r).id(id).show(|ui| {
                 if let Some(state) = spacing(ui, id, session) {
-                    details = choices(ui, l, state, self.output);
+                    open_details = choices(ui, l, state, self.output);
                 }
             });
+            if open_details {
+                crate::popover::open(ui.ctx(), form_id);
+            }
         }
-        ui.data_mut(|d| d.insert_temp(form_id, details));
     }
 }
 

@@ -197,7 +197,7 @@ impl Form {
         for option in &field.options {
             let mut is_on = field.is_on(Some(&option.value));
             if is_multiple {
-                if ui.checkbox(&mut is_on, &option.label).changed() {
+                if ro_view_kit::menu_checkbox(ui, &mut is_on, &option.label).changed() {
                     let mut value = field.value.clone();
                     value.retain(|known| *known != option.value);
                     value.extend(is_on.then(|| option.value.clone()));

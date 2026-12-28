@@ -116,6 +116,21 @@ impl App {
             }
             Request::ToggleSlideNotes => self.toggle_slide_notes(),
             Request::ToggleSlideComments => self.toggle_slide_comments(),
+            Request::OpenMotion => {
+                let already = self.window.panels.shows(Panel::Inspector)
+                    && self
+                        .window
+                        .active_id()
+                        .and_then(|id| self.views.get(&id))
+                        .is_some_and(|v| matches!(v, View::Slides(s) if s.shows_steps));
+                if already {
+                    self.window.panels.toggle(Panel::Inspector);
+                } else {
+                    self.window.panels.show_inspector();
+                    self.inspector.open_motion();
+                }
+                self.wants_focus = true;
+            }
             Request::FitPdf(_)
             | Request::PreviousPdfView
             | Request::Magnifier
@@ -239,6 +254,7 @@ impl App {
                 }
             }
             Request::PlaySlide(slide) => {
+                crate::popover::close(ctx);
                 if let Some(tab) = self.window.active()
                     && let OpenDocument::Slides(opened) = &tab.document
                     && let Some(View::Slides(view)) = self.views.get_mut(&tab.id())
@@ -247,6 +263,7 @@ impl App {
                 }
             }
             Request::TraceRoute(slide, shapes) => {
+                crate::popover::close(ctx);
                 if let Some(tab) = self.window.active()
                     && let Some(View::Slides(view)) = self.views.get_mut(&tab.id())
                 {
@@ -409,6 +426,7 @@ impl App {
             Command::ShowPages => self.toggle_pages(),
             Command::MarkMistakes => self.shared.settings.marks_mistakes ^= true,
             Command::Palette => {
+                crate::popover::close(ctx);
                 self.palette = match self.palette {
                     Some(_) => None,
                     None => Some(Palette::default()),
@@ -599,7 +617,33 @@ impl App {
 
     pub(crate) fn edit(&mut self, action: &Action) {
         self.show_markup_for(action);
+        let old_transition = self.window.active().and_then(|tab| match &tab.document {
+            OpenDocument::Slides(opened) => opened
+                .session
+                .model()
+                .slide(opened.session.selection().slide)
+                .ok()
+                .and_then(|s| s.transition.as_ref().and_then(|t| t.kind)),
+            _ => None,
+        });
         let result = self.window.run(action);
+        let previews_slide = result.is_ok()
+            && match action {
+                Action::Slide(actions::SlideAction::AddEffect(..)) => true,
+                Action::Slide(actions::SlideAction::Transition(Some(next), false)) => {
+                    next.kind.is_some() && next.kind != old_transition
+                }
+                _ => false,
+            };
+        if previews_slide
+            && let Some(tab) = self.window.active()
+            && let OpenDocument::Slides(opened) = &tab.document
+            && let slide = opened.session.selection().slide
+            && !slide.is_page()
+            && let Some(View::Slides(view)) = self.views.get_mut(&tab.id())
+        {
+            view.play(opened.session.model(), slide);
+        }
         self.answer_edit(result);
         self.wants_focus = true;
     }

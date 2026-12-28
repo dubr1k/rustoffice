@@ -1,6 +1,6 @@
 //! Общая геометрия команд. Размер кнопки зависит от ширины подписи.
 use super::{Tools, hint};
-use egui::{Align, Button, Layout, Popup, Rect, Ui, vec2};
+use egui::{Align, Button, Layout, Rect, Ui, vec2};
 use ro_shell::Command;
 use ro_view_kit::{Icon, paint_icon};
 
@@ -89,6 +89,16 @@ pub(in crate::toolbar) fn mode_tile(
     active: bool,
 ) -> egui::Response {
     labeled_tile(ui, icon, label, true, Some(active))
+}
+
+pub(in crate::toolbar) fn state_tile(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    active: Option<bool>,
+) -> egui::Response {
+    labeled_tile(ui, icon, label, enabled, active)
 }
 
 fn labeled_tile(
@@ -191,13 +201,11 @@ impl Tools<'_> {
             &format!("{label} ▾"),
             self.document.read_only().is_none(),
         );
-        Popup::menu(&response)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                ui.set_width(310.);
-                egui::ScrollArea::vertical()
-                    .max_height(380.)
-                    .show(ui, |ui| body(ui, self));
-            });
+        crate::popover::show(ui, &response, Some(310.), |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(380.)
+                .min_scrolled_height(380.)
+                .show(ui, |ui| body(ui, self));
+        });
     }
 }

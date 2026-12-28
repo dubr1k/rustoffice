@@ -558,9 +558,8 @@ fn application_menu(
         ui.separator();
         let label = hint(&Command::EditorTint, language, ui.ctx().os().is_mac());
         let mut enabled = window.editor_tint;
-        let tint = ui
-            .checkbox(&mut enabled, label)
-            .on_hover_text(language.pick(
+        let tint =
+            ro_view_kit::menu_checkbox(ui, &mut enabled, label).on_hover_text(language.pick(
                 "Цвет панелей зависит от активной вкладки. В контрастной теме цвета не меняются.",
                 "Panels follow the active tab. High contrast keeps its own colors.",
             ));

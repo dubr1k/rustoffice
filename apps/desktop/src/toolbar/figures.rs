@@ -48,17 +48,22 @@ impl Tools<'_> {
         };
         let mut wanted = None;
         Popup::menu(&button).show(|ui| {
-            let arrow = illustrated(Icon::Arrow, language.pick("Стрелка", "Arrow"));
-            if ui.add(arrow).clicked() {
-                wanted = Some(FigureAction::Arrow);
-            }
-            wanted = diagrams(ui, language).or(wanted.take());
-            if let Some(name) = shape_gallery(ui, language, None, true) {
-                wanted = Some(FigureAction::Shape(name));
-            }
-            if wanted.is_some() {
-                ui.close();
-            }
+            egui::ScrollArea::vertical()
+                .max_height(360.0)
+                .min_scrolled_height(360.0)
+                .show(ui, |ui| {
+                    let arrow = illustrated(Icon::Arrow, language.pick("Стрелка", "Arrow"));
+                    if ui.add(arrow).clicked() {
+                        wanted = Some(FigureAction::Arrow);
+                    }
+                    wanted = diagrams(ui, language).or(wanted.take());
+                    if let Some(name) = shape_gallery(ui, language, None, true) {
+                        wanted = Some(FigureAction::Shape(name));
+                    }
+                    if wanted.is_some() {
+                        ui.close();
+                    }
+                });
         });
         if let Some(action) = wanted {
             self.output

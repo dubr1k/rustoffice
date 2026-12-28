@@ -107,9 +107,10 @@ impl Counters {
     fn menu(&mut self, ui: &mut Ui, l: Language) {
         ui.strong(l.pick("Настройка строки состояния", "Customize Status Bar"));
         ui.separator();
-        ui.checkbox(&mut self.page, l.pick("Номер страницы", "Page Number"));
-        ui.checkbox(&mut self.words, l.pick("Число слов", "Word Count"));
-        ui.checkbox(
+        ro_view_kit::menu_checkbox(ui, &mut self.page, l.pick("Номер страницы", "Page Number"));
+        ro_view_kit::menu_checkbox(ui, &mut self.words, l.pick("Число слов", "Word Count"));
+        ro_view_kit::menu_checkbox(
+            ui,
             &mut self.characters,
             l.pick(
                 "Число знаков (с пробелами)",

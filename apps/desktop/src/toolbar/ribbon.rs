@@ -114,10 +114,21 @@ pub(super) fn header(
         .flatten()
         != context
     {
-        current = context.map(Section::Object).unwrap_or_else(|| {
-            ui.data(|data| data.get_temp::<Section>(regular))
-                .unwrap_or_default()
-        });
+        current = match context {
+            Some(_)
+                if matches!(
+                    current,
+                    Section::Animation | Section::Transitions | Section::Show
+                ) =>
+            {
+                current
+            }
+            Some(kind) => Section::Object(kind),
+            None if matches!(current, Section::Object(_)) => ui
+                .data(|data| data.get_temp::<Section>(regular))
+                .unwrap_or_default(),
+            None => current,
+        };
         ui.data_mut(|data| data.insert_temp(previous, context));
     }
     ui.horizontal_wrapped(|ui| {
@@ -162,6 +173,10 @@ pub(super) fn header(
     if current == Section::Home {
         return true;
     }
+    let motion_pane_open = window.panels.shows(Panel::Inspector)
+        && view
+            .as_deref()
+            .is_some_and(|v| matches!(v, super::View::Slides(s) if s.shows_steps));
     band(ui, id.with(current.title(language)), language, |ui| {
         if current == Section::Formulas {
             formulas::show(ui, &mut tools, view);
@@ -169,7 +184,7 @@ pub(super) fn header(
         if let Section::Object(kind) = current {
             ui.push_id(id, |ui| objects::show(ui, kit, &mut tools, kind));
         } else {
-            tools.section(ui, current, window)
+            tools.section(ui, current, window, motion_pane_open)
         }
     });
     false

@@ -55,7 +55,7 @@ impl Widget for Illustrated<'_> {
 /// Оставляем штатный флажок и место для рисунка после короткой подписи.
 pub fn illustrated_check(ui: &mut Ui, checked: &mut bool, icon: Icon, label: &str) -> Response {
     let size = vec2(18., 18.);
-    let response = ui.checkbox(checked, (label, Atom::custom(slot(), size)));
+    let response = menu_checkbox(ui, checked, (label, Atom::custom(slot(), size)));
     let center = response.rect.right_center() - vec2(size.x / 2., 0.);
     let color = ui.style().interact(&response).fg_stroke.color;
     paint_icon(
@@ -65,4 +65,26 @@ pub fn illustrated_check(ui: &mut Ui, checked: &mut bool, icon: Icon, label: &st
         color,
     );
     response
+}
+
+/// Флажок с видимой рамкой даже внутри меню, где `menu_style` снимает контуры кнопок.
+pub fn menu_checkbox<'a>(
+    ui: &mut Ui,
+    checked: &'a mut bool,
+    label: impl egui::IntoAtoms<'a>,
+) -> Response {
+    ui.scope(|ui| {
+        let border = ui.visuals().widgets.noninteractive.bg_stroke;
+        let fill = ui.visuals().extreme_bg_color;
+        let widgets = &mut ui.visuals_mut().widgets;
+        if widgets.inactive.bg_stroke.is_empty() {
+            widgets.inactive.bg_stroke = border;
+            widgets.inactive.bg_fill = fill;
+        }
+        if widgets.hovered.bg_stroke.is_empty() {
+            widgets.hovered.bg_stroke = border;
+        }
+        ui.checkbox(checked, label)
+    })
+    .inner
 }

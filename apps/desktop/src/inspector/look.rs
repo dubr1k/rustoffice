@@ -43,12 +43,17 @@ fn geometry(ui: &mut Ui, language: Language, geometry: &Geometry, output: &mut V
     let current = geometry.name();
     let name = current.and_then(|name| shape_name(name, language));
     let name = name.unwrap_or(language.pick("Своя", "Custom"));
-    let button = ui.button(name);
+    let button = ui.add(egui::Button::new(name).right_text("▾"));
     Popup::menu(&button).show(|ui| {
-        if let Some(name) = shape_gallery(ui, language, current, false) {
-            output.push(LookEdit::Geometry(name));
-            ui.close();
-        }
+        egui::ScrollArea::vertical()
+            .max_height(360.0)
+            .min_scrolled_height(360.0)
+            .show(ui, |ui| {
+                if let Some(name) = shape_gallery(ui, language, current, false) {
+                    output.push(LookEdit::Geometry(name));
+                    ui.close();
+                }
+            });
     });
     ui.end_row();
 }

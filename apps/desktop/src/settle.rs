@@ -76,6 +76,7 @@ fn needs_text(request: &Request) -> bool {
         | Request::ReadSlides
         | Request::ToggleSlideNotes
         | Request::ToggleSlideComments
+        | Request::OpenMotion
         | Request::Restore(_)
         | Request::Create(_)
         | Request::RunMacro(_)

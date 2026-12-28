@@ -30,7 +30,13 @@ pub(super) fn tabs(kind: K) -> &'static [Section] {
 }
 
 impl Tools<'_> {
-    pub(super) fn section(&mut self, ui: &mut Ui, tab: Section, window: &Window) {
+    pub(super) fn section(
+        &mut self,
+        ui: &mut Ui,
+        tab: Section,
+        window: &Window,
+        motion_pane_open: bool,
+    ) {
         use Command::*;
         let l = self.language;
         let kind = self.document.kind();
@@ -490,7 +496,7 @@ impl Tools<'_> {
                 });
             }
             Section::Design | Section::Layout | Section::Transitions | Section::Animation => {
-                self.settings_band(ui, tab)
+                self.settings_band(ui, tab, motion_pane_open)
             }
             Section::Home | Section::Object(_) => {}
         }

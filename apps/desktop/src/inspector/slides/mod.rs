@@ -33,6 +33,7 @@ pub struct Desk<'a> {
     pub comments: &'a mut Editor,
     pub author: &'a mut String,
     pub shows: &'a mut Shows,
+    pub motion: &'a mut bool,
 }
 
 /// Просьба выполнить действие презентации.
@@ -59,9 +60,12 @@ pub fn show(
         View::Slides(view) => Some(&mut **view),
         _ => None,
     });
-    let called = match desk.comments.take_call() {
-        true => Some(Page::Comments),
-        false => desk.shows.is_called().then_some(Page::Slide),
+    let called = if desk.comments.take_call() {
+        Some(Page::Comments)
+    } else if std::mem::take(desk.motion) {
+        Some(Page::Motion)
+    } else {
+        desk.shows.is_called().then_some(Page::Slide)
     };
     let mut before_comments = view.as_ref().and_then(|v| v.inspector_before_comments);
     let page = pages(ui, language, slide, selection, called, &mut before_comments);

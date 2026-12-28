@@ -1,5 +1,5 @@
 //! Быстрый выбор и создание стилей абзаца в Writer.
-use egui::{Button, Popup, Rect, Response, Ui, vec2};
+use egui::{Button, Rect, Response, Ui, vec2};
 use ro_shell::{Action, Command};
 use ro_view_kit::{Icon, paint_icon};
 use ro_writer::{LayoutEdit, StyleEdit};
@@ -40,8 +40,9 @@ impl Tools<'_> {
             Icon::ParagraphStyles,
             true,
         );
-        Popup::menu(&styles).show(|ui| {
+        crate::popover::show(ui, &styles, None, |ui| {
             self.style(ui);
+            ui.add_space(4.);
             let commands = [
                 Command::NewStyle,
                 Command::Edit(Action::Styling(StyleEdit::Adopt)),
@@ -50,7 +51,10 @@ impl Tools<'_> {
             for command in commands {
                 let enabled = command.is_available(Some(self.document));
                 let title = hint(&command, self.language, self.is_mac);
-                if ui.add_enabled(enabled, Button::new(title)).clicked() {
+                let button = Button::new(title)
+                    .frame_when_inactive(false)
+                    .min_size(vec2(ui.available_width(), 26.));
+                if ui.add_enabled(enabled, button).clicked() {
                     self.output.push(command.into());
                     ui.close();
                 }

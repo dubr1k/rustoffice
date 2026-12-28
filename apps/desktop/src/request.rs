@@ -49,6 +49,8 @@ pub enum Request {
     ReadPdfWindow,
     ToggleSlideNotes,
     ToggleSlideComments,
+    /// Открыть или закрыть область анимации на правой панели.
+    OpenMotion,
     Jump(Jump),
     WriterPage(ro_writer::Position),
     /// Показать место в файле проекта LaTeX.

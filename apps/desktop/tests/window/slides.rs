@@ -406,6 +406,182 @@ fn copy_section_from_heading_to_another_presentation() {
 }
 
 #[test]
+fn ribbon_shape_format_popover_keeps_nested_pickers_open_and_edits_style() {
+    let root = folder("slides-ribbon-shape-format");
+    let state = root.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("settings.json"),
+        r#"{"interface":"ribbon","inspector":false}"#,
+    )
+    .unwrap();
+    let path = file(&root, DocumentKind::Slides, "format.pptx");
+    let mut desk = Desk::new(&state, vec![path]);
+
+    desk.click_on("Вставка");
+    desk.click_on("Фигуры ▾");
+    desk.choose("Прямоугольник");
+    assert!(desk.sees("Формат фигуры"));
+
+    desk.click_on("Контур и эффекты ▾");
+    assert!(desk.sees("Вид") && desk.sees("Эффекты"));
+
+    // Выбор другой формы во вложенном меню не закрывает «Контур и эффекты».
+    desk.click_on("Прямоугольник");
+    desk.choose("Сердце");
+    let own = selection(&desk).clone();
+    let shape = deck(&desk).shape(own.slide, own.shape.unwrap()).unwrap();
+    assert_eq!(shape.geometry.name(), Some("heart"));
+    assert!(desk.sees("Эффекты"));
+
+    // Снятие заливки во вложенной палитре не закрывает панель.
+    desk.choose("Заливка:");
+    desk.click_on("Без заливки");
+    let shape = deck(&desk).shape(own.slide, own.shape.unwrap()).unwrap();
+    assert_eq!(shape.look.fill, ro_slides::shapes::Fill::None);
+    assert!(desk.sees("Эффекты"));
+
+    // Вложенный ComboBox «Штрих» меняет линию и оставляет панель открытой.
+    desk.click_on("Сплошной");
+    desk.click_on("Точки");
+    let shape = deck(&desk).shape(own.slide, own.shape.unwrap()).unwrap();
+    assert_eq!(shape.look.line.dash, ro_slides::shapes::Dash::SystemDot);
+    assert!(desk.sees("Эффекты"));
+
+    // Флажок «Тень -> Показывать» работает внутри панели.
+    desk.click_on("Показывать");
+    let shape = deck(&desk).shape(own.slide, own.shape.unwrap()).unwrap();
+    assert!(shape.look.effects.shadow.is_some());
+    assert!(desk.sees("Эффекты"));
+
+    desk.press(Key::Escape, Modifiers::NONE);
+    assert!(!desk.sees("Мягкие края"));
+}
+
+#[test]
+fn ribbon_animation_tab_adds_effects_keeps_nested_menus_open_and_opens_pane() {
+    let root = folder("slides-ribbon-animation");
+    let state = root.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("settings.json"),
+        r#"{"interface":"ribbon","inspector":false}"#,
+    )
+    .unwrap();
+    let path = file(&root, DocumentKind::Slides, "anim.pptx");
+    let mut desk = Desk::new(&state, vec![path]);
+
+    desk.click_on("Вставка");
+    desk.click_on("Фигуры ▾");
+    desk.choose("Прямоугольник");
+    assert!(selection(&desk).shape.is_some());
+
+    desk.click_on("Анимация");
+    assert!(desk.sees("Возникновение") && desk.sees("Область анимации"));
+
+    // Прямая кнопка эффекта на ленте сразу добавляет анимацию.
+    desk.click_on("Выцветание");
+    let slide_id = selection(&desk).slide;
+    assert_eq!(deck(&desk).slide(slide_id).unwrap().effects.len(), 1);
+
+    // Всплывающая панель «Добавить анимацию ▾» не закрывается при выборе из подменю.
+    desk.click_on("Добавить анимацию ▾");
+    assert!(desk.sees("Добавить эффект") && desk.sees("Проверить"));
+    desk.click_on("Добавить эффект");
+    desk.click_on("Выделение");
+    desk.click_on("Вращение");
+    assert_eq!(deck(&desk).slide(slide_id).unwrap().effects.len(), 2);
+    assert!(desk.sees("Проверить"));
+
+    // Раскрываем первый эффект и меняем «Начало» через вложенный ComboBox.
+    desk.choose("1  Выцветание:");
+    desk.click_on("По щелчку");
+    desk.click_on("После предыдущего");
+    assert_eq!(
+        deck(&desk).slide(slide_id).unwrap().effects[0].start,
+        ro_slides::Start::After
+    );
+    assert!(desk.sees("Проверить"));
+
+    // «Проверить» закрывает панель, чтобы не загораживать предпросмотр на слайде.
+    desk.click_on("Проверить");
+    assert!(!desk.sees("Добавить эффект"));
+
+    // «Область анимации» открывает инспектор сразу на вкладке «Анимация».
+    desk.click_on("Область анимации");
+    assert!(desk.app.window().panels.inspector);
+    assert!(desk.sees("Добавить эффект"));
+}
+
+#[test]
+fn ribbon_popovers_in_writer_and_sheets_keep_nested_controls_open() {
+    let root = folder("ribbon-writer-sheets-popovers");
+    let state = root.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("settings.json"),
+        r#"{"interface":"ribbon","inspector":false}"#,
+    )
+    .unwrap();
+    let writer = file(&root, DocumentKind::Writer, "doc.docx");
+    let sheets = file(&root, DocumentKind::Sheets, "book.xlsx");
+    let mut desk = Desk::new(&state, vec![writer, sheets]);
+
+    // Активна книга Sheets: проверяем ComboBox «Бумага» и флажки «Печать ▾» на ленте.
+    desk.click_on("Разметка страницы");
+    desk.click_on("Параметры страницы ▾");
+    assert!(desk.sees("Бумага") && desk.sees("Альбомная"));
+    desk.click_on("A4");
+    desk.click_on("A3");
+    assert!(desk.sees("Альбомная"));
+    let OpenDocument::Sheets(opened) = desk.document() else {
+        panic!("ожидалась книга Sheets");
+    };
+    let sheet_id = opened.session.selection().sheet;
+    let a3 = ro_sheets::Paper::ALL
+        .iter()
+        .find(|p| p.name == "A3")
+        .unwrap()
+        .code;
+    assert_eq!(
+        opened.session.model().layout(sheet_id).unwrap().print.paper,
+        a3
+    );
+
+    desk.click_on("Печать ▾");
+    desk.click_on("Печатать сетку");
+    let OpenDocument::Sheets(opened) = desk.document() else {
+        panic!("ожидалась книга Sheets");
+    };
+    assert!(
+        opened
+            .session
+            .model()
+            .layout(sheet_id)
+            .unwrap()
+            .print
+            .has_grid
+    );
+
+    // Переключаемся на Writer: проверяем вложенное меню поля «Сверху» на вкладке «Макет».
+    desk.click_on("doc.docx");
+    desk.click_on("Макет");
+    desk.click_on("Поля и размер ▾");
+    assert!(desk.sees("Альбомная"));
+    desk.choose("Сверху");
+    desk.click_on("36 пт");
+    assert!(desk.sees("Альбомная"));
+    let OpenDocument::Writer(opened) = desk.document() else {
+        panic!("ожидался документ Writer");
+    };
+    let paragraph = opened.session.selection().head.paragraph;
+    assert_eq!(
+        opened.session.model().section_at(paragraph).page.margin_top,
+        720
+    );
+}
+
+#[test]
 fn copy_chart_slide_to_another_presentation() {
     let folder = folder("slides-copy-chart");
     let source = folder.join("P01.pptx");

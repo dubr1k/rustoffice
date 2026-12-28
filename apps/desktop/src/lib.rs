@@ -51,6 +51,7 @@ mod papers;
 mod passwords;
 mod pdf_show;
 mod picture;
+mod popover;
 mod present;
 mod printing;
 mod proofer;
