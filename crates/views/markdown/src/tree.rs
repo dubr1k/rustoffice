@@ -504,3 +504,25 @@ pub(crate) fn text_format(
 fn is_apart(inline: &Inline) -> bool {
     inline.style.display && inline.equation.is_some() && inline.target.is_none()
 }
+
+/// Короткий встроенный Markdown без редактора, каталога изображений и правки.
+/// Обработку явно нажатой ссылки оставляем вызывающему окну.
+pub fn read_only(ui: &mut Ui, kit: &mut Kit, blocks: &[Block]) -> Option<String> {
+    let mut figures = Figures::default();
+    let mut tree = Tree {
+        kit,
+        figures: &mut figures,
+        zoom: 1.0,
+        editable: false,
+        pressed: Pressed::default(),
+        links: Vec::new(),
+    };
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for block in blocks {
+            tree.block(ui, block);
+        }
+    });
+    tree.pressed.link
+}

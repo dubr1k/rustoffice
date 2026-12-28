@@ -27,4 +27,5 @@ mod visual;
 pub use figure::{PictureFolder, ReadPicture};
 pub use grammar::{Grammar, Ink, SourceShown, SourceView};
 pub use pages::{MarkdownPages, MarkdownTape};
+pub use tree::read_only;
 pub use view::{MarkdownShown, MarkdownView, Mode};
