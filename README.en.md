@@ -123,10 +123,12 @@ Choose the download for your system. Each package includes the desktop app, CLI 
 |---|---|---|
 | [Mac with Apple silicon](docs/install.md#macos) | [RustOffice-0.1.1-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-arm64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
 | [Intel Mac](docs/install.md#macos) | [RustOffice-0.1.1-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-x86_64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
-| [Windows x64](docs/install.md#windows) | **[EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe)** | Double-click the file, choose **Install**, then **Finish**. |
-| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64.tar.gz) | Extract the archive and run `sh install.sh` in the installer directory without sudo. |
+| [Windows x64](docs/install.md#windows) | **[EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe)** | Double-click the file, choose **Install**, then **Finish**. |
+| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64-ink.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64-ink.tar.gz) | Extract the archive and run `sh install.sh` in the installer directory without sudo. |
 
-To try RustOffice on Windows without installing it, extract the [Windows ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip) and run `rustoffice-desktop.exe`. Before running the software, verify the [installer checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256) or [archive checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS).
+The **Ink** builds for Windows and Linux use the octopus icon. If you see a blue R, close RustOffice and install the download above over your current copy. The version stays at 0.1.1. [Windows and Linux checksums](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS-Ink.txt) · [Mac checksums](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS).
+
+To run on Windows without installing, extract the [portable ZIP with the octopus icon](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink.zip) and open `rustoffice-desktop.exe`.
 
 The [installation guide](docs/install.md) covers verification, first launch, optional OCR, updates, rollback and removal. Mac builds use ad hoc signing without notarization. Windows executables are unsigned.
 

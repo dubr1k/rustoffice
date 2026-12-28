@@ -123,10 +123,12 @@ RustOffice — настольный офисный пакет на Rust для m
 |---|---|---|
 | [Mac с чипом Apple](docs/install.ru.md#macos) | [RustOffice-0.1.1-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-arm64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
 | [Mac с процессором Intel](docs/install.ru.md#macos) | [RustOffice-0.1.1-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-macos-x86_64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
-| [Windows x64](docs/install.ru.md#windows) | **[Установщик EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe)** | Дважды щёлкните по файлу, нажмите **Установить** и **Готово**. |
-| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64.tar.gz) | Распакуйте архив и в папке с установщиком выполните `sh install.sh` без sudo. |
+| [Windows x64](docs/install.ru.md#windows) | **[Установщик EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe)** | Дважды щёлкните по файлу, нажмите **Установить** и **Готово**. |
+| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.1-linux-x86_64-ink.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64-ink.tar.gz) | Распакуйте архив и в папке с установщиком выполните `sh install.sh` без sudo. |
 
-Для Windows также есть [ZIP без установки](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip). После распаковки откройте `rustoffice-desktop.exe`. Перед запуском сверьте [контрольную сумму установщика](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256) или [сумму архива](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS).
+В сборках **Ink** для Windows и Linux значок приложения — осьминог. Если у вас голубая буква R, закройте RustOffice и установите сборку из таблицы поверх прежней. Номер версии останется 0.1.1. [Контрольные суммы Windows и Linux](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS-Ink.txt) · [Суммы архивов для Mac](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS).
+
+Чтобы запустить RustOffice в Windows без установки, распакуйте [переносной ZIP с осьминогом](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink.zip) и откройте `rustoffice-desktop.exe`.
 
 [Полная инструкция](docs/install.ru.md) охватывает проверку загрузки, первый запуск, OCR, обновление, откат и удаление. У сборок Mac локальная подпись без нотаризации. Программы для Windows не подписаны.
 

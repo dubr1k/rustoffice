@@ -1,8 +1,8 @@
 # Сборка RustOffice by dubr1k для Windows
 
-Для установки готовой версии 0.1.1 скачайте [мастер EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe) и следуйте [инструкции](../../docs/install.ru.md#windows). Ниже описана сборка пакетов.
+Для установки готовой версии 0.1.1 скачайте [мастер EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe) и следуйте [инструкции](../../docs/install.ru.md#windows). Ниже описана сборка пакетов.
 
-В [GitHub Actions](../../.github/workflows/build.yml) архив собирается на Windows x64. Для повторения на Windows нужны Git Bash, Rust с целью `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, LLVM с `llvm-objdump` и Python 3 под именем `python`. Запустите из корня проекта в Git Bash
+В [GitHub Actions](../../.github/workflows/build.yml) архив собирается на Windows x64. Для повторения на Windows нужны Git Bash, Rust с целью `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, LLVM с `llvm-objdump` и `llvm-rc` и Python 3 под именем `python`. Запустите из корня проекта в Git Bash
 
 ```sh
 sh packaging/windows/build.sh
@@ -10,13 +10,17 @@ sh packaging/windows/build.sh
 
 Сценарий собирает release по Cargo.lock, проверяет таблицу импорта DLL для каждой программы и создаёт в новом каталоге `artifacts/windows` папку и ZIP с тремя программами, значками, уведомлениями и сценарием установки. Чтобы сменить каталог результата, передайте новый путь первым аргументом. В Git Bash используйте относительный путь или путь вида `/d/build`.
 
-На Linux та же команда запускает кросс-сборку. Если доступны `cargo xwin` и `llvm-objdump`, скрипт обходится без Docker. Для сборки в контейнере используется [Dockerfile](Dockerfile) с Rust 1.100.1 и cargo-xwin 0.25.0. При первой сборке cargo-xwin загружает заголовки и библиотеки Windows SDK и MSVC CRT. Их использование регулирует лицензия Microsoft. Кэш контейнера хранится в `target/windows-cache`, промежуточная сборка — в `target/windows`. Каталоги можно сменить переменными `RUSTOFFICE_WINDOWS_CACHE` и `RUSTOFFICE_WINDOWS_TARGET`.
+На Linux та же команда запускает кросс-сборку. Если доступны `cargo xwin`, `llvm-rc` и `llvm-objdump`, скрипт обходится без Docker. Для сборки в контейнере используется [Dockerfile](Dockerfile) с Rust 1.100.1 и cargo-xwin 0.25.0. При первой сборке cargo-xwin загружает заголовки и библиотеки Windows SDK и MSVC CRT. Их использование регулирует лицензия Microsoft. Кэш контейнера хранится в `target/windows-cache`, промежуточная сборка — в `target/windows`. Каталоги можно сменить переменными `RUSTOFFICE_WINDOWS_CACHE` и `RUSTOFFICE_WINDOWS_TARGET`.
 
 Программы не подписаны. При первом запуске SmartScreen может предупредить о неизвестном издателе. Публикация, подпись Authenticode и установщик MSI не выполняются.
 
+## Значок приложения
+
+В [rustoffice.ico](rustoffice.ico) семь размеров RustOffice Ink от 16 до 256 пикселей. [Сценарий сборки](../../apps/desktop/build.rs) встраивает их в `rustoffice-desktop.exe` для MSVC с помощью `llvm-rc` или `rc.exe` из Windows SDK. Мастер, ярлык, «Открыть с помощью» и список установленных программ используют тот же ICO. [Значок окна](../../apps/desktop/src/icon.rs) загружается из общего PNG размером 256 × 256. [Проверка комплекта](../test-app-icons.py) сверяет каждый размер ICO с оригинальными PNG.
+
 ## Установщик EXE
 
-После сборки ZIP добавьте [NSIS 3.13](https://nsis.sourceforge.io/Download/) в PATH и выполните из корня проекта в Git Bash
+Старые ZIP с голубой буквой R не подходят для нового мастера. После сборки ZIP добавьте [NSIS 3.13](https://nsis.sourceforge.io/Download/) в PATH и выполните из корня проекта в Git Bash
 
 ```sh
 bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.1-windows-x64.zip artifacts/setup
@@ -29,6 +33,8 @@ bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.1-windows-
 [Мастер](../../tools/ci/windows-setup/setup.nsi) работает с правами текущего пользователя. Он распаковывает файлы во временный каталог, выполняет штатный `install.ps1` в системном PowerShell x64, проверяет результат и предлагает открыть установленное приложение. В случае ошибки запуск пропускается. Для обновления и удаления остаются прежние путь установки и регистрация в Windows.
 
 28 декабря 2026 года [мастер 0.1.1](https://github.com/dubr1k/rustoffice/actions/runs/52321431557) прошёл проверку на Windows Server 2025 x64. Программы взяты из [сборки MSVC release](https://github.com/dubr1k/rustoffice/actions/runs/52291594623) коммита `567c45c2`, мастер собран из `d6422fb9`. Проверены установка через окно, запуск и закрытие приложения, повторная установка, CLI, MCP, удаление и сохранность постороннего файла с меткой NTFS. Для Windows 11 нужна отдельная проверка мастера.
+
+29 декабря 2026 года [мастер Ink для 0.1.1](https://github.com/dubr1k/rustoffice/actions/runs/52388352229) прошёл тот же сценарий на Windows Server 2025 x64. [Пакет MSVC release](https://github.com/dubr1k/rustoffice/actions/runs/52384595121/job/162033506259) собран из исходников тега `v0.1.1` (коммит `567c45c2`) с упаковкой из `7e6d5da9`. Проверены значки установщика и программы, ярлык «Пуск», регистрация в Windows и оба значка открытого окна (16 и 32 пикселя). Во время теста значок приложения заменили на значок DOCX. При повторной установке той же версии мастер восстановил RustOffice Ink.
 
 ## Установка из ZIP
 

@@ -7,8 +7,8 @@
 ## Где скачать
 
 1. Откройте [выпуск 0.1.1](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.1). Учётная запись GitHub не нужна.
-2. Для Windows скачайте [установщик EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe). Для macOS и Linux выберите архив для своей системы и процессора в [таблице загрузок](../README.md#установка). Пункты **Source code** содержат исходники.
-3. Для EXE сохраните [отдельный файл SHA-256](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256), для архивов — [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS). Откройте файл в текстовом редакторе и найдите строку с именем загрузки.
+2. Для Windows скачайте [установщик EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe). Для Linux скачайте [архив Ink](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64-ink.tar.gz). Для Mac выберите свой процессор в [таблице загрузок](../README.md#установка). Пункты **Source code** содержат исходники.
+3. Для пакетов Ink под Windows и Linux сохраните [SHA256SUMS-Ink.txt](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS-Ink.txt), для Mac — [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS). Откройте файл в текстовом редакторе и найдите строку с именем загрузки.
 4. До запуска или распаковки сверьте сумму по инструкции для своей ОС. Должны совпасть все 64 символа без учёта регистра. При расхождении не запускайте программу.
 
 Если вы проверяете [новую сборку из GitHub Actions](../tools/ci/README.md#github-actions), сверьте сумму со сводкой конкретного запуска. Две сборки с одной версией могут иметь одинаковые имена файлов и разное содержимое.
@@ -44,43 +44,45 @@ codesign --verify --deep --strict "/Applications/RustOffice.app"
 
 ## Windows
 
-1. Скачайте [**RustOffice-0.1.1-windows-x64-Setup.exe**](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe) для 64-разрядной Windows на Intel или AMD. ZIP для установки не нужен.
+Если у вас стоит 0.1.1 с голубой буквой R, установите сборку Ink поверх прежней. Если старый значок остался только на панели задач, открепите ярлык и закрепите RustOffice заново из меню «Пуск».
+
+1. Скачайте [**RustOffice-0.1.1-windows-x64-Ink-Setup.exe**](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe) для 64-разрядной Windows на Intel или AMD. ZIP для установки не нужен.
 2. Если RustOffice уже установлен, сохраните документы и закройте приложение, CLI и сервер MCP. Дважды щёлкните по установщику и нажмите **Установить**.
 3. Оставьте флажок **Запустить RustOffice** и нажмите **Готово**. В следующий раз откройте **Пуск → RustOffice by dubr1k**.
 
 Мастер устанавливает программы для текущего пользователя в `%LOCALAPPDATA%\Programs\RustOffice` и добавляет пункт «Открыть с помощью». Программы по умолчанию сохраняются. Права администратора и ручной ввод команд для установки не нужны.
 
-Установщик и программы для Windows без подписи Authenticode. SmartScreen может показать предупреждение. Проверьте источник загрузки и [контрольную сумму EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256). Если установка запрещена политикой организации, обратитесь к администратору.
+Установщик и программы для Windows без подписи Authenticode. SmartScreen может показать предупреждение. Проверьте источник загрузки и [контрольную сумму EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS-Ink.txt). Если установка запрещена политикой организации, обратитесь к администратору.
 
 <details>
 <summary>Как проверить SHA-256 в PowerShell</summary>
 
-Откройте PowerShell в папке загрузки и сравните значение Hash с отдельным файлом SHA-256. Установка при этом не запускается.
+Откройте PowerShell в папке загрузки и сравните значение Hash со строкой установщика в `SHA256SUMS-Ink.txt`. Установка при этом не запускается.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.1-windows-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.1-windows-x64-Ink-Setup.exe
 ```
 
 </details>
 
-**Запуск без установки.** Если у вас уже есть [ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip), сверьте его с SHA256SUMS, выберите **Извлечь все** и откройте **`rustoffice-desktop.exe`** во вложенной папке. Оставьте остальные файлы рядом. Файл `rustoffice.exe` предназначен для командной строки.
+**Запуск без установки.** Скачайте [переносной ZIP Ink](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink.zip) и сверьте сумму архива со строкой ZIP в `SHA256SUMS-Ink.txt`. Выберите **Извлечь все** и откройте **`rustoffice-desktop.exe`** во вложенной папке. Оставьте остальные файлы рядом. Файл `rustoffice.exe` предназначен для командной строки.
 
 **Удаление.** Закройте программу и откройте **Параметры → Приложения → Установленные приложения → RustOffice by dubr1k → Удалить**. Для переносной копии достаточно удалить распакованную папку, предварительно сохранив свои файлы.
 
 ## Linux
 
-Архив `rustoffice-0.1.1-linux-x86_64.tar.gz` собран на Ubuntu 24.04 для x86-64. Нужны glibc 2.39 или новее, библиотеки OpenSSL 3 (`libssl.so.3` и `libcrypto.so.3`) и графический сеанс Wayland или X11. Команда `uname -m` показывает архитектуру, `getconf GNU_LIBC_VERSION` — версию glibc.
+Архив [rustoffice-0.1.1-linux-x86_64-ink.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64-ink.tar.gz) собран на Ubuntu 24.04 для x86-64. Нужны glibc 2.39 или новее, библиотеки OpenSSL 3 (`libssl.so.3` и `libcrypto.so.3`) и графический сеанс Wayland или X11. В сеансе X11 нужна также `libxkbcommon-x11.so.0`. В Ubuntu 24.04 её содержит пакет `libxkbcommon-x11-0`. Команда `uname -m` показывает архитектуру, `getconf GNU_LIBC_VERSION` — версию glibc.
 
 ```sh
 cd "$HOME/Downloads"
-sha256sum rustoffice-0.1.1-linux-x86_64.tar.gz
+sha256sum rustoffice-0.1.1-linux-x86_64-ink.tar.gz
 ```
 
-Распакуйте архив в пустую папку. Выполните установку от своего пользователя без `sudo`.
+Сверьте сумму со строкой архива в `SHA256SUMS-Ink.txt`. Закройте RustOffice и распакуйте архив в пустую папку. Выполните установку без `sudo`. Если у вас уже стоит 0.1.1 с голубой R, повторите установку в ту же папку.
 
 ```sh
 work=$(mktemp -d "$HOME/rustoffice-install.XXXXXXXX") &&
-tar -xzf rustoffice-0.1.1-linux-x86_64.tar.gz -C "$work" &&
+tar -xzf rustoffice-0.1.1-linux-x86_64-ink.tar.gz -C "$work" &&
 cd "$work/rustoffice-0.1.1-linux-x86_64" &&
 sh install.sh &&
 "$HOME/.local/bin/rustoffice" --version

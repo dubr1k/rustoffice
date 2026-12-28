@@ -7,8 +7,8 @@ Each download includes all five editors, the `rustoffice` command line tool and 
 ## Get the right download
 
 1. Open [release 0.1.1](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.1). You can download it without signing in to GitHub.
-2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe). For macOS and Linux, choose the archive for your system and processor in the [download table](../README.en.md#installation). The **Source code** links contain the source tree.
-3. Save the [separate checksum for the EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256) or [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS) for the archives. Open the file in a text editor and locate the line with your download’s filename.
+2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe). On Linux, download the [Ink archive](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64-ink.tar.gz). On Mac, choose your processor in the [download table](../README.en.md#installation). The **Source code** links contain the source tree.
+3. Save the [checksums for Windows and Linux Ink builds](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS-Ink.txt) or [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS) for Mac. Open the file in a text editor and locate the line with your download’s filename.
 4. Before running or extracting the file, check its hash using the instructions for your system. All 64 characters should match, ignoring case. If they differ, do not run the downloaded software.
 
 If you are testing a [new build from GitHub Actions](../tools/ci/README.md#github-actions), check its hash against that run’s summary. Two builds with the same version can have identical filenames and different contents.
@@ -44,43 +44,45 @@ codesign --verify --deep --strict "/Applications/RustOffice.app"
 
 ## Windows
 
-1. Download [**RustOffice-0.1.1-windows-x64-Setup.exe**](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe) for 64-bit Windows on Intel or AMD. The installer works without a separate ZIP.
+If your copy of 0.1.1 shows a blue R, install the Ink build over it. If only the pinned taskbar icon stays blue, unpin the shortcut and pin RustOffice again from the Start menu.
+
+1. Download [**RustOffice-0.1.1-windows-x64-Ink-Setup.exe**](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe) for 64-bit Windows on Intel or AMD. The installer works without a separate ZIP.
 2. If RustOffice is installed, save your documents and close the app, CLI and MCP server. Double-click the installer and choose **Install**.
 3. Leave **Launch RustOffice** selected and click **Finish**. Next time, open **Start → RustOffice by dubr1k**.
 
 Setup installs the programs for your account in `%LOCALAPPDATA%\Programs\RustOffice` and adds an **Open with** entry. Your default apps stay the same. You can install without administrator rights or typing any commands.
 
-The installer and Windows programs have no Authenticode signature. SmartScreen may show a warning. Verify the source and [installer checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Setup.exe.sha256). Contact your administrator if your organization blocks installation.
+The installer and Windows programs have no Authenticode signature. SmartScreen may show a warning. Verify the source and [installer checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS-Ink.txt). Contact your administrator if your organization blocks installation.
 
 <details>
 <summary>Check the SHA-256 hash in PowerShell</summary>
 
-Open PowerShell in the download folder and compare the Hash value with the separate SHA-256 file. This command does not run the installer.
+Open PowerShell in the download folder and compare the Hash value with the installer entry in `SHA256SUMS-Ink.txt`. This command does not run the installer.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.1-windows-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.1-windows-x64-Ink-Setup.exe
 ```
 
 </details>
 
-**Run without installing.** If you already have the [ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64.zip), verify it against SHA256SUMS, choose **Extract All** and open **`rustoffice-desktop.exe`** in the nested folder. Keep the other files alongside it. The `rustoffice.exe` file is the command line tool.
+**Run without installing.** Download the [portable Ink ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink.zip) and verify it against the ZIP entry in `SHA256SUMS-Ink.txt`. Choose **Extract All** and open **`rustoffice-desktop.exe`** in the nested folder. Keep the other files alongside it. The `rustoffice.exe` file is the command line tool.
 
 **Remove.** Quit the app and choose **Settings → Apps → Installed apps → RustOffice by dubr1k → Uninstall**. For a portable copy, move any personal files elsewhere and remove the extracted folder.
 
 ## Linux
 
-The `rustoffice-0.1.1-linux-x86_64.tar.gz` archive is built on Ubuntu 24.04 for x86-64. It requires glibc 2.39 or later, OpenSSL 3 libraries (`libssl.so.3` and `libcrypto.so.3`) and a graphical Wayland or X11 session. Check the CPU architecture with `uname -m` and the glibc version with `getconf GNU_LIBC_VERSION`.
+The [rustoffice-0.1.1-linux-x86_64-ink.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/rustoffice-0.1.1-linux-x86_64-ink.tar.gz) archive is built on Ubuntu 24.04 for x86-64. It requires glibc 2.39 or later, OpenSSL 3 libraries (`libssl.so.3` and `libcrypto.so.3`) and a graphical Wayland or X11 session. X11 also requires `libxkbcommon-x11.so.0` from the `libxkbcommon-x11-0` package on Ubuntu 24.04. Check the CPU architecture with `uname -m` and the glibc version with `getconf GNU_LIBC_VERSION`.
 
 ```sh
 cd "$HOME/Downloads"
-sha256sum rustoffice-0.1.1-linux-x86_64.tar.gz
+sha256sum rustoffice-0.1.1-linux-x86_64-ink.tar.gz
 ```
 
-Extract to an empty folder and install as your own user without `sudo`.
+Check the hash against the archive entry in `SHA256SUMS-Ink.txt`. Close RustOffice, extract to an empty folder and install as your own user without `sudo`. If you already use 0.1.1 with the blue R, install to the same folder.
 
 ```sh
 work=$(mktemp -d "$HOME/rustoffice-install.XXXXXXXX") &&
-tar -xzf rustoffice-0.1.1-linux-x86_64.tar.gz -C "$work" &&
+tar -xzf rustoffice-0.1.1-linux-x86_64-ink.tar.gz -C "$work" &&
 cd "$work/rustoffice-0.1.1-linux-x86_64" &&
 sh install.sh &&
 "$HOME/.local/bin/rustoffice" --version
