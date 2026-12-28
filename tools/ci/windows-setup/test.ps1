@@ -13,6 +13,10 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or (Test-Path $key) -or (Test-Path $folder) 
 
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+Add-Type -Name Wizard -Namespace RustOffice -MemberDefinition @'
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, UIntPtr w, IntPtr l);
+'@
 $wizard = (Get-Item -LiteralPath $Setup).FullName
 $version = (Get-Item $wizard).VersionInfo.ProductVersion
 if (!$version -or $wizard -notlike "*RustOffice-$version-windows-x64-Setup.exe") { throw 'Version' }
@@ -29,11 +33,16 @@ function Click-Next($Process, $Label) {
         $next = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $id)
         if ($next -and $next.Current.IsEnabled -and ($next.Current.Name -replace '&','') -match $Label) {
             Write-Output "Click: $($next.Current.Name)"
-            $next.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            # Кнопка NSIS видна через UI Automation, но не предоставляет InvokePattern.
+            $button = [RustOffice.Wizard]::GetDlgItem($Process.MainWindowHandle, 1)
+            if ($button -eq [IntPtr]::Zero -or
+                ![RustOffice.Wizard]::PostMessageW($button, 0x00F5, [UIntPtr]::Zero, [IntPtr]::Zero)) {
+                throw "BM_CLICK failed for $Label"
+            }
             return
         }
     }
-    throw "Timeout waiting for $Label"
+    throw "Timeout waiting for $Label in $($Process.MainWindowTitle), installed: $(Test-Path $marker)"
 }
 
 function Run-Silent([bool]$Success) {
