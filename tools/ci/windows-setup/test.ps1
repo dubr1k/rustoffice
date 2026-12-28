@@ -93,6 +93,7 @@ for ($i = 0; $i -lt 100 -and !$main; $i++) {
 if (!$main) { throw 'No RustOffice window after Finish' }
 # Процесс запущен мастером. Сохраняем дескриптор до закрытия окна.
 $handle = $app.Handle
+& "$PSScriptRoot\icons.ps1" -Wizard $wizard -Desktop $desktop -Window $main -Shortcut $shortcut -RegistryKey $key
 Run-Silent $false
 if (![RustOffice.Wizard]::PostMessageW($main, 0x0010, [UIntPtr]::Zero, [IntPtr]::Zero)) { throw 'WM_CLOSE failed' }
 if (!$app.WaitForExit(30000)) { throw 'RustOffice still running after WM_CLOSE' }
@@ -105,10 +106,12 @@ if ($code -ne 0) { throw "RustOffice exited with code $code" }
 Set-Content -LiteralPath $extra -Value 'test'
 Set-Content -LiteralPath $extra -Stream Zone.Identifier -Value '[ZoneTransfer]', 'ZoneId=3'
 $zone = Get-Content -LiteralPath $extra -Stream Zone.Identifier -Raw
+# Имитируем старый значок в тестовом профиле. Установка той же версии должна заменить его.
+Copy-Item (Join-Path $folder 'rustoffice-docx.ico') (Join-Path $folder 'rustoffice.ico') -Force
 Run-Silent $true
 Expand-Archive -LiteralPath $Archive -DestinationPath original
-foreach ($file in 'rustoffice-desktop.exe','rustoffice.exe','rustoffice-mcp.exe','LICENSE','NOTICE') {
-    $source = if ($file.EndsWith('.exe')) { "original\RustOffice-$version-windows-x64\$file" } else { $file }
+foreach ($file in 'rustoffice-desktop.exe','rustoffice.exe','rustoffice-mcp.exe','rustoffice.ico','LICENSE','NOTICE') {
+    $source = if ($file -in 'LICENSE','NOTICE') { $file } else { "original\RustOffice-$version-windows-x64\$file" }
     if ((Get-FileHash $source).Hash -ne (Get-FileHash (Join-Path $folder $file)).Hash) { throw "Changed $file" }
 }
 $versions = @{

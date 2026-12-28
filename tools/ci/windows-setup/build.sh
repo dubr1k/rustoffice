@@ -16,11 +16,16 @@ mkdir -p "$(dirname "$out")"
 work=$(mktemp -d "$(dirname "$out")/.ro-setup.XXXXXXXX")
 trap 'rm -rf "${work:?}"' EXIT
 mkdir "$work/files"
-"$python" - "$1" "$work/files" "$name" <<'PY'
+"$python" "$root/packaging/test-app-icons.py"
+"$python" - "$1" "$work/files" "$name" "$root/packaging/windows/rustoffice.ico" <<'PY'
 import pathlib, shutil, sys, zipfile
 
-archive, dest, name = sys.argv[1:]
+archive, dest, name, icon = sys.argv[1:]
 with zipfile.ZipFile(archive) as z:
+    path = f'{name}/rustoffice.ico'
+    ink = pathlib.Path(icon).read_bytes()
+    if z.namelist().count(path) != 1 or z.getinfo(path).file_size != len(ink) or z.read(path) != ink:
+        sys.exit('Windows ZIP uses another application icon. Rebuild the desktop package.')
     for exe in ('rustoffice-desktop.exe', 'rustoffice.exe', 'rustoffice-mcp.exe'):
         path = f'{name}/{exe}'
         if z.namelist().count(path) != 1 or not 0 < z.getinfo(path).file_size <= 512 * 1024**2:
