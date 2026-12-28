@@ -126,6 +126,7 @@ pub enum Command {
     FormattingMarks,
     Theme(Theme),
     EditorTint,
+    Updates,
     Language(Language),
     /// Показ с первого слайда.
     StartShow,
@@ -361,6 +362,7 @@ impl Command {
                 | Self::MarkMistakes
                 | Self::Interface(_)
                 | Self::Theme(_)
+                | Self::Updates
                 | Self::EditorTint
                 | Self::Language(_),
                 _,

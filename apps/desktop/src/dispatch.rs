@@ -457,6 +457,7 @@ impl App {
                 self.wants_focus = true;
             }
             Command::Theme(theme) => self.set_theme(theme),
+            Command::Updates => self.updates_open = true,
             Command::EditorTint => {
                 self.shared.settings.editor_tint ^= true;
                 self.window.editor_tint = self.shared.settings.editor_tint;

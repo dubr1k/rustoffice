@@ -17,6 +17,7 @@ use crate::recording::Extracted;
 use crate::settings::Settings;
 
 pub(crate) struct Shared {
+    pub updates: crate::updates::Updates,
     pub kit: Kit,
     pub settings: Settings,
     /// Настройки, которые уже записаны или записываются. `None` — последняя
@@ -78,6 +79,7 @@ impl Shared {
     fn empty(ctx: &Context, kit: Kit) -> Self {
         Self {
             kit,
+            updates: Default::default(),
             settings: Settings::default(),
             stored: None,
             is_storing: false,

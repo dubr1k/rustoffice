@@ -61,6 +61,7 @@ fn needs_text(request: &Request) -> bool {
                 | Command::Interface(_)
                 | Command::FormattingMarks
                 | Command::Theme(_)
+                | Command::Updates
                 | Command::EditorTint
                 | Command::Language(_)
         ),

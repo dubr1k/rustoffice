@@ -115,6 +115,8 @@ Writer lays out the pages for PDF and DOCX export. Line and page breaks can diff
 
 ## Installation
 
+[Changelog](CHANGELOG.en.md) · **[RustOffice Updates](docs/install.md#updates-and-rollback)** are available from 0.1.1. Open the command palette and type `GitHub`. Check manually (the default), download automatically or install on exit.
+
 Download the archive for your system below and check its hash against [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/SHA256SUMS) before extracting it. Each archive includes the desktop app, CLI and MCP server. You can install it without Rust or a GitHub account.
 
 | System | Archive for 0.1.1 | After extraction |

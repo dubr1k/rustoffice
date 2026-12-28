@@ -148,6 +148,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Updates,
+        p("Обновления RustOffice", "RustOffice Updates"),
+        p(
+            "скачать проверить версия установить github",
+            "check version download install github",
+        ),
+        None,
+    ),
+    entry(
         Command::EditorTint,
         p("Цвет окна по редактору", "Tint window by editor"),
         p(

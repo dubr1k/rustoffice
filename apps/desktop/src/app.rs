@@ -98,6 +98,7 @@ pub struct App {
     pub(crate) agents: crate::agents::Agents,
     pub(crate) coediting: crate::coediting::Coediting,
     pub(crate) macros: crate::macros::Macros,
+    pub(crate) updates_open: bool,
     pub(crate) palette: Option<Palette>,
     pub(crate) finder: Option<Finder>,
     pub(crate) proofer: Option<Proofer>,
@@ -252,6 +253,7 @@ impl App {
             inspector: Inspector::default(),
             assistant: Assistant::default(),
             agents: crate::agents::Agents::default(),
+            updates_open: false,
             palette: None,
             finder: None,
             proofer: None,
@@ -338,6 +340,7 @@ impl App {
             self.is_fitted = self.is_fitted || crate::fit::check(&ctx);
             self.take_incoming(&ctx);
         }
+        self.poll_updates(&ctx);
         self.check_agent_runs();
         self.window.interface = ro_shell::Interface::from_id(&self.shared.settings.interface);
         self.window.editor_tint = self.shared.settings.editor_tint;
@@ -488,6 +491,7 @@ impl App {
         self.question.is_some()
             || self.printing.is_some()
             || self.details.is_some()
+            || self.updates_open
             || self.word_count.is_some()
             || self
                 .history

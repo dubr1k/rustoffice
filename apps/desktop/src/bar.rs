@@ -574,6 +574,7 @@ fn application_menu(
         }
     });
     ui.separator();
+    item(ui, language, &Command::Updates, false, output);
     item(ui, language, &Command::Quit, false, output);
 }
 

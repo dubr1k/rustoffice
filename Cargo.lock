@@ -4203,6 +4203,7 @@ dependencies = [
  "egui",
  "getrandom 0.4.4",
  "image",
+ "p256",
  "rfd",
  "ro-agent-access",
  "ro-ai-context",
@@ -4258,6 +4259,8 @@ dependencies = [
  "ro-writer-view",
  "serde",
  "serde_json",
+ "sha2",
+ "ureq",
  "wgpu",
 ]
 

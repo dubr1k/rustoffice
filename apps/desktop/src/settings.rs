@@ -34,6 +34,7 @@ pub struct Settings {
     pub language: Option<String>,
     pub theme: String,
     pub editor_tint: bool,
+    pub updates: crate::updates::Mode,
     /// 0 — по файлу, 1 — табуляция, 2 и 4 — пробелы.
     pub code_indent: u8,
     pub code_whitespace: bool,
@@ -70,6 +71,7 @@ impl Default for Settings {
             language: None,
             theme: Theme::default().id().to_owned(),
             editor_tint: false,
+            updates: Default::default(),
             code_indent: 0,
             code_whitespace: false,
             code_guides: true,

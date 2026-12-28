@@ -77,6 +77,10 @@ pub struct Windows {
 }
 
 impl Windows {
+    /// После штатного закрытия всех окон.
+    pub fn finish_updates(&mut self) {
+        self.main.shared.updates.finish(self.main.window.language);
+    }
     pub fn new(main: App) -> Self {
         Self {
             look: main.look(),

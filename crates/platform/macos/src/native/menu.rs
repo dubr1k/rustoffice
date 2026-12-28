@@ -206,6 +206,10 @@ impl Menus {
         for (index, entry) in catalog().iter().enumerate() {
             let view = if entry.command == Command::Quit {
                 quit.clone()
+            } else if entry.command == Command::Updates {
+                let item = NSMenuItem::new(mtm);
+                application.insertItem_atIndex(&item, 1);
+                item
             } else {
                 let item = NSMenuItem::new(mtm);
                 let menu = &groups[group(&entry.command)].menu;

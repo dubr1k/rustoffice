@@ -74,6 +74,7 @@ mod templates;
 mod toolbar;
 mod tracks;
 mod typesetting;
+mod updates;
 mod views;
 mod what_if;
 mod windows;

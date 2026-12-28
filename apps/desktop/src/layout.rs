@@ -575,6 +575,7 @@ impl App {
         self.show_printing(ui.ctx());
         self.show_details(ui.ctx());
         self.show_word_count(ui.ctx());
+        self.show_updates(ui.ctx());
         self.show_versions(ui.ctx());
         self.show_macro(ui.ctx());
         self.show_coediting_dialog(ui.ctx());
@@ -596,6 +597,7 @@ impl App {
         self.printing = None;
         self.details = None;
         self.word_count = None;
+        self.updates_open = false;
         self.history = None;
         self.question = Some(question);
         // Кнопки вопроса получают фокус сами.

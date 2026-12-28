@@ -102,6 +102,20 @@ Restart RustOffice. Replace `--version` in the CLI check with `capabilities --js
 
 ## Updates and rollback
 
+From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new archive manually once.
+
+Read the [changelog](../CHANGELOG.en.md) offline under **What’s new**. When an update is available, this section shows the new GitHub release notes. Scroll to read the full text.
+
+- **Manual** is the default. Select **Check for updates**, then **Download** if a newer version is available.
+- **Download only** checks GitHub at startup and daily while running. Select **Show in folder** to install manually or **Install on exit** for a one-time installation.
+- **Download and install on exit** uses the same schedule. Wait for the ready message, stop CLI and MCP and quit normally. You can cancel installation before quitting. RustOffice will not close documents automatically.
+
+The verified archive stays in the `updates` subfolder of your profile. If the signature or checksum fails, installation is blocked. Move a corrupted cached archive out of this folder and check again. Built-in installation supports `/Applications/RustOffice.app`, `~/Applications/RustOffice.app`, Windows installations made with `install.ps1` and the standard Linux prefix `~/.local`. Install manually for portable copies and other locations.
+
+A backup called `RustOffice-<version>-<number>.backup` is kept beside the app or the `bin` directory. On Mac move the new app aside and rename the backup to `RustOffice.app` to restore it. On Windows and Linux the backup contains the replaced files. Linux updates the three executables. Reinstall from the archive to refresh icons and menu entries. GitHub archives do not include optional OCR data from local builds.
+
+### Manual installation and rollback
+
 1. Save your documents and stop the app, CLI and MCP server. Keep the previous archive, separate copies of your documents and a backup of your profile folder if it exists.
 
 | System | Settings, drafts and version history |

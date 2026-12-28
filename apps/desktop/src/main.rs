@@ -12,6 +12,9 @@ use ro_desktop::{App, Start, Windows, launch};
 struct Program(Windows);
 
 impl eframe::App for Program {
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.0.finish_updates();
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         self.0.show(ui);
     }
