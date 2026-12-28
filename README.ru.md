@@ -7,11 +7,11 @@
 
 # RustOffice
 
-[Скачать 0.1.0](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) · [Установка](docs/install.ru.md) · [Редакторы](#пять-редакторов) · [Сборка из исходников](#запуск-из-исходников) · [Как внести изменения](#как-внести-изменения)
+[Скачать 0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0) · [Установка](docs/install.ru.md) · [Редакторы](#пять-редакторов) · [Сборка из исходников](#запуск-из-исходников) · [Как внести изменения](#как-внести-изменения)
 
 RustOffice — настольный офисный пакет на Rust для macOS, Windows и Linux. В одном окне можно открыть отчёт, таблицу с расчётами, презентацию, заметки в Markdown и накладную в PDF. Каждая вкладка запоминает выделение, масштаб и историю правок. Интерфейс доступен на русском и английском языках.
 
-**Версия 0.1.0.** Первая тестовая сборка доступна через GitHub Actions. Начните с копий своих файлов. В [матрице совместимости](docs/compatibility.md) указано, что можно редактировать, что доступно только для просмотра и что может измениться при сохранении.
+**Версия 0.1.0.** Это первый публичный выпуск для тестирования. Начните с копий своих файлов. В [матрице совместимости](docs/compatibility.md) указано, что можно редактировать, что доступно только для просмотра и что может измениться при сохранении.
 
 ## Пять редакторов
 
@@ -35,14 +35,14 @@ RustOffice — настольный офисный пакет на Rust для m
 
 ## Установка
 
-Войдите в GitHub, откройте [успешный запуск Build RustOffice](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) и скачайте свой архив в разделе **Artifacts**. Сверьте SHA-256 по сводке запуска. Архивы хранятся 14 дней. В каждый входят приложение, CLI и сервер MCP. Устанавливать Rust не нужно.
+Скачайте архив для своей системы из таблицы и до распаковки сверьте его контрольную сумму с [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/SHA256SUMS). В каждый архив входят приложение, CLI и сервер MCP. Для установки не нужны Rust и учётная запись GitHub.
 
 | Система | Архив 0.1.0 | После распаковки |
 |---|---|---|
-| [Mac с чипом Apple](docs/install.ru.md#macos) | `RustOffice-0.1.0-macos-arm64.zip` | Перенесите `RustOffice.app` в «Программы». |
-| [Mac с процессором Intel](docs/install.ru.md#macos) | `RustOffice-0.1.0-macos-x86_64.zip` | Перенесите `RustOffice.app` в «Программы». |
-| [Windows x64](docs/install.ru.md#windows) | `RustOffice-0.1.0-windows-x64.zip` | Выполните `install.ps1` из распакованной папки в PowerShell. |
-| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | `rustoffice-0.1.0-linux-x86_64.tar.gz` | В каталоге с установщиком выполните `sh install.sh` без sudo. |
+| [Mac с чипом Apple](docs/install.ru.md#macos) | [RustOffice-0.1.0-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-arm64.zip) | Перенесите `RustOffice.app` в «Программы». |
+| [Mac с процессором Intel](docs/install.ru.md#macos) | [RustOffice-0.1.0-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-x86_64.zip) | Перенесите `RustOffice.app` в «Программы». |
+| [Windows x64](docs/install.ru.md#windows) | [RustOffice-0.1.0-windows-x64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-windows-x64.zip) | Выполните `install.ps1` из распакованной папки в PowerShell. |
+| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.0-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/rustoffice-0.1.0-linux-x86_64.tar.gz) | В каталоге с установщиком выполните `sh install.sh` без sudo. |
 
 [Полная инструкция](docs/install.ru.md) объясняет, как проверить архив, пройти первый запуск, подключить OCR, обновить приложение, вернуться к предыдущей сборке и удалить программу. У сборок Mac локальная подпись без нотаризации. Программы для Windows не подписаны.
 
@@ -183,4 +183,4 @@ git push -u origin fix/writer-selection
 
 ## Лицензия
 
-Лицензия проекта пока не выбрана. На сторонние материалы действуют их собственные лицензии.
+Лицензия проекта пока не выбрана. На сторонние материалы действуют их собственные лицензии. [Перечень компонентов и уведомления для 0.1.0](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/THIRD-PARTY-NOTICES.txt).

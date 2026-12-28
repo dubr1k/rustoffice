@@ -6,10 +6,12 @@ Each download includes all five editors, the `rustoffice` command line tool and 
 
 ## Get the right download
 
-1. Sign in to GitHub. Open [Build RustOffice on main](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) and choose a successful run with a green check. See [GitHub’s artifact guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) for access requirements.
-2. Under **Summary → Artifacts**, click the filename for your system. Choose a file with the version and platform in its name. **Code → Download ZIP** contains the source tree.
-3. Save the archive, run number, commit ID and SHA-256 from the summary. Artifacts expire after 14 days. Several builds of 0.1.0 may share a filename. If a download has expired, choose a newer run or [build from source](../README.md#run-from-source).
-4. **Before extracting**, run the checksum command for your system below. Compare all 64 characters with the SHA-256 for that exact file and run. Letter case does not matter. If they differ, do not run the downloaded software.
+1. Open [release 0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0). You can download it without signing in to GitHub.
+2. Under **Assets**, choose the archive for your system and processor. The **Source code** links contain the source tree. You can also use the direct links in the [download table](../README.md#installation).
+3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/SHA256SUMS) from the same release. Open it in a text editor and locate the line with your archive’s filename.
+4. **Before extracting**, run the checksum command for your system below. Compare all 64 characters with the hash on that line. Letter case does not matter. If they differ, do not run the downloaded software.
+
+If you are testing a [new build from GitHub Actions](../tools/ci/README.md#github-actions), check its hash against that run’s summary. Two builds with the same version can have identical filenames and different contents.
 
 If you already use RustOffice, [make a backup first](#updates-and-rollback). The examples assume the file is in Downloads. If you saved it elsewhere, open a terminal in that folder instead.
 
@@ -90,7 +92,7 @@ Open RustOffice from the application menu or run `"$HOME/.local/bin/rustoffice-d
 
 Create a test document, type a sentence, save it, close it and reopen it. Start with copies of existing documents. See the [compatibility matrix](compatibility.md) for format limitations. Press **F7** to check spelling.
 
-For scanned documents install Tesseract 5 and the `eng` and `rus` language data separately from the GitHub Actions download.
+For scanned documents, install Tesseract 5 and the `eng` and `rus` language data separately. If your previous Mac app includes `Contents/Resources/tessdata`, keep a copy of that app until you have verified the languages in the new version.
 
 - On macOS with [Homebrew](https://formulae.brew.sh/formula/tesseract-lang), run `brew install tesseract tesseract-lang`.
 - On Ubuntu run `sudo apt install tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng`.

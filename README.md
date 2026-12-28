@@ -7,11 +7,11 @@
 
 # RustOffice
 
-[Download 0.1.0](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) · [Installation](docs/install.md) · [Editors](#five-editors) · [Run from source](#run-from-source) · [Contributing](#contributing)
+[Download 0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0) · [Installation](docs/install.md) · [Editors](#five-editors) · [Run from source](#run-from-source) · [Contributing](#contributing)
 
 RustOffice is a desktop office suite written in Rust for macOS, Windows and Linux. Keep a report, its spreadsheet, a slide deck, your Markdown notes and a PDF open in the same window. Each tab keeps its own selection, zoom level and undo history. The interface is available in English and Russian.
 
-**Version 0.1.0.** The first test build is available through GitHub Actions. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
+**Version 0.1.0.** This is the first public release for testing. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
 
 ## Five editors
 
@@ -35,14 +35,14 @@ These macOS screenshots show five documents from a fictional City Gardens projec
 
 ## Installation
 
-Sign in to GitHub, open a [successful Build RustOffice run](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess) and download the archive for your system under **Artifacts**. Compare its SHA-256 with the run summary. Downloads expire after 14 days. Each archive includes the desktop app, CLI and MCP server. You can install it without Rust.
+Download the archive for your system below and check its hash against [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/SHA256SUMS) before extracting it. Each archive includes the desktop app, CLI and MCP server. You can install it without Rust or a GitHub account.
 
 | System | Archive for 0.1.0 | After extraction |
 |---|---|---|
-| [Mac with Apple silicon](docs/install.md#macos) | `RustOffice-0.1.0-macos-arm64.zip` | Drag `RustOffice.app` to Applications. |
-| [Intel Mac](docs/install.md#macos) | `RustOffice-0.1.0-macos-x86_64.zip` | Drag `RustOffice.app` to Applications. |
-| [Windows x64](docs/install.md#windows) | `RustOffice-0.1.0-windows-x64.zip` | Run `install.ps1` in PowerShell from the extracted folder. |
-| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | `rustoffice-0.1.0-linux-x86_64.tar.gz` | Run `sh install.sh` in the installer directory without sudo. |
+| [Mac with Apple silicon](docs/install.md#macos) | [RustOffice-0.1.0-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-arm64.zip) | Drag `RustOffice.app` to Applications. |
+| [Intel Mac](docs/install.md#macos) | [RustOffice-0.1.0-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-x86_64.zip) | Drag `RustOffice.app` to Applications. |
+| [Windows x64](docs/install.md#windows) | [RustOffice-0.1.0-windows-x64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-windows-x64.zip) | Run `install.ps1` in PowerShell from the extracted folder. |
+| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.0-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/rustoffice-0.1.0-linux-x86_64.tar.gz) | Run `sh install.sh` in the installer directory without sudo. |
 
 The [installation guide](docs/install.md) covers verification, first launch, optional OCR, updates, rollback and removal. Mac builds use ad hoc signing without notarization. Windows executables are unsigned.
 
@@ -183,4 +183,4 @@ When [reporting a problem](https://github.com/dubr1k/rustoffice/issues), include
 
 ## License
 
-No license has been selected for the project yet. Third-party assets retain their own licenses.
+No license has been selected for the project yet. Third-party materials retain their own licenses. [Third-party components and notices for 0.1.0](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/THIRD-PARTY-NOTICES.txt).
