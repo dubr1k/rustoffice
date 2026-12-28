@@ -1,0 +1,97 @@
+﻿# Одноразовый пользователь на раннере. Мастер регистрирует приложение в HKCU.
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Archive)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 3
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'RustOffice by dubr1k.lnk'
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\RustOffice'
+$folder = Join-Path $env:LOCALAPPDATA 'Programs\RustOffice'
+$marker = Join-Path $folder 'installed-by-rustoffice.txt'
+if ($env:GITHUB_ACTIONS -ne 'true' -or (Test-Path $key) -or (Test-Path $folder) -or
+    (Test-Path $shortcut) -or (Test-Path 'HKCU:\Software\Classes\RustOffice.Document*')) {
+    throw 'Only run this test in an empty GitHub Actions profile.'
+}
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$wizard = (Get-Item -LiteralPath $Setup).FullName
+$version = (Get-Item $wizard).VersionInfo.ProductVersion
+if (!$version -or $wizard -notlike "*RustOffice-$version-windows-x64-Setup.exe") { throw 'Version' }
+
+function Click-Next($Process, $Label) {
+    $id = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, '1')
+    $until = [DateTime]::UtcNow.AddSeconds(90)
+    while ([DateTime]::UtcNow -lt $until) {
+        Start-Sleep -Milliseconds 300
+        $Process.Refresh()
+        if ($Process.HasExited) { throw "Wizard exited early: $($Process.ExitCode)" }
+        if ($Process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+        $window = [Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle)
+        $next = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $id)
+        if ($next -and $next.Current.IsEnabled -and ($next.Current.Name -replace '&','') -match $Label) {
+            Write-Output "Click: $($next.Current.Name)"
+            $next.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return
+        }
+    }
+    throw "Timeout waiting for $Label"
+}
+
+function Run-Silent([bool]$Success) {
+    $p = Start-Process -FilePath $wizard -ArgumentList '/S' -PassThru
+    if (!$p.WaitForExit(90000) -or (($p.ExitCode -eq 0) -ne $Success)) {
+        throw "Unexpected setup result: $($p.ExitCode)"
+    }
+}
+
+# Чужой каталог без маркера не даёт начать установку.
+New-Item $folder -ItemType Directory -Force | Out-Null
+$extra = Join-Path $folder 'extra.txt'
+Set-Content -LiteralPath $extra -Value 'test'
+Run-Silent $false
+if ((Get-Content $extra) -ne 'test' -or (Test-Path $marker) -or (Test-Path $key)) { throw 'Foreign folder' }
+Remove-Item $extra
+Remove-Item $folder
+
+# Пройти обычную установку и открыть приложение кнопкой «Готово».
+$p = Start-Process -FilePath $wizard -PassThru
+Click-Next $p 'Install|Установить'
+Click-Next $p 'Finish|Готово|Завершить'
+if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw 'Setup failed' }
+$desktop = Join-Path $folder 'rustoffice-desktop.exe'
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+if ($link.TargetPath -ne $desktop -or (Get-Content $marker) -ne $version) { throw 'Shortcut or marker' }
+$app = $null
+for ($i = 0; $i -lt 100 -and !$app; $i++) {
+    Start-Sleep -Milliseconds 300
+    $app = Get-Process -Name rustoffice-desktop -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $desktop -and $_.MainWindowHandle -ne [IntPtr]::Zero }
+}
+if (!$app) { throw 'No RustOffice window after Finish' }
+Write-Output "Opened: $($app.MainWindowTitle)"
+Run-Silent $false
+if (!$app.CloseMainWindow() -or !$app.WaitForExit(30000)) { throw 'Close RustOffice' }
+
+# Обновление сохраняет чужой файл и его NTFS-метку.
+Set-Content -LiteralPath $extra -Value 'test'
+Set-Content -LiteralPath $extra -Stream Zone.Identifier -Value '[ZoneTransfer]', 'ZoneId=3'
+$zone = Get-Content -LiteralPath $extra -Stream Zone.Identifier -Raw
+Run-Silent $true
+Expand-Archive -LiteralPath $Archive -DestinationPath original
+foreach ($file in 'rustoffice-desktop.exe','rustoffice.exe','rustoffice-mcp.exe','LICENSE','NOTICE') {
+    $source = if ($file.EndsWith('.exe')) { "original\RustOffice-$version-windows-x64\$file" } else { $file }
+    if ((Get-FileHash $source).Hash -ne (Get-FileHash (Join-Path $folder $file)).Hash) { throw "Changed $file" }
+}
+foreach ($tool in 'rustoffice','rustoffice-mcp') {
+    $actual = & "$folder\$tool.exe" --version
+    if ($LASTEXITCODE -ne 0 -or $actual -ne "$tool $version (RustOffice by dubr1k)") { throw $tool }
+}
+
+$registration = Get-ItemProperty $key
+if ($registration.DisplayVersion -ne $version -or $registration.InstallLocation -ne $folder) { throw 'Registration' }
+$command = '-NoProfile -ExecutionPolicy Bypass -File "{0}\install.ps1" -Uninstall' -f $folder
+if ($registration.UninstallString -ne "powershell.exe $command") { throw 'Uninstall command' }
+$p = Start-Process powershell.exe -ArgumentList $command -Wait -PassThru
+if ($p.ExitCode -or (Test-Path $shortcut) -or (Test-Path $key) -or (Test-Path $marker) -or
+    (Test-Path $desktop) -or (Get-Content $extra) -ne 'test' -or
+    (Get-Content $extra -Stream Zone.Identifier -Raw) -ne $zone) { throw 'Uninstall or NTFS data' }
+Write-Output 'Installed files, CLI, MCP, reinstallation, foreign data and removal OK'
