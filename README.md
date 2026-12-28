@@ -3,144 +3,144 @@
   <img src="apps/desktop/assets/ink/logo.png" alt="RustOffice by dubr1k" width="420">
 </picture>
 
-**English** · [Русский](README.ru.md) · [![Build for macOS, Windows and Linux](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml)
+**Русский** · [English](README.en.md) · [![Сборка для трёх ОС](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/dubr1k/rustoffice/actions/workflows/build.yml)
 
 # RustOffice
 
-[Download 0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0) · [Installation](#installation) · [Editors](#five-editors) · [Code editor](#code-editor) · [LaTeX](#latex) · [Run from source](#run-from-source) · [Contributing](#contributing)
+[Скачать 0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0) · [Установка](#установка) · [Редакторы](#пять-редакторов) · [Редактор кода](#редактор-кода) · [LaTeX](#latex) · [Сборка из исходников](#запуск-из-исходников) · [Как внести изменения](#как-внести-изменения)
 
-RustOffice is a desktop office suite written in Rust for macOS, Windows and Linux. Keep a report, its spreadsheet, a slide deck, your Markdown notes, a PDF and source code open in the same window. Each tab keeps its own selection, zoom level and undo history. The interface is available in English and Russian.
+RustOffice — настольный офисный пакет на Rust для macOS, Windows и Linux. В одном окне можно открыть отчёт, таблицу с расчётами, презентацию, заметки в Markdown, накладную в PDF и исходный код. Каждая вкладка запоминает выделение, масштаб и историю правок. Интерфейс доступен на русском и английском языках.
 
-**Version 0.1.0.** This is the first public release for testing. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
+**Версия 0.1.0.** Это первый публичный выпуск для тестирования. Начните с копий своих файлов. В [матрице совместимости](docs/compatibility.md) указано, что можно редактировать, что доступно только для просмотра и что может измениться при сохранении.
 
-## Five editors
+## Пять редакторов
 
-[Writer](#writer) · [Sheets](#sheets) · [Slides](#slides) · [Markdown](#markdown) · [PDF](#pdf) · [Shared features](#working-in-the-window)
+[Writer](#writer) · [Sheets](#sheets) · [Slides](#slides) · [Markdown](#markdown) · [PDF](#pdf) · [Общие возможности](#работа-в-окне)
 
-These macOS screenshots show five documents from a fictional City Gardens project open in tabs. Click a screenshot to see it at full size.
+На снимках с macOS во вкладках открыты пять документов вымышленного проекта «Сады города». Нажмите на снимок, чтобы рассмотреть детали.
 
-[![Slides in dark mode with the City Gardens title slide and slide thumbnails](docs/screenshots/macos/en/slides.png)](docs/screenshots/macos/en/slides.png)
+[![Slides в тёмной теме с титульным слайдом «Сады города» и миниатюрами слева](docs/screenshots/macos/ru/slides.png)](docs/screenshots/macos/ru/slides.png)
 
 | Writer · DOCX | Sheets · XLSX |
 |:---:|:---:|
-| [![Writer with a document outline and a garden attendance report](docs/screenshots/macos/en/writer.png)](docs/screenshots/macos/en/writer.png) | [![Sheets with monthly visitor counts and a column chart](docs/screenshots/macos/en/sheets.png)](docs/screenshots/macos/en/sheets.png) |
+| [![Writer с оглавлением и отчётом о посещаемости садов](docs/screenshots/macos/ru/writer.png)](docs/screenshots/macos/ru/writer.png) | [![Sheets с таблицей и диаграммой посещаемости по месяцам](docs/screenshots/macos/ru/sheets.png)](docs/screenshots/macos/ru/sheets.png) |
 | **Markdown · MD** | **PDF** |
-| [![Markdown with the plan and its preview side by side](docs/screenshots/macos/en/markdown.png)](docs/screenshots/macos/en/markdown.png) | [![PDF showing a tour schedule and the OCR button on the ribbon](docs/screenshots/macos/en/pdf.png)](docs/screenshots/macos/en/pdf.png) |
+| [![В Markdown рядом открыты исходный текст плана и его предпросмотр](docs/screenshots/macos/ru/markdown.png)](docs/screenshots/macos/ru/markdown.png) | [![Программа прогулок в редакторе PDF с кнопкой OCR на ленте](docs/screenshots/macos/ru/pdf.png)](docs/screenshots/macos/ru/pdf.png) |
 
 ### Writer
 
-Apply heading styles to a **DOCX** report to build a table of contents and navigate sections in the left pane.
+Для отчёта в **DOCX** примените стили заголовков. По ним можно переходить между разделами в левой панели и собрать оглавление.
 
-- Set up lists, indents, tab stops, spacing, columns, headers and footers. Click the word count to see statistics for the document or just the selection.
-- Merge and split table cells and align their contents. Insert pictures and charts, and preview equations as you type.
-- Add [captions and cross-references](docs/decisions/0066-contents-captions.md), footnotes, endnotes and a bibliography. After moving sections, press **F9** to update fields.
-- Leave comments, track changes and accept or reject edits individually or in groups. [Compare two copies](docs/decisions/0071-document-comparison.md) to see text differences as tracked changes in a new tab.
+- Настраивайте списки, отступы, табуляцию, интервалы, колонки и колонтитулы. Щелчок по счётчику слов открывает статистику документа или выделения.
+- Объединяйте и разделяйте ячейки таблиц, выбирайте выравнивание текста. Вставляйте рисунки, диаграммы и уравнения с предпросмотром.
+- Добавьте [подписи к рисункам и перекрёстные ссылки](docs/decisions/0066-contents-captions.md), сноски и список литературы. После перестановки разделов нажмите **F9**, чтобы обновить поля.
+- Оставляйте комментарии, включайте запись исправлений, принимайте или отклоняйте правки по одной и группой. При [сравнении двух копий](docs/decisions/0071-document-comparison.md) отличия в тексте появятся как исправления в новой вкладке.
 
 <details>
-<summary>How to cite a source and build a bibliography</summary>
+<summary>Как вставить цитату и собрать список литературы</summary>
 
-On the ribbon, choose **References → Sources and citations… → New source…**. Save the source, select it and insert a citation in the text, a footnote or an endnote. In an empty paragraph, select **Only cited sources** and click **Bibliography**. After editing, use **Update fields**. See [bibliographies in DOCX](docs/decisions/0068-bibliography.md).
+На ленте откройте **Ссылки → Источники и цитаты… → Новый источник…**. Сохраните карточку, выберите источник и вставьте ссылку в текст, обычную или концевую сноску. В пустом абзаце включите **Только процитированные источники** и нажмите **Список литературы**. После правок нажмите **Обновить поля**. Подробнее о [библиографии в DOCX](docs/decisions/0068-bibliography.md).
 
 </details>
 
 ### Sheets
 
-Use **XLSX** workbooks to check calculations and build reports. Import and export tabular data as CSV or TSV.
+Открывайте и редактируйте книги **XLSX**. Для обмена данными доступны импорт и экспорт CSV и TSV.
 
-- Enter formulas in English or Russian, name ranges and fill cells automatically. Copy `=B2*$F$1` down one row and it becomes `=B3*$F$1`. The `$` signs keep both formulas linked to the rate in `F1`. Press **F9** to recalculate the workbook.
-- Freeze rows and columns, validate input and apply conditional formatting. Sort rows and filter several columns at once.
-- Build [pivot tables](docs/decisions/0073-pivot-tables.md) and charts, and filter results with slicers. Compare scenarios or use Goal Seek to find the unit price that would meet a revenue target.
-- To total sales by region, select the data with its headers and open [**Transform range**](docs/decisions/0114-range-transform.md) in the inspector. Group by region, sum the sales column and check the preview. The new sheet contains the resulting values. Run the transformation again when the source changes.
+- Вводите формулы на русском или английском, используйте именованные диапазоны и автозаполнение. При копировании `=B2*$F$1` на строку ниже получится `=B3*$F$1`. Знаки `$` закрепляют ссылку на ставку в `F1`. **F9** пересчитывает книгу.
+- Закрепляйте строки и столбцы, задавайте проверку данных и условное форматирование. Сортируйте строки и применяйте фильтры сразу по нескольким столбцам.
+- Стройте [сводные таблицы](docs/decisions/0073-pivot-tables.md) и диаграммы, фильтруйте итоги срезами. Сравнивайте сценарии и используйте подбор параметра, чтобы узнать, при какой цене выручка достигнет цели.
+- Чтобы получить сумму продаж по регионам, выделите данные с заголовками и откройте в инспекторе [**Преобразовать диапазон**](docs/decisions/0114-range-transform.md). Сгруппируйте строки по региону, выберите сумму по столбцу продаж и проверьте предпросмотр. На новый лист попадут готовые значения. После изменения исходных данных повторите расчёт.
 
-Version 0.1.0 calculates **509 of 524** functions in the [Excel function catalog](docs/excel-formulas.md). See the [15 remaining functions](crates/calc/catalog/gaps.tsv) and the [Excel for Mac comparison](docs/compatibility-results/2026-12-27-excel-mac.md) for known numerical differences.
+Версия 0.1.0 вычисляет **509 из 524** функций [каталога Excel](docs/excel-formulas.md). Для остальных 15 указаны [причины ограничений](crates/calc/catalog/gaps.tsv). В [сверке с Excel для Mac](docs/compatibility-results/2026-12-27-excel-mac.md) приведены примеры численных расхождений.
 
 ### Slides
 
-Build a **PPTX** deck and rehearse it in the same window.
+В **PPTX** можно собрать презентацию и отрепетировать выступление в том же окне.
 
-- Choose a theme and layout, then add text, tables, pictures and charts. In the slide sorter, organize slides into sections, reorder them and copy groups to another presentation.
-- When moving or resizing shapes, use [guides](docs/decisions/0116-slide-guides.md) to line up edges and centers, match sizes and keep gaps even.
-- Set transitions and animation effects, and add speaker notes. For a shorter talk, create a [custom show](docs/decisions/0079-slide-shows.md) from selected slides while keeping the full deck intact.
-- **F5** starts the configured show. **Shift+F5** starts from the current slide. Use **Alt+F5** (**⌥F5** on Mac) for Presenter View. Rehearse with a timer and save the time spent on each slide. Recording narration requires microphone access.
+- Выбирайте тему и макет, добавляйте текст, таблицы, рисунки и диаграммы. В сортировщике объединяйте слайды в секции, меняйте их порядок и копируйте группы в другую презентацию.
+- При перемещении и изменении размера [направляющие](docs/decisions/0116-slide-guides.md) помогают совместить края и центры фигур, выровнять размеры и сделать промежутки одинаковыми.
+- Настраивайте переходы и анимацию, пишите заметки докладчика. Для короткого выступления соберите [произвольный показ](docs/decisions/0079-slide-shows.md) из выбранных слайдов, сохранив полный набор в файле.
+- **F5** запускает настроенный показ, **Shift+F5** начинает с текущего слайда. **Alt+F5** (на Mac **⌥F5**) открывает экран докладчика. На репетиции можно сохранить время каждого слайда. Для записи голоса нужен доступ к микрофону.
 
 ### Markdown
 
-Open a `.md`, `.markdown` or `.mdown` file. **Source** shows all the markup, **Edit** reveals it at the cursor and **Split** shows the source and preview side by side.
+Откройте `.md`, `.markdown` или `.mdown`. В режиме **Исходник** видна вся разметка, а в режиме **Правка** — только разметка рядом с курсором. Выберите **Рядом**, чтобы видеть исходник и результат одновременно.
 
-- In **Preview**, check off tasks and edit cells in [GitHub Flavored Markdown tables](docs/decisions/0120-markdown-tables.md). Add or remove rows and columns and set column alignment. Use the source for nested tables or rows with uneven cell counts.
-- Follow headings and links such as `[[Plan#Deadlines]]`. Preview local images, equations and [Mermaid diagrams](docs/decisions/0031-markdown-diagrams-links.md), including flowcharts and sequence diagrams.
-- Export notes as HTML, DOCX or PDF. The editor opens `.txt` and `.log` files as plain text.
+- В режиме **Просмотр** отмечайте задачи и меняйте ячейки [таблиц GitHub Flavored Markdown](docs/decisions/0120-markdown-tables.md). Можно добавлять и удалять строки и столбцы, менять выравнивание. Вложенные таблицы и строки с разным числом ячеек правьте в исходнике.
+- Переходите по заголовкам и ссылкам вида `[[План#Сроки]]`. В предпросмотре видны локальные изображения, формулы и [диаграммы Mermaid](docs/decisions/0031-markdown-diagrams-links.md), включая блок-схемы и диаграммы последовательностей.
+- Экспортируйте заметку в HTML, DOCX или PDF. Файлы `.txt` и `.log` открываются как обычный текст.
 
 ### PDF
 
-- Reorder, rotate and extract pages. Add bookmarks and links, or compare two pages from the same file side by side.
-- Edit lines and [paragraphs within a single column](docs/decisions/0123-pdf-editing.md). Copy images between PDF tabs, crop them and adjust their rotation. A pasted image becomes a stamp.
-- Fill in forms, annotate pages and draw with the pen. Calibrate a drawing against a known distance to measure length, perimeter and area.
-- On scans, even out the background and correct skew or perspective. Click **OCR** in the status bar to recognize a region, selected pages or the whole document. Add the recognized text as a searchable layer. Install [Tesseract and language data](docs/install.md#first-launch-and-ocr) separately.
-- Export text and pictures to DOCX, simple numeric tables to XLSX or pages to PPTX. By default, each slide contains a page image. TXT, PNG and JPEG are also available.
+- Переставляйте, поворачивайте и извлекайте страницы, добавляйте закладки и ссылки. Для сверки откройте две страницы одного файла рядом.
+- Исправляйте строки и [абзацы в пределах одной колонки](docs/decisions/0123-pdf-editing.md). Переносите изображения между вкладками PDF, обрезайте и поворачивайте их. Вставленное изображение становится штампом.
+- Заполняйте поля форм, оставляйте пометки и рисуйте пером. На чертеже задайте масштаб по известному отрезку, затем измеряйте длину, периметр и площадь.
+- На скане выровняйте фон, исправьте наклон или перспективу. Нажмите **OCR** в строке состояния, чтобы распознать область, страницы или весь документ. Для поиска по скану добавьте распознанный текстовый слой. [Tesseract и языковые данные](docs/install.ru.md#первая-проверка-и-ocr) устанавливаются отдельно.
+- Экспортируйте текст и рисунки в DOCX, простую таблицу с числами в XLSX или страницы в PPTX. По умолчанию каждый слайд содержит снимок страницы. Также доступны TXT, PNG и JPEG.
 
-**Before sharing a PDF**, remember that cropping a page or marking an area for redaction leaves the underlying data in the file. To [remove the content](docs/decisions/0083-pdf-redaction.md), choose **Remove marked content…** and inspect the resulting copy.
+**Перед передачей PDF** учитывайте, что обрезка и отметка удаления оставляют данные в файле. Для [удаления содержимого](docs/decisions/0083-pdf-redaction.md) выберите **Удалить отмеченное безвозвратно…** и проверьте созданную копию.
 
-## Code editor
+## Редактор кода
 
-Open a file with **Ctrl+O** (**⌘O** on Mac). RustOffice selects the language from the extension. For example, `report.py` opens as Python and `tasks.ts` as TypeScript. Click a function or class in the left pane to jump to its declaration.
+Откройте файл через **Ctrl+O** (**⌘O** на Mac). RustOffice определит язык по расширению. Например, `report.py` откроется как Python, а `tasks.ts` — как TypeScript. Щёлкните по имени функции или класса в левой панели, чтобы перейти к объявлению.
 
-**13 languages** — Python, Rust, C, C++, C#, Swift, Go, Java, Kotlin, JavaScript, TypeScript, Shell and SQL. The editor also recognizes JSX and TSX, JSON and JSONL, YAML and TOML. See [all file extensions](crates/editors/source/src/language.rs).
+**13 языков** — Python, Rust, C, C++, C#, Swift, Go, Java, Kotlin, JavaScript, TypeScript, Shell и SQL. Поддерживаются также JSX и TSX, файлы JSON и JSONL, YAML и TOML. [Все расширения](crates/editors/source/src/language.rs).
 
-- **Reading code.** The editor uses a monospaced font, line numbers and syntax highlighting. It highlights the full current line and matching `()`, `[]` and `{}` next to the cursor.
-- **Indentation.** Next to the language name or on the **Home** ribbon tab, choose **Auto**, **2 spaces**, **4 spaces** or **Tabs**. The setting applies as you type. Existing lines keep their indentation.
-- **Nesting.** Turn on **Indent guides** to see how blocks nest. **Whitespace** shows dots for spaces and arrows for tabs.
-- **Folding.** Click the triangle next to a line number to collapse or expand a block. Search reveals matches inside folded blocks. Saving includes all hidden lines.
+- **Чтение.** Редактор показывает код моноширинным шрифтом, нумерует строки и подсвечивает синтаксис. Текущая строка выделяется по всей ширине, у курсора подсвечиваются парные скобки `()`, `[]` и `{}`.
+- **Отступы.** Рядом с названием языка или на вкладке ленты **Главная** выберите **По файлу**, **2 пробела**, **4 пробела** или **Табуляция**. Настройка действует при следующем вводе. Уже набранный текст сохраняет свои отступы.
+- **Вложенность.** Включите **Направляющие**, чтобы видеть границы блоков. В режиме **Пробелы и табуляция** точки обозначают пробелы, стрелки — табуляцию.
+- **Сворачивание.** Щёлкните по треугольнику у номера строки. Поиск раскрывает блок с найденным текстом. Скрытые строки сохраняются вместе с остальным кодом.
 
-| Action | Windows and Linux | macOS |
+| Действие | Windows и Linux | macOS |
 |---|---|---|
-| Keep the current indent or increase it after a block opener | `Enter` | `Enter` |
-| Start a line without indentation | `Shift+Enter` | `⇧Enter` |
-| Indent or outdent selected lines | `Tab` / `Shift+Tab` | `Tab` / `⇧Tab` |
-| Fold the block starting on this line | `Ctrl+Alt+[` | `⌥⌘[` |
-| Expand all blocks in the file | `Ctrl+Alt+]` | `⌥⌘]` |
-| Find and replace | `Ctrl+F` | `⌘F` |
+| Продолжить отступ или увеличить его после начала блока | `Enter` | `Enter` |
+| Перейти на новую строку без отступа | `Shift+Enter` | `⇧Enter` |
+| Сдвинуть выделенные строки вправо или влево | `Tab` / `Shift+Tab` | `Tab` / `⇧Tab` |
+| Свернуть блок с текущей строки | `Ctrl+Alt+[` | `⌥⌘[` |
+| Развернуть все блоки файла | `Ctrl+Alt+]` | `⌥⌘]` |
+| Найти и заменить текст | `Ctrl+F` | `⌘F` |
 
-Try typing `def total(values):` in `report.py` and press **Enter**. The new line is indented by one level. Type `return sum(values)`, fold the function and search for `sum`. The editor expands the function and highlights the match.
+В тестовом файле `report.py` наберите `def total(values):` и нажмите **Enter**. Курсор автоматически сдвинется на один уровень вправо. Напишите `return sum(values)`, сверните функцию и найдите `sum` через **Ctrl+F** или **⌘F**. Редактор раскроет функцию и выделит совпадение.
 
-**F7** checks spelling in comments and message strings. It can also flag mismatched brackets, an unclosed block comment or a missing delimiter in a multiline string. Click the message to jump to the first structural issue. Structural checks skip Shell and YAML. The editor [analyzes the source](docs/decisions/0124-code-editing.md) without compiling, type-checking or running the program.
+**Проверка по F7** ищет опечатки в комментариях и текстовых сообщениях. Она также подскажет, где не совпали скобки, остался открытым блочный комментарий или не хватает кавычек в многострочном тексте. Щелчок по сообщению переносит курсор к первой найденной ошибке структуры. Для Shell и YAML проверка структуры отключена. Редактор [анализирует исходный текст](docs/decisions/0124-code-editing.md) без компиляции, проверки типов и запуска программы.
 
-For **VBA macros**, press **Alt+F11** (**⌥F11** on Mac) to open the [**VBA code** panel](docs/decisions/0102-vba-editor.md). **Code view** offers the same indentation and display settings. With the cursor in VBA code, **F9** toggles a breakpoint, **F8** steps into a procedure and **F5** runs or resumes it. RustOffice supports a subset of the Office object models.
+Для работы с **макросами VBA** откройте панель [**Код VBA**](docs/decisions/0102-vba-editor.md) клавишами **Alt+F11** (на Mac **⌥F11**). В меню **Вид кода** доступны те же настройки отступов и отображения. Когда курсор в коде VBA, **F9** переключает точку останова, **F8** выполняет шаг, **F5** запускает или продолжает процедуру. Поддерживается часть объектных моделей Office.
 
 ## LaTeX
 
-In a [LaTeX project](docs/decisions/0106-latex-project.md), edit the `.tex` source and included files, manage references and work with a bibliography. Press **F12** to jump to a label definition, bibliography entry or included file. **Split** shows the source alongside the typeset pages. The inspector reports missing files and unknown commands.
+В [проекте LaTeX](docs/decisions/0106-latex-project.md) можно редактировать `.tex` и подключённые файлы, работать со ссылками и библиографией. **F12** переходит к определению метки, источнику цитаты или подключённому файлу. В режиме **Рядом** исходник и собранные страницы видны одновременно. Замечания о пропущенных файлах и неизвестных командах появляются в инспекторе.
 
-Writer lays out the pages for PDF and DOCX export. Line and page breaks can differ from TeX. RustOffice supports [a subset of packages](docs/decisions/0108-latex-packages.md). TikZ and EPS are unsupported.
+Страницы для PDF и DOCX собирает движок Writer. Переносы и разбиение на страницы могут отличаться от TeX. Поддерживается [часть пакетов](docs/decisions/0108-latex-packages.md), без TikZ и EPS.
 
-## Installation
+## Установка
 
-Download the archive for your system below and check its hash against [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/SHA256SUMS) before extracting it. Each archive includes the desktop app, CLI and MCP server. You can install it without Rust or a GitHub account.
+Скачайте архив для своей системы из таблицы и до распаковки сверьте его контрольную сумму с [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/SHA256SUMS). В каждый архив входят приложение, CLI и сервер MCP. Для установки не нужны Rust и учётная запись GitHub.
 
-| System | Archive for 0.1.0 | After extraction |
+| Система | Архив 0.1.0 | После распаковки |
 |---|---|---|
-| [Mac with Apple silicon](docs/install.md#macos) | [RustOffice-0.1.0-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-arm64.zip) | Drag `RustOffice.app` to Applications. |
-| [Intel Mac](docs/install.md#macos) | [RustOffice-0.1.0-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-x86_64.zip) | Drag `RustOffice.app` to Applications. |
-| [Windows x64](docs/install.md#windows) | [RustOffice-0.1.0-windows-x64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-windows-x64.zip) | Run `install.ps1` in PowerShell from the extracted folder. |
-| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.0-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/rustoffice-0.1.0-linux-x86_64.tar.gz) | Run `sh install.sh` in the installer directory without sudo. |
+| [Mac с чипом Apple](docs/install.ru.md#macos) | [RustOffice-0.1.0-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-arm64.zip) | Перенесите `RustOffice.app` в «Программы». |
+| [Mac с процессором Intel](docs/install.ru.md#macos) | [RustOffice-0.1.0-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-macos-x86_64.zip) | Перенесите `RustOffice.app` в «Программы». |
+| [Windows x64](docs/install.ru.md#windows) | [RustOffice-0.1.0-windows-x64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/RustOffice-0.1.0-windows-x64.zip) | Выполните `install.ps1` из распакованной папки в PowerShell. |
+| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.0-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/rustoffice-0.1.0-linux-x86_64.tar.gz) | В каталоге с установщиком выполните `sh install.sh` без sudo. |
 
-The [installation guide](docs/install.md) covers verification, first launch, optional OCR, updates, rollback and removal. Mac builds use ad hoc signing without notarization. Windows executables are unsigned.
+[Полная инструкция](docs/install.ru.md) объясняет, как проверить архив, пройти первый запуск, подключить OCR, обновить приложение, вернуться к предыдущей сборке и удалить программу. У сборок Mac локальная подпись без нотаризации. Программы для Windows не подписаны.
 
-## Working in the window
+## Работа в окне
 
-- **Find text.** Click the magnifying glass in the tab strip or press **Ctrl+F** (**⌘F** on Mac). **Enter** and **Shift+Enter** move between matches. **Esc** closes the bar. Replace is unavailable in this bar for PDFs and read-only documents.
-- **Find a command.** Press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type part of a command name, use the arrow keys and press **Enter**. In a narrow window, use the keyboard icon.
-- **Spelling.** Press **F7** to [check Russian and US English spelling](docs/decisions/0060-spelling.md) offline. **Ignore** lasts until you quit. **Add to dictionary** remembers the word on this computer. Use **Dictionary** to find, add or remove words. Toggle **Underline mistakes** to hide or show the red squiggles.
-- **Appearance.** Choose the compact toolbar, the two-row toolbar or the tabbed ribbon. Turn on **Theme → Tint window by editor** to change the panel color as you switch tabs. Writer uses blue, Sheets green and code amber. This leaves the document unchanged.
-- **Text size.** In Writer, Sheets and Slides, click a font size arrow or drag it horizontally. Undo the whole drag in one step. The **Aa** button in the left pane changes the size of navigation labels (12–24 pt).
-- **Export.** Save a copy of a Writer, Sheets, Slides or Markdown document as PDF, PDF/A or PNG.
-- **Version history.** Click the clock next to the inspector or choose **File → Version history**. Select a version on the right, then choose **Compare**, **Open a copy** or **Restore…**. Before a major change, click **Save version** and give it a name such as “Before review”. Use the **Named** filter to find it later. [History is local](docs/decisions/0061-versions.md) and tied to the file path.
-- **Collaboration.** The [session host](docs/decisions/0110-network-coediting.md) admits participants and grants read or edit access. By default, only this computer can connect. For a network session the host selects an address. [Tests between Mac and Linux](docs/compatibility-results/2026-12-27-desktop.md) showed that a direct connection to a Linux host timed out. The same setup worked over SSH.
-- **Agent suggestions.** Compare **Before** and **Proposed** in the assistant panel. Choose **Accept all** or **Reject**. Undo the whole proposal with **Ctrl+Z** (**⌘Z** on Mac).
+- **Поиск в документе.** Нажмите лупу в полосе вкладок или **Ctrl+F** (на Mac **⌘F**). **Enter** и **Shift+Enter** переходят между совпадениями, **Esc** закрывает поиск. В PDF и файлах только для чтения замена в этой панели недоступна.
+- **Поиск команды.** Нажмите **Ctrl+Shift+P** (на Mac **⇧⌘P**), введите часть названия, выберите строку стрелками и нажмите **Enter**. В узком окне палитру открывает значок клавиатуры.
+- **Правописание.** **F7** запускает [проверку слов](docs/decisions/0060-spelling.md) на русском и американском английском без сети. **Пропускать** действует до закрытия приложения. **В словарь** запоминает слово на компьютере. Через **Словарь** можно найти, добавить или убрать слово. Красные волны отключаются командой **Подчёркивать ошибки**.
+- **Вид окна.** Выберите компактную панель, панель в два ряда или ленту. В меню **Тема** включите **Цвет окна по редактору**, чтобы оттенок панелей менялся при переключении вкладок. Например, у Writer он синий, у Sheets зелёный, у кода янтарный. Настройка не меняет документ.
+- **Размер текста.** В Writer, Sheets и Slides нажмите стрелку рядом с кеглем или потяните её по горизонтали. Весь жест можно отменить за один шаг. Кнопка **Aa** слева меняет размер подписей в панели навигации (12–24 пт).
+- **Экспорт.** В Writer, Sheets, Slides и Markdown можно сохранить копию документа в формате PDF, PDF/A или PNG.
+- **История версий.** Нажмите на часы рядом с инспектором или откройте **Файл → История версий**. Выберите сохранение справа и нажмите **Сравнить**, **Открыть копию** или **Восстановить…**. Перед важной правкой нажмите **Сохранить версию** и введите название, например «До согласования». Найти её поможет фильтр **С названием**. [История хранится на этом компьютере](docs/decisions/0061-versions.md) и привязана к пути файла.
+- **Совместная работа.** Ведущий [сеанса](docs/decisions/0110-network-coediting.md) допускает участников и разрешает чтение или правку. По умолчанию подключение доступно только на этом компьютере. Для подключения по сети ведущий выбирает адрес. [Проверки между Mac и Linux](docs/compatibility-results/2026-12-27-desktop.md) показали, что при ведущем на Linux прямое подключение завершилось по тайм-ауту. Через SSH соединение удалось установить.
+- **Предложения агента.** Сравните **Было** и **Станет** в панели помощника. Нажмите **Принять все** или **Отклонить**. Принятые правки отменяются вместе клавишами **Ctrl+Z** (на Mac **⌘Z**).
 
-## Run from source
+## Запуск из исходников
 
-Install [Rust](https://rustup.rs/) 1.95 or later with Cargo and a native linker. On macOS, install the Xcode Command Line Tools. On Linux, check the [build environment](tools/ci/linux.Dockerfile) for system packages such as `pkg-config` and `libssl-dev`. Run these commands in a graphical session:
+Установите [Rust](https://rustup.rs/) версии 1.95 или новее с Cargo и системным компоновщиком. На macOS нужны Xcode Command Line Tools. Для Linux в [описании среды сборки](tools/ci/linux.Dockerfile) перечислены системные пакеты, в том числе `pkg-config` и `libssl-dev`. В графическом сеансе откройте терминал и выполните команды:
 
 ```sh
 git clone https://github.com/dubr1k/rustoffice.git
@@ -148,97 +148,97 @@ cd rustoffice
 cargo run --locked --release -p ro-desktop
 ```
 
-Cargo builds and opens the desktop app. For a first test, copy the [month-end sample folder](fixtures/synthetic/monthly-report/en/) outside the repository. Open `plan.md` and `report.docx` in separate tabs. In `plan.md`, change `- [ ] Check the report` to `- [x] Check the report`. Save the copy, close it and reopen it. The task should still be checked.
+Cargo соберёт приложение и откроет окно. Для первой проверки скопируйте [папку с примером месячного отчёта](fixtures/synthetic/monthly-report/ru/) за пределы репозитория. Откройте `plan.md` и `report.docx` в разных вкладках. В `plan.md` замените `- [ ] Сверить отчёт` на `- [x] Сверить отчёт`. Сохраните копию, закройте её и откройте снова. Задача должна остаться отмеченной.
 
-### Packaging
+### Сборка пакетов
 
-[GitHub Actions](.github/workflows/build.yml) builds packages when source or packaging files change on `main`. To start a build manually, choose **Actions → Build RustOffice → Run workflow**. See the [build and verification notes](tools/ci/README.md) in Russian.
+[GitHub Actions](.github/workflows/build.yml) собирает пакеты автоматически при изменениях исходников или упаковки в `main`. Для запуска вручную выберите **Actions → Build RustOffice → Run workflow**. [Устройство и проверки сборки](tools/ci/README.md).
 
-For a local build, run the script from the repository root. Choose a new output directory for each build.
+Для локальной сборки запускайте сценарии из корня репозитория. Каждый раз выбирайте новый каталог.
 
-| Target | Command | Result |
+| Платформа | Команда | Результат |
 |---|---|---|
-| [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | Locally signed `artifacts/macos/RustOffice.app`, not notarized. |
-| [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | A `.tar.gz` archive with a per-user installer. |
-| [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | A ZIP of MSVC binaries built in Git Bash on Windows or with Docker or `cargo-xwin` on Linux. |
+| [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | `artifacts/macos/RustOffice.app` с локальной подписью, без нотаризации. |
+| [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | Архив `.tar.gz` с установщиком для текущего пользователя. |
+| [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | ZIP с программами MSVC. Сборка в Git Bash на Windows или на Linux через Docker или `cargo-xwin`. |
 
-Scan recognition requires [Tesseract 5](https://github.com/tesseract-ocr/tesseract) and language data such as `eng` or `rus`. You can open and edit PDFs without it.
+Для распознавания сканов нужны [Tesseract 5](https://github.com/tesseract-ocr/tesseract) и языковые данные, например `eng` или `rus`. Открывать и редактировать PDF можно и без него.
 
-## Automation and AI
+## Автоматизация и ИИ
 
-The desktop app, the `rustoffice` CLI and the `rustoffice-mcp` server share document operations. File commands need neither a GUI nor a language model. To inspect available capabilities without opening a document:
+Окно приложения, команда `rustoffice` и сервер `rustoffice-mcp` используют общие операции с документами. Для работы с файлами из терминала не нужны ни графический сеанс, ни языковая модель. Чтобы узнать, какие возможности доступны на компьютере, выполните команду:
 
 ```sh
 cargo run --locked --release -p ro-cli -- capabilities --json
 ```
 
-The command prints JSON. The [agent guide](skills/README.md) explains how to set up the CLI, MCP server and six skills, and how to restrict access to specific folders. The built-in assistant can use a local model. External providers require explicit configuration. Review suggested edits before applying them.
+Команда выведет результат в JSON. В [руководстве для агентов](skills/README.ru.md) описано, как настроить CLI, MCP-сервер и шесть навыков и ограничить доступ к папкам. Встроенный помощник может работать с локальной моделью. Внешние сервисы подключаются отдельно. Перед применением просмотрите предложенные правки.
 
-## Project map
+## Карта проекта
 
-The desktop app, CLI and MCP server share the same [commands](crates/commands/). If a cell shows the wrong number, trace it from the file through calculation to the screen.
+Окно, CLI и MCP вызывают одни и те же [команды](crates/commands/). Например, если в таблице неверное число, сначала определите, на каком этапе оно изменилось.
 
-| What to check | Where to look |
+| Что проверить | Где искать |
 |---|---|
-| Value read from the XLSX file | [XLSX parser](crates/formats/xlsx/) |
-| Result of a formula | [Calculation engine](crates/calc/) |
-| How the cell appears on screen | [Sheets grid](crates/views/sheets/) |
-| Where to change a ribbon button | [Ribbon](apps/desktop/src/toolbar/ribbon/) and [shared controls](crates/views/kit/) |
+| Что прочитали из файла XLSX | [Разбор XLSX](crates/formats/xlsx/) |
+| Как вычислили формулу | [Движок формул](crates/calc/) |
+| Как отобразили ячейку | [Сетка Sheets](crates/views/sheets/) |
+| Где изменить кнопку на ленте | [Лента](apps/desktop/src/toolbar/ribbon/) и [общие элементы управления](crates/views/kit/) |
 
 ```text
 rustoffice/
-├── apps/                  Entry points
-│   ├── desktop/           App window, ribbon and inspector
-│   ├── cli/               Command-line interface
-│   └── mcp/               MCP server
-├── crates/                Shared Rust libraries
-│   ├── shell/             Tabs, focus and drafts
-│   ├── agent_access/      File access for CLI and MCP
-│   ├── commands/          Document operations
-│   ├── documents/         File detection and opening
-│   ├── session/           Edit history and revisions
-│   ├── editors/           Models and operations for each editor
-│   ├── formats/           File readers and writers
-│   ├── calc/              Formulas and recalculation
-│   ├── objects/           Shapes, charts and comments
-│   ├── layout/            Page, text and grid layout
-│   ├── views/             Editor work areas
-│   ├── render/            PDF rendering
-│   ├── platform/          OS integration and printing
-│   ├── services/          OCR, storage and collaboration
-│   ├── ai/                Models, context and suggested edits
-│   └── i18n/              English and Russian interfaces
-├── fixtures/synthetic/    Samples with fictional data
-├── tools/                 Checks, benchmarks and sample generators
-├── packaging/             Build scripts for each OS
-├── skills/                Instructions for external agents
-└── docs/                  Architecture, decisions and test reports
+├── apps/                  Точки входа
+│   ├── desktop/           Окно приложения, лента и инспектор
+│   ├── cli/               Команды терминала
+│   └── mcp/               MCP-сервер
+├── crates/                Общие библиотеки Rust
+│   ├── shell/             Вкладки, фокус и черновики
+│   ├── agent_access/      Доступ CLI и MCP к файлам
+│   ├── commands/          Операции над документами
+│   ├── documents/         Определение формата и открытие
+│   ├── session/           История правок и ревизии
+│   ├── editors/           Модели и операции каждого редактора
+│   ├── formats/           Чтение и запись файлов
+│   ├── calc/              Формулы и пересчёт
+│   ├── objects/           Фигуры, диаграммы и комментарии
+│   ├── layout/            Вёрстка страниц, текста и таблиц
+│   ├── views/             Рабочие области редакторов
+│   ├── render/            Отрисовка PDF
+│   ├── platform/          Интеграция с ОС и печать
+│   ├── services/          OCR, хранение и совместная работа
+│   ├── ai/                Модели, контекст и предложения правок
+│   └── i18n/              Русский и английский интерфейсы
+├── fixtures/synthetic/    Примеры с вымышленными данными
+├── tools/                 Проверки, замеры и генерация примеров
+├── packaging/             Сборка пакетов для каждой ОС
+├── skills/                Инструкции для подключаемых агентов
+└── docs/                  Архитектура, решения и отчёты о проверках
 ```
 
-This tree shows the main folders. See [Cargo.toml](Cargo.toml) for the full package list and the [workspace map](docs/architecture.md#карта-cargo-workspace) for details in Russian.
+На схеме показаны основные папки. Все пакеты перечислены в [Cargo.toml](Cargo.toml). Их назначение описано в [карте рабочего пространства](docs/architecture.md#карта-cargo-workspace).
 
-## Compatibility and development
+## Совместимость и разработка
 
-Support varies by operation. For example, Sheets can preserve a formula and its last saved value without recalculating it if the function requires an external service. Editing an existing iWork file does not imply that RustOffice can create one from scratch.
+Возможности зависят от операции. Например, если функции нужна внешняя служба, Sheets может сохранить формулу и последнее значение без пересчёта. Возможность править существующий файл iWork не означает, что его можно создать с нуля.
 
-The following documents are in Russian:
+Документация проекта:
 
-- [Roadmap](PLAN.md) · [Architecture](docs/architecture.md) · [Dependency policy](docs/dependencies.md)
-- [CLI and MCP contract](docs/agent-interfaces.md) · [Excel formula coverage](docs/excel-formulas.md) · [Excel comparisons](docs/compatibility-results/2026-12-27-excel-mac.md)
-- Test reports for specific builds: [macOS](docs/compatibility-results/2026-12-20-macos.md), [Linux](docs/compatibility-results/2026-12-20-linux.md), [Windows 11](docs/compatibility-results/2026-12-21-windows.md), [CachyOS](docs/compatibility-results/2026-12-21-cachyos.md) and [slide guides](docs/compatibility-results/2026-12-23-guides.md).
+- [План](PLAN.md) · [Архитектура](docs/architecture.md) · [Выбор библиотек](docs/dependencies.md)
+- [Контракт CLI и MCP](docs/agent-interfaces.md) · [Поддержка формул Excel](docs/excel-formulas.md) · [Сверка с Excel](docs/compatibility-results/2026-12-27-excel-mac.md)
+- Отчёты о проверках отдельных сборок: [macOS](docs/compatibility-results/2026-12-20-macos.md), [Linux](docs/compatibility-results/2026-12-20-linux.md), [Windows 11](docs/compatibility-results/2026-12-21-windows.md), [CachyOS](docs/compatibility-results/2026-12-21-cachyos.md) и [направляющие в Slides](docs/compatibility-results/2026-12-23-guides.md).
 
-## Contributing
+## Как внести изменения
 
-The `main` branch is protected. We accept contributions through pull requests (PRs).
+Ветка `main` защищена. Изменения от участников принимаем через pull request (PR).
 
-1. [Fork the repository](https://github.com/dubr1k/rustoffice/fork) on GitHub. Clone your fork and create a branch from an up-to-date `main`.
-2. Keep each PR focused on one task. Add a test for any behavior change. Check formatting and run tests for the affected packages.
-3. Push the branch to your fork and [open a PR](https://github.com/dubr1k/rustoffice/compare) against `dubr1k/rustoffice:main`. Explain what changed, why and how you tested it. For UI changes, include your OS and a screenshot.
+1. [Создайте форк](https://github.com/dubr1k/rustoffice/fork) в своём аккаунте. Клонируйте его и создайте рабочую ветку от актуальной `main`.
+2. Посвятите PR одной задаче. Если изменили поведение, добавьте тест. Проверьте форматирование и запустите тесты затронутых пакетов.
+3. Отправьте ветку в свой форк и [откройте PR](https://github.com/dubr1k/rustoffice/compare) в `dubr1k/rustoffice:main`. Опишите, что изменили, зачем и как проверили. Для правок интерфейса укажите ОС и приложите снимок окна.
 
 <details>
-<summary>Writer example using a new fork</summary>
+<summary>Пример для Writer в новом форке</summary>
 
-Replace `YOUR-LOGIN` with your GitHub username. For another editor, use the package name from its `Cargo.toml`.
+Замените `YOUR-LOGIN` на свой логин GitHub. Для другого редактора выберите соответствующий пакет в его `Cargo.toml`.
 
 ```sh
 git clone https://github.com/YOUR-LOGIN/rustoffice.git
@@ -246,7 +246,7 @@ cd rustoffice
 git switch -c fix/writer-selection
 ```
 
-Make your changes. Use `git add -p` to select individual changes. Stage new files by name with `git add` before committing.
+Внесите правки. Команда `git add -p` позволит выбрать изменения для коммита. Новые файлы добавьте по имени через `git add` до коммита.
 
 ```sh
 cargo fmt --all -- --check
@@ -256,12 +256,12 @@ git commit
 git push -u origin fix/writer-selection
 ```
 
-On GitHub’s comparison page, select **compare across forks**. Choose `dubr1k/rustoffice` and `main` on the left, then your fork and `fix/writer-selection` on the right.
+На странице сравнения в GitHub выберите **compare across forks**. Слева укажите `dubr1k/rustoffice` и `main`, справа — свой форк и `fix/writer-selection`.
 
 </details>
 
-When [reporting a problem](https://github.com/dubr1k/rustoffice/issues), include your OS, commit, steps to reproduce and expected result. Use synthetic examples instead of private documents.
+В [сообщении об ошибке](https://github.com/dubr1k/rustoffice/issues) укажите ОС, коммит, шаги для воспроизведения и ожидаемый результат. Вместо личных документов приложите пример с вымышленными данными.
 
-## License
+## Лицензия
 
-No license has been selected for the project yet. Third-party materials retain their own licenses. [Third-party components and notices for 0.1.0](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/THIRD-PARTY-NOTICES.txt).
+Лицензия проекта пока не выбрана. На сторонние материалы действуют их собственные лицензии. [Перечень компонентов и уведомления для 0.1.0](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/THIRD-PARTY-NOTICES.txt).

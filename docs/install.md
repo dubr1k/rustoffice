@@ -1,13 +1,13 @@
 # Install RustOffice by dubr1k 0.1.0
 
-[Русский](install.ru.md) · [Home](../README.md) · [macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Updates and rollback](#updates-and-rollback)
+[Русский](install.ru.md) · [Home](../README.en.md) · [macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Updates and rollback](#updates-and-rollback)
 
 Each download includes all five editors, the `rustoffice` command line tool and the `rustoffice-mcp` server. A prebuilt package runs without Rust, Docker, Microsoft Office or an AI provider. Spelling dictionaries are included. Scan recognition is optional.
 
 ## Get the right download
 
 1. Open [release 0.1.0](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.0). You can download it without signing in to GitHub.
-2. Under **Assets**, choose the archive for your system and processor. The **Source code** links contain the source tree. You can also use the direct links in the [download table](../README.md#installation).
+2. Under **Assets**, choose the archive for your system and processor. The **Source code** links contain the source tree. You can also use the direct links in the [download table](../README.en.md#installation).
 3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.0/SHA256SUMS) from the same release. Open it in a text editor and locate the line with your archive’s filename.
 4. **Before extracting**, run the checksum command for your system below. Compare all 64 characters with the hash on that line. Letter case does not matter. If they differ, do not run the downloaded software.
 
@@ -84,7 +84,7 @@ sh install.sh &&
 "$HOME/.local/bin/rustoffice" --version
 ```
 
-Open RustOffice from the application menu or run `"$HOME/.local/bin/rustoffice-desktop"`. To try it before installing, run `./bin/rustoffice-desktop` from the directory containing the installer. If icons are missing, check for `shared-mime-info` and `desktop-file-utils`. If you see `GLIBC_… not found`, [build on your distribution](../README.md#run-from-source).
+Open RustOffice from the application menu or run `"$HOME/.local/bin/rustoffice-desktop"`. To try it before installing, run `./bin/rustoffice-desktop` from the directory containing the installer. If icons are missing, check for `shared-mime-info` and `desktop-file-utils`. If you see `GLIBC_… not found`, [build on your distribution](../README.en.md#run-from-source).
 
 **Remove.** Keep the archive or the folder containing `install.sh`. The installer does not copy itself to `~/.local`. Run `sh install.sh --uninstall` from the extracted directory. If you used `--prefix /absolute/path`, specify the same prefix for updates and removal.
 
