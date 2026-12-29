@@ -16,7 +16,7 @@ sh packaging/windows/build.sh
 
 ## Значок приложения
 
-В [rustoffice.ico](rustoffice.ico) семь размеров RustOffice Ink от 16 до 256 пикселей. [Сценарий сборки](../../apps/desktop/build.rs) встраивает их в `rustoffice-desktop.exe` для MSVC с помощью `llvm-rc` или `rc.exe` из Windows SDK. Мастер, ярлык, «Открыть с помощью» и список установленных программ используют тот же ICO. [Значок окна](../../apps/desktop/src/icon.rs) загружается из общего PNG размером 256 × 256. [Проверка комплекта](../test-app-icons.py) сверяет каждый размер ICO с оригинальными PNG.
+В [rustoffice.ico](rustoffice.ico) семь размеров RustOffice Ink от 16 до 256 пикселей. [Общий сценарий сборки](icon.rs) встраивает их в `rustoffice-desktop.exe`, `rustoffice.exe` и `rustoffice-mcp.exe` для MSVC с помощью `llvm-rc` или `rc.exe` из Windows SDK. Мастер, ярлык, «Открыть с помощью» и список установленных программ используют тот же ICO. [Значок окна](../../apps/desktop/src/icon.rs) загружается из общего PNG размером 256 × 256. [Проверка комплекта](../test-app-icons.py) сверяет каждый размер ICO с оригинальными PNG.
 
 ## Установщик EXE
 

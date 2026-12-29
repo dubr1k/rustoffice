@@ -40,7 +40,9 @@ if (($link.IconLocation -replace ',\s*0$', '').Trim('"') -ne $ico -or
     (Get-FileHash $ico).Hash -ne (Get-FileHash 'packaging/windows/rustoffice.ico').Hash) {
     throw 'Wrong icon for the Start menu or installed apps'
 }
-foreach ($file in $Wizard, $Desktop) {
+$cli = Join-Path (Split-Path $Desktop) 'rustoffice.exe'
+$mcp = Join-Path (Split-Path $Desktop) 'rustoffice-mcp.exe'
+foreach ($file in $Wizard, $Desktop, $cli, $mcp) {
     Assert-Ink (Split-Path $file -Leaf) ([Drawing.Icon]::ExtractAssociatedIcon($file))
 }
 
