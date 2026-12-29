@@ -568,7 +568,7 @@ fn ribbon_popovers_in_writer_and_sheets_keep_nested_controls_open() {
     desk.click_on("Макет");
     desk.click_on("Поля и размер ▾");
     assert!(desk.sees("Альбомная"));
-    desk.choose("Сверху");
+    desk.choose("Варианты · Сверху");
     desk.click_on("36 пт");
     assert!(desk.sees("Альбомная"));
     let OpenDocument::Writer(opened) = desk.document() else {
