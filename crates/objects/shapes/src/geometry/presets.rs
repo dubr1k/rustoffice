@@ -12,10 +12,27 @@ const SOURCE: &str = include_str!("presets.txt");
 
 fn index() -> &'static HashMap<&'static str, &'static str> {
     static INDEX: OnceLock<HashMap<&str, &str>> = OnceLock::new();
-    INDEX.get_or_init(|| {
-        let parts = SOURCE.split('@').skip(1);
-        parts.filter_map(|part| part.split_once('\n')).collect()
-    })
+    INDEX.get_or_init(|| definitions(SOURCE))
+}
+
+fn definitions(source: &str) -> HashMap<&str, &str> {
+    source
+        .split('@')
+        .skip(1)
+        .filter_map(|part| part.split_once('\n'))
+        .map(|(name, body)| (name.trim_end_matches('\r'), body))
+        .collect()
+}
+
+#[test]
+fn preset_names_are_the_same_with_windows_line_endings() {
+    let lf = SOURCE.replace("\r\n", "\n");
+    let crlf = lf.replace('\n', "\r\n");
+    let windows = definitions(&crlf);
+    for (name, body) in definitions(&lf) {
+        assert!(windows.contains_key(name), "{name}");
+        assert!(windows[name].lines().eq(body.lines()), "{name}");
+    }
 }
 
 /// Имена всех фигур стандарта.
