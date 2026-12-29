@@ -250,7 +250,14 @@ fn resized(from: &Rect, side: (i8, i8), delta: (f32, f32), keeps: bool) -> Rect 
     let mut width = length(from.width, side.0, delta.0);
     let mut height = length(from.height, side.1, delta.1);
     if keeps && side.0 != 0 && side.1 != 0 && from.width > 0.0 && from.height > 0.0 {
-        let share = (width / from.width).max(height / from.height);
+        let share = ro_view_kit::corner_scale(
+            (from.width.into(), from.height.into()),
+            (
+                f64::from(delta.0) * f64::from(side.0),
+                f64::from(delta.1) * f64::from(side.1),
+            ),
+            MIN.into(),
+        ) as f32;
         (width, height) = (from.width * share, from.height * share);
     }
     let start = |at: f32, old: f32, new: f32, side: i8| match side {

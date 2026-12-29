@@ -5,7 +5,8 @@ mod placement;
 mod source;
 mod transform;
 
-pub(super) use placement::{Printed, paste_at};
+pub(super) use placement::Printed;
+pub(crate) use placement::paste_at;
 
 use std::sync::Arc;
 

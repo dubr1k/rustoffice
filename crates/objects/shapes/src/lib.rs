@@ -26,5 +26,5 @@ pub use geometry::{
 pub use look::{
     Arrow, ArrowKind, Backdrop, Crop, Dash, Fill, Gradient, GradientKind, Line, Look, Stop, Tone,
 };
-pub use picture::{PictureFit, picture_extension, raster_resource};
+pub use picture::{PictureFit, corner_scale, picture_extension, raster_resource};
 pub use solid::{Bevel, CAMERAS, Camera, Light, Solid, View};

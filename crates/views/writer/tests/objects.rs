@@ -145,3 +145,34 @@ fn equation_is_drawn_beside_the_text() {
     assert!((at(&desk, "m").center().x - middle).abs() < 4.0);
     assert_eq!(desk.caret_at(bottom.left_center()), (0, "Доля ".len()));
 }
+
+#[test]
+fn selected_picture_resizes_with_corner_and_undo() {
+    let image = InlineObject {
+        size: Some((180., 90.)),
+        ..InlineObject::new(ObjectKind::Image, "Фото")
+    };
+    let mut desk = Desk::new(&[("", image, "")]);
+    let label = "Фото\nФормат рисунка не показывается. В файле он сохранится.";
+    let center = desk.stage.find(label).unwrap().center();
+    desk.send(click(center.x, center.y));
+    desk.send(vec![]);
+    let size = |desk: &Desk| {
+        desk.session
+            .model()
+            .image_size(desk.session.selection())
+            .unwrap()
+    };
+    for (w, next) in [(180., 120.), (120., 210.)] {
+        let from = center + egui::vec2(w - 90., w / 2. - 45.) * PIXELS;
+        let to = from + egui::vec2(next - w, 0.) * PIXELS;
+        desk.send(ro_stage::press(from.x, from.y));
+        desk.send(ro_stage::drag(to.x, to.y));
+        assert_eq!(size(&desk), (w, w / 2.));
+        desk.send(ro_stage::release(to.x, to.y));
+        assert_eq!(size(&desk), (next, next / 2.));
+        desk.send(vec![]);
+    }
+    assert!(desk.session.undo());
+    assert_eq!(size(&desk), (120., 60.));
+}

@@ -220,9 +220,14 @@ pub fn resize(frame: &Frame, handle: (i8, i8), dx: i64, dy: i64, keep_ratio: boo
     let (mut x, mut width) = axis(frame.x, frame.width, handle.0, dx);
     let (mut y, mut height) = axis(frame.y, frame.height, handle.1, dy);
     if keep_ratio && handle.0 != 0 && handle.1 != 0 && frame.width > 0 && frame.height > 0 {
-        let ratio_x = width as f64 / frame.width as f64;
-        let ratio_y = height as f64 / frame.height as f64;
-        let ratio = ratio_x.max(ratio_y);
+        let ratio = ro_slides::shapes::corner_scale(
+            (frame.width as f64, frame.height as f64),
+            (
+                dx as f64 * f64::from(handle.0),
+                dy as f64 * f64::from(handle.1),
+            ),
+            MIN as f64,
+        );
         width = ((frame.width as f64 * ratio).round() as i64).max(MIN);
         height = ((frame.height as f64 * ratio).round() as i64).max(MIN);
         x = if handle.0 < 0 {
@@ -306,6 +311,10 @@ mod tests {
         assert_eq!(left, frame(30, 10, 80, 50));
         let corner = resize(&start, (1, 1), 100 * point, 0, true);
         assert_eq!(corner, frame(10, 10, 200, 100));
+        assert_eq!(
+            resize(&start, (1, 1), -40 * point, 0, true),
+            frame(10, 10, 60, 30)
+        );
         let crushed = resize(&start, (-1, 0), 500 * point, 0, false);
         assert_eq!(
             (crushed.x + crushed.width, crushed.width),

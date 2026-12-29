@@ -54,7 +54,7 @@ impl Printed {
 }
 
 /// Не закрываем предыдущую вставку следующей и не меняем страницу за пределами окна.
-pub(in crate::clipboard) fn paste_at(session: &PdfSession, current: Option<usize>) -> PicturePlace {
+pub(crate) fn paste_at(session: &PdfSession, current: Option<usize>) -> PicturePlace {
     let selection = session.selection();
     let pages = &session.model().pages;
     if let Some(page) = current

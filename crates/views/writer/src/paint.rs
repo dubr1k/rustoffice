@@ -236,6 +236,9 @@ impl Scene<'_, '_> {
             painter.rect_stroke(mark.rect.expand(2.0), 0.0, line, StrokeKind::Outside);
             self.view
                 .objects
+                .resize_outline(painter, self.document, mark, line);
+            self.view
+                .objects
                 .crop_outline(painter, self.document, mark, line);
         }
         if !is_behind || is_selected {

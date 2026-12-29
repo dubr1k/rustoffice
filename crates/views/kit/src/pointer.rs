@@ -48,3 +48,28 @@ pub fn ruler_drag(ui: &Ui) -> Option<(Pos2, Pos2, bool)> {
     let from = ui.data(|d| d.get_temp::<Option<Pos2>>(id))??;
     Some((from, end?, released))
 }
+
+/// Координаты нажатия и отпускания основной кнопки. При низкой частоте
+/// кадров оба события и следующее движение могут прийти в одном кадре.
+pub fn primary_edges(ui: &Ui) -> (Option<Pos2>, Option<Pos2>) {
+    ui.input(|input| {
+        let (mut start, mut end) = (None, None);
+        for event in &input.events {
+            if let egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                ..
+            } = event
+            {
+                if *pressed {
+                    start = Some(*pos);
+                    end = None;
+                } else {
+                    end = Some(*pos);
+                }
+            }
+        }
+        (start, end)
+    })
+}

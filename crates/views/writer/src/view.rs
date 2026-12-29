@@ -277,6 +277,9 @@ impl WriterView {
         if response.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::Text);
         }
+        if self.resize_pointer(ui, session, response, editable) {
+            return None;
+        }
         let position = ro_view_kit::pointer_pos(ui, response)?;
         if self.hold_object(ui, session, response, position, (scale, editable)) {
             return None;

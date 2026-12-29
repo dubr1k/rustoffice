@@ -1077,18 +1077,27 @@ impl PdfView {
             self.grip = None;
             return false;
         };
-        let known = self.grip.take();
+        let (press, release) = ro_view_kit::primary_edges(ui);
+        let down = ui.input(|i| i.pointer.primary_down());
+        let known = self
+            .grip
+            .take()
+            .filter(|g| press.is_none() && (g.page, g.held) == (chosen.page, chosen.held));
         let locate = |at: Pos2| {
             let (_, point) = self.locate(session.model(), place, at, Some(chosen.page))?;
             Some(point)
         };
         let Some(mut grip) = known else {
-            let is_pressed = ui.input(|input| input.pointer.primary_pressed());
-            let is_pressed = is_pressed && response.is_pointer_button_down_on();
-            let at = match is_pressed {
-                true => ro_view_kit::pointer_pos(ui, response),
-                false => response.hover_pos(),
-            };
+            let is_pressed = press.is_some();
+            if let Some(start) = press
+                && (!response.enabled()
+                    || !response.interact_rect.contains(start)
+                    || ui.ctx().layer_id_at(start) != Some(ui.layer_id())
+                    || (down && !response.is_pointer_button_down_on()))
+            {
+                return false;
+            }
+            let at = press.or_else(|| response.hover_pos());
             let found = at.and_then(locate);
             let scale = place.scale_for(&session.model().pages[chosen.page]);
             let found = found.and_then(|point| Some((grip::part(&chosen, point, scale)?, point)));
@@ -1110,8 +1119,18 @@ impl PdfView {
             }
             if is_pressed {
                 response.request_focus();
-                self.corner = None;
-                self.grip = Some(Grip::new(&chosen, side, point));
+                let mut grip = Grip::new(&chosen, side, point);
+                if let (Some(start), Some(end)) = (press, release) {
+                    let threshold = ui.ctx().options(|o| o.input_options.max_click_dist);
+                    if start.distance(end) > threshold
+                        && let Some(point) = locate(end)
+                    {
+                        grip.follow(session, point, ui.input(|i| i.modifiers.shift));
+                        self.placed = grip.finish();
+                    }
+                    return self.placed.is_some() || side != (0, 0);
+                }
+                self.grip = Some(grip);
             } else if side == (0, 0) {
                 // Щелчок по пометке и подсказка работают как обычно.
                 return false;
@@ -1120,17 +1139,19 @@ impl PdfView {
             return true;
         };
         ui.ctx().set_cursor_icon(grip::cursor(grip.side));
-        let at = response.interact_pointer_pos();
-        let is_led = response.dragged_by(PointerButton::Primary) || response.drag_stopped();
+        let at = release.or_else(|| response.interact_pointer_pos());
+        let is_led = response.dragged_by(PointerButton::Primary)
+            || response.drag_stopped()
+            || (release.is_some() && grip.now.is_some());
         if is_led && let Some((at, point)) = at.and_then(|at| Some((at, locate(at)?))) {
             let is_shift = ui.input(|input| input.modifiers.shift);
             grip.follow(session, point, is_shift);
             ui.scroll_to_rect(egui::Rect::from_center_size(at, Vec2::splat(4.0)), None);
         }
-        if ui.input(|input| input.pointer.primary_down()) {
+        if down {
             self.grip = Some(grip);
         } else {
-            self.placed = grip.finish();
+            self.placed = release.and_then(|_| grip.finish());
             // Щелчок без движения может выбрать пометку, которая лежит выше.
             return self.placed.is_some() || grip.side != (0, 0);
         }

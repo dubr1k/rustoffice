@@ -380,7 +380,7 @@ impl App {
         let mut requests = Vec::new();
         // Пока открыт вопрос, клавиши принадлежат ему.
         if !self.is_asking() {
-            self.enqueue(dropped(&ctx));
+            self.drop_files(dropped(&ctx));
             self.take_keys(&ctx);
             if self.palette.is_none() {
                 self.clipboard(&ctx);

@@ -361,3 +361,92 @@ fn fast_drag_copies_an_empty_margin_in_one_frame() {
     assert!((height as f32 - area.height * 3.).abs() <= 2.);
     assert!(!desk.document().is_dirty());
 }
+
+#[derive(Debug)]
+struct DropPath(std::path::PathBuf);
+
+impl egui::DroppedFile for DropPath {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        panic!("Файл нужно читать с ограничением размера в фоне")
+    }
+}
+
+#[test]
+fn dropped_photo_is_a_picture_not_a_utf8_document() {
+    let root = folder("pdf-dropped-image");
+    let path = copy(&root, "drop.pdf");
+    let before = fs::read(&path).unwrap();
+    let mut desk = open(&root, vec![path.clone()]);
+    for (n, ext) in ["PNG", "jpeg"].iter().enumerate() {
+        let photo = root.join(format!("Пример фото.{ext}"));
+        image::RgbImage::new(120, 60).save(&photo).unwrap();
+        let mut drop = Some(Arc::new(DropPath(photo)));
+        desk.stage.frame(Vec::new(), |ui| {
+            if let Some(file) = drop.take() {
+                ui.input_mut(|i| i.raw.dropped_files.push(file));
+            }
+            desk.app.show(ui);
+        });
+        desk.wait("вставка файла", |d| {
+            marks(d).len() > n || d.sees("UTF-8")
+        });
+        assert_eq!(marks(&desk).len(), n + 1, "{}", desk.stage.text());
+        assert_eq!(desk.app.window().tabs().len(), 1);
+    }
+    desk.press(Key::S, COMMAND);
+    saved(&mut desk, &path, &before);
+    let OpenDocument::Pdf(pdf) = OpenDocument::open(fs::read(path).unwrap(), &options()).unwrap()
+    else {
+        unreachable!()
+    };
+    let sheet = &pdf.session.model().pages[0];
+    assert_eq!(sheet.annotations.len(), 2);
+    for mark in &sheet.annotations {
+        assert_eq!(
+            pdf.file.extract_stamp(sheet, mark).unwrap().size(),
+            (120, 60)
+        );
+    }
+}
+
+#[test]
+fn stamp_corner_shrinks_then_grows_in_a_single_frame() {
+    let root = folder("pdf-stamp-grip");
+    let mut desk = open(&root, vec![copy(&root, "resize.pdf")]);
+    let raw = ColorImage::from_rgba_unmultiplied([160, 80], &[18, 80, 54, 255].repeat(12800));
+    paste(&mut desk, &raw);
+    let original = marks(&desk)[0].rect;
+    for (n, factor) in [0.5, 1.0].into_iter().enumerate() {
+        let page = desk
+            .stage
+            .pictures()
+            .into_iter()
+            .find(|(_, r)| r.width() > 400.)
+            .unwrap()
+            .1;
+        let scale = page.width() / session(&desk).model().pages[0].width;
+        let rect = marks(&desk)[0].rect;
+        let from = page.min + vec2(rect.right(), rect.bottom()) * scale;
+        let to = from + vec2((original.width * factor - rect.width) * scale, 0.);
+        let mut events = ro_stage::press(from.x, from.y);
+        events.extend(ro_stage::drag(to.x, to.y));
+        events.extend(ro_stage::release(to.x, to.y));
+        events.push(Event::PointerMoved(page.min));
+        desk.send(events);
+        let after = marks(&desk)[0].rect;
+        assert!(
+            (after.width - original.width * factor).abs() < 0.1,
+            "{n}: {after:?} {original:?}"
+        );
+        assert!((after.height - original.height * factor).abs() < 0.1);
+        assert_eq!((after.x, after.y), (original.x, original.y));
+    }
+    desk.press(Key::Z, COMMAND);
+    assert!((marks(&desk)[0].rect.width - original.width * 0.5).abs() < 0.1);
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(marks(&desk)[0].rect, original);
+}

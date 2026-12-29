@@ -1,7 +1,7 @@
 //! Выделение прямоугольника. В долгом кадре отпускание кнопки уже сбросило
 //! press_origin и dragged_by, а последующее движение могло увести указатель.
 
-use egui::{Event, PointerButton, Response, Ui, Vec2, vec2};
+use egui::{PointerButton, Response, Ui, Vec2, vec2};
 use ro_pdf::{Part, PdfSession, Rect, Selection};
 
 use super::{Held, PdfView, Place, grip};
@@ -18,27 +18,8 @@ impl PdfView {
         if self.content.is_on || self.blank_tool.is_some() || !response.enabled() {
             return None;
         }
-        let (press, release, down) = ui.input(|input| {
-            let mut press = None;
-            let mut release = None;
-            for event in &input.events {
-                if let Event::PointerButton {
-                    pos,
-                    button: PointerButton::Primary,
-                    pressed,
-                    ..
-                } = event
-                {
-                    if *pressed {
-                        press = Some(*pos);
-                        release = None;
-                    } else {
-                        release = Some(*pos);
-                    }
-                }
-            }
-            (press, release, input.pointer.primary_down())
-        });
+        let (press, release) = ro_view_kit::primary_edges(ui);
+        let down = ui.input(|i| i.pointer.primary_down());
         let model = session.model();
         let (page, corner) = if let Some(start) = press {
             if !response.interact_rect.contains(start)

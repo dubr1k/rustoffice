@@ -305,6 +305,7 @@ impl App {
             }
         }
         let mut spot = Spot {
+            following: Default::default(),
             target: tab.target(),
             place,
             name: language.pick("Изображение", "Image").to_owned(),

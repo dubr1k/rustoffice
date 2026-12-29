@@ -2,6 +2,7 @@
 //! выбор щелчком, перенос указателем и набор текста внутри фигуры.
 
 mod crop;
+mod resize;
 
 use egui::{CursorIcon, PointerButton, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
 use ro_view_kit::{FieldEnd, FieldPlace, FigureField, Kit, Vectors, caret};
@@ -79,6 +80,7 @@ pub(crate) struct Objects {
     pub marks: Vec<Mark>,
     held: Option<Held>,
     crop: Option<crop::Drag>,
+    resize: Option<resize::Resize>,
     shift: Vec2,
     writing: Option<Writing>,
 }

@@ -65,6 +65,18 @@ pub fn raster_resource(name: &str) -> bool {
         && !name.starts_with("//")
 }
 
+/// Масштаб при перетаскивании угла с сохранением пропорций. Размер диктует
+/// ось, по которой указатель прошёл дальше. Неподвижная ось не мешает сжатию.
+pub fn corner_scale(size: (f64, f64), change: (f64, f64), minimum: f64) -> f64 {
+    let (w, h) = size;
+    if w <= 0. || h <= 0. {
+        return 1.;
+    }
+    let (x, y) = change;
+    let delta = if x.abs() >= y.abs() { x / w } else { y / h };
+    (1. + delta).max((minimum / w.min(h)).min(1.))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

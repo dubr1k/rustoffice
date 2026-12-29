@@ -81,9 +81,15 @@ fn pulled(rect: Rect, (grip, least): (Grip, Option<f32>), by: Vec2) -> Rect {
         Some(least) => vec2(width.max(least), height.max(least)),
         None if !rect.is_positive() => return rect,
         None => {
-            let least = SMALLEST / rect.width().min(rect.height());
-            let scale = (width / rect.width()).max(height / rect.height());
-            rect.size() * scale.max(least)
+            let scale = ro_view_kit::corner_scale(
+                (rect.width().into(), rect.height().into()),
+                (
+                    (width - rect.width()).into(),
+                    (height - rect.height()).into(),
+                ),
+                SMALLEST.into(),
+            );
+            rect.size() * scale as f32
         }
     };
     let left = if is_right {
@@ -369,5 +375,15 @@ mod tests {
         assert_eq!((larger.size(), larger.max), (vec2(200.0, 100.0), rect.max));
         let least = pulled(rect, (Grip::Corner(true, true), None), vec2(-500.0, -500.0));
         assert_eq!((least.height(), least.min), (SMALLEST, rect.min));
+    }
+}
+
+#[test]
+fn picture_shrinks_along_either_axis() {
+    let area = Rect::from_min_size(pos2(30., 10.), vec2(100., 50.));
+    for by in [vec2(-40., 0.), vec2(0., -20.)] {
+        let after = pulled(area, (Grip::Corner(true, true), None), by);
+        assert!((after.size() - vec2(60., 30.)).length() < 0.01);
+        assert_eq!(after.min, area.min);
     }
 }
