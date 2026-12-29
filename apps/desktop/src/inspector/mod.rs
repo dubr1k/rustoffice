@@ -6,6 +6,7 @@ pub(crate) mod chart_table;
 mod comments;
 pub(crate) mod crop;
 pub(crate) mod diagram;
+mod discussion;
 mod effects;
 mod equation;
 mod figure;
@@ -37,7 +38,7 @@ pub struct Kept<'a> {
     /// Подписи и штампы текущего запуска.
     pub stamps: &'a mut crate::stamps::Stamps,
     /// Имя автора примечаний.
-    pub author: &'a mut String,
+    pub author: &'a str,
     /// Проект LaTeX этой вкладки.
     pub paper: Option<&'a ro_latex_files::Tree>,
     /// Последняя сборка страниц LaTeX.
@@ -59,7 +60,7 @@ pub struct Inspector {
     style: text::StyleEditor,
     page: page::Page,
     equation: equation::Editor,
-    comments: comments::Editor,
+    comments: std::collections::HashMap<DocumentId, comments::Editor>,
     cells: cells::State,
     shows: slides::Shows,
     motion: bool,
@@ -78,7 +79,9 @@ impl Inspector {
 
     /// Есть ли примечание, которое набрали, но не отправили.
     pub fn has_comment(&self, document: DocumentId) -> bool {
-        self.comments.is_unfinished(document)
+        self.comments
+            .get(&document)
+            .is_some_and(comments::Editor::is_unfinished)
     }
 
     /// Ставит курсор в поле с адресом ссылки.
@@ -182,15 +185,15 @@ impl Inspector {
     }
 
     /// Открывает поле нового примечания.
-    pub fn add_comment(&mut self) {
-        self.comments.open();
+    pub fn add_comment(&mut self, document: DocumentId) {
+        self.comments.entry(document).or_default().open();
     }
 
     /// Забывает недописанное в закрытом документе.
     pub fn forget(&mut self, document: DocumentId) {
         self.equation.forget(document);
         self.note.forget(document);
-        self.comments.forget(document);
+        self.comments.remove(&document);
     }
 
     pub fn show(
@@ -202,7 +205,7 @@ impl Inspector {
         kept: Kept<'_>,
         output: &mut Vec<Request>,
     ) {
-        self.comments.enter(tab.document.id());
+        let comments = self.comments.entry(tab.document.id()).or_default();
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -250,16 +253,11 @@ impl Inspector {
                             text::writer(ui, kit, &opened.session, &state, output);
                             self.link.show(ui, kit, &opened.session, output);
                         }
-                        let shown = match &view {
-                            Some(View::Writer(view)) => view.review,
-                            _ => Default::default(),
-                        };
-                        text::review(ui, kit, &opened.session, shown, editable, output);
                         text::comments(
                             ui,
                             kit,
                             &opened.session,
-                            &mut self.comments,
+                            comments,
                             (kept.author, discusses),
                             output,
                         );
@@ -280,7 +278,7 @@ impl Inspector {
                             ui,
                             kit,
                             &opened.session,
-                            &mut self.comments,
+                            comments,
                             (kept.author, editable),
                             output,
                         );
@@ -295,7 +293,7 @@ impl Inspector {
                             &state,
                             slides::Desk {
                                 view,
-                                comments: &mut self.comments,
+                                comments,
                                 author: kept.author,
                                 shows: &mut self.shows,
                                 motion: &mut self.motion,

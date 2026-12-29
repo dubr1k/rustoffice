@@ -158,9 +158,13 @@ impl Window {
 
     /// Выполняет действие в активном документе.
     pub fn run(&mut self, action: &Action) -> Result<(), String> {
+        self.run_as(action, "")
+    }
+
+    pub fn run_as(&mut self, action: &Action, author: &str) -> Result<(), String> {
         let language = self.language;
         match self.active_mut() {
-            Some(tab) => actions::run(&mut tab.document, action, language),
+            Some(tab) => actions::run_as(&mut tab.document, action, language, None, author),
             None => Ok(()),
         }
     }

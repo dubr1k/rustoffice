@@ -77,6 +77,10 @@ pub enum Command {
     Properties,
     /// Открыть окно версий и сравнения.
     Versions,
+    ReviewTools,
+    ReviewSettings,
+    Discussion,
+    EditJournal,
     /// Открыть документ другим людям по сети или управлять участниками.
     Coedit,
     /// Войти в чужой документ по приглашению.
@@ -362,6 +366,7 @@ impl Command {
                 | Self::MarkMistakes
                 | Self::Interface(_)
                 | Self::Theme(_)
+                | Self::ReviewSettings
                 | Self::Updates
                 | Self::EditorTint
                 | Self::Language(_),
@@ -371,6 +376,9 @@ impl Command {
                 matches!(doc, Some(OpenDocument::Writer(_)))
             }
             (_, None) => false,
+            (Self::Discussion, Some(document)) => {
+                !matches!(document, OpenDocument::Markdown(_) | OpenDocument::Latex(_))
+            }
             (Self::FollowName | Self::ShowPages, Some(document)) => {
                 document.kind() == DocumentKind::Latex
             }

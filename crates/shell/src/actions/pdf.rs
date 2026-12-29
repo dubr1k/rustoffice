@@ -19,7 +19,12 @@ use super::{Action, unsuitable};
 pub use content::ContentAction;
 
 /// Подпись новых пометок. Имя пользователя системы в файл не попадает.
-const AUTHOR: &str = "RustOffice";
+fn signature(author: &str) -> &str {
+    match author.trim() {
+        "" => "RustOffice",
+        name => name,
+    }
+}
 
 /// Действие со страницами. Без явного диапазона — с выделенными.
 #[derive(Debug, Clone, PartialEq)]
@@ -145,7 +150,9 @@ pub(super) fn run(
     opened: &mut Opened<PdfFile, Document>,
     action: &Action,
     language: Language,
+    author: &str,
 ) -> Result<(), String> {
+    let author = signature(author);
     if content::is_mine(&opened.session, action) {
         return content::run(opened, action, language);
     }
@@ -181,7 +188,7 @@ pub(super) fn run(
     let transaction = match (action, selection.region, selection.annotation) {
         (Action::PdfLink(edit), ..) => document.edit_link(selection.page, edit.clone()),
         (Action::Annotate(kind), Some(region), _) => {
-            document.annotate(selection.page, *kind, region, "", AUTHOR)
+            document.annotate(selection.page, *kind, region, "", author)
         }
         (Action::NoteText(text), _, Some(id)) => {
             // Набор одной пометки отменяется одним шагом.
@@ -219,14 +226,14 @@ pub(super) fn run(
             })
         }
         (Action::MarkDimension(page, dimension), ..) if *page == selection.page => {
-            document.add_dimension(*page, dimension, AUTHOR)
+            document.add_dimension(*page, dimension, author)
         }
         (Action::Draw(line), ..) => match unfinished(session, line) {
             Some(id) => document.draw_more(line.page, id, line.ink.clone()),
             None => {
                 let caption = Caption {
                     contents: "",
-                    author: AUTHOR,
+                    author,
                 };
                 document.draw(line.page, line.ink.clone(), line.color, caption)
             }
@@ -328,9 +335,10 @@ pub(super) fn insert_picture(
     area: Option<Rect>,
     picture: Picture,
     language: Language,
+    author: &str,
 ) -> Result<(), String> {
     let document = session.model();
-    let transaction = document.insert_picture(page, area, picture, "", AUTHOR);
+    let transaction = document.insert_picture(page, area, picture, "", signature(author));
     commit(session, transaction, language)
 }
 
@@ -419,6 +427,7 @@ pub fn paste_pdf_text(
     current: Option<usize>,
     text: &str,
     language: Language,
+    author: &str,
 ) -> Result<(), String> {
     if let Some(reason) = document.read_only() {
         return Err(reason.get(language).to_owned());
@@ -441,7 +450,13 @@ pub fn paste_pdf_text(
             let b = page.bounds();
             Rect::new(b.width * 0.1, b.height * 0.4, b.width * 0.8, b.height * 0.2)
         });
-    let edit = model.annotate(index, ro_pdf::AnnotationKind::TextBox, area, text, AUTHOR);
+    let edit = model.annotate(
+        index,
+        ro_pdf::AnnotationKind::TextBox,
+        area,
+        text,
+        signature(author),
+    );
     commit(session, edit, language)
 }
 

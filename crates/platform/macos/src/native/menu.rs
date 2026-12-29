@@ -206,7 +206,7 @@ impl Menus {
         for (index, entry) in catalog().iter().enumerate() {
             let view = if entry.command == Command::Quit {
                 quit.clone()
-            } else if entry.command == Command::Updates {
+            } else if matches!(entry.command, Command::ReviewSettings | Command::Updates) {
                 let item = NSMenuItem::new(mtm);
                 application.insertItem_atIndex(&item, 1);
                 item
@@ -287,6 +287,8 @@ impl Menus {
             let checked = match entry.command {
                 Command::Toggle(panel) => state.panels.shows(panel),
                 Command::Focus => state.panels.focus,
+                Command::ReviewTools => state.panels.review,
+                Command::Discussion => state.panels.discussion,
                 Command::Interface(mode) => state.interface == mode,
                 Command::FormattingMarks => state.formatting_marks,
                 Command::MarkMistakes => state.marks_mistakes,

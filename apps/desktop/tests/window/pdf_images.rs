@@ -450,3 +450,40 @@ fn stamp_corner_shrinks_then_grows_in_a_single_frame() {
     desk.press(Key::Z, COMMAND);
     assert_eq!(marks(&desk)[0].rect, original);
 }
+
+#[test]
+fn review_uses_configured_author_for_notes_and_images() {
+    let root = folder("pdf-author");
+    fs::create_dir_all(root.join("state")).unwrap();
+    fs::write(
+        root.join("state/settings.json"),
+        r#"{"author":"Ольга","inspector":false}"#,
+    )
+    .unwrap();
+    let pdf = copy(&root, "notes.pdf");
+    let before = fs::read(&pdf).unwrap();
+    let mut desk = open(&root, vec![pdf.clone()]);
+    desk.choose("Рецензирование");
+    select_margin(&mut desk);
+    assert!(session(&desk).selection().region.is_some());
+    desk.click_on("Заметка");
+    assert_eq!(marks(&desk).len(), 1);
+    desk.send(vec![Event::Text("Уточнить".into())]);
+    assert_eq!(marks(&desk)[0].contents, "Уточнить");
+    assert_eq!(marks(&desk)[0].author, "Ольга");
+    desk.click_on("Пометки");
+    desk.send(vec![Event::Paste("Описание".into())]);
+    assert_eq!(marks(&desk)[1].author, "Ольга");
+    let raw = ColorImage::from_rgba_unmultiplied([80, 40], &[50, 70, 90, 255].repeat(3200));
+    paste(&mut desk, &raw);
+    assert_eq!(marks(&desk)[2].author, "Ольга");
+    desk.press(Key::S, COMMAND);
+    saved(&mut desk, &pdf, &before);
+    let OpenDocument::Pdf(opened) = OpenDocument::open(fs::read(pdf).unwrap(), &options()).unwrap()
+    else {
+        unreachable!()
+    };
+    let notes = &opened.session.model().pages[0].annotations;
+    assert_eq!(notes.len(), 3);
+    assert!(notes.iter().all(|note| note.author == "Ольга"));
+}

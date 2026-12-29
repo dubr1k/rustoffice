@@ -148,6 +148,39 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::ReviewTools,
+        p("Рецензирование", "Review"),
+        p(
+            "панель исправлений обсуждения",
+            "track changes discussions toolbar",
+        ),
+        None,
+    ),
+    entry(
+        Command::ReviewSettings,
+        p("Настройки рецензирования…", "Review settings…"),
+        p(
+            "автор имя подпись примечаний",
+            "author name signature comments",
+        ),
+        None,
+    ),
+    entry(
+        Command::Discussion,
+        p("Обсуждения", "Discussions"),
+        p(
+            "примечания пометки рецензирование",
+            "comments annotations review",
+        ),
+        None,
+    ),
+    entry(
+        Command::EditJournal,
+        p("Правки с открытия", "Edits since opening"),
+        p("журнал изменений", "edit log"),
+        None,
+    ),
+    entry(
         Command::Updates,
         p("Обновления RustOffice", "RustOffice Updates"),
         p(

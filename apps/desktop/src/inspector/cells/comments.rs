@@ -18,7 +18,7 @@ pub fn show(
     kit: &Kit,
     session: &SheetsSession,
     editor: &mut Editor,
-    (author, is_editable): (&mut String, bool),
+    (author, is_editable): (&str, bool),
     output: &mut Vec<Request>,
 ) {
     let (language, book) = (kit.language, session.model());

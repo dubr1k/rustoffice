@@ -155,7 +155,14 @@ impl App {
         };
         let document = &mut tab.document;
         if let Err(reason) = result.and_then(|picture| {
-            actions::insert_picture(document, spot.place, picture, &spot.name, language)
+            actions::insert_picture(
+                document,
+                spot.place,
+                picture,
+                &spot.name,
+                &self.shared.settings.author,
+                language,
+            )
         }) {
             self.complain(&reason);
         }

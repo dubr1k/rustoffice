@@ -20,7 +20,7 @@ pub fn show(
     deck: &Presentation,
     slide: &Slide,
     shape: Option<ShapeId>,
-    author: &mut String,
+    (author, is_editable): (&str, bool),
     output: &mut Vec<Request>,
 ) {
     let language = kit.language;
@@ -44,7 +44,7 @@ pub fn show(
     let page = Page {
         about,
         topics: topics.collect(),
-        is_editable: true,
+        is_editable,
         time: |stamp| local_time(stamp, ro_host::utc_offset_minutes()),
         now: utc_stamp,
     };

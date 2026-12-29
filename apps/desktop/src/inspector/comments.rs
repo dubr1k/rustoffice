@@ -4,7 +4,6 @@
 use egui::{Button, Label, RichText, TextEdit, Ui};
 use ro_comments::{CommentId, Remark, Signature, Thread, ThreadEdit};
 use ro_i18n::Language;
-use ro_session::DocumentId;
 use ro_view_kit::{Icon, Kit, illustrated};
 
 use super::look::label;
@@ -47,10 +46,6 @@ pub(super) enum Event {
 /// Недописанное примечание. Отправленный текст исчезает из поля.
 #[derive(Default)]
 pub struct Editor {
-    /// Документ, который показывает панель.
-    shown: Option<DocumentId>,
-    /// Документ, к примечаниям которого относится текст.
-    document: Option<DocumentId>,
     owner: Option<egui::Id>,
     target: Option<Target>,
     text: String,
@@ -63,7 +58,11 @@ pub struct Editor {
 impl Editor {
     /// Открывает поле нового примечания.
     pub fn open(&mut self) {
-        self.start(Target::New, String::new());
+        if self.is_unfinished() {
+            self.wants_focus = true;
+        } else {
+            self.start(Target::New, String::new());
+        }
         self.is_called = true;
     }
 
@@ -72,28 +71,12 @@ impl Editor {
         std::mem::take(&mut self.is_called)
     }
 
-    pub(super) fn enter(&mut self, document: DocumentId) {
-        self.shown = Some(document);
-    }
-
-    /// Набран ли текст, который ещё не отправили в документ.
-    pub(super) fn is_unfinished(&self, document: DocumentId) -> bool {
-        self.document == Some(document)
-            && self.target.is_some()
-            && self.text.trim() != self.before.trim()
-    }
-
-    pub(super) fn forget(&mut self, document: DocumentId) {
-        if self.document == Some(document) {
-            self.document = None;
-            self.target = None;
-            self.text.clear();
-        }
+    pub(super) fn is_unfinished(&self) -> bool {
+        self.target.is_some() && self.text.trim() != self.before.trim()
     }
 
     /// Запоминает, чьи обсуждения открыты.
     pub(super) fn visit(&mut self, owner: egui::Id) {
-        self.document = self.shown;
         if self.owner != Some(owner) {
             // Ответ относится к прежнему месту. Новое примечание ещё не
             // привязано, его текст остаётся.
@@ -116,7 +99,7 @@ impl Editor {
         &mut self,
         ui: &mut Ui,
         kit: &Kit,
-        author: &mut String,
+        author: &str,
         page: &Page<'_>,
     ) -> Vec<Event> {
         let language = kit.language;
@@ -137,21 +120,15 @@ impl Editor {
         output
     }
 
-    /// Имя автора и новое примечание.
+    /// Новое примечание с подписью из настроек.
     fn compose(
         &mut self,
         ui: &mut Ui,
         language: Language,
-        author: &mut String,
+        author: &str,
         page: &Page<'_>,
         output: &mut Vec<Event>,
     ) {
-        label(ui, language.pick("Ваше имя", "Your name"));
-        let field = ro_view_kit::singleline(author)
-            .hint_text("RustOffice")
-            .desired_width(f32::INFINITY);
-        name(ui.add(field), language.pick("Ваше имя", "Your name"));
-        ui.add_space(6.0);
         if self.target == Some(Target::New) {
             label(ui, &page.about);
             let sent = self.field(ui, language, language.pick("Добавить", "Add"));
@@ -304,10 +281,7 @@ fn name(field: egui::Response, title: &str) {
 }
 
 fn sign(author: &str, page: &Page<'_>) -> Signature {
-    Signature {
-        author: author.trim().to_owned(),
-        created: (page.now)(),
-    }
+    Signature::new(author, (page.now)())
 }
 
 /// Заголовок с числом обсуждений.

@@ -97,6 +97,42 @@ fn fill(ui: &mut Ui, language: Language, view: &mut PdfView, output: &mut Vec<Re
 
 impl Page {
     /// Набор новой надписи.
+    pub(super) fn discussion(
+        &mut self,
+        ui: &mut Ui,
+        language: Language,
+        session: &PdfSession,
+        output: &mut Vec<Request>,
+    ) {
+        let selection = session.selection();
+        let Ok(page) = session.model().page(selection.page) else {
+            return;
+        };
+        let chosen = selection
+            .annotation
+            .and_then(|id| page.annotations.iter().find(|mark| mark.id == id));
+        if chosen.is_none() {
+            ui.weak(language.pick(
+                "Выделите область и выберите пометку на верхней панели.",
+                "Select an area and choose an annotation above.",
+            ));
+        }
+        let mut preview = image::Preview {
+            page,
+            view: None,
+            editable: session.model().read_only.is_none(),
+        };
+        self.annotation(
+            ui,
+            language,
+            (session.id(), selection.page),
+            chosen,
+            &mut preview,
+            output,
+        );
+        self.annotations.show(ui, language, session, output);
+    }
+
     pub fn write_text(&mut self) {
         self.wants_focus = true;
     }

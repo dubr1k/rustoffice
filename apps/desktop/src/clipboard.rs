@@ -224,7 +224,13 @@ impl App {
         {
             let current = self.views.get(&tab.id()).and_then(View::pdf);
             let page = current.map(|view| view.paste_page(opened.session.selection()));
-            if let Err(reason) = actions::paste_pdf_text(&mut tab.document, page, text, language) {
+            if let Err(reason) = actions::paste_pdf_text(
+                &mut tab.document,
+                page,
+                text,
+                language,
+                &self.shared.settings.author,
+            ) {
                 self.complain(&reason);
             }
             return;

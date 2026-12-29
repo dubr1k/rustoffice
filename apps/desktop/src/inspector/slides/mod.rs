@@ -1,6 +1,6 @@
 //! Свойства фигуры, таблицы и слайда.
 
-mod comments;
+pub(super) mod comments;
 pub(crate) mod frame;
 pub(crate) mod motion;
 pub(crate) mod page;
@@ -31,7 +31,7 @@ pub use shows::Shows;
 pub struct Desk<'a> {
     pub view: Option<&'a mut View>,
     pub comments: &'a mut Editor,
-    pub author: &'a mut String,
+    pub author: &'a str,
     pub shows: &'a mut Shows,
     pub motion: &'a mut bool,
 }
@@ -100,7 +100,16 @@ pub fn show(
         Page::Comments => {
             let shape = selection.shape;
             let author = desk.author;
-            comments::show(ui, kit, desk.comments, deck, slide, shape, author, output);
+            comments::show(
+                ui,
+                kit,
+                desk.comments,
+                deck,
+                slide,
+                shape,
+                (author, editable),
+                output,
+            );
         }
     });
 }

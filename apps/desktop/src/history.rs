@@ -135,10 +135,21 @@ impl App {
 
     pub(crate) fn show_history(&mut self) {
         let panels = &mut self.window.panels;
+        panels.discussion = false;
         panels.versions = !panels.versions || panels.focus;
         panels.focus = false;
         self.wants_focus = true;
         self.sync_history();
+    }
+
+    pub(crate) fn show_journal(&mut self) {
+        if !self.window.panels.versions || self.window.panels.focus {
+            self.show_history();
+        }
+        if let Some(history) = &mut self.history {
+            history.chosen = Some(Choice::Journal);
+            history.pending = Some(Wish::Expand);
+        }
     }
 
     pub(crate) fn sync_history(&mut self) {

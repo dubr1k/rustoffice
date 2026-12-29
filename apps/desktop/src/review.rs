@@ -1,9 +1,12 @@
 //! Запись исправлений в окне: подпись и вид без пометок.
 
+mod settings;
+mod tools;
 use ro_comments::Signature;
 use ro_documents::{OpenDocument, zoned_stamp};
 use ro_shell::{Action, Tab};
 use ro_writer::ReviewView;
+pub(crate) use settings::Settings;
 
 use crate::app::App;
 use crate::views::View;

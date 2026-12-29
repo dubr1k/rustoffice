@@ -12,6 +12,7 @@ mod pdf_images;
 mod pdf_navigation;
 mod pdf_thumbnails;
 mod recognition;
+mod review;
 mod slides;
 mod sorting;
 mod spacing;

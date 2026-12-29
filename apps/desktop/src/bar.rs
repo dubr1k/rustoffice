@@ -76,10 +76,15 @@ pub fn show(
         if window.active_id().is_some() {
             crate::brand::show(ui, false, kit.colors.is_dark);
         }
-        let expanded = ui.available_width() >= 820.0;
+        // При нескольких документах оставляем место их вкладкам. Палитра
+        // остаётся доступна по значку клавиатуры и сочетанию клавиш.
+        let expanded = ui.available_width() >= 820.0
+            && (window.tabs().len() <= 3 || ui.available_width() >= 1440.);
+
+        let full_review = ui.available_width() >= 1080.;
         let buttons = if window.active_id().is_some() {
-            // Инспектор, навигация, версии, фокусировка и поиск в документе.
-            5.0 * (28.0 + ui.spacing().item_spacing.x)
+            // Инспектор, навигация, рецензирование, версии, фокусировка и поиск в документе.
+            6.0 * (28.0 + ui.spacing().item_spacing.x) + if full_review { 118. } else { 0. }
         } else {
             0.0
         } + 3.0 * 32.0
@@ -189,6 +194,17 @@ pub fn show(
                 };
                 if ro_view_kit::toggle_button(ui, Icon::Outline, name, shown).clicked() {
                     output.push(Command::Toggle(Panel::Outline).into());
+                }
+                let review = language.pick("Рецензирование", "Review");
+                let active = window.panels.review;
+                let button = if full_review {
+                    ui.add(ro_view_kit::illustrated(Icon::Rewrite, review).selected(active))
+                        .accessible_name(review)
+                } else {
+                    ro_view_kit::toggle_button(ui, Icon::Rewrite, review, active)
+                };
+                if button.clicked() {
+                    output.push(Command::ReviewTools.into());
                 }
                 let versions = language.pick("История версий", "Version history");
                 if ro_view_kit::toggle_button(ui, Icon::History, versions, window.panels.versions)
@@ -574,6 +590,7 @@ fn application_menu(
         }
     });
     ui.separator();
+    item(ui, language, &Command::ReviewSettings, false, output);
     item(ui, language, &Command::Updates, false, output);
     item(ui, language, &Command::Quit, false, output);
 }

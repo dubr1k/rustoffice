@@ -71,6 +71,9 @@ pub struct Panels {
     pub assistant: bool,
     /// Временно занимает правую панель, сохраняя выбор инспектора и помощника.
     pub versions: bool,
+    /// Верхняя панель рецензирования не включает запись в документ сама.
+    pub review: bool,
+    pub discussion: bool,
     pub macros: bool,
     pub focus: bool,
 }
@@ -82,6 +85,8 @@ impl Default for Panels {
             inspector: true,
             assistant: false,
             versions: false,
+            review: false,
+            discussion: false,
             macros: false,
             focus: false,
         }
@@ -92,13 +97,17 @@ impl Panels {
     pub fn show_inspector(&mut self) {
         self.focus = false;
         self.versions = false;
+        self.discussion = false;
         self.assistant = false;
         self.inspector = true;
     }
 
     pub fn toggle(&mut self, panel: Panel) {
-        if self.versions && matches!(panel, Panel::Inspector | Panel::Assistant) {
+        if (self.versions || self.discussion)
+            && matches!(panel, Panel::Inspector | Panel::Assistant)
+        {
             self.versions = false;
+            self.discussion = false;
             self.focus = false;
             self.inspector = panel == Panel::Inspector;
             self.assistant = panel == Panel::Assistant;
@@ -122,7 +131,8 @@ impl Panels {
     pub fn shows(&self, panel: Panel) -> bool {
         let mut copy = *self;
         !self.focus
-            && !(self.versions && matches!(panel, Panel::Inspector | Panel::Assistant))
+            && !((self.versions || self.discussion)
+                && matches!(panel, Panel::Inspector | Panel::Assistant))
             && *copy.flag(panel)
     }
 

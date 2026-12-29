@@ -30,9 +30,9 @@ fn slide_status_switches_panels_and_preserves_each_zoom() {
     desk.choose("Заметки к слайду");
     assert!(desk.sees("Заметки"));
     desk.choose("Примечания к слайду");
-    assert!(desk.sees("Ваше имя"));
+    assert!(desk.sees("Новое примечание"));
     desk.choose("Примечания к слайду");
-    assert!(!desk.sees("Ваше имя"));
+    assert!(!desk.sees("Новое примечание"));
     let scale = |factor| {
         vec![
             Event::PointerMoved(egui::pos2(640., 400.)),
@@ -78,13 +78,13 @@ fn slide_comments_restore_the_inspector_unless_a_tab_was_chosen() {
     desk.click_on("Слайд");
     assert!(desk.sees(slide));
     desk.choose(comments);
-    assert!(desk.sees("Ваше имя"));
+    assert!(desk.sees("Новое примечание"));
     desk.choose(comments);
     assert!(desk.sees(slide));
 
     desk.choose("Закрыть инспектор");
     desk.choose(comments);
-    assert!(desk.sees("Ваше имя"));
+    assert!(desk.sees("Новое примечание"));
     desk.choose(comments);
     assert!(!desk.app.window().panels.inspector);
 

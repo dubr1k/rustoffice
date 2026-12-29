@@ -214,6 +214,7 @@ impl Stamps {
         index: usize,
         id: u64,
         l: Language,
+        author: &str,
     ) -> Result<(), String> {
         let stale = || {
             l.pick(
@@ -272,6 +273,7 @@ impl Stamps {
                 PicturePlace::Page(index, Some(area)),
                 picture.clone(),
                 "",
+                author,
                 l,
             ),
             Graphic::Ink(ink, color) => {
@@ -299,7 +301,7 @@ impl Stamps {
                     color: *color,
                     is_more: false,
                 };
-                actions::run(&mut tab.document, &Action::Draw(line), l)
+                actions::run_as(&mut tab.document, &Action::Draw(line), l, None, author)
             }
         }
     }

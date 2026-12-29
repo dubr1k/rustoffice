@@ -40,6 +40,10 @@ impl App {
         if active.is_none() {
             self.window.panels.focus = false;
             self.window.panels.versions = false;
+            self.window.panels.review = false;
+        }
+        if !ro_shell::Command::Discussion.is_available(self.window.active().map(|t| &t.document)) {
+            self.window.panels.discussion = false;
         }
         self.sync_history();
         let focused = self.window.panels.focus;
@@ -115,6 +119,13 @@ impl App {
                         );
                     });
             }
+        }
+        if self.window.panels.review && !focused {
+            Side::top("review-tools")
+                .frame(strip(colors.panel))
+                .show(ui, |ui| {
+                    self.review_tools(ui, output);
+                });
         }
         self.events_bar(ui, output);
         let tools = strip(if original.is_some() {
@@ -282,8 +293,10 @@ impl App {
         // В узком окне важнее документ: боковые панели остаются по одной.
         let width = ui.available_width();
         let versions = panels.versions && !panels.focus;
-        let has_right =
-            versions || panels.shows(Panel::Inspector) || panels.shows(Panel::Assistant);
+        let has_right = versions
+            || (panels.discussion && !panels.focus)
+            || panels.shows(Panel::Inspector)
+            || panels.shows(Panel::Assistant);
         let has_left = crate::side::visible(panels, width);
         let reserve = if has_right { 660. } else { 350. };
         // Сортировщик показывает те же миниатюры.
@@ -350,6 +363,26 @@ impl App {
             let grip = egui::Rect::from_center_size(edge - egui::vec2(2., 0.), egui::vec2(3., 34.));
             ui.painter().rect_filled(grip, 2., color);
             landmarks::splitter(ui, "outline", landmarks::OUTLINE_WIDTH, language);
+        }
+        if panels.discussion && !panels.focus {
+            let right = Side::right("discussion")
+                .resizable(true)
+                .default_size(314.)
+                .size_range(254.0..=(ui.available_width() - 300.).clamp(254., 510.));
+            right.frame(frame).show(ui, |ui| {
+                steady(ui, "discussion", id, |ui| {
+                    if let Some(tab) = self.window.tab(id) {
+                        self.inspector.discussion(
+                            ui,
+                            &self.shared.kit,
+                            tab,
+                            &self.shared.settings.author,
+                            output,
+                        );
+                    }
+                });
+            });
+            landmarks::splitter(ui, "discussion", landmarks::INSPECTOR_WIDTH, language);
         }
         if versions {
             let right = Side::right("versions")
@@ -419,7 +452,7 @@ impl App {
                             writer_counts: self.shared.settings.writer_counts,
                             ocr: &mut self.shared.settings.ocr,
                             stamps: &mut self.shared.stamps,
-                            author: &mut self.shared.settings.author,
+                            author: &self.shared.settings.author,
                             paper: self.papers.tree(id).map(|tree| &**tree),
                             pages: self.typesetting.known(id),
                         };
@@ -492,7 +525,12 @@ impl App {
             let view = self.views.get_mut(&id)?;
             view.stay_behind(is_behind);
             view.hand_over_doubles(hears_doubles);
-            view.show(ui, &mut self.shared.kit, self.window.tab_mut(id)?)
+            view.show(
+                ui,
+                &mut self.shared.kit,
+                self.window.tab_mut(id)?,
+                &self.shared.settings.author,
+            )
         });
         let Some(Shown {
             response,
@@ -576,6 +614,7 @@ impl App {
         self.show_details(ui.ctx());
         self.show_word_count(ui.ctx());
         self.show_updates(ui.ctx());
+        self.show_review_settings(ui.ctx());
         self.show_versions(ui.ctx());
         self.show_macro(ui.ctx());
         self.show_coediting_dialog(ui.ctx());
@@ -598,6 +637,7 @@ impl App {
         self.details = None;
         self.word_count = None;
         self.updates_page = None;
+        self.review_settings = None;
         self.history = None;
         self.question = Some(question);
         // Кнопки вопроса получают фокус сами.

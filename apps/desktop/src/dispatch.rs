@@ -28,10 +28,14 @@ impl App {
             Request::PdfImage(task) => self.pdf_image(task),
             Request::InsertStamp(target, page, id) => {
                 let language = self.window.language;
-                let result =
-                    self.shared
-                        .stamps
-                        .insert(&mut self.window, target, page, id, language);
+                let result = self.shared.stamps.insert(
+                    &mut self.window,
+                    target,
+                    page,
+                    id,
+                    language,
+                    &self.shared.settings.author,
+                );
                 self.answer_edit(result);
                 self.wants_focus = true;
             }
@@ -50,7 +54,7 @@ impl App {
                 }
             }
             Request::Commit(action) => {
-                let result = self.window.run(&action);
+                let result = self.window.run_as(&action, &self.shared.settings.author);
                 if result.is_ok()
                     && matches!(action, Action::MarkDimension(..))
                     && let Some(id) = self.window.active_id()
@@ -382,6 +386,27 @@ impl App {
             }
             Command::Properties => self.show_properties(),
             Command::Versions => self.show_history(),
+            Command::EditJournal => self.show_journal(),
+            Command::ReviewSettings => {
+                self.review_settings =
+                    Some(crate::review::Settings::new(&self.shared.settings.author))
+            }
+            Command::ReviewTools => {
+                let panels = &mut self.window.panels;
+                panels.review = !panels.review || panels.focus;
+                panels.focus = false;
+                if !panels.review {
+                    panels.discussion = false;
+                }
+                self.wants_focus = true;
+            }
+            Command::Discussion => {
+                let panels = &mut self.window.panels;
+                panels.discussion = !panels.discussion || panels.focus;
+                panels.versions = false;
+                panels.focus = false;
+                self.wants_focus = true;
+            }
             Command::Coedit => self.show_coediting(),
             Command::JoinCoediting => self.ask_invite(),
             Command::Password => {
@@ -529,8 +554,13 @@ impl App {
                 self.inspector.new_style();
             }
             Command::AddComment => {
-                self.window.panels.show_inspector();
-                self.inspector.add_comment();
+                self.window.panels.discussion = true;
+                self.window.panels.versions = false;
+                self.window.panels.focus = false;
+                if let Some(tab) = self.window.active() {
+                    self.inspector.add_comment(tab.document.id());
+                    self.wants_focus = false;
+                }
             }
             Command::Review(kind) => self.review(kind),
             Command::WhatIf => {
@@ -563,7 +593,14 @@ impl App {
                     self.rename_section(None);
                 }
                 // Новую надпись сразу набирают, поле для неё — на панели.
-                if action == Action::Annotate(ro_pdf::AnnotationKind::TextBox) {
+                if action == Action::Annotate(ro_pdf::AnnotationKind::Note)
+                    && self.window.panels.review
+                {
+                    self.window.panels.versions = false;
+                    self.window.panels.discussion = true;
+                    self.inspector.write_text();
+                    self.wants_focus = false;
+                } else if action == Action::Annotate(ro_pdf::AnnotationKind::TextBox) {
                     self.window.panels.show_inspector();
                     self.inspector.write_text();
                     self.wants_focus = false;
@@ -627,7 +664,7 @@ impl App {
                 .and_then(|s| s.transition.as_ref().and_then(|t| t.kind)),
             _ => None,
         });
-        let result = self.window.run(action);
+        let result = self.window.run_as(action, &self.shared.settings.author);
         let previews_slide = result.is_ok()
             && match action {
                 Action::Slide(actions::SlideAction::AddEffect(..)) => true,

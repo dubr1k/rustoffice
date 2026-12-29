@@ -62,8 +62,8 @@ fn remember_drawing_use_in_another_tab_undo_and_remove() {
     let [crate::request::Request::InsertStamp(target, page, id)] = output[..] else {
         panic!()
     };
-    stamps.insert(&mut window, target, page, id, L).unwrap();
-    assert!(stamps.insert(&mut window, target, page, id, L).is_err());
+    stamps.insert(&mut window, target, page, id, L, "").unwrap();
+    assert!(stamps.insert(&mut window, target, page, id, L, "").is_err());
     let OpenDocument::Pdf(opened) = &mut window.tab_mut(target.tab).unwrap().document else {
         unreachable!()
     };
@@ -135,7 +135,7 @@ fn reuses_picture_without_annotation_details_and_rejects_redactions() {
     window.open("other.pdf", None, destination);
     let target = window.active().unwrap().target();
     assert_eq!(
-        stamps.insert(&mut window, target, 0, 1, L),
+        stamps.insert(&mut window, target, 0, 1, L, ""),
         Err(BLOCKED.localize(L))
     );
     let OpenDocument::Pdf(opened) = &mut window.tab_mut(target.tab).unwrap().document else {
@@ -147,7 +147,7 @@ fn reuses_picture_without_annotation_details_and_rejects_redactions() {
         ..Selection::default()
     });
     let target = window.active().unwrap().target();
-    stamps.insert(&mut window, target, 0, 1, L).unwrap();
+    stamps.insert(&mut window, target, 0, 1, L, "").unwrap();
     let OpenDocument::Pdf(opened) = &window.active().unwrap().document else {
         unreachable!()
     };
@@ -173,7 +173,7 @@ fn built_in_stamp_inserts_immediately_roundtrips_and_undoes() {
     let [crate::request::Request::InsertStamp(target, page, id)] = output[..] else {
         panic!()
     };
-    stamps.insert(&mut window, target, page, id, L).unwrap();
+    stamps.insert(&mut window, target, page, id, L, "").unwrap();
     assert!(stamps.saved.is_empty());
     let doc = &mut window.tab_mut(target.tab).unwrap().document;
     let bytes = doc.write().unwrap();
@@ -216,7 +216,9 @@ fn keyboard_signature_survives_tab_change_and_undo() {
     for name in ["b.pdf", "c.pdf"] {
         window.open(name, None, pdf());
         let target = window.active().unwrap().target();
-        stamps.insert(&mut window, target, 0, entry.id, L).unwrap();
+        stamps
+            .insert(&mut window, target, 0, entry.id, L, "")
+            .unwrap();
         let OpenDocument::Pdf(opened) = &mut window.tab_mut(target.tab).unwrap().document else {
             unreachable!()
         };

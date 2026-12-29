@@ -31,6 +31,7 @@ pub(crate) fn visible(panels: ro_shell::Panels, width: f32) -> bool {
     panels.shows(Panel::Outline)
         && (!narrow(width)
             || !(panels.versions
+                || panels.discussion
                 || panels.shows(Panel::Inspector)
                 || panels.shows(Panel::Assistant)))
 }

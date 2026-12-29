@@ -237,6 +237,17 @@ pub fn run_grouped(
     language: Language,
     gesture: Option<ro_session::MergeKey>,
 ) -> Result<(), String> {
+    run_as(document, action, language, gesture, "")
+}
+
+/// Подпись задаётся окном явно. Не используем имя учётной записи ОС.
+pub fn run_as(
+    document: &mut OpenDocument,
+    action: &Action,
+    language: Language,
+    gesture: Option<ro_session::MergeKey>,
+    author: &str,
+) -> Result<(), String> {
     let is_history = matches!(action, Action::Undo | Action::Redo);
     if let Some(reason) = document.read_only().filter(|_| is_history) {
         return Err(reason.get(language).to_owned());
@@ -271,7 +282,7 @@ pub fn run_grouped(
         OpenDocument::Slides(opened) => slides::run(&mut opened.session, action, language, gesture),
         OpenDocument::Markdown(opened) => markdown::run(&mut opened.session, action, language),
         OpenDocument::Latex(opened) => latex::run(&mut opened.session, action, language),
-        OpenDocument::Pdf(opened) => pdf::run(opened, action, language),
+        OpenDocument::Pdf(opened) => pdf::run(opened, action, language, author),
     }
 }
 
@@ -491,6 +502,7 @@ pub fn insert_picture(
     place: PicturePlace,
     picture: ro_pdf::Picture,
     name: &str,
+    author: &str,
     language: Language,
 ) -> Result<(), String> {
     if let Some(reason) = document.read_only() {
@@ -545,7 +557,7 @@ pub fn insert_picture(
             done.map_err(|error| error.localize(language))
         }
         (OpenDocument::Pdf(opened), PicturePlace::Page(page, area)) => {
-            pdf::insert_picture(&mut opened.session, page, area, picture, language)
+            pdf::insert_picture(&mut opened.session, page, area, picture, language, author)
         }
         (document @ OpenDocument::Pdf(_), PicturePlace::Mark(..) | PicturePlace::Content(..)) => {
             change_pdf_picture(document, place, picture, None, language)
@@ -569,7 +581,7 @@ pub fn paste(document: &mut OpenDocument, text: &str, language: Language) -> Res
         return sheets::paste(document, text, language);
     }
     match document {
-        OpenDocument::Pdf(_) => paste_pdf_text(document, None, text, language),
+        OpenDocument::Pdf(_) => paste_pdf_text(document, None, text, language, ""),
         OpenDocument::Writer(opened) => writer::paste(&mut opened.session, text, language),
         OpenDocument::Slides(opened) => slides::paste(&mut opened.session, text, language),
         OpenDocument::Markdown(opened) | OpenDocument::Latex(opened) => {

@@ -87,7 +87,13 @@ impl View {
     }
 
     /// Рисует документ и применяет к нему ввод.
-    pub fn show(&mut self, ui: &mut Ui, kit: &mut Kit, tab: &mut Tab) -> Option<Shown> {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        kit: &mut Kit,
+        tab: &mut Tab,
+        author: &str,
+    ) -> Option<Shown> {
         let (zoom, editable) = (tab.zoom(), tab.document.read_only().is_none());
         let shown = match (self, &mut tab.document) {
             (Self::Writer(view), OpenDocument::Writer(opened)) => {
@@ -178,6 +184,7 @@ impl View {
                         Some(page),
                         &text,
                         kit.language,
+                        author,
                     )
                     .err();
                 }
@@ -194,7 +201,9 @@ impl View {
                     };
                     let document = &mut tab.document;
                     let action = ro_shell::Action::Draw(line);
-                    error = ro_shell::actions::run(document, &action, kit.language).err();
+                    error =
+                        ro_shell::actions::run_as(document, &action, kit.language, None, author)
+                            .err();
                 }
                 if let Some(placed) = shown.placed {
                     let action = ro_shell::Action::PlaceMark {
