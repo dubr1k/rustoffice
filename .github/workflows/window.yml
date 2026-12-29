@@ -48,6 +48,7 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           cargo test --locked -p ro-desktop --test window -- \
             review:: pdf_images:: accessibility::review_controls accessibility::zoom_slider \
-            accessibility::navigation_and_zoom accessibility::editable_font_fields
+            accessibility::navigation_and_zoom accessibility::editable_font_fields \
+            accessibility::ribbon_and_panel
           cargo test --locked -p ro-writer-view --test objects
           cargo test --locked -p ro-shapes -p ro-scene -p ro-sheets-view -p ro-pdf-view -p ro-view-kit

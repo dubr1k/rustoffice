@@ -1459,6 +1459,33 @@ fn zoom_slider_drag_reaches_both_limits_in_all_editors() {
 }
 
 #[test]
+fn ribbon_and_panel_have_distinct_names_and_editor_controls_are_labelled() {
+    let mut desk = report_at("labels-in-review", 1540., 1040.);
+    desk.click_on("Компактный ▾");
+    desk.click_on("Вкладочный интерфейс");
+    assert!(has(&desk, Role::Button, "Рецензирование"));
+    desk.choose("Панель рецензирования");
+    assert!(desk.app.window().panels.review);
+    for file in FILES {
+        act(&mut desk, Role::Tab, file, Action::Click);
+        for (_, node) in &tree(&desk).nodes {
+            if matches!(
+                node.role(),
+                Role::ComboBox | Role::SpinButton | Role::Slider
+            ) {
+                assert!(
+                    node.label().is_some_and(|s| !s.is_empty()) || !node.labelled_by().is_empty(),
+                    "{file} {:?} {:?}",
+                    node.role(),
+                    node.value()
+                );
+            }
+        }
+        assert!(!desk.document().is_dirty());
+    }
+}
+
+#[test]
 fn review_controls_fit_and_author_can_cancel_at_all_widths() {
     for (width, height) in [(560., 440.), (900., 650.), (1440., 900.)] {
         let mut desk = report_at(&format!("responsive-review-{width}"), width, height);

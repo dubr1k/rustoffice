@@ -90,7 +90,9 @@ fn layouts(
                     ask(output, SlideAction::Layout(id));
                 }
             }
-        });
+        })
+        .response
+        .accessible_name(language.pick("Макет слайда", "Slide layout"));
     ui.end_row();
 }
 
@@ -163,5 +165,7 @@ fn theme_list(ui: &mut Ui, language: Language, theme: &Theme, output: &mut Vec<R
                     }
                 });
             }
-        });
+        })
+        .response
+        .accessible_name(language.pick("Тема слайдов", "Slide theme"));
 }

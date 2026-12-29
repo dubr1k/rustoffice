@@ -56,7 +56,9 @@ pub(super) fn show(ui: &mut Ui, l: Language, table: &Table, out: &mut Vec<Reques
                         side = key;
                     }
                 }
-            });
+            })
+            .response
+            .accessible_name(l.pick("Сторона границы", "Border side"));
     });
     ui.data_mut(|d| d.insert_temp(id, side));
     let style = table.border_styles[side as usize];

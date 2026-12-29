@@ -197,7 +197,11 @@ pub fn show(
                 if ro_view_kit::toggle_button(ui, Icon::Outline, name, shown).clicked() {
                     output.push(Command::Toggle(Panel::Outline).into());
                 }
-                let review = language.pick("Рецензирование", "Review");
+                let review = if window.interface == ro_shell::Interface::Ribbon {
+                    language.pick("Панель рецензирования", "Review toolbar")
+                } else {
+                    language.pick("Рецензирование", "Review")
+                };
                 let active = window.panels.review;
                 let button = if full_review {
                     ui.add(ro_view_kit::illustrated(Icon::Rewrite, review).selected(active))

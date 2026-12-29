@@ -40,7 +40,9 @@ pub(super) fn show(
                         output.push(edit(ListEdit::Set(preset)));
                     }
                 }
-            });
+            })
+            .response
+            .accessible_name(language.pick("Вид списка", "List style"));
         ui.end_row();
         let Some(mark) = &paragraph.list else {
             return;
@@ -50,19 +52,21 @@ pub(super) fn show(
             let levels = document.numbering.lists.get(&mark.list);
             let last = levels.map_or(0, |list| list.levels.len().saturating_sub(1));
             let is_first = mark.level == 0;
-            let up = egui::Button::new("−");
-            let up = ui.add_enabled(!is_first, up);
-            if up
-                .on_hover_text(language.pick("Повысить уровень", "Decrease level"))
+            let promote = language.pick("Повысить уровень", "Decrease level");
+            if ui
+                .add_enabled(!is_first, egui::Button::new("−"))
+                .accessible_name(promote)
+                .on_hover_text(promote)
                 .clicked()
             {
                 output.push(edit(ListEdit::Shift(-1)));
             }
             ui.label((mark.level + 1).to_string());
-            let down = egui::Button::new("+");
-            let down = ui.add_enabled(usize::from(mark.level) < last, down);
-            if down
-                .on_hover_text(language.pick("Понизить уровень", "Increase level"))
+            let demote = language.pick("Понизить уровень", "Increase level");
+            if ui
+                .add_enabled(usize::from(mark.level) < last, egui::Button::new("+"))
+                .accessible_name(demote)
+                .on_hover_text(demote)
                 .clicked()
             {
                 output.push(edit(ListEdit::Shift(1)));
@@ -76,7 +80,9 @@ pub(super) fn show(
                 .update_while_editing(false)
                 .range(0..=32_767)
                 .speed(0.1);
-            let field = ui.add(field);
+            let field = ui
+                .add(field)
+                .accessible_name(language.pick("Начать с номера", "Start numbering at"));
             let field = field.on_hover_text(language.pick(
                 "С этого номера начнётся новая нумерация",
                 "Numbering starts anew from this number",

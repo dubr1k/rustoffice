@@ -80,6 +80,7 @@ fn number_field(
                             s.split_whitespace().next()?.replace(',', ".").parse().ok()
                         }),
                 );
+                let r = r.accessible_name(label);
                 let arrow = crate::toolbar::typeface::dropdown(ui, label);
                 egui::Popup::menu(&arrow).show(|ui| {
                     if let Some(menu) = menu.as_mut() {
@@ -332,7 +333,9 @@ fn tabs(ui: &mut Ui, l: Language, f: &ParagraphFormat, out: &mut Vec<Request>) {
                 for kind in TabKind::CHOICES {
                     ui.selectable_value(&mut next.kind, kind, kind.title().get(l));
                 }
-            });
+            })
+            .response
+            .accessible_name(l.pick("Выравнивание табуляции", "Tab stop alignment"));
         ComboBox::from_id_salt(("tab-leader", stop.at))
             .selected_text(stop.leader.title().get(l))
             .width(100.0)
@@ -340,7 +343,9 @@ fn tabs(ui: &mut Ui, l: Language, f: &ParagraphFormat, out: &mut Vec<Request>) {
                 for leader in TabLeader::ALL {
                     ui.selectable_value(&mut next.leader, leader, leader.title().get(l));
                 }
-            });
+            })
+            .response
+            .accessible_name(l.pick("Заполнитель табуляции", "Tab leader"));
         ui.end_row();
         if next != stop {
             send(out, E::SetTab(next));
@@ -447,7 +452,9 @@ pub(super) fn spacing(
             for (i, name) in labels.iter().enumerate() {
                 ui.selectable_value(&mut selected, i, *name);
             }
-        });
+        })
+        .response
+        .accessible_name(l.pick("Межстрочный интервал", "Line spacing"));
     ui.end_row();
     let amount = field(
         ui,

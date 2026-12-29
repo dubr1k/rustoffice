@@ -56,9 +56,21 @@ fn reviewer_survives_restart_and_a_decision_is_undoable() {
 #[test]
 fn review_tools_follow_the_editor_in_all_interfaces() {
     for mode in ["compact", "standard", "ribbon"] {
+        let panel = if mode == "ribbon" {
+            "Панель рецензирования"
+        } else {
+            "Рецензирование"
+        };
         let root = folder(&format!("review-tools-{mode}"));
         let settings = format!(r#"{{"author":"Мария","interface":"{mode}","inspector":false}}"#);
         fs::write(root.join("settings.json"), settings).unwrap();
+        let reader = root.join("reopened");
+        fs::create_dir(&reader).unwrap();
+        fs::write(
+            reader.join("settings.json"),
+            format!(r#"{{"interface":"{mode}","inspector":false}}"#),
+        )
+        .unwrap();
         let docs = [
             (DocumentKind::Writer, "W.docx"),
             (DocumentKind::Sheets, "X.xlsx"),
@@ -71,7 +83,7 @@ fn review_tools_follow_the_editor_in_all_interfaces() {
             .chain([copy(&root, "F.pdf")])
             .collect();
         let mut desk = Desk::new(&root, files);
-        desk.choose("Рецензирование");
+        desk.choose(panel);
         for (kind, name) in docs {
             desk.click_on(name);
             assert_eq!(
@@ -99,8 +111,8 @@ fn review_tools_follow_the_editor_in_all_interfaces() {
                 let before = fs::read(&path).unwrap();
                 desk.press(Key::S, COMMAND);
                 saved(&mut desk, &path, &before);
-                let mut reopened = Desk::new(&root.join("reopened"), vec![path]);
-                reopened.choose("Рецензирование");
+                let mut reopened = Desk::new(&reader, vec![path]);
+                reopened.choose(panel);
                 reopened.click_on("Обсуждения");
                 assert!(reopened.sees("Мария"), "{name} {}", reopened.stage.text());
                 assert!(

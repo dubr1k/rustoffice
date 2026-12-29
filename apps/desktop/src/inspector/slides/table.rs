@@ -62,7 +62,9 @@ pub fn show(
                             ask(output, SlideAction::TableStyle(style.id.clone()));
                         }
                     }
-                });
+                })
+                .response
+                .accessible_name(language.pick("Стиль таблицы", "Table style"));
             ui.end_row();
         });
     }

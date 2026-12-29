@@ -202,7 +202,9 @@ fn settings(
                             ask(output, change(EffectChange::Start(start)));
                         }
                     }
-                });
+                })
+                .response
+                .accessible_name(language.pick("Начало анимации", "Animation start"));
             ui.end_row();
             let variants = effect.preset().map_or(&[][..], |preset| preset.variants);
             if !variants.is_empty() {
@@ -219,20 +221,24 @@ fn settings(
                                 ask(output, change(EffectChange::Variant(*own)));
                             }
                         }
-                    });
+                    })
+                    .response
+                    .accessible_name(language.pick("Вариант анимации", "Animation option"));
                 ui.end_row();
             }
             let duration = effect.duration();
             if duration > 0 && duration != ro_slides::FOREVER {
-                label(ui, language.pick("Длится, с", "Duration, s"));
-                if let Some(value) = seconds(ui, language, duration, 0.05) {
+                let title = language.pick("Длится, с", "Duration, s");
+                label(ui, title);
+                if let Some(value) = seconds(ui, language, title, duration, 0.05) {
                     let action = change(EffectChange::Duration(value));
                     output.push(Request::Commit(action.into()));
                 }
                 ui.end_row();
             }
-            label(ui, language.pick("Задержка, с", "Delay, s"));
-            if let Some(value) = seconds(ui, language, effect.delay, 0.0) {
+            let title = language.pick("Задержка, с", "Delay, s");
+            label(ui, title);
+            if let Some(value) = seconds(ui, language, title, effect.delay, 0.0) {
                 let action = change(EffectChange::Delay(value));
                 output.push(Request::Commit(action.into()));
             }
@@ -306,15 +312,18 @@ fn letters(
                     ask(output, change(next));
                 }
             }
-        });
+        })
+        .response
+        .accessible_name(language.pick("Анимация текста", "Text animation"));
     ui.end_row();
     let Some(known) = effect.letters else {
         return;
     };
     // Доля длительности показывается временем: его и меняют.
-    label(ui, language.pick("Между частями, с", "Between parts, s"));
+    let title = language.pick("Между частями, с", "Between parts, s");
+    label(ui, title);
     let wait = known.wait(effect.duration()).round() as u32;
-    if let Some(time) = seconds(ui, language, wait, 0.0) {
+    if let Some(time) = seconds(ui, language, title, wait, 0.0) {
         let gap = Gap::Time(time);
         output.push(Request::Commit(
             change(Some(Lettering { gap, ..known })).into(),
@@ -361,12 +370,14 @@ fn trigger(
             for shape in &slide.shapes {
                 ui.push_id(shape.id, |ui| choice(ui, Some(shape.id), &shape.name));
             }
-        });
+        })
+        .response
+        .accessible_name(language.pick("Щелчок для запуска анимации", "Animation trigger"));
     ui.end_row();
 }
 
 /// Поле времени в секундах. Возвращает миллисекунды, когда набор закончен.
-fn seconds(ui: &mut Ui, language: Language, value: u32, least: f64) -> Option<u32> {
+fn seconds(ui: &mut Ui, language: Language, title: &str, value: u32, least: f64) -> Option<u32> {
     let mut shown = f64::from(value) / 1000.0;
     let field = DragValue::new(&mut shown)
         .update_while_editing(false)
@@ -375,7 +386,7 @@ fn seconds(ui: &mut Ui, language: Language, value: u32, least: f64) -> Option<u3
         .max_decimals(2)
         .custom_formatter(|value, _| fraction(value, language))
         .custom_parser(|text| text.replace(',', ".").trim().parse().ok());
-    let field = ui.add(field);
+    let field = ui.add(field).accessible_name(title);
     let next = (shown * 1000.0).round() as u32;
     let is_done = field.drag_stopped() || field.lost_focus();
     (is_done && next != value).then_some(next)
@@ -425,7 +436,9 @@ pub fn transition(ui: &mut Ui, language: Language, slide: &Slide, output: &mut V
                         );
                     }
                 }
-            });
+            })
+            .response
+            .accessible_name(language.pick("Вид перехода", "Transition effect"));
         ui.end_row();
         if let Some(kind) = own.kind {
             let options = kind.options();
@@ -450,11 +463,14 @@ pub fn transition(ui: &mut Ui, language: Language, slide: &Slide, output: &mut V
                                 );
                             }
                         }
-                    });
+                    })
+                    .response
+                    .accessible_name(language.pick("Вариант перехода", "Transition option"));
                 ui.end_row();
             }
-            label(ui, language.pick("Длится, с", "Duration, s"));
-            if let Some(duration) = seconds(ui, language, own.duration, 0.05) {
+            let title = language.pick("Длится, с", "Duration, s");
+            label(ui, title);
+            if let Some(duration) = seconds(ui, language, title, own.duration, 0.05) {
                 ask_for(
                     Some(Transition {
                         duration,
@@ -490,7 +506,7 @@ pub fn transition(ui: &mut Ui, language: Language, slide: &Slide, output: &mut V
             );
         }
         if let Some(after) = own.after
-            && let Some(after) = seconds(ui, language, after, 0.0)
+            && let Some(after) = seconds(ui, language, title, after, 0.0)
         {
             ask_for(
                 Some(Transition {

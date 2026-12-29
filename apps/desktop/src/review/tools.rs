@@ -174,7 +174,9 @@ fn writer(
                         output.push(Command::Review(kind).into());
                     }
                 }
-            });
+            })
+            .response
+            .accessible_name(l.pick("Отображение исправлений", "Display for review"));
     });
     let enabled = any
         && session

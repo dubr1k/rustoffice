@@ -170,7 +170,9 @@ pub fn picker(ui: &mut Ui, kit: &Kit) {
                         ui.selectable_value(&mut border.line, line, name(line, language));
                     });
                 }
-            });
+            })
+            .response
+            .accessible_name(language.pick("Стиль линии границы", "Border line style"));
         let title = language.pick("Цвет линии", "Line color");
         let color = border.color.map_or(kit.colors.text, rgb);
         ui.menu_button(egui::RichText::new("■").color(color), |ui| {
