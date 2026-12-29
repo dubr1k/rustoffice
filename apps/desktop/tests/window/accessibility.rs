@@ -1415,3 +1415,90 @@ fn code_spelling_distinguishes_variables_and_dictionary_persists_between_windows
     assert!(!desk.document().is_dirty());
     assert_eq!(saved().trim(), "[]");
 }
+
+#[test]
+fn zoom_slider_drag_reaches_both_limits_in_all_editors() {
+    let mut desk = open_report("zoom-slider-drag");
+    for name in FILES {
+        act(&mut desk, Role::Tab, name, Action::Click);
+        let slider = tree(&desk)
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Slider && n.label() == Some("Масштаб документа"))
+            .unwrap_or_else(|| panic!("нет ползунка в {name}"))
+            .1
+            .bounds()
+            .unwrap();
+        let x = ((slider.x0 + slider.x1) * 0.5) as f32;
+        let y = ((slider.y0 + slider.y1) * 0.5) as f32;
+        desk.send(ro_stage::press(x, y));
+        for (pos, expected) in [
+            (slider.x0 as f32 - 15., 0.25),
+            (slider.x1 as f32 + 15., 4.),
+            (x, 1.),
+        ] {
+            desk.send(ro_stage::drag(pos, y));
+            let zoom = desk.app.window().active().unwrap().zoom();
+            assert!(
+                (zoom - expected).abs() < 0.01,
+                "{name}: {slider:?}, {zoom} != {expected}"
+            );
+        }
+        desk.send(ro_stage::release(x, y));
+        assert!(!desk.document().is_dirty());
+    }
+}
+
+#[test]
+fn review_controls_fit_and_author_can_cancel_at_all_widths() {
+    for (width, height) in [(560., 440.), (900., 650.), (1440., 900.)] {
+        let mut desk = report_at(&format!("responsive-review-{width}"), width, height);
+        // Одноимённые команды в прокручиваемом инспекторе не относятся к панели.
+        if desk.app.window().panels.shows(ro_shell::Panel::Inspector) {
+            desk.choose("Скрыть инспектор");
+        }
+        desk.choose("Рецензирование");
+        for name in FILES {
+            act(&mut desk, Role::Tab, name, Action::Click);
+            let mut found = false;
+            for (_, node) in &tree(&desk).nodes {
+                let Some(label) = node.label() else { continue };
+                if !matches!(
+                    label,
+                    "Настройки рецензирования"
+                        | "Рецензирование"
+                        | "Новое примечание"
+                        | "Обсуждения"
+                        | "Записывать исправления"
+                        | "Правки с открытия"
+                        | "Пометки"
+                        | "Отклонить"
+                        | "Принять"
+                        | "Заметка"
+                        | "По ширине страницы"
+                ) {
+                    continue;
+                }
+                let b = node.bounds().unwrap();
+                found |= label == "Настройки рецензирования";
+                assert!(
+                    b.x0 >= 0.
+                        && b.y0 >= 0.
+                        && b.x1 <= width as f64
+                        && b.y1 <= height as f64
+                        && b.x1 > b.x0
+                        && b.y1 > b.y0,
+                    "{label} {name} {width} {b:?}"
+                );
+            }
+            assert!(found, "нет настроек в {name}");
+            desk.choose("Настройки рецензирования");
+            desk.send(text("Проба"));
+            desk.press(Key::Escape, Modifiers::NONE);
+            assert!(!desk.sees("Проба"));
+            assert!(!desk.document().is_dirty());
+        }
+        desk.choose("Рецензирование");
+        assert!(!desk.sees("Автор · RustOffice"));
+    }
+}

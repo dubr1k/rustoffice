@@ -1,0 +1,53 @@
+name: Window controls
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/window.yml
+      - apps/desktop/**
+      - crates/shell/**
+      - crates/views/**
+      - crates/objects/shapes/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: window-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  controls:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: "1.100.1"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "4"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev
+      - name: Test editor controls with synthetic documents
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo test --locked -p ro-desktop --test window -- \
+            review:: pdf_images:: accessibility::review_controls accessibility::zoom_slider \
+            accessibility::navigation_and_zoom accessibility::editable_font_fields
+          cargo test --locked -p ro-writer-view --test objects
+          cargo test --locked -p ro-shapes -p ro-scene -p ro-sheets-view -p ro-pdf-view -p ro-view-kit
