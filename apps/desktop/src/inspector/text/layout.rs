@@ -81,7 +81,8 @@ fn number_field(
                         }),
                 );
                 let r = r.accessible_name(label);
-                let arrow = crate::toolbar::typeface::dropdown(ui, label);
+                let choices = format!("{} · {label}", lang.pick("Варианты", "Presets"));
+                let arrow = crate::toolbar::typeface::dropdown(ui, &choices);
                 egui::Popup::menu(&arrow).show(|ui| {
                     if let Some(menu) = menu.as_mut() {
                         for (choice, title, checked) in [

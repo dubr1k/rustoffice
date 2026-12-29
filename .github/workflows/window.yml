@@ -49,6 +49,6 @@ jobs:
           cargo test --locked -p ro-desktop --test window -- \
             review:: pdf_images:: accessibility::review_controls accessibility::zoom_slider \
             accessibility::navigation_and_zoom accessibility::editable_font_fields \
-            accessibility::ribbon_and_panel
+            accessibility::ribbon_and_panel accessibility::narrow_toolbar accessibility::paragraph_controls
           cargo test --locked -p ro-writer-view --test objects
           cargo test --locked -p ro-shapes -p ro-scene -p ro-sheets-view -p ro-pdf-view -p ro-view-kit

@@ -510,7 +510,7 @@ fn narrow_toolbar_reaches_commands_and_restores_the_first_page() {
     desk.choose("Интервалы между строками и абзацами");
     desk.choose("Другие варианты междустрочных интервалов");
     assert!(desk.sees("Межстрочный"));
-    desk.choose("Значение");
+    desk.choose("Варианты · Значение");
     assert!(desk.sees("1,5 ×"));
     assert!(!desk.document().is_dirty());
 }
@@ -844,12 +844,12 @@ fn paragraph_controls_join_the_field_list_and_arrows() {
             "Первая строка",
             "Значение",
         ] {
-            let list = button(label);
+            let list = button(&format!("Варианты · {label}"));
             let up = button(&format!("Увеличить · {label}"));
             let down = button(&format!("Уменьшить · {label}"));
             let field = nodes
                 .iter()
-                .filter(|(_, n)| n.role() == Role::SpinButton)
+                .filter(|(_, n)| n.role() == Role::SpinButton && n.label() == Some(label))
                 .filter_map(|(_, n)| n.bounds())
                 .find(|r| (r.y0 - list.y0).abs() < 1. && (r.x1 - list.x0).abs() < 1.);
             assert!(field.is_some(), "{label} {list:?}");
