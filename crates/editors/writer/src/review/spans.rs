@@ -22,45 +22,69 @@ impl Revised {
     }
 }
 
-impl Document {
-    pub fn revisions(&self) -> Vec<Revised> {
-        let mut output: Vec<Revised> = Vec::new();
-        let mut is_open = false;
-        let mut add = |mark: Option<&RevisionMark>, start, end, with_end| {
-            let Some(mark) = mark else {
-                is_open = false;
-                return;
-            };
-            match output.last_mut() {
-                Some(last)
-                    if is_open
-                        && last.mark.kind == mark.kind
-                        && last.mark.author == mark.author =>
-                {
-                    last.end = end;
-                    last.with_end = with_end;
-                }
-                _ => output.push(Revised {
-                    mark: mark.clone(),
-                    start,
-                    end,
-                    with_end,
-                }),
-            }
-            is_open = true;
-        };
-        for paragraph in self.paragraphs() {
-            let mut at = 0;
-            for run in paragraph.content.runs() {
-                let start = Position::new(paragraph.id, at);
-                at += run.len;
-                let end = Position::new(paragraph.id, at);
-                add(run.format.revision.as_ref(), start, end, false);
-            }
-            let end = Position::new(paragraph.id, at);
-            add(paragraph.mark.as_ref(), end, end, true);
+/// Заимствуем метку до выдачи результата. Для счётчика и перехода к одной
+/// правке не нужно копировать авторов, даты и вложенные вставки всех остальных.
+#[derive(Clone, Copy)]
+struct Span<'a> {
+    mark: &'a RevisionMark,
+    start: Position,
+    end: Position,
+    with_end: bool,
+}
+
+impl Span<'_> {
+    fn owned(self) -> Revised {
+        Revised {
+            mark: self.mark.clone(),
+            start: self.start,
+            end: self.end,
+            with_end: self.with_end,
         }
-        output
+    }
+}
+
+impl Document {
+    fn spans(&self) -> impl Iterator<Item = Span<'_>> {
+        let mut parts = self
+            .paragraphs()
+            .iter()
+            .flat_map(|p| {
+                let mut at = 0;
+                let runs = p.content.runs().iter().map(move |run| {
+                    let start = Position::new(p.id, at);
+                    at += run.len;
+                    run.format.revision.as_ref().map(|mark| Span {
+                        mark,
+                        start,
+                        end: Position::new(p.id, at),
+                        with_end: false,
+                    })
+                });
+                let end = Position::new(p.id, p.len());
+                runs.chain(std::iter::once(p.mark.as_ref().map(|mark| Span {
+                    mark,
+                    start: end,
+                    end,
+                    with_end: true,
+                })))
+            })
+            .peekable();
+        std::iter::from_fn(move || {
+            let mut span = parts.by_ref().flatten().next()?;
+            while let Some(Some(next)) = parts.peek() {
+                if next.mark.kind != span.mark.kind || next.mark.author != span.mark.author {
+                    break;
+                }
+                span.end = next.end;
+                span.with_end = next.with_end;
+                parts.next();
+            }
+            Some(span)
+        })
+    }
+
+    pub fn revisions(&self) -> Vec<Revised> {
+        self.spans().map(Span::owned).collect()
     }
 
     fn place_key(&self, at: Position) -> (usize, usize) {
@@ -71,51 +95,52 @@ impl Document {
     pub fn revision_at(&self, selection: &Selection) -> Option<Revised> {
         let at = self.place_key(self.ordered(selection).0);
         let mut touching = self
-            .revisions()
-            .into_iter()
+            .spans()
             .skip_while(|known| self.place_key(known.end) < at)
             .take_while(|known| self.place_key(known.start) <= at);
         let first = touching.next()?;
         // На стыке двух исправлений важнее то, что начинается за курсором.
-        let next = touching.next();
-        Some(match self.place_key(first.end) == at {
-            true => next.unwrap_or(first),
-            false => first,
-        })
+        let found = if self.place_key(first.end) == at {
+            touching.next().unwrap_or(first)
+        } else {
+            first
+        };
+        Some(found.owned())
     }
 
     /// Следующее или предыдущее исправление по кругу.
     pub fn next_revision(&self, selection: &Selection, is_back: bool) -> Option<Revised> {
-        let all = self.revisions();
         let (start, end) = self.ordered(selection);
-        let found = match is_back {
-            true => {
-                let start = self.place_key(start);
-                all.iter()
-                    .rfind(|known| self.place_key(known.start) < start)
-                    .or(all.last())
+        let mut all = self.spans().peekable();
+        let first = *all.peek()?;
+        let found = if is_back {
+            let start = self.place_key(start);
+            let mut previous = None;
+            while let Some(known) = all.peek() {
+                if self.place_key(known.start) >= start {
+                    break;
+                }
+                previous = all.next();
             }
-            false => {
-                let is_caret = selection.is_caret();
-                let end = self.place_key(end);
-                all.iter()
-                    .find(|known| {
-                        let start = self.place_key(known.start);
-                        start > end || (start == end && !is_caret)
-                    })
-                    .or(all.first())
-            }
+            previous.or_else(|| all.last())?
+        } else {
+            let is_caret = selection.is_caret();
+            let end = self.place_key(end);
+            all.find(|known| {
+                let start = self.place_key(known.start);
+                start > end || (start == end && !is_caret)
+            })
+            .unwrap_or(first)
         };
-        found.cloned()
+        Some(found.owned())
     }
 
     /// Число исправлений каждого вида: вставки и удаления.
     pub fn count_revisions(&self) -> (usize, usize) {
-        let all = self.revisions();
-        let inserted = all
-            .iter()
-            .filter(|known| known.mark.kind == RevisionKind::Inserted)
-            .count();
-        (inserted, all.len() - inserted)
+        self.spans()
+            .fold((0, 0), |(adds, removes), span| match span.mark.kind {
+                RevisionKind::Inserted => (adds + 1, removes),
+                RevisionKind::Deleted => (adds, removes + 1),
+            })
     }
 }

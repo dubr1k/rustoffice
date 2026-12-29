@@ -388,3 +388,30 @@ fn equation_is_edited_in_place() {
     assert_eq!(refuse(2, "x"), EditError::NoEquation);
     assert!(matches!(refuse(0, r"\frac"), EditError::Equation(_)));
 }
+
+#[test]
+fn revision_navigation_wraps_and_prefers_the_next_mark_at_a_boundary() {
+    let mut p = Paragraph::new(ParagraphId(7), "");
+    for (id, kind) in [
+        ("a", RevisionKind::Inserted),
+        ("b", RevisionKind::Inserted),
+        ("c", RevisionKind::Deleted),
+    ] {
+        p.content.extend(marked("я", id, kind));
+    }
+    let doc = Document::from_paragraphs(vec![p]);
+    let changes = doc.revisions();
+    assert_eq!(doc.count_revisions(), (1, 1));
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0].end.offset, 4);
+    let at = Selection::within(ParagraphId(7), 4..4);
+    assert_eq!(doc.revision_at(&at).unwrap(), changes[1]);
+    for (n, item) in changes.iter().enumerate() {
+        for back in [true, false] {
+            assert_eq!(
+                doc.next_revision(&item.selection(), back).unwrap(),
+                changes[1 - n]
+            );
+        }
+    }
+}
