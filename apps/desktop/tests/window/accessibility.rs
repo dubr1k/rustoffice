@@ -1438,6 +1438,15 @@ fn zoom_slider_drag_reaches_both_limits_in_all_editors() {
             (x, 1.),
         ] {
             desk.send(ro_stage::drag(pos, y));
+            let bounds = tree(&desk)
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::Slider && n.label() == Some("Масштаб документа"))
+                .unwrap()
+                .1
+                .bounds()
+                .unwrap();
+            assert_eq!(slider, bounds, "{name} slider moved at {expected}");
             let zoom = desk.app.window().active().unwrap().zoom();
             assert!(
                 (zoom - expected).abs() < 0.01,
@@ -1501,4 +1510,31 @@ fn review_controls_fit_and_author_can_cancel_at_all_widths() {
         desk.choose("Рецензирование");
         assert!(!desk.sees("Автор · RustOffice"));
     }
+}
+
+#[test]
+fn zoom_slider_exposes_and_accepts_percentages() {
+    use egui::accesskit::ActionData;
+    let mut desk = open_report("zoom-slider-percent");
+    act(&mut desk, Role::Tab, FILES[0], Action::Click);
+    let tree = tree(&desk);
+    let (id, slider) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Slider && n.label() == Some("Масштаб документа"))
+        .unwrap();
+    assert_eq!(
+        (slider.min_numeric_value(), slider.max_numeric_value()),
+        (Some(25.), Some(400.))
+    );
+    assert_eq!(slider.numeric_value(), Some(100.));
+    let event = ActionRequest {
+        action: Action::SetValue,
+        target_tree: tree.tree_id,
+        target_node: *id,
+        data: Some(ActionData::NumericValue(150.)),
+    };
+    desk.send(vec![Event::AccessKitActionRequest(event)]);
+    assert_eq!(desk.app.window().active().unwrap().zoom(), 1.5);
+    assert!(!desk.document().is_dirty());
 }

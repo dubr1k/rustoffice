@@ -10,6 +10,7 @@
 ### Images and interface
 
 - Drop PNG or JPEG files into an open PDF without a UTF-8 error. Drag a corner handle to shrink or enlarge pictures proportionally in PDF, Writer, Sheets and Slides.
+- The zoom slider stays in place as the percentage changes. Screen readers now receive both the value and the limits as percentages.
 - The command palette switches to a keyboard icon to make room for more tabs. On Windows, the installer, app, CLI and MCP executables all have the Ink octopus icon.
 
 [Installation and rollback](https://github.com/dubr1k/rustoffice/blob/v0.1.2/docs/install.md#updates-and-rollback)

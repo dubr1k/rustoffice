@@ -69,7 +69,11 @@ pub(super) fn show(
     } else {
         format!("{} %", (zoom * 100.).round())
     };
-    let button = ui.button(percent).on_hover_text(l.pick("Масштаб", "Zoom"));
+    // Ширина «25 %» и «400 %» различается. Иначе при перетаскивании
+    // шкала уезжает из-под указателя вместе с соседними кнопками.
+    let button = ui
+        .add_sized([64., 26.], egui::Button::new(percent).truncate())
+        .on_hover_text(l.pick("Масштаб", "Zoom"));
     Popup::menu(&button)
         .id(button.id.with(tab.id()))
         .show(|ui| {
@@ -93,16 +97,16 @@ pub(super) fn show(
         out.push(Command::ZoomIn.into());
     }
     if width >= 790. {
-        let mut value = zoom.clamp(0.25, 4.);
-        let slider = egui::Slider::new(&mut value, 0.25..=4.)
+        // Включая границы и SetValue в AccessKit, все значения в процентах.
+        let mut value = zoom.clamp(0.25, 4.) * 100.;
+        let slider = egui::Slider::new(&mut value, 25.0..=400.0)
             .logarithmic(true)
             .show_value(false);
         let response = ui.add(slider);
         let name = l.pick("Масштаб документа", "Document zoom");
-        response
-            .widget_info(|| egui::WidgetInfo::slider(true, (value * 100.).round() as f64, name));
+        response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(value), name));
         if response.on_hover_text(name).changed() {
-            out.push(Request::Zoom(value));
+            out.push(Request::Zoom(value / 100.));
         }
     }
     if icon_button(ui, Icon::Minus, &title(Command::ZoomOut), zoom > 0.25).clicked() {
