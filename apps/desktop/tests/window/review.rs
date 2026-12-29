@@ -116,3 +116,26 @@ fn review_tools_follow_the_editor_in_all_interfaces() {
         assert!(!desk.document().is_dirty());
     }
 }
+
+#[test]
+fn writer_ribbon_has_its_own_tracking_switch_and_author() {
+    let root = folder("review-ribbon");
+    let path = file(&root, DocumentKind::Writer, "review.docx");
+    fs::write(
+        root.join("settings.json"),
+        r#"{"interface":"ribbon","inspector":false}"#,
+    )
+    .unwrap();
+    let mut desk = Desk::new(&root, vec![path]);
+    desk.click_on("Рецензирование");
+    desk.click_on("Запись исправлений");
+    assert!(writer(&desk).tracks_changes);
+    assert!(!desk.app.window().panels.shows(ro_shell::Panel::Inspector));
+    desk.click_on("Автор");
+    desk.send(vec![Event::Text("Иван".into())]);
+    desk.press(Key::Enter, Modifiers::NONE);
+    desk.send(vec![Event::Text("Правка".into())]);
+    assert_eq!(writer(&desk).revisions()[0].mark.author, "Иван");
+    desk.click_on("Запись исправлений");
+    assert!(!writer(&desk).tracks_changes);
+}

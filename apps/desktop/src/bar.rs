@@ -81,7 +81,9 @@ pub fn show(
         let expanded = ui.available_width() >= 820.0
             && (window.tabs().len() <= 3 || ui.available_width() >= 1440.);
 
-        let full_review = ui.available_width() >= 1080.;
+        // В ленточном интерфейсе под значком уже есть вкладка с этим названием.
+        let full_review =
+            ui.available_width() >= 1080. && window.interface != ro_shell::Interface::Ribbon;
         let buttons = if window.active_id().is_some() {
             // Инспектор, навигация, рецензирование, версии, фокусировка и поиск в документе.
             6.0 * (28.0 + ui.spacing().item_spacing.x) + if full_review { 118. } else { 0. }

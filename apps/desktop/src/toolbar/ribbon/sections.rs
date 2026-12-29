@@ -1,5 +1,8 @@
 //! Состав вкладок зависит от редактора. Команды проходят обычную проверку доступности.
-use super::{Section, Tools, controls::group};
+use super::{
+    Section, Tools,
+    controls::{group, mode_tile, state_tile},
+};
 use egui::Ui;
 use ro_documents::DocumentKind as K;
 use ro_shell::{Action, Command, Panel, Window, actions::CellAction};
@@ -302,6 +305,34 @@ impl Tools<'_> {
                 );
             }),
             Section::Review => {
+                group(ui, l.pick("Рецензирование", "Review"), |ui| {
+                    if let ro_documents::OpenDocument::Writer(opened) = self.document {
+                        let command = Edit(Action::ToggleTracking);
+                        if state_tile(
+                            ui,
+                            Icon::Pen,
+                            l.pick("Запись исправлений", "Track changes"),
+                            command.is_available(Some(self.document)),
+                            Some(opened.session.model().tracks_changes),
+                        )
+                        .on_hover_text(crate::bar::hint(&command, l, self.is_mac))
+                        .clicked()
+                        {
+                            self.output.push(command.into());
+                        }
+                    }
+                    if mode_tile(
+                        ui,
+                        Icon::Note,
+                        l.pick("Панель правок", "Review toolbar"),
+                        window.panels.review,
+                    )
+                    .clicked()
+                    {
+                        self.output.push(ReviewTools.into());
+                    }
+                    self.tile(ui, Icon::Rewrite, ReviewSettings, "Автор", "Author");
+                });
                 group(ui, l.pick("Правописание", "Proofing"), |ui| {
                     self.tile(ui, Icon::Check, Spelling, "Правописание", "Spelling");
                     if kind == K::Pdf {

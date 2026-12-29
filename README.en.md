@@ -27,7 +27,7 @@ These macOS screenshots show five documents from a fictional City Gardens projec
 | **Markdown · MD** | **PDF** |
 | [![Markdown with the plan and its preview side by side](docs/screenshots/macos/en/markdown.png)](docs/screenshots/macos/en/markdown.png) | [![PDF showing a tour schedule and the OCR button on the ribbon](docs/screenshots/macos/en/pdf.png)](docs/screenshots/macos/en/pdf.png) |
 
-Click **Review** above the document. Use **Author** to set your name once for all tabs. In Writer, turn on **Track changes**. Start a comment in Writer, Sheets or Slides, or annotate a selection in PDF. In Markdown, check edits since opening or browse version history.
+Click **Review** above the document. Use **Author** to set your name once for all tabs. In Writer, turn on **Track changes**. On the ribbon, choose **Review → Track changes**. Start a comment in Writer, Sheets or Slides, or annotate a selection in PDF. In Markdown, check edits since opening or browse version history.
 
 Drop a PNG or JPEG into an open Writer document, spreadsheet, slide or PDF page. Drag a corner handle to resize the picture proportionally.
 
