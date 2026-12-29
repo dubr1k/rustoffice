@@ -1,6 +1,6 @@
 # Сборка RustOffice by dubr1k для Windows
 
-Для установки готовой версии 0.1.1 скачайте [мастер EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.1/RustOffice-0.1.1-windows-x64-Ink-Setup.exe) и следуйте [инструкции](../../docs/install.ru.md#windows). Ниже описана сборка пакетов.
+Для установки готовой версии 0.1.2 скачайте [мастер EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64-Setup.exe) и следуйте [инструкции](../../docs/install.ru.md#windows). Ниже описана сборка пакетов.
 
 В [GitHub Actions](../../.github/workflows/build.yml) архив собирается на Windows x64. Для повторения на Windows нужны Git Bash, Rust с целью `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, LLVM с `llvm-objdump` и `llvm-rc` и Python 3 под именем `python`. Запустите из корня проекта в Git Bash
 
@@ -23,10 +23,10 @@ sh packaging/windows/build.sh
 Старые ZIP с голубой буквой R не подходят для нового мастера. После сборки ZIP добавьте [NSIS 3.13](https://nsis.sourceforge.io/Download/) в PATH и выполните из корня проекта в Git Bash
 
 ```sh
-bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.1-windows-x64.zip artifacts/setup
+bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.2-windows-x64.zip artifacts/setup
 ```
 
-В новом каталоге появятся `RustOffice-0.1.1-windows-x64-Setup.exe` и файл `.exe.sha256`. Для установки достаточно одного EXE. Запустите мастер, нажмите **Установить**, оставьте флажок запуска приложения и нажмите **Готово**. Для установки без окна и запуска приложения предусмотрен параметр `/S`.
+В новом каталоге появятся `RustOffice-0.1.2-windows-x64-Setup.exe` и файл `.exe.sha256`. Для установки достаточно одного EXE. Запустите мастер, нажмите **Установить**, оставьте флажок запуска приложения и нажмите **Готово**. Для установки без окна и запуска приложения предусмотрен параметр `/S`.
 
 [Сборщик](../../tools/ci/windows-setup/build.sh) берёт из проверенного ZIP три программы с точными именами. Значки, сценарий установки и уведомления, включая LICENSE и NOTICE, добавляет из исходников. Используйте архив того же выпуска и сверяйте SHA-256 до сборки. [Проверка на Windows](../../tools/ci/README.md#установщик-windows) проводится отдельно от сборки ZIP.
 
