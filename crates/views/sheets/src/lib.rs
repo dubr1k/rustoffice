@@ -31,3 +31,5 @@ pub use border::line as border_line;
 pub use icons::paint_icon;
 pub use pages::{SheetNames, SheetPages};
 pub use view::{SheetsShown, SheetsView};
+
+pub use formula::library::function_library;

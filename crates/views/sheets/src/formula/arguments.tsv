@@ -1,0 +1,293 @@
+abs_num	тип ссылки
+actual_range	фактические данные
+aggregation	способ расчёта
+alpha	альфа
+alt_text	описание
+angle	угол
+area_num	область
+argument	аргумент
+array	массив
+array_x	массив X
+array_y	массив Y
+average_range	что усреднить
+base	основание
+basis	базис
+beta	бета
+bins_array	границы интервалов
+bottom	низ
+by_array	по массиву
+by_col	по столбцам
+calc_method	метод расчёта
+calculation	вычисление
+caption	подпись
+case_sensitivity	учёт регистра
+coefficients	коэффициенты
+col_delimiter	разделитель столбцов
+col_fields	поля столбцов
+col_index_num	номер столбца
+col_num	номер столбца
+col_sort_order	порядок столбцов
+col_total_depth	итоги по столбцам
+cols	столбцы
+column_num	номер столбца
+columns	столбцы
+confidence_level	доверительная вероятность
+connection	подключение
+const	константа
+cost	стоимость
+coupon	купон
+criteria	условие
+criteria_range	диапазон условия
+cumulative	накопительный итог
+data_all	все данные
+data_array	данные
+data_completion	пропуски данных
+data_field	поле данных
+data_subset	выборка
+date_purchased	дата покупки
+date_text	дата текстом
+dates	даты
+day	день
+days	дни
+decimal_dollar	десятичная цена
+decimal_separator	десятичный знак
+decimals	знаков после запятой
+default	по умолчанию
+deg_freedom	степени свободы
+delimiter	разделитель
+denominator	знаменатель
+dimension	измерение
+discount	скидка
+divisor	делитель
+effect_rate	эффективная ставка
+end_date	конец
+end_period	конечный период
+error_val	ошибка
+exactly_once	только уникальные
+expected_range	ожидаемые данные
+expression	выражение
+factor	коэффициент
+field	поле
+field_headers	заголовки полей
+field_name	имя поля
+field_names	имена полей
+field_relationship	связь полей
+field_values	значения полей
+filter_array	фильтр
+finance_rate	ставка финансирования
+find_text	что найти
+first_coupon	первый купон
+first_interest	первая выплата
+first_period	первый период
+form	форма
+format	формат
+format_text	формат
+fraction	дробь
+fractional_dollar	дробная цена
+frequency	частота
+friendly_name	текст ссылки
+from_unit	исходная единица
+full_precision	полная точность
+function	функция
+function_num	номер функции
+fv	будущая сумма
+group_separator	разделитель групп
+guess	предположение
+headers	заголовки
+height	высота
+holidays	праздники
+hour	часы
+i_num	мнимая часть
+if_empty	если пусто
+if_not_found	если не найдено
+ignore	что пропустить
+ignore_empty	пропускать пустые
+include	условие отбора
+index_num	индекс
+info_type	вид сведений
+initial_value	начальное значение
+instance_num	номер вхождения
+interval	интервал
+inumber	комплексное число
+investment	инвестиция
+issue	дата выпуска
+item	элемент
+known_xs	известные X
+known_ys	известные Y
+kpi_name	имя показателя
+kpi_property	свойство показателя
+lambda	лямбда
+last_interest	последняя выплата
+life	срок службы
+link_location	адрес
+logical	условие
+logical_test	условие
+lookup_array	где искать
+lookup_value	что найти
+lookup_vector	где искать
+lower_limit	нижняя граница
+match_end	конец совпадения
+match_mode	тип совпадения
+match_type	тип совпадения
+maturity	дата погашения
+max	максимум
+max_range	диапазон максимума
+mean	среднее
+member_expression	выражение элемента
+method	метод
+min	минимум
+min_length	минимальная длина
+min_range	диапазон минимума
+minute	минуты
+mode	режим
+module_text	модуль
+month	месяц
+months	месяцы
+multiple	кратность
+name	имя
+new_text	новый текст
+new_xs	новые X
+no_commas	без разделителей
+no_switch	без переключения
+nominal_rate	номинальная ставка
+nper	периоды
+npery	периодов в году
+num_bytes	байтов
+num_chars	символов
+num_digits	разряды
+number	число
+number_chosen	сколько выбрать
+number_f	неудачи
+number_format	формат числа
+number_pop	объём совокупности
+number_s	успехи
+number_sample	объём выборки
+number_times	повторы
+numerator	числитель
+occurrence	вхождение
+old_text	старый текст
+options	параметры
+order	порядок
+pad_with	заполнитель
+par	номинал
+parameter	параметр
+pattern	шаблон
+per	период
+percent	процент
+period	период
+pivot_table	сводная таблица
+places	разряды
+pmt	платёж
+population_s	успехи в совокупности
+power	степень
+pr	цена
+principal	основная сумма
+prob_range	вероятности
+probability	вероятность
+probability_s	вероятность успеха
+procedure	процедура
+prog_id	код программы
+properties	свойства
+property	свойство
+pv	начальная сумма
+quart	квартиль
+radix	основание
+range	диапазон
+range_lookup	интервальный поиск
+rank	ранг
+rate	ставка
+real_num	действительная часть
+redemption	выкупная цена
+ref	ссылка
+ref_text	ссылка текстом
+reference	ссылка
+register_id	код регистрации
+reinvest_rate	ставка реинвестирования
+relative_to	относительно
+replacement	замена
+result	результат
+result_vector	вектор результата
+return_array	что вернуть
+return_mode	режим вывода
+return_type	тип результата
+row_delimiter	разделитель строк
+row_fields	поля строк
+row_index_num	номер строки
+row_num	номер строки
+row_sort_order	порядок строк
+row_total_depth	итоги по строкам
+rows	строки
+salvage	остаточная стоимость
+sample_s	успехи в выборке
+scan_by_column	по столбцам
+schedule	график ставок
+search_mode	направление поиска
+seasonality	сезонность
+second	секунды
+serial_number	дата
+server	сервер
+set	набор
+set_expression	выражение набора
+settlement	дата расчёта
+sheet_text	имя листа
+shift_amount	сдвиг
+sigma	сигма
+significance	точность
+size	размер
+sizing	режим размера
+sort_by	сортировка
+sort_index	номер поля
+sort_order	порядок
+source	источник
+source_language	исходный язык
+standard_dev	стандартное отклонение
+start	начало
+start_date	начало
+start_num	начало
+start_period	начальный период
+statistic_type	вид статистики
+stats	статистика
+step	шаг
+stock	акция
+suffix	суффикс
+sum_range	что суммировать
+table_array	таблица
+tails	число хвостов
+target	цель
+target_date	целевая дата
+target_language	язык перевода
+text	текст
+time_text	время текстом
+timeline	шкала времени
+to_unit	целевая единица
+top	верх
+topic	тема
+total_depth	глубина итогов
+trials	испытания
+triangulation_precision	точность пересчёта
+trim_cols	обрезать столбцы
+trim_rows	обрезать строки
+type	тип
+type_text	описание типа
+unit	единица
+upper_limit	верхняя граница
+url	URL
+value	значение
+value_if_error	при ошибке
+value_if_false	если неверно
+value_if_na	при ошибке #Н/Д
+value_if_true	если верно
+values	значения
+vector	вектор
+weekend	выходные
+whole_number	целое число
+width	ширина
+within_text	где искать
+wrap_count	элементов в группе
+x_num	координата X
+x_range	значения X
+xml	XML
+xpath	XPath
+y_num	координата Y
+year	год
+yld	доходность

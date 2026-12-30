@@ -1,0 +1,509 @@
+ABS	Возвращает модуль числа	Returns the absolute value	(A2)
+ACCRINT	Накопленный процент по бумаге с купонами	Accrued interest on a coupon security
+ACCRINTM	Проценты, накопленные к погашению	Interest accrued at maturity
+ACOS	Арккосинус	Inverse cosine
+ACOSH	Гиперболический арккосинус	Inverse hyperbolic cosine
+ACOT	Арккотангенс	Inverse cotangent
+ACOTH	Гиперболический арккотангенс	Inverse hyperbolic cotangent
+ADDRESS	Записывает адрес ячейки по строке и столбцу	Builds a cell address from row and column
+AGGREGATE	Итог с выбором правил пропуска ошибок и строк	Aggregate with options to skip errors and rows
+AMORDEGRC	Амортизация с понижающим коэффициентом	Depreciation with a declining coefficient
+AMORLINC	Линейная амортизация за период	Straight-line depreciation for a period
+AND	Проверяет, верны ли все условия	Tests whether every condition is true	(A2>0,B2>0)
+ARABIC	Преобразует римскую запись в число	Converts Roman numerals to a number
+AREAS	Число областей в ссылке	Number of areas in a reference
+ARRAYTOTEXT	Записывает массив одной строкой	Turns an array into text
+ASC	Преобразует полноширинные символы в узкие	Converts full-width characters to half-width
+ASIN	Арксинус	Inverse sine
+ASINH	Гиперболический арксинус	Inverse hyperbolic sine
+ATAN	Арктангенс	Inverse tangent
+ATAN2	Угол направления по двум координатам	Angle from the x and y coordinates
+ATANH	Гиперболический арктангенс	Inverse hyperbolic tangent
+AVEDEV	Среднее абсолютное отклонение от среднего	Mean absolute deviation from the mean
+AVERAGE	Находит среднее арифметическое без пустых ячеек	Averages numbers, ignoring empty cells	(B2:B10)
+AVERAGEA	Среднее с учётом логических и текстовых значений	Average including logical and text values
+AVERAGEIF	Находит среднее по условию	Averages matching values	(A2:A10,">0",B2:B10)
+AVERAGEIFS	Находит среднее по нескольким условиям	Averages values matching all criteria	(B2:B10,A2:A10,">0")
+BAHTTEXT	Записывает сумму в батах тайскими словами	Spells a baht amount in Thai
+BASE	Записывает число в выбранной системе счисления	Writes a number in a given base
+BESSELI	Модифицированная функция Бесселя первого рода	Modified Bessel function of the first kind
+BESSELJ	Функция Бесселя первого рода	Bessel function of the first kind
+BESSELK	Модифицированная функция Бесселя второго рода	Modified Bessel function of the second kind
+BESSELY	Функция Бесселя второго рода	Bessel function of the second kind
+BETA.DIST	Бета-распределение	Beta distribution
+BETA.INV	Квантиль · Бета-распределение	Quantile of the Beta distribution
+BETADIST	Бета-распределение	Beta distribution
+BETAINV	Квантиль · Бета-распределение	Quantile of the Beta distribution
+BIN2DEC	Из двоичной системы в десятичную	Converts binary to decimal
+BIN2HEX	Из двоичной системы в шестнадцатеричную	Converts binary to hexadecimal
+BIN2OCT	Из двоичной системы в восьмеричную	Converts binary to octal
+BINOM.DIST	Биномиальное распределение	Binomial distribution
+BINOM.DIST.RANGE	Вероятность числа успехов в заданном интервале	Probability of a range of success counts
+BINOM.INV	Квантиль · Биномиальное распределение	Quantile of the Binomial distribution
+BINOMDIST	Биномиальное распределение	Binomial distribution
+BITAND	Побитовое И	Bitwise AND
+BITLSHIFT	Сдвиг битов влево	Left bit shift
+BITOR	Побитовое ИЛИ	Bitwise OR
+BITRSHIFT	Сдвиг битов вправо	Right bit shift
+BITXOR	Побитовое исключающее ИЛИ	Bitwise exclusive OR
+BYCOL	Вычисляет функцию для каждого столбца	Applies a function to each column
+BYROW	Вычисляет функцию для каждой строки	Applies a function to each row
+CEILING	Округляет вверх до кратного шага	Rounds up to a multiple
+CEILING.MATH	Округляет вверх до кратного шага	Rounds up to a multiple
+CEILING.PRECISE	Округляет вверх до кратного шага	Rounds up to a multiple
+CELL	Сведения о расположении или формате ячейки	Cell format or location information
+CHAR	Символ по числовому коду	Character for a code number
+CHIDIST	Правый хвост · Распределение хи-квадрат	Right tail of the Chi-square distribution
+CHIINV	Правосторонний квантиль · Распределение хи-квадрат	Right-tailed quantile of the Chi-square distribution
+CHISQ.DIST	Распределение хи-квадрат	Chi-square distribution
+CHISQ.DIST.RT	Правый хвост · Распределение хи-квадрат	Right tail of the Chi-square distribution
+CHISQ.INV	Квантиль · Распределение хи-квадрат	Quantile of the Chi-square distribution
+CHISQ.INV.RT	Правосторонний квантиль · Распределение хи-квадрат	Right-tailed quantile of the Chi-square distribution
+CHISQ.TEST	Проверка соответствия по критерию хи-квадрат	Chi-square goodness of fit test
+CHITEST	Проверка соответствия по критерию хи-квадрат	Chi-square goodness of fit test
+CHOOSE	Выбирает значение из списка по номеру	Chooses a value from a list by index
+CHOOSECOLS	Выбирает столбцы массива по номерам	Selects columns by index
+CHOOSEROWS	Выбирает строки массива по номерам	Selects rows by index
+CLEAN	Удаляет непечатаемые символы	Removes nonprinting characters
+CODE	Числовой код первого символа	Code of the first character
+COLUMN	Номер столбца ячейки	Column number of a cell
+COLUMNS	Число столбцов в диапазоне	Column count of a range
+COMBIN	Число сочетаний без повторений	Combinations without repetition
+COMBINA	Число сочетаний с повторениями	Combinations with repetition
+COMPLEX	Составляет комплексное число из двух частей	Builds a complex number from two parts
+CONCAT	Соединяет текст из нескольких ячеек	Joins text from several cells	(A2," ",B2)
+CONCATENATE	Соединяет текст из нескольких ячеек	Joins text from several cells	(A2," ",B2)
+CONFIDENCE	Половина доверительного интервала среднего по нормальному закону	Normal confidence margin for a mean
+CONFIDENCE.NORM	Половина доверительного интервала среднего по нормальному закону	Normal confidence margin for a mean
+CONFIDENCE.T	Половина доверительного интервала среднего по Стьюденту	Student’s t confidence margin for a mean
+CONVERT	Переводит величину в другие единицы	Converts between measurement units
+CORREL	Коэффициент корреляции Пирсона	Pearson correlation coefficient
+COS	Косинус угла в радианах	Cosine of an angle in radians
+COSH	Гиперболический косинус	Hyperbolic cosine
+COT	Котангенс угла в радианах	Cotangent of an angle in radians
+COTH	Гиперболический котангенс	Hyperbolic cotangent
+COUNT	Считает ячейки с числами	Counts cells containing numbers	(A2:A10)
+COUNTA	Считает непустые ячейки	Counts nonempty cells	(A2:A10)
+COUNTBLANK	Считает пустые ячейки	Counts empty cells	(A2:A10)
+COUNTIF	Считает ячейки, подходящие под условие	Counts cells that match a condition	(A2:A10,">0")
+COUNTIFS	Считает строки, подходящие под все условия	Counts matches across several ranges	(A2:A10,">0",B2:B10,"<5")
+COUPDAYBS	Дни от начала купона до расчёта	Days from coupon start to settlement
+COUPDAYS	Длина купонного периода в днях	Days in the coupon period
+COUPDAYSNC	Дни до следующего купона	Days to the next coupon
+COUPNCD	Дата ближайшего будущего купона	Next coupon date
+COUPNUM	Число купонов до погашения	Number of coupons until maturity
+COUPPCD	Дата предыдущего купона	Previous coupon date
+COVAR	Ковариация генеральной совокупности	Population covariance
+COVARIANCE.P	Ковариация генеральной совокупности	Population covariance
+COVARIANCE.S	Выборочная ковариация	Sample covariance
+CRITBINOM	Квантиль · Биномиальное распределение	Quantile of the Binomial distribution
+CSC	Косеканс угла в радианах	Cosecant of an angle in radians
+CSCH	Гиперболический косеканс	Hyperbolic cosecant
+CUMIPMT	Сумма процентов за несколько периодов	Cumulative interest paid over a period
+CUMPRINC	Погашение основного долга за несколько периодов	Cumulative principal paid over a period
+DATE	Собирает дату из года, месяца и дня	Creates a date from year, month and day	(2026,12,31)
+DATEDIF	Интервал между датами в выбранных единицах	Interval between dates in selected units
+DATEVALUE	Преобразует текстовую дату в число	Converts a text date to a serial number
+DAVERAGE	Среднее по отобранным записям базы	Average for matching database records
+DAY	Извлекает день месяца из даты	Extracts the day of the month	(A2)
+DAYS	Число дней между датами	Number of days between dates
+DAYS360	Число дней по календарю с годом в 360 дней	Days between dates using a 360-day year
+DB	Амортизация по методу фиксированного остатка	Fixed declining balance depreciation
+DBCS	Преобразует узкие символы в полноширинные	Converts half-width characters to full-width
+DCOUNT	Число числовых значений по отобранным записям базы	Numeric count for matching database records
+DCOUNTA	Число непустых значений по отобранным записям базы	Nonempty count for matching database records
+DDB	Амортизация методом двойного уменьшения остатка	Double declining balance depreciation
+DEC2BIN	Из десятичной системы в двоичную	Converts decimal to binary
+DEC2HEX	Из десятичной системы в шестнадцатеричную	Converts decimal to hexadecimal
+DEC2OCT	Из десятичной системы в восьмеричную	Converts decimal to octal
+DECIMAL	Переводит запись с заданным основанием в число	Converts text in a given base to a number
+DEGREES	Переводит радианы в градусы	Converts radians to degrees
+DELTA	Возвращает 1 для равных чисел и 0 для разных	Returns 1 for equal numbers and 0 otherwise
+DEVSQ	Сумма квадратов отклонений от среднего	Sum of squared deviations from the mean
+DGET	Единственное совпадение по отобранным записям базы	Single matching value for matching database records
+DISC	Ставка дисконта ценной бумаги	Discount rate of a security
+DMAX	Максимум по отобранным записям базы	Maximum for matching database records
+DMIN	Минимум по отобранным записям базы	Minimum for matching database records
+DOLLAR	Записывает число как денежную сумму	Formats a number as currency
+DOLLARDE	Переводит дробную котировку в десятичную	Converts a fractional price to a decimal
+DOLLARFR	Переводит десятичную котировку в дробную	Converts a decimal price to a fraction
+DPRODUCT	Произведение по отобранным записям базы	Product for matching database records
+DROP	Убирает строки или столбцы с края массива	Drops rows or columns from an array edge
+DSTDEV	Выборочное стандартное отклонение по отобранным записям базы	Sample standard deviation for matching database records
+DSTDEVP	Отклонение совокупности по отобранным записям базы	Population standard deviation for matching database records
+DSUM	Сумма по отобранным записям базы	Sum for matching database records
+DURATION	Дюрация Маколея для ценной бумаги	Macaulay duration of a security
+DVAR	Выборочная дисперсия по отобранным записям базы	Sample variance for matching database records
+DVARP	Дисперсия совокупности по отобранным записям базы	Population variance for matching database records
+EDATE	Сдвигает дату на несколько месяцев	Shifts a date by a number of months
+EFFECT	Эффективная годовая ставка	Effective annual interest rate
+ENCODEURL	Кодирует текст для адреса URL	Encodes text for a URL
+ENTITY	Представляет значение с именованными полями	Represents a value with named fields
+EOMONTH	Последний день месяца со сдвигом	Last day of a month at an offset
+ERF	Функция ошибок	Error function
+ERF.PRECISE	Функция ошибок	Error function
+ERFC	Дополнительная функция ошибок	Complementary error function
+ERFC.PRECISE	Дополнительная функция ошибок	Complementary error function
+ERROR.TYPE	Номер типа ошибки	Numeric code of an error type
+EUROCONVERT	Пересчитывает суммы по фиксированным курсам евро	Converts currencies at fixed euro rates
+EVEN	Округляет от нуля до чётного числа	Rounds away from zero to an even integer
+EXACT	Сравнивает две строки с учётом регистра	Compares text with case sensitivity
+EXP	Возводит число e в степень	Raises e to a power
+EXPAND	Расширяет массив до заданного размера	Pads an array to a specified size
+EXPON.DIST	Экспоненциальное распределение	Exponential distribution
+EXPONDIST	Экспоненциальное распределение	Exponential distribution
+F.DIST	Распределение Фишера	F distribution
+F.DIST.RT	Правый хвост · Распределение Фишера	Right tail of the F distribution
+F.INV	Квантиль · Распределение Фишера	Quantile of the F distribution
+F.INV.RT	Правосторонний квантиль · Распределение Фишера	Right-tailed quantile of the F distribution
+F.TEST	Проверяет равенство дисперсий двух выборок	Tests two samples for equal variances
+FACT	Факториал числа	Factorial of a number
+FACTDOUBLE	Двойной факториал числа	Double factorial of a number
+FALSE	Логическое значение ЛОЖЬ	Logical value FALSE
+FDIST	Правый хвост · Распределение Фишера	Right tail of the F distribution
+FIELDVALUE	Читает поле составного значения	Reads a field of a structured value
+FILTER	Оставляет строки или столбцы по условию	Keeps rows or columns that match a condition	(A2:C10,B2:B10>0)
+FILTERXML	Извлекает данные из XML с помощью XPath	Extracts XML data using XPath
+FIND	Позиция текста с учётом регистра	Case-sensitive position of text
+FINDB	Позиция текста в байтах с учётом регистра	Case-sensitive byte position of text
+FINV	Правосторонний квантиль · Распределение Фишера	Right-tailed quantile of the F distribution
+FISHER	Преобразование Фишера	Fisher transformation
+FISHERINV	Обратное преобразование Фишера	Inverse Fisher transformation
+FIXED	Записывает число с заданной точностью	Formats a number with fixed decimal places
+FLOOR	Округляет вниз до кратного шага	Rounds down to a multiple
+FLOOR.MATH	Округляет вниз до кратного шага	Rounds down to a multiple
+FLOOR.PRECISE	Округляет вниз до кратного шага	Rounds down to a multiple
+FORECAST	Линейный прогноз по известным точкам	Linear forecast from known points
+FORECAST.ETS	Прогноз методом экспоненциального сглаживания	Forecast using exponential smoothing
+FORECAST.ETS.CONFINT	Радиус доверительного интервала прогноза	Confidence interval radius for a forecast
+FORECAST.ETS.SEASONALITY	Длина повторяющегося цикла временного ряда	Seasonal cycle length of a time series
+FORECAST.ETS.STAT	Диагностический показатель модели прогноза	Diagnostic statistic of a forecasting model
+FORECAST.LINEAR	Линейный прогноз по известным точкам	Linear forecast from known points
+FORMATNUMBER	Форматирует число как текст	Formats a number as text
+FORMULATEXT	Показывает формулу ячейки как текст	Returns a cell formula as text
+FREQUENCY	Частоты попадания значений в интервалы	Counts observations by interval
+FTEST	Проверяет равенство дисперсий двух выборок	Tests two samples for equal variances
+FV	Будущая стоимость вложения	Future value of an investment
+FVSCHEDULE	Будущая стоимость при переменных ставках	Future value at varying interest rates
+GAMMA	Значение гамма-функции	Gamma function value
+GAMMA.DIST	Гамма-распределение	Gamma distribution
+GAMMA.INV	Квантиль · Гамма-распределение	Quantile of the Gamma distribution
+GAMMADIST	Гамма-распределение	Gamma distribution
+GAMMAINV	Квантиль · Гамма-распределение	Quantile of the Gamma distribution
+GAMMALN	Натуральный логарифм гамма-функции	Natural logarithm of the gamma function
+GAMMALN.PRECISE	Натуральный логарифм гамма-функции	Natural logarithm of the gamma function
+GAUSS	Вероятность от нуля до z для стандартного нормального закона	Standard normal probability between zero and z
+GCD	Наибольший общий делитель	Greatest common divisor
+GEOMEAN	Среднее геометрическое	Geometric mean
+GESTEP	Проверяет, достигнут ли порог	Tests whether a threshold has been reached
+GETPIVOTDATA	Извлекает показатель из сводной таблицы	Retrieves a value from a pivot table
+GROUPBY	Группирует строки и вычисляет итоги	Groups rows and computes summaries
+GROWTH	Экспоненциальный прогноз роста	Exponential growth prediction
+HARMEAN	Среднее гармоническое	Harmonic mean
+HEX2BIN	Из шестнадцатеричной системы в двоичную	Converts hexadecimal to binary
+HEX2DEC	Из шестнадцатеричной системы в десятичную	Converts hexadecimal to decimal
+HEX2OCT	Из шестнадцатеричной системы в восьмеричную	Converts hexadecimal to octal
+HLOOKUP	Ищет в первой строке и возвращает значение ниже	Looks in the first row and returns a value below	(A5,A1:F3,3,0)
+HOUR	Часы из значения времени	Hour of a time value
+HSTACK	Соединяет массивы по горизонтали	Stacks arrays horizontally
+HYPERLINK	Создаёт ссылку с подписью	Creates a hyperlink with a label
+HYPGEOM.DIST	Гипергеометрическое распределение	Hypergeometric distribution
+HYPGEOMDIST	Гипергеометрическое распределение	Hypergeometric distribution
+IF	Выбирает одно из двух значений по условию	Returns one value if true and another if false	(A2>0,A2,0)
+IFERROR	Заменяет ошибку вычисления другим значением	Returns a fallback when a calculation fails	(A2/B2,0)
+IFNA	Заменяет ошибку отсутствующего значения	Returns a fallback for an N/A error
+IFS	Возвращает результат первого верного условия	Returns the first matching result	(A2>0,1,A2<=0,0)
+IMABS	Модуль комплексного числа	Magnitude of a complex number
+IMAGINARY	Мнимая часть комплексного числа	Imaginary part of a complex number
+IMARGUMENT	Аргумент комплексного числа в радианах	Argument of a complex number in radians
+IMCONJUGATE	Комплексно-сопряжённое число	Complex conjugate
+IMCOS	Комплексный косинус	Complex cosine
+IMCOSH	Гиперболический комплексный косинус	Complex hyperbolic cosine
+IMCOT	Комплексный котангенс	Complex cotangent
+IMCSC	Комплексный косеканс	Complex cosecant
+IMCSCH	Гиперболический комплексный косеканс	Complex hyperbolic cosecant
+IMDIV	Частное двух комплексных чисел	Quotient of two complex numbers
+IMEXP	Экспонента комплексного числа	Complex exponential
+IMLN	Натуральный логарифм комплексного числа	Complex natural logarithm
+IMLOG10	Десятичный логарифм комплексного числа	Complex base-ten logarithm
+IMLOG2	Двоичный логарифм комплексного числа	Complex base-two logarithm
+IMPOWER	Комплексное число в заданной степени	Raises a complex number to a power
+IMPRODUCT	Произведение комплексных чисел	Product of complex numbers
+IMREAL	Действительная часть комплексного числа	Real part of a complex number
+IMSEC	Комплексный секанс	Complex secant
+IMSECH	Гиперболический комплексный секанс	Complex hyperbolic secant
+IMSIN	Комплексный синус	Complex sine
+IMSINH	Гиперболический комплексный синус	Complex hyperbolic sine
+IMSQRT	Квадратный корень комплексного числа	Complex square root
+IMSUB	Разность комплексных чисел	Difference of two complex numbers
+IMSUM	Сумма комплексных чисел	Sum of complex numbers
+IMTAN	Комплексный тангенс	Complex tangent
+INDEX	Возвращает значение по номеру строки и столбца	Returns a value at a row and column	(A2:C10,2,3)
+INDIRECT	Получает ссылку по текстовому адресу	Turns a text address into a reference
+INFO	Сведения о рабочей среде	Information about the environment
+INT	Округляет вниз до целого	Rounds down to an integer	(A2)
+INTERCEPT	Пересечение линии регрессии с осью Y	Regression line intercept
+INTRATE	Процентная ставка полностью оплаченной бумаги	Interest rate of a fully invested security
+IPMT	Процентная часть платежа за период	Interest portion of a periodic payment
+IRR	Внутренняя норма доходности денежных потоков	Internal rate of return for periodic cash flows
+ISBLANK	Проверяет, пуста ли ячейка	Tests whether a cell is empty	(A2)
+ISERR	Проверяет ошибку, кроме отсутствующего значения	Tests for errors other than N/A
+ISERROR	Проверяет наличие любой ошибки	Tests for any error
+ISEVEN	Проверяет чётность числа	Tests whether a number is even
+ISFORMULA	Проверяет наличие формулы в ячейке	Tests whether a cell contains a formula
+ISLOGICAL	Проверяет логический тип значения	Tests for a logical value
+ISNA	Проверяет ошибку отсутствующего значения	Tests for an N/A error
+ISNONTEXT	Проверяет, что значение не текстовое	Tests for a nontext value
+ISNUMBER	Проверяет, является ли значение числом	Tests whether a value is a number	(A2)
+ISO.CEILING	Округляет вверх до кратного шага	Rounds up to a multiple
+ISODD	Проверяет нечётность числа	Tests whether a number is odd
+ISOMITTED	Проверяет, пропущен ли аргумент функции	Tests whether an argument was omitted
+ISOWEEKNUM	Номер недели по ISO	ISO week number
+ISPMT	Проценты при равномерном погашении долга	Interest on an equal-principal loan
+ISREF	Проверяет, является ли значение ссылкой	Tests whether a value is a reference
+ISTEXT	Проверяет текстовый тип значения	Tests for a text value
+JIS	Преобразует узкие символы в полноширинные	Converts half-width characters to full-width
+KURT	Эксцесс распределения по выборке	Sample excess kurtosis
+LAMBDA	Создаёт функцию с собственными параметрами	Defines a function with custom parameters
+LARGE	Число на заданном месте по убыванию	Value at a given rank from largest to smallest
+LCM	Наименьшее общее кратное	Least common multiple
+LEFT	Берёт первые символы текста	Returns the first characters of text	(A2,3)
+LEFTB	Начало текста по числу байтов	Leading text by byte count
+LEN	Считает символы в тексте	Counts characters in text	(A2)
+LENB	Длина текста в байтах	Text length in bytes
+LET	Даёт имена промежуточным результатам	Names intermediate calculations
+LINEST	Коэффициенты линейной регрессии	Linear regression coefficients
+LN	Натуральный логарифм	Natural logarithm
+LOG	Логарифм по выбранному основанию	Logarithm in a specified base
+LOG10	Десятичный логарифм	Base-ten logarithm
+LOGEST	Коэффициенты экспоненциальной регрессии	Exponential regression coefficients
+LOGINV	Квантиль · Логнормальное распределение	Quantile of the Lognormal distribution
+LOGNORM.DIST	Логнормальное распределение	Lognormal distribution
+LOGNORM.INV	Квантиль · Логнормальное распределение	Quantile of the Lognormal distribution
+LOGNORMDIST	Логнормальное распределение	Lognormal distribution
+LOOKUP	Ищет значение в упорядоченном диапазоне	Looks up a value in a sorted range
+LOWER	Переводит буквы в нижний регистр	Converts text to lowercase
+MAKEARRAY	Создаёт массив по формуле для каждой позиции	Builds an array by calculating each position
+MAP	Применяет функцию к каждому значению	Applies a function to each value
+MATCH	Находит позицию значения в диапазоне	Finds the position of a value	(E2,A2:A10,0)
+MAX	Находит наибольшее число	Finds the largest number	(A2:A10)
+MAXA	Максимум с учётом логических и текстовых значений	Maximum including logical and text values
+MAXIFS	Максимум по нескольким условиям	Maximum matching the given criteria
+MDETERM	Определитель матрицы	Matrix determinant
+MDURATION	Модифицированная дюрация бумаги	Modified duration of a security
+MEDIAN	Находит середину упорядоченного ряда чисел	Finds the median of a set of numbers	(B2:B10)
+MID	Извлекает часть текста с заданной позиции	Extracts text starting at a position	(A2,2,3)
+MIDB	Часть текста по позиции и длине в байтах	Extracts text using byte positions
+MIN	Находит наименьшее число	Finds the smallest number	(A2:A10)
+MINA	Минимум с учётом логических и текстовых значений	Minimum including logical and text values
+MINIFS	Минимум по нескольким условиям	Minimum matching the given criteria
+MINUTE	Минуты из значения времени	Minute of a time value
+MINVERSE	Обратная матрица	Matrix inverse
+MIRR	Доходность с учётом реинвестирования	Modified internal rate of return
+MMULT	Произведение двух матриц	Matrix product
+MOD	Возвращает остаток от деления	Returns the remainder after division	(A2,7)
+MODE	Самое частое число	Most frequent number
+MODE.MULT	Все наиболее частые числа	All most frequent numbers
+MODE.SNGL	Самое частое число	Most frequent number
+MONTH	Извлекает месяц из даты	Extracts the month from a date	(A2)
+MROUND	Округляет до ближайшего кратного	Rounds to the nearest multiple
+MULTINOMIAL	Мультиномиальный коэффициент	Multinomial coefficient
+MUNIT	Единичная матрица заданного размера	Identity matrix of a specified size
+N	Переводит значение в числовую форму	Returns the numeric representation of a value
+NA	Возвращает ошибку отсутствующего значения	Returns the N/A error
+NEGBINOM.DIST	Отрицательное биномиальное распределение	Negative binomial distribution
+NEGBINOMDIST	Отрицательное биномиальное распределение	Negative binomial distribution
+NETWORKDAYS	Считает рабочие дни между датами	Counts working days between dates	(A2,B2)
+NETWORKDAYS.INTL	Рабочие дни с собственным расписанием выходных	Counts workdays with custom weekends
+NOMINAL	Номинальная годовая ставка	Nominal annual interest rate
+NORM.DIST	Нормальное распределение	Normal distribution
+NORM.INV	Квантиль · Нормальное распределение	Quantile of the Normal distribution
+NORM.S.DIST	Стандартное нормальное распределение	Standard normal distribution
+NORM.S.INV	Квантиль · Стандартное нормальное распределение	Quantile of the Standard normal distribution
+NORMDIST	Нормальное распределение	Normal distribution
+NORMINV	Квантиль · Нормальное распределение	Quantile of the Normal distribution
+NORMSDIST	Стандартное нормальное распределение	Standard normal distribution
+NORMSINV	Квантиль · Стандартное нормальное распределение	Quantile of the Standard normal distribution
+NOT	Меняет логическое значение на противоположное	Reverses a logical value	(A2>0)
+NOW	Возвращает текущие дату и время	Returns the current date and time	()
+NPER	Число периодов до погашения	Number of payment periods
+NPV	Считает текущую стоимость будущих платежей	Calculates the net present value of cash flows	(B2,C2:C10)
+NUMBERVALUE	Читает число с заданными разделителями	Parses a number with specified separators
+OCT2BIN	Из восьмеричной системы в двоичную	Converts octal to binary
+OCT2DEC	Из восьмеричной системы в десятичную	Converts octal to decimal
+OCT2HEX	Из восьмеричной системы в шестнадцатеричную	Converts octal to hexadecimal
+ODD	Округляет от нуля до нечётного числа	Rounds away from zero to an odd integer
+ODDFPRICE	Цена бумаги с нестандартным первым купоном	Price with an irregular first coupon
+ODDFYIELD	Доходность при нестандартном первом купоне	Yield with an irregular first coupon
+ODDLPRICE	Цена бумаги с нестандартным последним купоном	Price with an irregular last coupon
+ODDLYIELD	Доходность при нестандартном последнем купоне	Yield with an irregular last coupon
+OFFSET	Смещает ссылку на заданное число строк и столбцов	Offsets a reference by rows and columns
+OR	Проверяет, верно ли хотя бы одно условие	Tests whether any condition is true	(A2>0,B2>0)
+PDURATION	Срок до достижения заданной стоимости	Periods to reach a target value
+PEARSON	Коэффициент корреляции Пирсона	Pearson correlation coefficient
+PERCENTILE	Процентиль с учётом крайних долей 0 и 1	Percentile including endpoints
+PERCENTILE.EXC	Процентиль без крайних долей 0 и 1	Percentile excluding endpoints
+PERCENTILE.INC	Процентиль с учётом крайних долей 0 и 1	Percentile including endpoints
+PERCENTOF	Доля суммы подмножества в общей сумме	Subset sum as a fraction of the total
+PERCENTRANK	Относительный ранг с учётом крайних долей	Relative rank including endpoints
+PERCENTRANK.EXC	Относительный ранг без крайних долей	Relative rank excluding endpoints
+PERCENTRANK.INC	Относительный ранг с учётом крайних долей	Relative rank including endpoints
+PERMUT	Число размещений без повторений	Permutations without repetition
+PERMUTATIONA	Число размещений с повторениями	Permutations with repetition
+PHI	Плотность стандартного нормального распределения	Standard normal density
+PHONETIC	Извлекает фонетическую подсказку	Extracts phonetic text
+PI	Число π	The constant π
+PIVOTBY	Группирует данные по строкам и столбцам	Groups data by rows and columns
+PMT	Рассчитывает регулярный платёж по кредиту	Calculates a periodic loan payment	(B2/12,36,-A2)
+POISSON	Распределение Пуассона	Poisson distribution
+POISSON.DIST	Распределение Пуассона	Poisson distribution
+POWER	Возводит число в степень	Raises a number to a power	(A2,2)
+PPMT	Часть платежа в счёт основного долга	Principal portion of a payment
+PRICE	Цена купонной бумаги на 100 единиц номинала	Coupon security price per 100 face value
+PRICEDISC	Цена дисконтной бумаги	Price of a discounted security
+PRICEMAT	Цена бумаги с процентами при погашении	Price of a security paying interest at maturity
+PROB	Вероятность попадания значения в интервал	Probability of a value falling in an interval
+PRODUCT	Перемножает числа	Multiplies numbers	(A2:A5)
+PROPER	Начинает каждое слово с прописной буквы	Capitalizes the first letter of each word
+PV	Текущая стоимость будущих платежей	Present value of future payments
+QUARTILE	Квартиль с учётом крайних значений	Quartile using inclusive percentiles
+QUARTILE.EXC	Квартиль без крайних значений	Quartile using exclusive percentiles
+QUARTILE.INC	Квартиль с учётом крайних значений	Quartile using inclusive percentiles
+QUOTIENT	Целая часть результата деления	Integer part of a division
+RADIANS	Переводит градусы в радианы	Converts degrees to radians
+RAND	Случайное число от нуля до единицы, не включая единицу	Random number from zero up to but excluding one
+RANDARRAY	Массив случайных чисел	Array of random numbers
+RANDBETWEEN	Случайное целое между двумя границами	Random integer between two bounds
+RANK	Ранг с одинаковым местом для равных чисел	Rank assigning equal places to ties
+RANK.AVG	Ранг со средним местом для равных чисел	Rank averaging ties
+RANK.EQ	Ранг с одинаковым местом для равных чисел	Rank assigning equal places to ties
+RATE	Ставка за период при регулярных платежах	Interest rate per payment period
+RECEIVED	Сумма, получаемая при погашении	Amount received at maturity
+REDUCE	Сворачивает значения в один результат	Combines values into a single result
+REGEXEXTRACT	Извлекает текст по регулярному выражению	Extracts text matching a regular expression
+REGEXREPLACE	Заменяет совпадения с регулярным выражением	Replaces regular expression matches
+REGEXTEST	Проверяет совпадение с регулярным выражением	Tests a regular expression against text
+REPLACE	Заменяет часть текста по позиции	Replaces characters by position
+REPLACEB	Заменяет часть текста по позиции в байтах	Replaces text using byte positions
+REPT	Повторяет текст несколько раз	Repeats text a given number of times
+RIGHT	Берёт последние символы текста	Returns the last characters of text	(A2,3)
+RIGHTB	Конец текста по числу байтов	Trailing text by byte count
+ROMAN	Записывает число римскими цифрами	Writes a number in Roman numerals
+ROUND	Округляет число до заданного разряда	Rounds a number to a specified precision	(A2,2)
+ROUNDDOWN	Округляет по модулю вниз	Rounds toward zero	(A2,2)
+ROUNDUP	Округляет по модулю вверх	Rounds away from zero	(A2,2)
+ROW	Номер строки ячейки	Row number of a cell
+ROWS	Число строк в диапазоне	Row count of a range
+RRI	Эквивалентная ставка роста вложения	Equivalent growth rate of an investment
+RSQ	Квадрат коэффициента корреляции Пирсона	Squared Pearson correlation
+SCAN	Возвращает промежуточные итоги обхода массива	Returns intermediate accumulated values
+SEARCH	Позиция текста без учёта регистра	Case-insensitive position of text
+SEARCHB	Позиция текста в байтах без учёта регистра	Case-insensitive byte position of text
+SEC	Секанс угла в радианах	Secant of an angle in radians
+SECH	Гиперболический секанс	Hyperbolic secant
+SECOND	Секунды из значения времени	Second of a time value
+SEQUENCE	Создаёт последовательность чисел в массиве	Generates a sequence of numbers in an array
+SERIESSUM	Сумма степенного ряда	Sum of a power series
+SHEET	Порядковый номер листа	Sheet index
+SHEETS	Число листов в ссылке или книге	Number of sheets in a reference or workbook
+SIGN	Знак числа от −1 до 1	Sign of a number as −1, 0 or 1
+SIN	Синус угла в радианах	Sine of an angle in radians
+SINH	Гиперболический синус	Hyperbolic sine
+SKEW	Асимметрия распределения по выборке	Sample skewness
+SKEW.P	Асимметрия генеральной совокупности	Population skewness
+SLN	Линейная амортизация за один период	Straight-line depreciation for one period
+SLOPE	Наклон линии регрессии	Regression line slope
+SMALL	Число на заданном месте по возрастанию	Value at a given rank from smallest to largest
+SORT	Сортирует диапазон	Sorts a range	(A2:C10,2,1)
+SORTBY	Сортирует массив по значениям другого массива	Sorts an array by another array
+SQRT	Извлекает квадратный корень	Returns the square root	(A2)
+SQRTPI	Квадратный корень из произведения числа и π	Square root of a number times π
+STANDARDIZE	Отклонение от среднего в единицах стандартного отклонения	Standard score of a value
+STDEV	Выборочное стандартное отклонение	Sample standard deviation
+STDEV.P	Стандартное отклонение генеральной совокупности	Population standard deviation
+STDEV.S	Выборочное стандартное отклонение	Sample standard deviation
+STDEVA	Выборочное отклонение с текстом и логическими значениями	Sample deviation including text and logical values
+STDEVP	Стандартное отклонение генеральной совокупности	Population standard deviation
+STDEVPA	Отклонение совокупности с текстом и логическими значениями	Population deviation including text and logical values
+STEYX	Стандартная ошибка прогноза по линейной регрессии	Standard error of the predicted y value
+SUBSTITUTE	Заменяет найденный текст другим	Substitutes new text for matching text
+SUBTOTAL	Вычисляет промежуточный итог с учётом фильтра	Calculates a subtotal for filtered data	(9,A2:A10)
+SUM	Складывает числа в ячейках и диапазонах	Adds numbers in cells and ranges	(A2:A10)
+SUMIF	Суммирует значения по одному условию	Adds values matching a condition	(A2:A10,">0",B2:B10)
+SUMIFS	Суммирует значения по нескольким условиям	Adds values that match all criteria	(C2:C10,A2:A10,">0",B2:B10,"<5")
+SUMPRODUCT	Перемножает пары значений и складывает результаты	Sums products of corresponding values	(A2:A10,B2:B10)
+SUMSQ	Сумма квадратов чисел	Sum of squares
+SUMX2MY2	Сумма разностей квадратов пар чисел	Sum of differences of squares
+SUMX2PY2	Сумма квадратов из двух массивов	Sum of squares from two arrays
+SUMXMY2	Сумма квадратов разностей пар чисел	Sum of squared differences
+SWITCH	Сопоставляет значение с вариантами ответа	Matches a value against possible cases
+SYD	Амортизация по сумме чисел лет	Sum-of-years digits depreciation
+T	Возвращает текст или пустую строку	Returns text or an empty string
+T.DIST	Распределение Стьюдента	Student’s t distribution
+T.DIST.2T	Два хвоста · Распределение Стьюдента	Two tails of the Student’s t distribution
+T.DIST.RT	Правый хвост · Распределение Стьюдента	Right tail of the Student’s t distribution
+T.INV	Квантиль · Распределение Стьюдента	Quantile of the Student’s t distribution
+T.INV.2T	Двусторонний квантиль · Распределение Стьюдента	Two-tailed quantile of the Student’s t distribution
+T.TEST	Проверка различия средних по Стьюденту	Student’s t test for means
+TAKE	Берёт строки или столбцы с края массива	Takes rows or columns from an array edge
+TAN	Тангенс угла в радианах	Tangent of an angle in radians
+TANH	Гиперболический тангенс	Hyperbolic tangent
+TBILLEQ	Доходность векселя в пересчёте на облигацию	Bond-equivalent yield of a Treasury bill
+TBILLPRICE	Цена казначейского векселя	Treasury bill price
+TBILLYIELD	Доходность казначейского векселя	Treasury bill yield
+TDIST	Вероятность в одном или двух хвостах распределения Стьюдента	One- or two-tailed Student’s t probability
+TEXT	Показывает число в заданном формате	Formats a number as text	(A2,"0%")
+TEXTAFTER	Извлекает текст после разделителя	Extracts text after a delimiter
+TEXTBEFORE	Извлекает текст до разделителя	Extracts text before a delimiter
+TEXTJOIN	Объединяет текст с разделителем	Joins text using a delimiter	(" ",1,A2:A5)
+TEXTSPLIT	Разбивает текст на строки и столбцы	Splits text into rows and columns
+TIME	Собирает время из часов, минут и секунд	Creates a time from hours, minutes and seconds
+TIMEVALUE	Преобразует текстовое время в долю суток	Parses text time as a fraction of a day
+TINV	Двусторонний квантиль · Распределение Стьюдента	Two-tailed quantile of the Student’s t distribution
+TOCOL	Собирает значения в один столбец	Flattens an array into a column
+TODAY	Возвращает сегодняшнюю дату	Returns today's date	()
+TOROW	Собирает значения в одну строку	Flattens an array into a row
+TRANSPOSE	Меняет местами строки и столбцы	Swaps rows and columns	(A2:C5)
+TREND	Значения вдоль линии тренда	Predictions along a linear trend
+TRIM	Убирает лишние пробелы	Removes extra spaces	(A2)
+TRIMMEAN	Среднее после отбрасывания крайних значений	Mean excluding a share of extreme values
+TRIMRANGE	Убирает пустые строки и столбцы по краям	Trims empty rows and columns at the edges
+TRUE	Логическое значение ИСТИНА	Logical value TRUE
+TRUNC	Отбрасывает цифры после выбранного разряда	Truncates at a given precision
+TTEST	Проверка различия средних по Стьюденту	Student’s t test for means
+TYPE	Числовой код типа значения	Numeric code for a value type
+UNICHAR	Символ по коду Юникода	Character for a Unicode code point
+UNICODE	Код Юникода первого символа	Unicode code point of the first character
+UNIQUE	Убирает повторы из списка	Returns distinct values	(A2:A10)
+UPPER	Переводит буквы в верхний регистр	Converts text to uppercase
+VALUE	Преобразует текст в число	Converts text to a number
+VALUETOTEXT	Записывает значение как текст	Converts a value to text
+VAR	Выборочная дисперсия	Sample variance
+VAR.P	Дисперсия генеральной совокупности	Population variance
+VAR.S	Выборочная дисперсия	Sample variance
+VARA	Выборочная дисперсия с текстом и логическими значениями	Sample variance including text and logical values
+VARP	Дисперсия генеральной совокупности	Population variance
+VARPA	Дисперсия совокупности с текстом и логическими значениями	Population variance including text and logical values
+VDB	Амортизация по переменному убывающему остатку	Variable declining balance depreciation
+VLOOKUP	Ищет в первом столбце и возвращает значение справа	Looks in the first column and returns a value to its right	(E2,A2:C10,3,0)
+VSTACK	Соединяет массивы по вертикали	Stacks arrays vertically
+WEEKDAY	Номер дня недели	Day of the week as a number
+WEEKNUM	Номер недели в году	Week number in a year
+WEIBULL	Распределение Вейбулла	Weibull distribution
+WEIBULL.DIST	Распределение Вейбулла	Weibull distribution
+WORKDAY	Дата через заданное число рабочих дней	Date after a number of workdays
+WORKDAY.INTL	Сдвиг по рабочим дням с выбором выходных	Shifts a date by workdays with custom weekends
+WRAPCOLS	Разбивает список на столбцы заданной высоты	Wraps a list into columns of a given height
+WRAPROWS	Разбивает список на строки заданной ширины	Wraps a list into rows of a given width
+XIRR	Внутренняя доходность платежей с датами	Internal rate of return for dated cash flows
+XLOOKUP	Ищет в одном диапазоне и возвращает значение из другого	Finds a match in one range and returns a value from another	(E2,A2:A10,B2:B10)
+XMATCH	Ищет позицию с выбором режима и направления	Finds a position using a match and search mode
+XNPV	Чистая текущая стоимость платежей с датами	Net present value of dated cash flows
+XOR	Проверяет, нечётно ли число верных условий	Tests for an odd number of true conditions
+YEAR	Извлекает год из даты	Extracts the year from a date	(A2)
+YEARFRAC	Доля года между датами	Fraction of a year between dates
+YIELD	Доходность купонной бумаги	Coupon security yield
+YIELDDISC	Доходность дисконтной бумаги	Discounted security yield
+YIELDMAT	Доходность бумаги с процентами при погашении	Yield of a security paying interest at maturity
+Z.TEST	Односторонняя проверка среднего по Z-критерию	One-tailed z test for a mean
+ZTEST	Односторонняя проверка среднего по Z-критерию	One-tailed z test for a mean
