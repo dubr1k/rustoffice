@@ -308,7 +308,7 @@ fn is_selected(document: &OpenDocument) -> bool {
 }
 
 /// Без выделения в PDF спрашивают о странице, которая видна на экране.
-fn scope(document: &OpenDocument, view: Option<&View>) -> Vec<String> {
+pub(crate) fn scope(document: &OpenDocument, view: Option<&View>) -> Vec<String> {
     if let (OpenDocument::Pdf(opened), Some(view)) = (document, view.and_then(View::pdf))
         && !is_selected(document)
     {

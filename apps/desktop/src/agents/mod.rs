@@ -5,6 +5,7 @@
 //! показывает предложение целиком: применить его или отказать решает человек.
 
 mod activity;
+mod chat;
 mod chooser;
 mod icons;
 mod launch;
@@ -32,6 +33,23 @@ pub(crate) use review::show;
 use crate::app::App;
 use crate::jobs::Report;
 use crate::request::Request;
+
+/// Только для чата, его меню и проверки правок. Тему документа не меняем.
+pub(crate) fn chat_visuals() -> egui::Visuals {
+    use egui::Color32;
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = Color32::from_rgb(9, 9, 10);
+    v.window_fill = Color32::from_rgb(21, 21, 23);
+    v.window_stroke.color = Color32::from_gray(52);
+    v.widgets.noninteractive.bg_stroke.color = Color32::from_gray(31);
+    v.widgets.inactive.weak_bg_fill = Color32::from_gray(32);
+    v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(235);
+    v.weak_text_color = Some(Color32::from_gray(168));
+    v.hyperlink_color = Color32::from_rgb(111, 209, 210);
+    v.selection.stroke.color = v.hyperlink_color;
+    v.selection.bg_fill = Color32::from_rgb(23, 55, 59);
+    v
+}
 
 /// Нажатие в разделе агента.
 #[derive(Debug, Clone, Copy)]
@@ -77,6 +95,10 @@ pub(crate) struct Passage {
 }
 
 impl Agents {
+    pub(crate) fn shows_chat(&self, id: TabId) -> bool {
+        self.chooser.shown && !self.offers.contains_key(&id)
+    }
+
     pub fn is_open(&self, id: TabId) -> bool {
         self.open.contains(&id)
     }
@@ -219,7 +241,7 @@ impl App {
         if let Some(known) = self.shared.link.known(id, &offer.key, offer.mark) {
             return caller.answer(known.map(Response::Propose));
         }
-        if !offer.draft.plan.follow(&tab.document) {
+        if !offer.draft.follow(&tab.document) {
             let result = offer.draft.result(Decision::Outdated);
             return caller.answer(Ok(Response::Propose(result)));
         }
@@ -255,7 +277,7 @@ impl App {
         let window = &self.window;
         let stale = self.agents.offers.iter_mut().filter_map(|(id, offer)| {
             let tab = window.tab(*id);
-            let is_good = tab.is_some_and(|tab| offer.draft.plan.follow(&tab.document));
+            let is_good = tab.is_some_and(|tab| offer.draft.follow(&tab.document));
             (!is_good).then_some(*id)
         });
         let stale: Vec<TabId> = stale.collect();

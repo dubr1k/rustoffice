@@ -341,6 +341,7 @@ impl App {
             Request::OpenLink(address) => self.open_link(ctx, address),
             Request::Assistant(step) => self.assist(ctx, step),
             Request::LaunchAgent(tab, agent) => self.launch_agent(ctx, tab, *agent),
+            Request::StopAgent(tab) => self.stop_agent(tab),
             Request::Agent(verdict) => self.judge(ctx, verdict),
             Request::FocusDocument => self.wants_focus = true,
             Request::ReadPdf { spread } => self.read_pdf(ctx, spread),

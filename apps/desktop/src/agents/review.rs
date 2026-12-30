@@ -3,7 +3,7 @@
 use egui::{RichText, ScrollArea, Ui};
 use ro_commands::Change;
 use ro_i18n::{Language, tr};
-use ro_shell::{Command, TabId};
+use ro_shell::{Command, Tab};
 use ro_view_kit::Kit;
 
 use super::{Agents, Offer, Verdict};
@@ -13,17 +13,40 @@ use crate::request::Request;
 /// Не строим разметку всего предложения за один кадр.
 const PAGE: usize = 20;
 
-/// Возвращает `true`, если предложение заняло всю панель.
+/// Чат и проверка правок занимают панель целиком, без формы локальной модели.
 pub(crate) fn show(
     ui: &mut Ui,
     kit: &Kit,
     agents: &mut Agents,
-    tab: TabId,
+    current: &Tab,
+    view: Option<&crate::views::View>,
     output: &mut Vec<Request>,
     selected: &mut Option<String>,
     folder: Option<&std::path::Path>,
 ) -> bool {
+    let tab = current.id();
     let language = kit.language;
+    if agents.shows_chat(tab) {
+        use super::chooser::Action;
+        let action = agents.chooser.show(
+            ui,
+            kit,
+            selected,
+            super::run::Connection::new(folder, tab.value()),
+            agents.activity.entry(tab).or_default(),
+            agents.open.contains(&tab),
+            current,
+            view,
+        );
+        match action {
+            Some(Action::Launch(agent)) => output.push(Request::LaunchAgent(tab, Box::new(agent))),
+            Some(Action::Stop) => output.push(Request::StopAgent(tab)),
+            Some(Action::Share) => output.push(Command::ShareWithAgents.into()),
+            Some(Action::Close) => output.push(Command::Toggle(ro_shell::Panel::Assistant).into()),
+            None => {}
+        }
+        return true;
+    }
     ui.add_space(8.0);
     let offer = agents.offer(tab).is_some();
     let is_open = agents.is_open(tab);
@@ -44,40 +67,13 @@ pub(crate) fn show(
     if is_open {
         ui.horizontal_wrapped(|ui| {
             ui.strong(language.pick("Доступ открыт", "Tab shared")).on_hover_text(language.pick(
-                "Локальные клиенты CLI и MCP видят несохранённые правки этой вкладки. Закрытие доступа также отменит задание Codex и отклонит ожидающие правки.",
-                "Local CLI and MCP clients can see unsaved changes in this tab. Revoking access also cancels the Codex task and rejects pending edits.",
+                "Клиенты CLI и MCP видят несохранённые правки. Закрытие доступа остановит чат, очистит его историю и отклонит ожидающие правки.",
+                "CLI and MCP clients see unsaved changes. Revoking access stops the chat, clears its history and rejects pending edits.",
             ));
             if ui.button(language.pick("Закрыть доступ", "Revoke access")).clicked() {
                 output.push(Command::ShareWithAgents.into());
             }
         });
-    }
-    if !offer && agents.chooser.shown {
-        ui.separator();
-        let activity = agents.activity.entry(tab).or_default();
-        ScrollArea::vertical()
-            .id_salt("harness")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let action = agents.chooser.show(
-                    ui,
-                    kit,
-                    selected,
-                    super::run::Connection::new(folder, tab.value()),
-                    activity,
-                    is_open,
-                );
-                match action {
-                    Some(super::chooser::Action::Launch(agent)) => {
-                        output.push(Request::LaunchAgent(tab, Box::new(agent)))
-                    }
-                    Some(super::chooser::Action::Share) if !is_open => {
-                        output.push(Command::ShareWithAgents.into())
-                    }
-                    _ => {}
-                }
-            });
-        return true;
     }
     if let Some(activity) = agents.activity.get(&tab) {
         activity.show(ui, language);
@@ -92,6 +88,8 @@ pub(crate) fn show(
         .show(ui, |ui| review(ui, kit, offer, output));
     true
 }
+
+mod visual;
 
 fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) {
     let language = kit.language;
@@ -110,7 +108,7 @@ fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) 
             "Проверка нашла в правках сомнительное, замечания показаны рядом.",
             "The check has found doubtful changes, the remarks are shown next to them.",
         );
-        let text = RichText::new(text).color(kit.colors.warning);
+        let text = RichText::new(text).color(ui.visuals().warn_fg_color);
         ui.add(egui::Label::new(text).wrap());
     }
     if plan.is_moved() {
@@ -119,6 +117,18 @@ fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) 
             "The document has changed since then. The agent's changes moved to their new places, the addresses below are the old ones.",
         );
         ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
+    }
+    if let Some(visual) = &offer.draft.visual {
+        match visual {
+            Ok(slide) => visual::show(
+                ui,
+                language,
+                offer.mark,
+                slide.before_page.zip(slide.before.as_deref()),
+                slide.after_page.zip(slide.after.as_deref()),
+            ),
+            Err(()) => visual::unavailable(ui, language),
+        }
     }
     let count = plan.changes.len();
     let range = change_page(ui, language, count, &mut offer.page);
@@ -194,7 +204,7 @@ fn one(ui: &mut Ui, kit: &Kit, change: &Change) {
     ];
     crate::difference::show(ui, kit, headings, &change.before, &change.after);
     for doubt in &change.doubts {
-        let text = RichText::new(sentence(doubt)).color(kit.colors.warning);
+        let text = RichText::new(sentence(doubt)).color(ui.visuals().warn_fg_color);
         ui.add(egui::Label::new(text).wrap());
     }
 }

@@ -148,6 +148,135 @@ fn slide_tab_preview_renders_without_changing_the_tab() {
 }
 
 #[test]
+fn slide_draft_reviews_the_affected_slide_without_modifying_the_tab() {
+    let mut document =
+        OpenDocument::blank(ro_documents::DocumentKind::Slides, &OpenOptions::default()).unwrap();
+    let setup: Vec<ro_commands::Edit> = serde_json::from_value(json!([
+        {"op": "add_slide", "after": "#1", "layout": "obj"},
+        {"op": "set_text", "at": "#2/title", "text": "Before"}
+    ]))
+    .unwrap();
+    let label = ro_i18n::Phrase::new("Тест", "Test");
+    ro_commands::plan(&document, &setup, label, Language::English)
+        .unwrap()
+        .apply(&mut document)
+        .unwrap();
+    document.host();
+    let mut snapshot_document = document.clone();
+    snapshot_document.sketch();
+    let revision = document.revision();
+    let tab = OpenTab::new(7, snapshot_document, None, b"slide-draft");
+    let request: ProposeRequest = serde_json::from_value(json!({
+        "path": "tab:7", "revision": tab.revision.to_string(), "key": "visual",
+        "edits": [{"op": "set_text", "at": "#2/title", "text": "After"}]
+    }))
+    .unwrap();
+    let engine = Engine::for_tab(tab.clone(), std::path::Path::new("."), Language::English);
+    let call = Call {
+        cancel: &Cancel::new(),
+        report: QUIET,
+    };
+    let mut draft = engine.draft(&request, &call).unwrap();
+    let visual = draft.visual.as_ref().unwrap().as_ref().unwrap();
+    assert_eq!(visual.before_page, Some(2));
+    assert_eq!(visual.after_page, Some(2));
+    assert!(
+        visual
+            .before
+            .as_ref()
+            .unwrap()
+            .starts_with(b"\x89PNG\r\n\x1a\n")
+    );
+    assert!(
+        visual
+            .after
+            .as_ref()
+            .unwrap()
+            .starts_with(b"\x89PNG\r\n\x1a\n")
+    );
+    assert_ne!(visual.before, visual.after);
+    let snapshot = engine
+        .run(
+            &Request::parse(
+                "snapshot",
+                json!({
+                    "path": "tab:7", "revision": tab.revision.to_string(), "page": 2
+                }),
+            )
+            .unwrap(),
+            &call,
+        )
+        .unwrap();
+    let snapshot = serde_json::to_value(snapshot).unwrap();
+    let expected = ro_codecs::base64::decode(snapshot["data"].as_str().unwrap()).unwrap();
+    assert_eq!(visual.before.as_ref().unwrap(), &expected);
+    assert_eq!(document.revision(), revision);
+    assert_eq!(tab.document.revision(), revision);
+
+    // Даже не конфликтующая правка делает снимки устаревшими.
+    let other: Vec<ro_commands::Edit> = serde_json::from_value(json!([
+        {"op": "set_text", "at": "#1/title", "text": "Human edit"}
+    ]))
+    .unwrap();
+    ro_commands::plan(&document, &other, label, Language::English)
+        .unwrap()
+        .apply(&mut document)
+        .unwrap();
+    assert!(draft.follow(&document));
+    assert!(draft.visual.is_none());
+}
+
+#[test]
+fn slide_draft_reviews_an_added_slide_without_fabricating_a_before() {
+    let document =
+        OpenDocument::blank(ro_documents::DocumentKind::Slides, &OpenOptions::default()).unwrap();
+    let tab = OpenTab::new(7, document, None, b"slide-structural");
+    let request: ProposeRequest = serde_json::from_value(json!({
+        "path": "tab:7", "revision": tab.revision.to_string(), "key": "structural",
+        "edits": [{"op": "add_slide", "after": "#1", "layout": "obj"}]
+    }))
+    .unwrap();
+    let engine = Engine::for_tab(tab, std::path::Path::new("."), Language::English);
+    let call = Call {
+        cancel: &Cancel::new(),
+        report: QUIET,
+    };
+    let draft = engine.draft(&request, &call).unwrap();
+    let visual = draft.visual.as_ref().unwrap().as_ref().unwrap();
+    assert!(visual.before.is_none());
+    assert!(visual.before_page.is_none());
+    assert_eq!(visual.after_page, Some(2));
+    assert!(
+        visual
+            .after
+            .as_ref()
+            .unwrap()
+            .starts_with(b"\x89PNG\r\n\x1a\n")
+    );
+    assert!(!draft.plan.changes.is_empty());
+}
+
+#[test]
+fn slide_draft_keeps_text_when_no_slide_can_be_rendered() {
+    let document =
+        OpenDocument::blank(ro_documents::DocumentKind::Slides, &OpenOptions::default()).unwrap();
+    let tab = OpenTab::new(7, document, None, b"slide-properties");
+    let request: ProposeRequest = serde_json::from_value(json!({
+        "path": "tab:7", "revision": tab.revision.to_string(), "key": "properties",
+        "edits": [{"op": "set_properties", "title": "New title"}]
+    }))
+    .unwrap();
+    let engine = Engine::for_tab(tab, std::path::Path::new("."), Language::English);
+    let call = Call {
+        cancel: &Cancel::new(),
+        report: QUIET,
+    };
+    let draft = engine.draft(&request, &call).unwrap();
+    assert!(matches!(draft.visual, Some(Err(()))));
+    assert!(!draft.plan.changes.is_empty());
+}
+
+#[test]
 fn file_commands_do_not_take_tabs() {
     let kit = Kit::new("files");
     let output = kit.folder.join("a.pdf").to_string_lossy().into_owned();

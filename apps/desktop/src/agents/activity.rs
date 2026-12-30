@@ -14,6 +14,11 @@ use std::{
 #[derive(Default)]
 pub(super) struct Activity {
     events: VecDeque<Event>,
+    pub chat: super::chat::Chat,
+    pub tray: super::chooser::Tray,
+    pub progress: String,
+    pub streaming: bool,
+    pub whole_document: bool,
     pub task: String,
     pub run: Option<Run>,
     pub opened_for_run: bool,
@@ -32,6 +37,22 @@ struct Event {
     result: Receipt,
 }
 impl Activity {
+    pub fn reset(&mut self) {
+        debug_assert!(self.run.is_none());
+        self.chat = Default::default();
+        self.tray = Default::default();
+        self.task.clear();
+        self.reply.clear();
+    }
+
+    pub fn interrupt(&mut self) {
+        self.progress.clear();
+        self.streaming = false;
+        if let Some(task) = self.chat.interrupt() {
+            self.task = task;
+        }
+    }
+
     pub fn record(&mut self, ru: &'static str, en: &'static str) {
         self.push(
             Phrase::new(ru, en),

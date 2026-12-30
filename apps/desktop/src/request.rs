@@ -141,6 +141,7 @@ pub enum Request {
     /// Решение о правках внешнего агента.
     Agent(crate::agents::Verdict),
     LaunchAgent(TabId, Box<ro_host::harness::Harness>),
+    StopAgent(TabId),
     /// Вернуть фокус документу.
     FocusDocument,
 }

@@ -123,6 +123,26 @@ pub(super) fn preview_image(
     scope: Scope,
     call: &Call<'_>,
 ) -> Result<crate::contract::PreviewImage, Failure> {
+    let bytes = preview_png(engine, document, page, scope, call, false)?;
+    let mut data = String::new();
+    base64::encode(&bytes, &mut data);
+    Ok(crate::contract::PreviewImage {
+        page,
+        mime_type: "image/png".to_owned(),
+        size: bytes.len() as u64,
+        data,
+    })
+}
+
+/// Тот же снимок для окна, без лишнего кодирования в base64.
+pub(super) fn preview_png(
+    engine: &Engine,
+    document: &OpenDocument,
+    page: usize,
+    scope: Scope,
+    call: &Call<'_>,
+    reject_losses: bool,
+) -> Result<Vec<u8>, Failure> {
     let OpenDocument::Slides(opened) = document else {
         return Err(Failure::invalid(
             "нужна презентация",
@@ -135,24 +155,23 @@ pub(super) fn preview_image(
             "there is no such slide",
         ));
     }
-    let view = super::source::View {
-        path: std::path::PathBuf::new(),
-        home: None,
-        size: 0,
-        revision: ro_storage::Fingerprint::of(&[]),
-        document: std::sync::Arc::new(document.clone()),
-    };
+    let source = ro_export::Source::new(
+        document.clone(),
+        None,
+        super::export::pictures(engine.settings.access.clone()),
+    );
     let order = Order {
         pages: Some(page.to_string().parse()?),
         dpi: DEFAULT_DPI,
         ..Order::new(Format::Png, scope.language)
     };
-    let outcome = export(
-        engine.material(&view, None),
-        &order,
-        call.cancel,
-        &|_, _| {},
-    )?;
+    let outcome = export(source, &order, call.cancel, &|_, _| {})?;
+    if reject_losses && outcome.has_losses {
+        return Err(Failure::invalid(
+            "не удалось точно отрисовать слайд",
+            "the slide could not be rendered faithfully",
+        ));
+    }
     let [file]: [_; 1] = outcome
         .files
         .try_into()
@@ -163,12 +182,5 @@ pub(super) fn preview_image(
             "snapshot exceeds 4 MiB",
         ));
     }
-    let mut data = String::new();
-    base64::encode(&file.bytes, &mut data);
-    Ok(crate::contract::PreviewImage {
-        page,
-        mime_type: "image/png".to_owned(),
-        size: file.bytes.len() as u64,
-        data,
-    })
+    Ok(file.bytes)
 }

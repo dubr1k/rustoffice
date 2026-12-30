@@ -396,19 +396,34 @@ impl App {
             landmarks::splitter(ui, "versions", landmarks::VERSIONS_WIDTH, language);
         }
         if panels.shows(Panel::Assistant) {
+            let chat = self.agents.shows_chat(id);
+            let colors = &self.shared.kit.colors;
+            let visuals = ((chat || self.agents.offer(id).is_some())
+                && colors.border != colors.text)
+                .then(crate::agents::chat_visuals);
             let right = Side::right("assistant")
                 .resizable(true)
-                .default_size(320.0)
+                .default_size((width * 0.283).clamp(320., 444.))
                 .size_range(260.0..=(ui.available_width() - 320.).clamp(260., 560.));
+            let frame = if chat { frame.inner_margin(0) } else { frame };
+            let frame = match &visuals {
+                Some(v) => frame.fill(v.panel_fill).corner_radius(9),
+                None => frame,
+            };
             right.frame(frame).show(ui, |ui| {
+                if let Some(v) = visuals {
+                    *ui.visuals_mut() = v;
+                }
                 Region::ASSISTANT.mark(ui, language);
-                panel_heading(
-                    ui,
-                    language.pick("Помощник", "Assistant"),
-                    language.pick("Закрыть помощника", "Close assistant"),
-                    Panel::Assistant,
-                    output,
-                );
+                if !chat {
+                    panel_heading(
+                        ui,
+                        language.pick("Помощник", "Assistant"),
+                        language.pick("Закрыть помощника", "Close assistant"),
+                        Panel::Assistant,
+                        output,
+                    );
+                }
                 steady(ui, "assistant", id, |ui| {
                     let view = self.views.get(&id);
                     if let Some(tab) = self.window.tab(id) {
@@ -419,7 +434,8 @@ impl App {
                             ui,
                             kit,
                             &mut self.agents,
-                            id,
+                            tab,
+                            view,
                             output,
                             &mut self.shared.settings.harness,
                             self.folder.as_deref(),

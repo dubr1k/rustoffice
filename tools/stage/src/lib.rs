@@ -118,6 +118,23 @@ impl Stage {
         meshes.collect()
     }
 
+    /// Видимые изображения `egui::Image` без поворота рисуются текстурой прямоугольника.
+    pub fn image_rects(&self) -> impl Iterator<Item = (egui::TextureId, Rect)> + '_ {
+        self.last
+            .iter()
+            .flat_map(|last| &last.shapes)
+            .filter_map(|shape| {
+                let egui::Shape::Rect(rect) = &shape.shape else {
+                    return None;
+                };
+                let texture = rect.brush.as_ref()?.fill_texture_id;
+                shape
+                    .clip_rect
+                    .intersects(rect.rect)
+                    .then_some((texture, rect.rect))
+            })
+    }
+
     /// Прямоугольник первой надписи с таким текстом.
     pub fn find(&self, text: &str) -> Option<Rect> {
         self.text_shape(text).map(TextShape::visual_bounding_rect)

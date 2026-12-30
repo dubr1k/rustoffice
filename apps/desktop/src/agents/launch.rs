@@ -1,5 +1,6 @@
 //! Запуск из панели привязан к вкладке, в которой нажата кнопка.
-use super::run::Connection;
+use super::chat::Focus;
+use super::run::{Connection, Update, direct};
 use crate::app::App;
 use egui::Context;
 use ro_host::harness::Harness;
@@ -14,15 +15,9 @@ impl App {
         let Some(activity) = self.agents.activity.get(&id) else {
             return;
         };
-        let direct = agent.id == "codex" && !agent.graphical;
-        if activity.run.is_some() || (direct && activity.task.trim().is_empty()) {
+        if activity.run.is_some() || (direct(&agent) && activity.task.trim().is_empty()) {
             return;
         }
-        let task = if direct {
-            activity.task.clone()
-        } else {
-            String::new()
-        };
         let l = self.window.language;
         let Some(folder) = self.folder.as_deref() else {
             return self.complain(l.pick(
@@ -40,31 +35,82 @@ impl App {
         }
         let opened = self.agents.open.insert(id);
         let activity = self.agents.activity.entry(id).or_default();
+        let task = if direct(&agent) {
+            let tab = self.window.tab(id).expect("active tab");
+            let focus = Focus::new(&tab.document, self.views.get(&id), activity.whole_document);
+            activity
+                .chat
+                .begin(&agent, std::mem::take(&mut activity.task), focus)
+        } else {
+            String::new()
+        };
+        activity.progress.clear();
         activity.reply.clear();
         activity.opened_for_run = opened;
         activity.run = Some(cx.start(agent, task, ctx.clone(), l));
         ctx.request_repaint();
     }
 
+    pub(crate) fn stop_agent(&mut self, id: TabId) {
+        let Some(activity) = self.agents.activity.get_mut(&id) else {
+            return;
+        };
+        if activity.run.take().is_none() {
+            return;
+        }
+        activity.interrupt();
+        activity.record("Запуск остановлен", "Run stopped");
+        if activity.opened_for_run && !self.agents.offers.contains_key(&id) {
+            self.revoke_agent_access(id);
+        }
+    }
+
     /// Обрабатываем завершение и при скрытой панели, в том числе в фоновых вкладках.
     pub(crate) fn check_agent_runs(&mut self) {
         let l = self.window.language;
         let mut revoke = Vec::new();
-        for (&id, activity) in &mut self.agents.activity {
+        'tabs: for (&id, activity) in &mut self.agents.activity {
             let Some(run) = &activity.run else { continue };
-            let result = run.recv.try_recv();
-            let error = match result {
-                Err(TryRecvError::Empty) => continue,
-                Ok(Ok(reply)) => {
-                    activity.reply = reply;
-                    activity.run = None;
+            let result = loop {
+                match run.recv.try_recv() {
+                    Ok(Update::Progress(text)) => {
+                        activity.streaming = false;
+                        activity.progress = text;
+                    }
+                    Ok(Update::Text(delta)) => {
+                        if !activity.streaming {
+                            activity.progress.clear();
+                            activity.streaming = true;
+                        }
+                        activity.progress.push_str(&delta);
+                    }
+                    Ok(Update::Finished(result)) => break result,
+                    Err(TryRecvError::Empty) => continue 'tabs,
+                    Err(TryRecvError::Disconnected) => {
+                        break Err(std::io::Error::other(
+                            l.pick("Связь прервана", "Disconnected"),
+                        ));
+                    }
+                }
+            };
+            activity.run = None;
+            match result {
+                Ok(reply) => {
+                    activity.progress.clear();
+                    activity.streaming = false;
+                    if activity.chat.is_pending() {
+                        activity.chat.finish(reply);
+                    } else {
+                        activity.reply = reply;
+                    }
                     continue;
                 }
-                Ok(Err(err)) => format!("{} · {err}", l.pick("Ошибка запуска", "Launch error")),
-                Err(_) => l.pick("Связь прервана", "Disconnected").to_owned(),
-            };
-            activity.reply = error;
-            activity.run = None;
+                Err(err) => {
+                    activity.interrupt();
+                    activity.reply =
+                        format!("{} · {err}", l.pick("Ошибка запуска", "Launch error"));
+                }
+            }
             if activity.opened_for_run && !self.agents.offers.contains_key(&id) {
                 revoke.push(id);
             }

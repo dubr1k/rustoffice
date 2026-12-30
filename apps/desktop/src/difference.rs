@@ -8,7 +8,13 @@ use ro_view_kit::Kit;
 /// Соседние удалённые и вставленные слова не должны сливаться. Показываем
 /// две целые версии, чтобы их можно было прочесть и без цветовых различий.
 pub fn show(ui: &mut Ui, kit: &Kit, headings: [&str; 2], before: &str, after: &str) {
-    let (colors, language) = (kit.colors, kit.language);
+    let language = kit.language;
+    // У панели агента может быть свой тёмный фон в светлом окне.
+    let colors = if ui.visuals().dark_mode && !kit.colors.is_dark {
+        ro_view_kit::Colors::dark()
+    } else {
+        kit.colors
+    };
     let font = egui::TextStyle::Body.resolve(ui.style());
     let label = TextFormat::simple(font.clone(), colors.weak);
     let pieces = compare_words(before, after);
