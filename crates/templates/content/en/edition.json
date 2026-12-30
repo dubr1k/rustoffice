@@ -1,0 +1,33 @@
+{
+  "slides": [
+    {
+      "layout": "title",
+      "texts": [
+        "Lecture title",
+        "Instructor and course"
+      ]
+    },
+    {
+      "layout": "twoObj",
+      "texts": [
+        "Two perspectives",
+        "First argument",
+        "Alternative explanation"
+      ]
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Worked example",
+        "Evidence and reasoning"
+      ]
+    },
+    {
+      "layout": "secHead",
+      "texts": [
+        "Discussion",
+        "How could we apply these findings?"
+      ]
+    }
+  ]
+}
