@@ -177,7 +177,9 @@ fn slide_draft_reviews_the_affected_slide_without_modifying_the_tab() {
         report: QUIET,
     };
     let mut draft = engine.draft(&request, &call).unwrap();
-    let visual = draft.visual.as_ref().unwrap().as_ref().unwrap();
+    let reviews = draft.visual.as_ref().unwrap().as_ref().unwrap();
+    assert_eq!(reviews.count(), 1);
+    let visual = reviews.render(0, call.cancel).unwrap();
     assert_eq!(visual.before_page, Some(2));
     assert_eq!(visual.after_page, Some(2));
     assert!(
@@ -242,7 +244,9 @@ fn slide_draft_reviews_an_added_slide_without_fabricating_a_before() {
         report: QUIET,
     };
     let draft = engine.draft(&request, &call).unwrap();
-    let visual = draft.visual.as_ref().unwrap().as_ref().unwrap();
+    let reviews = draft.visual.as_ref().unwrap().as_ref().unwrap();
+    assert_eq!(reviews.count(), 1);
+    let visual = reviews.render(0, call.cancel).unwrap();
     assert!(visual.before.is_none());
     assert!(visual.before_page.is_none());
     assert_eq!(visual.after_page, Some(2));
@@ -254,6 +258,93 @@ fn slide_draft_reviews_an_added_slide_without_fabricating_a_before() {
             .starts_with(b"\x89PNG\r\n\x1a\n")
     );
     assert!(!draft.plan.changes.is_empty());
+}
+
+#[test]
+fn slide_reviews_match_by_identity_across_insertions_edits_and_deletions() {
+    let mut document =
+        OpenDocument::blank(ro_documents::DocumentKind::Slides, &OpenOptions::default()).unwrap();
+    let setup: Vec<ro_commands::Edit> = serde_json::from_value(json!([
+        {"op":"set_text", "at":"#2/title", "text":"Remove"},
+        {"op":"add_slide", "layout":"obj", "title":"Keep"},
+        {"op":"add_slide", "layout":"obj", "title":"Edit"}
+    ]))
+    .unwrap();
+    ro_commands::plan(
+        &document,
+        &setup,
+        ro_i18n::Phrase::new("Тест", "Test"),
+        Language::English,
+    )
+    .unwrap()
+    .apply(&mut document)
+    .unwrap();
+    document.host();
+    document.sketch();
+    let tab = OpenTab::new(7, document, None, b"slide-pairs");
+    let request: ProposeRequest = serde_json::from_value(json!({
+        "path":tab.address, "revision":tab.revision.to_string(), "key":"pairs",
+        "edits":[
+            {"op":"delete","at":"#2"},
+            {"op":"set_text","at":"#3/title","text":"First edit"},
+            {"op":"set_text","at":"#3/title","text":"Final edit"},
+            {"op":"add_slide","layout":"obj","title":"Added"}
+        ]
+    }))
+    .unwrap();
+    let engine = Engine::for_tab(tab, std::path::Path::new("."), Language::English);
+    let cancel = Cancel::new();
+    let draft = engine
+        .draft(
+            &request,
+            &Call {
+                cancel: &cancel,
+                report: QUIET,
+            },
+        )
+        .unwrap();
+    let reviews = draft.visual.unwrap().unwrap();
+    assert_eq!(reviews.count(), 3);
+    let deleted = reviews.render(0, &cancel).unwrap();
+    assert_eq!((deleted.before_page, deleted.after_page), (Some(2), None));
+    assert!(deleted.before.is_some() && deleted.after.is_none());
+    let edited = reviews.render(1, &cancel).unwrap();
+    assert_eq!((edited.before_page, edited.after_page), (Some(4), Some(3)));
+    assert_ne!(edited.before, edited.after);
+    let added = reviews.render(2, &cancel).unwrap();
+    assert_eq!((added.before_page, added.after_page), (None, Some(4)));
+    assert!(added.before.is_none() && added.after.is_some());
+    assert!(reviews.render(3, &cancel).is_err());
+    cancel.cancel();
+    assert!(reviews.render(1, &cancel).is_err());
+}
+
+#[test]
+fn theme_review_includes_both_slides_using_the_changed_master() {
+    let document =
+        OpenDocument::blank(ro_documents::DocumentKind::Slides, &OpenOptions::default()).unwrap();
+    let tab = OpenTab::new(7, document, None, b"slide-theme");
+    let request: ProposeRequest = serde_json::from_value(json!({
+        "path": tab.address, "revision": tab.revision.to_string(), "key": "theme",
+        "edits": [{"op": "set_theme", "at": "#1", "theme": "ocean"}]
+    }))
+    .unwrap();
+    let engine = Engine::for_tab(tab, std::path::Path::new("."), Language::English);
+    let call = Call {
+        cancel: &Cancel::new(),
+        report: QUIET,
+    };
+    let draft = engine.draft(&request, &call).unwrap();
+    let reviews = draft.visual.unwrap().unwrap();
+    assert_eq!(reviews.count(), 2);
+    for page in 1..=2 {
+        let pair = reviews.render(page - 1, call.cancel).unwrap();
+        assert_eq!(
+            (pair.before_page, pair.after_page),
+            (Some(page), Some(page))
+        );
+        assert!(pair.before.is_some() && pair.after.is_some());
+    }
 }
 
 #[test]

@@ -30,7 +30,7 @@ use crate::contract::{ItemResult, Request, Response};
 use crate::ledger::Ledger;
 use crate::window::{OpenTab, tab_of};
 use crate::{Access, Failure};
-pub use drafting::{Draft, proposal_mark};
+pub use drafting::{Draft, SlideReview, SlideReviews, proposal_mark};
 use source::Cache;
 
 /// Условия работы, заданные при запуске.

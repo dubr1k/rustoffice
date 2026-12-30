@@ -1,5 +1,7 @@
 //! Правки открытой вкладки: проверка без записи и предложение человеку.
 
+use std::{collections::HashMap, sync::Arc};
+
 use ro_commands::{Edit, Plan, leftovers, plan, warnings};
 use ro_documents::OpenDocument;
 use ro_storage::Fingerprint;
@@ -25,8 +27,17 @@ pub struct Draft {
     warnings: Vec<String>,
     checked: Vec<Checked>,
     image: Option<crate::contract::PreviewImage>,
-    /// Снимки только для человека в окне; в ответы агенту не попадают.
-    pub visual: Option<Result<SlideReview, ()>>,
+    /// Сравнение только для человека в окне; в ответы агенту не попадает.
+    pub visual: Option<Result<Arc<SlideReviews>, ()>>,
+}
+
+/// Две версии презентации и номера страниц в каждой. Растры строятся по запросу.
+pub struct SlideReviews {
+    before: Arc<OpenDocument>,
+    after: OpenDocument,
+    pages: Vec<(Option<usize>, Option<usize>)>,
+    access: crate::Access,
+    scope: Scope,
 }
 
 /// Один затронутый слайд до и после правок в памяти.
@@ -146,52 +157,69 @@ impl Engine {
         if visual {
             require(&checked)?;
         }
-        let visual = if visual && matches!(document, OpenDocument::Slides(_)) {
-            let result = slide_review(self, document, &copy, &ready, scope, call);
-            // Ошибка снимка не должна скрывать текст предложения, но отмену
-            // самой операции нельзя превращать в ошибку изображения.
-            call.cancel.check()?;
-            Some(result)
-        } else {
-            None
-        };
+        let image = request
+            .render_page
+            .map(|page| super::snapshot::preview_image(self, &copy, page, scope, call))
+            .transpose()?;
+        let visual = (visual && matches!(document, OpenDocument::Slides(_))).then(|| {
+            let pages = review_pages(document, &copy)?;
+            Ok(Arc::new(SlideReviews {
+                before: Arc::clone(&tab.document),
+                after: copy,
+                pages,
+                access: self.settings.access.clone(),
+                scope,
+            }))
+        });
+        call.cancel.check()?;
         Ok(Draft {
             plan: ready,
             note: None,
             path: tab.address.clone(),
             revision: tab.revision.to_string(),
             warnings,
-            image: request
-                .render_page
-                .map(|page| super::snapshot::preview_image(self, &copy, page, scope, call))
-                .transpose()?,
+            image,
             checked,
             visual,
         })
     }
 }
 
-/// Выбираем один затронутый слайд по устойчивому идентификатору или, если
-/// порядок не менялся, по номеру. Новый или удалённый слайд есть только с одной стороны.
-fn slide_review(
-    engine: &Engine,
+impl SlideReviews {
+    pub fn count(&self) -> usize {
+        self.pages.len()
+    }
+
+    /// Индекс в списке сравнений с нуля, номера страниц в документе с единицы.
+    pub fn render(&self, index: usize, cancel: &ro_tasks::Cancel) -> Result<SlideReview, Failure> {
+        let &(before_page, after_page) = self
+            .pages
+            .get(index)
+            .ok_or_else(|| Failure::invalid("нет такого сравнения", "no such comparison"))?;
+        let render = |document: &OpenDocument, page| {
+            cancel.check()?;
+            super::snapshot::preview_png(&self.access, document, page, self.scope, cancel, true)
+        };
+        Ok(SlideReview {
+            before_page,
+            after_page,
+            before: before_page.map(|p| render(&self.before, p)).transpose()?,
+            after: after_page.map(|p| render(&self.after, p)).transpose()?,
+        })
+    }
+}
+
+// Сопоставляем итоговые слайды по ID: адрес #2 в середине серии правок
+// может обозначать уже не второй слайд исходной презентации.
+fn review_pages(
     before: &OpenDocument,
     after: &OpenDocument,
-    plan: &Plan,
-    scope: Scope,
-    call: &Call<'_>,
-) -> Result<SlideReview, ()> {
+) -> Result<Vec<(Option<usize>, Option<usize>)>, ()> {
     let (OpenDocument::Slides(old), OpenDocument::Slides(new)) = (before, after) else {
         return Err(());
     };
     let old = old.session.model();
     let new = new.session.model();
-    let same_order = old.slides.len() == new.slides.len()
-        && old
-            .slides
-            .iter()
-            .zip(&new.slides)
-            .all(|(a, b)| a.id == b.id);
     // Ограничиваем размер растра до начала экспорта, а не только размер PNG.
     let dimensions = |width: i64, height: i64| {
         let width = i128::from(width);
@@ -206,43 +234,48 @@ fn slide_review(
     if !dimensions(old.width, old.height) || !dimensions(new.width, new.height) {
         return Err(());
     }
-    let (before_page, after_page) = plan
-        .changes
+    let positions: HashMap<_, _> = old
+        .slides
         .iter()
-        .find_map(|change| {
-            let address = change.at.split('/').next()?;
-            if let Some(number) = address.strip_prefix('#') {
-                let page = number.parse::<usize>().ok()?;
-                (same_order && page > 0 && page <= old.slides.len())
-                    .then_some((Some(page), Some(page)))
-            } else {
-                let id = address.strip_prefix('s')?.parse::<u32>().ok()?;
-                let before = old
-                    .slides
-                    .iter()
-                    .position(|slide| slide.id.0 == id)
-                    .map(|i| i + 1);
-                let after = new
-                    .slides
-                    .iter()
-                    .position(|slide| slide.id.0 == id)
-                    .map(|i| i + 1);
-                (before.is_some() || after.is_some()).then_some((before, after))
+        .enumerate()
+        .map(|(i, slide)| (slide.id, i))
+        .collect();
+    let mut matched = vec![None; old.slides.len()];
+    let mut added = Vec::new();
+    let mut rank = 0;
+    for (i, slide) in new.slides.iter().enumerate() {
+        if let Some(&j) = positions.get(&slide.id) {
+            matched[j] = Some((i, rank));
+            rank += 1;
+        } else {
+            added.push((None, Some(i + 1)));
+        }
+    }
+    let resized = (old.width, old.height) != (new.width, new.height);
+    let shared_layouts = Arc::ptr_eq(&old.layouts, &new.layouts);
+    let mut pages = Vec::new();
+    let mut old_rank = 0;
+    for (i, target) in matched.into_iter().enumerate() {
+        let Some((j, new_rank)) = target else {
+            pages.push((Some(i + 1), None));
+            continue;
+        };
+        // Вставка или удаление перед слайдом сами по себе не меняют его.
+        let (left, right) = (&old.slides[i], &new.slides[j]);
+        // Тема и общие фигуры могут измениться без правок самого слайда.
+        if resized
+            || old_rank != new_rank
+            || left != right
+            || (!shared_layouts && old.layout(left) != new.layout(right))
+            || match (old.master(left), new.master(right)) {
+                (Some(a), Some(b)) => !Arc::ptr_eq(a, b) && a != b,
+                (a, b) => a != b,
             }
-        })
-        .ok_or(())?;
-    let before = before_page
-        .map(|page| super::snapshot::preview_png(engine, before, page, scope, call, true))
-        .transpose()
-        .map_err(|_| ())?;
-    let after = after_page
-        .map(|page| super::snapshot::preview_png(engine, after, page, scope, call, true))
-        .transpose()
-        .map_err(|_| ())?;
-    Ok(SlideReview {
-        before_page,
-        after_page,
-        before,
-        after,
-    })
+        {
+            pages.push((Some(i + 1), Some(j + 1)));
+        }
+        old_rank += 1;
+    }
+    pages.extend(added);
+    if pages.is_empty() { Err(()) } else { Ok(pages) }
 }

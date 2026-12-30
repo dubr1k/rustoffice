@@ -203,18 +203,17 @@ fn slide_shortcuts_and_long_history_leave_the_composer_in_place() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-#[test]
-fn narrow_slide_review_shows_both_images_and_drops_them_on_a_live_edit() {
+fn slide_review(folder: Option<std::path::PathBuf>) -> (Stage, App, TabId) {
     use crate::agents::Offer;
     use ro_agent_access::{Call, Engine, contract::ProposeRequest, proposal_mark, window::OpenTab};
     use ro_documents::OpenDocument;
     use serde_json::json;
 
-    let mut stage = Stage::new(1100., 1550.);
+    let stage = Stage::new(1100., 1550.);
     let mut app = App::new(
         &stage.ctx,
         Start {
-            folder: None,
+            folder,
             files: Vec::new(),
             language: Language::Russian,
             has_system_clipboard: false,
@@ -246,7 +245,10 @@ fn narrow_slide_review_shows_both_images_and_drops_them_on_a_live_edit() {
     let tab = OpenTab::new(id.value(), copy, None, b"slide-review");
     let request: ProposeRequest = serde_json::from_value(json!({
         "path": tab.address, "revision": tab.revision.to_string(), "key": "title",
-        "edits": [{"op":"set_text", "at":"#2/title", "text":"Предложенный заголовок"}]
+        "edits": [
+            {"op":"set_text", "at":"#2/title", "text":"Предложенный заголовок"},
+            {"op":"add_slide", "after":"#2", "layout":"obj", "title":"Новый слайд"}
+        ]
     }))
     .unwrap();
     let engine = Engine::for_tab(tab, std::path::Path::new("."), Language::Russian);
@@ -264,10 +266,29 @@ fn narrow_slide_review_shows_both_images_and_drops_them_on_a_live_edit() {
         Offer {
             draft,
             page: 0,
+            preview: Default::default(),
+            comment: None,
             mark: proposal_mark(&request),
             key: request.key,
         },
     );
+    (stage, app, id)
+}
+
+fn until_visible(stage: &mut Stage, app: &mut App, label: &str) {
+    let until = Instant::now() + Duration::from_secs(8);
+    while stage.find(label).is_none() {
+        stage.frame(vec![], |ui| app.show(ui));
+        assert!(Instant::now() < until, "{label}: {}", stage.text());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn narrow_slide_review_shows_both_images_and_drops_them_on_a_live_edit() {
+    use serde_json::json;
+    let (mut stage, mut app, id) = slide_review(None);
+    until_visible(&mut stage, &mut app, "Станет — слайд 2");
     for _ in 0..4 {
         stage.frame(vec![], |ui| app.show(ui));
     }
@@ -281,11 +302,33 @@ fn narrow_slide_review_shows_both_images_and_drops_them_on_a_live_edit() {
     assert_eq!(images.len(), 2);
     assert_ne!(images[0].0, images[1].0);
     assert!(images.iter().all(|(_, area)| area.right() <= 1100.));
-    let document = &mut app.window.tab_mut(id).unwrap().document;
-    apply(
-        document,
-        json!([{"op":"set_text", "at":"#1/title", "text":"Моя правка"}]),
+    assert!(stage.text().contains("1 из 2"));
+    press(&mut stage, &mut app, "Вперёд");
+    until_visible(&mut stage, &mut app, "Станет — слайд 3");
+    assert!(stage.text().contains("2 из 2"));
+    assert!(stage.text().contains("Слайда нет"));
+    assert!(!stage.text().contains("Было — слайд 2"));
+    assert!(
+        !stage
+            .image_rects()
+            .any(|(id, _)| images.iter().any(|(old, _)| *old == id))
     );
+    press(&mut stage, &mut app, "Назад");
+    until_visible(&mut stage, &mut app, "Было — слайд 2");
+    assert!(!stage.text().contains("Станет — слайд 3"));
+    let document = &mut app.window.tab_mut(id).unwrap().document;
+    let edits: Vec<ro_commands::Edit> =
+        serde_json::from_value(json!([{"op":"set_text", "at":"#1/title", "text":"Моя правка"}]))
+            .unwrap();
+    ro_commands::plan(
+        document,
+        &edits,
+        ro_i18n::Phrase::new("Тест", "Test"),
+        Language::Russian,
+    )
+    .unwrap()
+    .apply(document)
+    .unwrap();
     let human_revision = document.revision();
     for _ in 0..3 {
         stage.frame(vec![], |ui| app.show(ui));
@@ -294,7 +337,7 @@ fn narrow_slide_review_shows_both_images_and_drops_them_on_a_live_edit() {
     assert!(
         !stage
             .image_rects()
-            .any(|(id, _)| images.iter().any(|(old, _)| *old == id))
+            .any(|(_, area)| area.left() >= before.left() - 3. && area.width() > 160.)
     );
     assert!(stage.text().contains("Предложенный заголовок"));
     press(&mut stage, &mut app, "Отклонить");
@@ -303,4 +346,69 @@ fn narrow_slide_review_shows_both_images_and_drops_them_on_a_live_edit() {
         app.window.tab(id).unwrap().document.revision(),
         human_revision
     );
+}
+
+#[test]
+fn feedback_returns_an_editable_draft_without_sending_or_applying() {
+    use crate::agents::chat::Focus;
+    let dir = std::env::temp_dir().join(format!(
+        "ro-revise-{}-{}",
+        std::process::id(),
+        u64::from_ne_bytes(ro_channel::random().unwrap())
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let (mut stage, mut app, id) = slide_review(Some(dir.clone()));
+    let agent = Harness {
+        id: "codex",
+        name: "Codex",
+        path: dir.join("absent"),
+        graphical: false,
+    };
+    app.agents.chooser.list = Some(vec![agent.clone()]);
+    let doc = &app.window.tab(id).unwrap().document;
+    let revision = doc.revision();
+    let activity = app.agents.activity.entry(id).or_default();
+    activity
+        .chat
+        .begin(&agent, "Улучши".into(), Focus::new(doc, None, false));
+    until_visible(&mut stage, &mut app, "Станет — слайд 2");
+    press(&mut stage, &mut app, "На доработку");
+    press(&mut stage, &mut app, "Вернуть в чат");
+    assert!(app.agents.offer(id).is_some());
+    press(&mut stage, &mut app, "Отмена");
+    press(&mut stage, &mut app, "На доработку");
+    stage.frame(text("Сделай короче"), |ui| app.show(ui));
+    stage.frame(vec![], |ui| app.show(ui));
+    press(&mut stage, &mut app, "Вернуть в чат");
+    assert!(app.agents.shows_chat(id));
+    assert!(stage.text().contains("Сделай короче"));
+    let doc = &app.window.tab(id).unwrap().document;
+    assert_eq!(doc.revision(), revision);
+    let activity = app.agents.activity.get_mut(&id).unwrap();
+    assert!(activity.run.is_none() && !activity.chat.is_pending());
+    assert!(activity.task.ends_with("Сделай короче"));
+    let next = activity.chat.begin(
+        &agent,
+        std::mem::take(&mut activity.task),
+        Focus::new(doc, None, false),
+    );
+    let prompt: serde_json::Value = serde_json::from_str(&next).unwrap();
+    assert_eq!(prompt["history"][0]["question"], "Улучши");
+    assert_eq!(
+        prompt["rejected_edits"][0]["proposed"],
+        "Предложенный заголовок"
+    );
+    assert!(
+        !prompt["request"]
+            .as_str()
+            .unwrap()
+            .contains("Предложенный заголовок")
+    );
+    activity.chat.finish("Исправил".into());
+    let later = activity
+        .chat
+        .begin(&agent, "Ещё".into(), Focus::new(doc, None, false));
+    assert!(!later.contains("rejected_edits"));
+    drop(app);
+    std::fs::remove_dir_all(dir).unwrap();
 }

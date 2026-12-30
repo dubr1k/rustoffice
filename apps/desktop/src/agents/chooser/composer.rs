@@ -51,7 +51,9 @@ pub(super) fn show(
         match opened.session.model().index_of(selection.slide) {
             Ok(index) => {
                 let page = index + 1;
-                if selection.shape.is_some() {
+                if selection.text.is_some_and(|span| !span.is_caret()) {
+                    ro_i18n::tr!(l, "Слайд {page} · текст", "Slide {page} · text")
+                } else if selection.shape.is_some() {
                     ro_i18n::tr!(l, "Слайд {page} · фигура", "Slide {page} · shape")
                 } else {
                     ro_i18n::tr!(l, "Слайд {page}", "Slide {page}")

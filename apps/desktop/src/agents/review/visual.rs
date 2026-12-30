@@ -1,81 +1,134 @@
-//! Снимки одного слайда для проверки предложения человеком.
+//! Одна пара снимков на предложение. Рендер не блокирует окно и не переживает отзыв.
 
-use egui::{ColorImage, Id, Image, TextureHandle, TextureOptions, Ui};
+use std::sync::{Arc, mpsc};
+
+use egui::{ColorImage, Image, TextureHandle, TextureOptions, Ui};
+use ro_agent_access::{SlideReview, SlideReviews};
 use ro_i18n::{Language, tr};
-use ro_storage::Fingerprint;
+use ro_tasks::Cancel;
 
-// В контексте окна держим только одну пару снимков, а не все предложения.
-#[derive(Clone)]
-struct Cached {
-    mark: Fingerprint,
-    before: Option<TextureHandle>,
-    after: Option<TextureHandle>,
-    failed: bool,
+#[derive(Default)]
+pub(in crate::agents) struct Preview {
+    index: usize,
+    pending: Option<Pending>,
+    images: Option<Result<Images, ()>>,
 }
 
-pub(super) fn show(
-    ui: &mut Ui,
-    language: Language,
-    mark: Fingerprint,
-    before: Option<(usize, &[u8])>,
-    after: Option<(usize, &[u8])>,
-) {
-    let key = Id::unique("agent slide review textures");
-    let cached = ui.data(|data| data.get_temp::<Cached>(key));
-    let cached = match cached.filter(|own| own.mark == mark) {
-        Some(own) => own,
-        None => {
-            let load = |name, bytes: Option<(usize, &[u8])>| {
-                bytes.map(|(_, bytes)| texture(ui, name, bytes)).transpose()
-            };
-            let own = match (
-                load("Agent slide before", before),
-                load("Agent slide proposed", after),
-            ) {
-                (Ok(before), Ok(after)) => Cached {
-                    mark,
-                    before,
-                    after,
-                    failed: false,
-                },
-                _ => Cached {
-                    mark,
-                    before: None,
-                    after: None,
-                    failed: true,
-                },
-            };
-            ui.data_mut(|data| data.insert_temp(key, own.clone()));
-            own
-        }
-    };
-    if cached.failed {
-        return unavailable(ui, language);
+struct Pending {
+    cancel: Cancel,
+    recv: mpsc::Receiver<Option<SlideReview>>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.cancel.cancel();
     }
-    ui.separator();
-    ui.strong(language.pick(
-        "Предпросмотр одного затронутого слайда",
-        "Preview of one affected slide",
-    ));
+}
+
+struct Images {
+    before: Option<(usize, TextureHandle)>,
+    after: Option<(usize, TextureHandle)>,
+}
+
+impl Images {
+    fn load(ui: &Ui, slide: SlideReview) -> Result<Self, ()> {
+        let load = |name, page: Option<usize>, png: Option<Vec<u8>>| {
+            page.zip(png)
+                .map(|(page, bytes)| texture(ui, name, &bytes).map(|image| (page, image)))
+                .transpose()
+        };
+        Ok(Self {
+            before: load("Agent slide before", slide.before_page, slide.before)?,
+            after: load("Agent slide proposed", slide.after_page, slide.after)?,
+        })
+    }
+}
+
+impl Preview {
+    pub(super) fn show(&mut self, ui: &mut Ui, language: Language, slides: &Arc<SlideReviews>) {
+        ui.separator();
+        let count = slides.count();
+        if count > 1 {
+            let previous = self.index;
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        self.index > 0,
+                        egui::Button::new(language.pick("Назад", "Back")),
+                    )
+                    .on_hover_text(language.pick("Предыдущий слайд", "Previous slide"))
+                    .clicked()
+                {
+                    self.index -= 1;
+                }
+                let number = self.index + 1;
+                ui.strong(tr!(language, "{number} из {count}", "{number} of {count}"));
+                if ui
+                    .add_enabled(
+                        number < count,
+                        egui::Button::new(language.pick("Вперёд", "Next")),
+                    )
+                    .on_hover_text(language.pick("Следующий слайд", "Next slide"))
+                    .clicked()
+                {
+                    self.index += 1;
+                }
+            });
+            if previous != self.index {
+                self.images = None;
+                self.pending = None;
+            }
+        }
+        if self.images.is_none() && self.pending.is_none() {
+            let (send, recv) = mpsc::channel();
+            let slides = Arc::clone(slides);
+            let index = self.index;
+            let cancel = Cancel::new();
+            self.pending = Some(Pending {
+                cancel: cancel.clone(),
+                recv,
+            });
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let result = slides.render(index, &cancel).ok();
+                if send.send(result).is_ok() {
+                    ctx.request_repaint();
+                }
+            });
+        }
+        if let Some(pending) = &self.pending {
+            self.images = Some(match pending.recv.try_recv() {
+                Ok(Some(slide)) => Images::load(ui, slide),
+                Ok(None) | Err(mpsc::TryRecvError::Disconnected) => Err(()),
+                Err(mpsc::TryRecvError::Empty) => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.weak(language.pick("Готовим сравнение…", "Preparing comparison…"));
+                    });
+                    return;
+                }
+            });
+            self.pending = None;
+        }
+        let Some(Ok(images)) = &self.images else {
+            return unavailable(ui, language);
+        };
+        draw_pair(ui, language, images);
+    }
+}
+
+fn draw_pair(ui: &mut Ui, language: Language, images: &Images) {
     ui.weak(language.pick(
         "Внешний вид может отличаться при открытии в других программах.",
         "Appearance may differ in other applications.",
     ));
     let draw = |ui: &mut Ui, before_side: bool| {
-        let (heading, page, texture) = if before_side {
-            (
-                language.pick("Было", "Before"),
-                before.map(|(page, _)| page),
-                cached.before.as_ref(),
-            )
+        let (heading, image) = if before_side {
+            (language.pick("Было", "Before"), &images.before)
         } else {
-            (
-                language.pick("Станет", "Proposed"),
-                after.map(|(page, _)| page),
-                cached.after.as_ref(),
-            )
+            (language.pick("Станет", "Proposed"), &images.after)
         };
-        if let (Some(page), Some(texture)) = (page, texture) {
+        if let Some((page, texture)) = image {
             let title = tr!(
                 language,
                 "{heading} — слайд {page}",

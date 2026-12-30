@@ -348,13 +348,10 @@ impl Chooser {
                         )
                         .clicked()
                     {
-                        let addresses = if activity.whole_document {
-                            Vec::new()
-                        } else {
-                            crate::assistant::scope(&tab.document, view)
-                        };
+                        let focus =
+                            super::chat::Focus::new(&tab.document, view, activity.whole_document);
                         ui.ctx()
-                            .copy_text(cx.handoff(l, activity.task.trim(), &addresses));
+                            .copy_text(cx.handoff(l, activity.task.trim(), &focus));
                     }
                 }
                 if !chat && !busy {

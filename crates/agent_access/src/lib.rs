@@ -15,6 +15,6 @@ pub mod window;
 
 pub use access::Access;
 pub use contract::{Request, Response, Tool, tools};
-pub use engine::{Call, Draft, Engine, Event, Settings, proposal_mark};
+pub use engine::{Call, Draft, Engine, Event, Settings, SlideReview, SlideReviews, proposal_mark};
 pub use failure::Failure;
 pub use passwords::read_passwords;

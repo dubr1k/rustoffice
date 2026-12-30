@@ -123,7 +123,14 @@ pub(super) fn preview_image(
     scope: Scope,
     call: &Call<'_>,
 ) -> Result<crate::contract::PreviewImage, Failure> {
-    let bytes = preview_png(engine, document, page, scope, call, false)?;
+    let bytes = preview_png(
+        &engine.settings.access,
+        document,
+        page,
+        scope,
+        call.cancel,
+        false,
+    )?;
     let mut data = String::new();
     base64::encode(&bytes, &mut data);
     Ok(crate::contract::PreviewImage {
@@ -136,11 +143,11 @@ pub(super) fn preview_image(
 
 /// Тот же снимок для окна, без лишнего кодирования в base64.
 pub(super) fn preview_png(
-    engine: &Engine,
+    access: &crate::Access,
     document: &OpenDocument,
     page: usize,
     scope: Scope,
-    call: &Call<'_>,
+    cancel: &ro_tasks::Cancel,
     reject_losses: bool,
 ) -> Result<Vec<u8>, Failure> {
     let OpenDocument::Slides(opened) = document else {
@@ -158,14 +165,14 @@ pub(super) fn preview_png(
     let source = ro_export::Source::new(
         document.clone(),
         None,
-        super::export::pictures(engine.settings.access.clone()),
+        super::export::pictures(access.clone()),
     );
     let order = Order {
         pages: Some(page.to_string().parse()?),
         dpi: DEFAULT_DPI,
         ..Order::new(Format::Png, scope.language)
     };
-    let outcome = export(source, &order, call.cancel, &|_, _| {})?;
+    let outcome = export(source, &order, cancel, &|_, _| {})?;
     if reject_losses && outcome.has_losses {
         return Err(Failure::invalid(
             "не удалось точно отрисовать слайд",

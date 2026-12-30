@@ -90,6 +90,7 @@ pub(crate) fn show(
 }
 
 mod visual;
+pub(super) use visual::Preview;
 
 fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) {
     let language = kit.language;
@@ -120,13 +121,7 @@ fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) 
     }
     if let Some(visual) = &offer.draft.visual {
         match visual {
-            Ok(slide) => visual::show(
-                ui,
-                language,
-                offer.mark,
-                slide.before_page.zip(slide.before.as_deref()),
-                slide.after_page.zip(slide.after.as_deref()),
-            ),
+            Ok(slides) => offer.preview.show(ui, language, slides),
             Err(()) => visual::unavailable(ui, language),
         }
     }
@@ -144,6 +139,42 @@ fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) 
         "Всего изменений — {count}. Их можно отменить одним шагом.",
         "Total changes — {count}. Undo them in one step."
     ));
+    let comment_id = ui.make_persistent_id(("revision comment", offer.mark));
+    if let Some(comment) = &mut offer.comment {
+        ui.strong(language.pick("Что исправить?", "What should change?"));
+        let field = ui.add(
+            egui::TextEdit::multiline(comment)
+                .id(comment_id)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY)
+                .char_limit(4000)
+                .hint_text(language.pick("Комментарий агенту", "Feedback for the agent")),
+        );
+        ui.weak(language.pick(
+            "Вариант будет отклонён. Проверьте сообщение в чате перед отправкой.",
+            "This proposal will be rejected. Review the message in chat before sending.",
+        ));
+        let mut cancel = false;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    !comment.trim().is_empty(),
+                    egui::Button::new(language.pick("Вернуть в чат", "Return to chat")),
+                )
+                .clicked()
+            {
+                output.push(Verdict::Revise.into());
+            }
+            cancel = ui.button(language.pick("Отмена", "Cancel")).clicked();
+        });
+        if field.gained_focus() {
+            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+        }
+        if cancel {
+            offer.comment = None;
+        }
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         let apply = if count > 1 {
             language.pick("Принять все", "Accept all")
@@ -161,6 +192,13 @@ fn review(ui: &mut Ui, kit: &Kit, offer: &mut Offer, output: &mut Vec<Request>) 
         }
         if ui.button(language.pick("Отклонить", "Reject")).clicked() {
             output.push(Verdict::Refuse.into());
+        }
+        if ui
+            .button(language.pick("На доработку", "Request changes"))
+            .clicked()
+        {
+            offer.comment = Some(String::new());
+            ui.memory_mut(|m| m.request_focus(comment_id));
         }
     });
     ui.add_space(12.0);

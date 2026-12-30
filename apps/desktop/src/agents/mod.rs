@@ -56,6 +56,7 @@ pub(crate) fn chat_visuals() -> egui::Visuals {
 pub enum Verdict {
     Accept,
     Refuse,
+    Revise,
 }
 
 impl From<Verdict> for Request {
@@ -68,6 +69,8 @@ impl From<Verdict> for Request {
 pub(crate) struct Offer {
     draft: Draft,
     page: usize,
+    preview: review::Preview,
+    comment: Option<String>,
     key: String,
     mark: Fingerprint,
 }
@@ -213,6 +216,8 @@ impl App {
                     let offer = Offer {
                         draft,
                         page: 0,
+                        preview: Default::default(),
+                        comment: None,
                         key: request.key.clone(),
                         mark: proposal_mark(request),
                     };
@@ -278,6 +283,9 @@ impl App {
         let stale = self.agents.offers.iter_mut().filter_map(|(id, offer)| {
             let tab = window.tab(*id);
             let is_good = tab.is_some_and(|tab| offer.draft.follow(&tab.document));
+            if offer.draft.visual.is_none() {
+                offer.preview = Default::default();
+            }
             (!is_good).then_some(*id)
         });
         let stale: Vec<TabId> = stale.collect();
@@ -301,6 +309,33 @@ impl App {
             return;
         }
         let language = self.window.language;
+        if matches!(verdict, Verdict::Revise) {
+            let Some(offer) = self.settle_offer(id, Decision::Rejected) else {
+                return;
+            };
+            let activity = self.agents.activity.entry(id).or_default();
+            // Предложение может прийти до последней строки ответа клиента.
+            activity.run = None;
+            activity.progress.clear();
+            activity.streaming = false;
+            activity.chat.finish(offer.draft.note.unwrap_or_default());
+            activity.chat.revise(&offer.draft.plan.changes);
+            if !activity.task.is_empty() {
+                activity.task.push_str("\n\n");
+            }
+            activity.task.push_str(language.pick(
+                "Правки не приняты. Предложи новый вариант: ",
+                "The edits were not applied. Propose a revised version: ",
+            ));
+            activity
+                .task
+                .push_str(offer.comment.as_deref().unwrap_or_default().trim());
+            activity.tray = chooser::Tray::Chat;
+            self.agents.chooser.shown = true;
+            self.wants_focus = false;
+            ctx.request_repaint();
+            return;
+        }
         let Some(offer) = self.settle_offer(id, Decision::Accepted) else {
             return;
         };
