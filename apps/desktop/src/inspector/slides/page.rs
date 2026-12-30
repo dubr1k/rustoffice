@@ -58,6 +58,8 @@ pub fn show(
             row(ui, name, &steps.to_string());
         }
     });
+    let button = ui.button(language.pick("Оформление слайдов…", "Slide design…"));
+    super::gallery::show(ui, &button, language, theme, output);
     if slide.id.is_page() {
         return;
     }

@@ -2,6 +2,7 @@
 
 pub(super) mod comments;
 pub(crate) mod frame;
+pub(crate) mod gallery;
 pub(crate) mod motion;
 pub(crate) mod page;
 mod shows;

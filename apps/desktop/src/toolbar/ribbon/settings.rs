@@ -5,7 +5,7 @@ use super::{
 };
 use crate::inspector::{
     cells::print,
-    slides::{motion, page},
+    slides::{gallery, motion, page},
     text::section,
 };
 use crate::request::Request;
@@ -44,21 +44,40 @@ impl Tools<'_> {
                     && (!slide.effects.is_empty()
                         || slide.transition.as_ref().is_some_and(|t| t.kind.is_some()));
                 match tab {
-                    Section::Design => group(ui, l.pick("Темы", "Themes"), |ui| {
-                        self.menu_tile(
-                            ui,
-                            Icon::Paint,
-                            l.pick("Темы и фон", "Themes and Background"),
-                            |ui, t| page::show(ui, l, deck, slide, &deck.theme(slide), t.output),
-                        );
-                        self.tile(
-                            ui,
-                            Icon::Frame,
-                            Command::EditMaster,
-                            "Образец слайдов",
-                            "Slide Master",
-                        );
-                    }),
+                    Section::Design => {
+                        let theme = deck.theme(slide);
+                        group(ui, l.pick("Оформление", "Design"), |ui| {
+                            let button = super::controls::tile(
+                                ui,
+                                Icon::Paint,
+                                l.pick("Шаблоны ▾", "Templates ▾"),
+                                editable,
+                            );
+                            gallery::show(ui, &button, l, &theme, self.output);
+                        });
+                        group(ui, l.pick("Темы", "Themes"), |ui| {
+                            ui.add_enabled_ui(editable, |ui| {
+                                gallery::strip(ui, l, &theme, self.output)
+                            });
+                        });
+                        group(ui, l.pick("Настройка", "Customize"), |ui| {
+                            self.menu_tile(
+                                ui,
+                                Icon::Paint,
+                                l.pick("Темы и фон", "Themes and Background"),
+                                |ui, t| {
+                                    page::show(ui, l, deck, slide, &deck.theme(slide), t.output)
+                                },
+                            );
+                            self.tile(
+                                ui,
+                                Icon::Frame,
+                                Command::EditMaster,
+                                "Образец слайдов",
+                                "Slide Master",
+                            );
+                        });
+                    }
                     Section::Transitions => {
                         group(ui, l.pick("Просмотр", "Preview"), |ui| {
                             let label = l.pick("Просмотр", "Preview");

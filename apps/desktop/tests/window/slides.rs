@@ -624,3 +624,71 @@ fn copy_chart_slide_to_another_presentation() {
     desk.press(Key::Z, COMMAND);
     assert_eq!(deck(&desk), &before);
 }
+
+#[test]
+fn design_gallery_changes_existing_slides_or_creates_a_separate_deck() {
+    let root = folder("slides-design-gallery");
+    let path = file(&root, DocumentKind::Slides, "source.pptx");
+    let mut desk = Desk::new(&root.join("state"), vec![path]);
+    let before = deck(&desk).clone();
+    desk.choose("Оформление слайдов");
+    assert!(desk.sees("Новая презентация по шаблону"));
+    desk.click_on("Лес");
+    assert_eq!(deck(&desk).masters[0].theme.name, "Forest");
+    desk.press(Key::Z, COMMAND);
+    assert_eq!(deck(&desk), &before);
+    desk.choose("Оформление слайдов");
+    desk.click_on("Орбита");
+    desk.wait("открытие шаблона", |desk| {
+        desk.app.window().tabs().len() == 2
+    });
+    assert_eq!(deck(&desk).slides.len(), 4);
+    assert_eq!(deck(&desk).masters[0].theme.name, "Night");
+    desk.click_on("source.pptx");
+    assert_eq!(deck(&desk), &before);
+}
+
+#[test]
+fn ribbon_galleries_open_from_their_editor_tabs() {
+    for (kind, name, section, button, item, expected) in [
+        (
+            DocumentKind::Slides,
+            "design.pptx",
+            "Конструктор",
+            "Шаблоны ▾",
+            "Атлас",
+            "Новая презентация по шаблону",
+        ),
+        (
+            DocumentKind::Sheets,
+            "functions.xlsx",
+            "Формулы",
+            "Логические ▾",
+            "ЕСЛИ",
+            "Вставить функцию",
+        ),
+    ] {
+        let root = folder(name);
+        let state = root.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(
+            state.join("settings.json"),
+            r#"{"interface":"ribbon","inspector":false}"#,
+        )
+        .unwrap();
+        let path = file(&root, kind, name);
+        let mut desk = Desk::new(&state, vec![path]);
+        desk.click_on(section);
+        desk.click_on(button);
+        assert!(desk.sees(expected));
+        desk.click_on(item);
+        if kind == DocumentKind::Sheets {
+            assert!(desk.sees("=ЕСЛИ("));
+        } else {
+            desk.wait("открытие шаблона", |desk| {
+                desk.app.window().tabs().len() == 2
+            });
+            assert_eq!(deck(&desk).masters[0].theme.name, "Forest");
+        }
+    }
+}
