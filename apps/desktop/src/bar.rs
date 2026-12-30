@@ -1,11 +1,12 @@
 //! Верхняя полоса: вкладки, новый документ и меню приложения.
 
+mod application;
 pub(crate) mod symbol;
 
 use egui::{Align, Layout, Popup, Rect, Response, ScrollArea, Sense, Stroke, StrokeKind, Ui, vec2};
 use ro_documents::DocumentKind;
 use ro_i18n::{Language, tr};
-use ro_shell::{Command, Entry, ExportFormat, Panel, Tab, TabId, Theme, Window, catalog, shortcut};
+use ro_shell::{Command, Entry, Panel, Tab, TabId, Window, catalog, shortcut};
 use ro_view_kit::{Icon, KindColor, Kit, icon_button, paint_icon};
 
 use crate::library::Library;
@@ -142,7 +143,8 @@ pub fn show(
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let title = language.pick("Меню", "Menu");
             let menu = icon_button(ui, Icon::Dots, title, true);
-            Popup::menu(&menu).show(|ui| application_menu(ui, kit, window, library, output));
+            Popup::menu(&menu)
+                .show(|ui| application::show(ui, kit.language, window, library, output));
             let mode = match window.interface {
                 ro_shell::Interface::Compact => language.pick("Компактный", "Compact"),
                 ro_shell::Interface::Standard => language.pick("Стандартный", "Standard"),
@@ -442,163 +444,6 @@ fn menu_item(
         output.push(entry.command.clone().into());
         ui.close();
     }
-}
-
-fn application_menu(
-    ui: &mut Ui,
-    kit: &Kit,
-    window: &Window,
-    library: &Library,
-    output: &mut Vec<Request>,
-) {
-    let language = kit.language;
-    item(ui, language, &Command::Palette, false, output);
-    files::menu(ui, language, library, output);
-    if let Some(source) = window.active().and_then(|tab| tab.source.as_ref()) {
-        files::favorite_item(ui, language, &source.path, library, output);
-    }
-    let document = window.active().map(|tab| &tab.document);
-    let group = |ui: &mut Ui, commands: &[Command], output: &mut Vec<Request>| {
-        for command in commands {
-            let entry = catalog().iter().find(|entry| entry.command == *command);
-            if let Some(entry) = entry {
-                let enabled = command.is_available(document);
-                menu_item(ui, language, entry, enabled, false, output);
-            }
-        }
-        ui.separator();
-    };
-    group(
-        ui,
-        &[
-            Command::Open,
-            Command::Save,
-            Command::SaveAs,
-            Command::SaveAsTemplate,
-            Command::Close,
-            Command::NewWindow,
-            Command::MoveTab,
-            Command::CloseWindow,
-        ],
-        output,
-    );
-    ui.menu_button(language.pick("Экспорт", "Export"), |ui| {
-        for format in [
-            ExportFormat::Pdf,
-            ExportFormat::FlatPdf,
-            ExportFormat::Archive,
-            ExportFormat::Images,
-            ExportFormat::Jpeg,
-            ExportFormat::Txt,
-            ExportFormat::Annotations,
-            ExportFormat::Web,
-            ExportFormat::Word,
-            ExportFormat::Excel,
-            ExportFormat::ExcelTable,
-            ExportFormat::PowerPoint,
-            ExportFormat::PowerPointText,
-            ExportFormat::Rtf,
-            ExportFormat::OpenDocument,
-            ExportFormat::Binary,
-            ExportFormat::Legacy,
-            ExportFormat::Original,
-            ExportFormat::Csv,
-            ExportFormat::Tsv,
-        ] {
-            let command = Command::Export(format);
-            let entry = catalog().iter().find(|entry| entry.command == command);
-            if let Some(entry) = entry {
-                let enabled = command.is_available(document);
-                menu_item(ui, language, entry, enabled, false, output);
-            }
-        }
-    });
-    let about = [
-        Command::Print,
-        Command::Properties,
-        Command::Versions,
-        Command::Password,
-        Command::Coedit,
-        Command::JoinCoediting,
-    ];
-    group(ui, &about, output);
-    group(
-        ui,
-        &[
-            Command::Find,
-            Command::Spelling,
-            Command::WordCount,
-            Command::FollowName,
-            Command::ShowPages,
-            Command::StartShow,
-            Command::StartShowHere,
-            Command::StartPresenter,
-            Command::Rehearse,
-            Command::RecordShow,
-            Command::SetUpShow,
-            Command::SortSlides,
-            Command::EditMaster,
-        ],
-        output,
-    );
-    for panel in [Panel::Outline, Panel::Inspector, Panel::Assistant] {
-        let is_on = window.panels.shows(panel);
-        item(ui, language, &Command::Toggle(panel), is_on, output);
-    }
-    let macros = Command::Toggle(Panel::Macros);
-    if macros.is_available(document) {
-        let is_on = window.panels.shows(Panel::Macros);
-        item(ui, language, &macros, is_on, output);
-        let is_on = window.is_recording;
-        item(ui, language, &Command::RecordMacro, is_on, output);
-    }
-    item(ui, language, &Command::Focus, window.panels.focus, output);
-    item(
-        ui,
-        language,
-        &Command::ShareWithAgents,
-        window.is_shared,
-        output,
-    );
-    if Command::FormattingMarks.is_available(document) {
-        item(
-            ui,
-            language,
-            &Command::FormattingMarks,
-            window.formatting_marks,
-            output,
-        );
-    }
-    let is_on = window.marks_mistakes;
-    item(ui, language, &Command::MarkMistakes, is_on, output);
-    ui.separator();
-    ui.menu_button(language.pick("Тема", "Theme"), |ui| {
-        for theme in Theme::ALL {
-            let is_on = window.theme == theme;
-            item(ui, language, &Command::Theme(theme), is_on, output);
-        }
-        ui.separator();
-        let label = hint(&Command::EditorTint, language, ui.ctx().os().is_mac());
-        let mut enabled = window.editor_tint;
-        let tint =
-            ro_view_kit::menu_checkbox(ui, &mut enabled, label).on_hover_text(language.pick(
-                "Цвет панелей зависит от активной вкладки. В контрастной теме цвета не меняются.",
-                "Panels follow the active tab. High contrast keeps its own colors.",
-            ));
-        if tint.changed() {
-            output.push(Command::EditorTint.into());
-        }
-    });
-    ui.menu_button(language.pick("Язык", "Language"), |ui| {
-        for choice in Language::ALL {
-            let is_on = language == choice;
-            item(ui, language, &Command::Language(choice), is_on, output);
-        }
-    });
-    ui.separator();
-    item(ui, language, &Command::ReviewSettings, false, output);
-    item(ui, language, &Command::Updates, false, output);
-    item(ui, language, &Command::Quit, false, output);
 }
 
 #[test]

@@ -9,86 +9,12 @@ use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags as Flags, NSMenu, NSMenuItem};
 use objc2_foundation::NSString;
 use ro_i18n::{Language, Phrase};
-use ro_shell::{Action, Command, Keys, Window, catalog};
+use ro_shell::{
+    Command, Keys, Window, catalog,
+    menu::{self, Menu, Section, Visibility},
+};
 
 use super::delegate::Delegate;
-
-const GROUPS: [Phrase; 6] = [
-    Phrase::new("Файл", "File"),
-    Phrase::new("Правка", "Edit"),
-    Phrase::new("Формат", "Format"),
-    Phrase::new("Документ", "Document"),
-    Phrase::new("Вид", "View"),
-    Phrase::new("Окно", "Window"),
-];
-
-fn group(command: &Command) -> usize {
-    match command {
-        Command::New(_)
-        | Command::Open
-        | Command::Save
-        | Command::SaveAs
-        | Command::SaveAsTemplate
-        | Command::Export(_)
-        | Command::Print
-        | Command::Properties
-        | Command::Versions
-        | Command::Coedit
-        | Command::JoinCoediting
-        | Command::Password
-        | Command::Close
-        | Command::CloseWindow => 0,
-        Command::Edit(Action::Undo | Action::Redo | Action::Delete | Action::SelectAll)
-        | Command::Cut
-        | Command::Copy
-        | Command::Paste
-        | Command::PastePlain
-        | Command::Find
-        | Command::FollowName
-        | Command::ShowPages
-        | Command::Spelling => 1,
-        Command::Edit(
-            Action::Bold
-            | Action::Italic
-            | Action::Underline
-            | Action::Strike
-            | Action::Style(_)
-            | Action::Align(_)
-            | Action::List(_)
-            | Action::Heading(_)
-            | Action::Background(_),
-        ) => 2,
-        Command::Edit(_)
-        | Command::WordCount
-        | Command::RenameSheet
-        | Command::RenameSection
-        | Command::EditMaster
-        | Command::Pen
-        | Command::EditPage
-        | Command::Redact
-        | Command::Recognize
-        | Command::RecognizeAll
-        | Command::InsertPages
-        | Command::ExtractPages
-        | Command::SplitPages
-        | Command::StartShow
-        | Command::StartShowHere
-        | Command::StartPresenter
-        | Command::Rehearse
-        | Command::RecordShow
-        | Command::SetUpShow
-        | Command::InsertImage
-        | Command::ReplaceImage
-        | Command::EditLink
-        | Command::InsertEquation
-        | Command::AddComment
-        | Command::NewStyle
-        | Command::EditNote(_)
-        | Command::InsertRecording => 3,
-        Command::NewWindow | Command::MoveTab | Command::NextTab | Command::PreviousTab => 5,
-        _ => 4,
-    }
-}
 
 fn equivalent(keys: Keys) -> (String, Flags) {
     let mut mask = Flags::empty();
@@ -124,18 +50,23 @@ fn equivalent(keys: Keys) -> (String, Flags) {
 }
 
 struct Group {
+    label: Phrase,
+    range: std::ops::Range<usize>,
+    contextual: bool,
     title: Retained<NSMenuItem>,
     menu: Retained<NSMenu>,
 }
 
 struct Item {
+    index: usize,
+    hide_disabled: bool,
     view: Retained<NSMenuItem>,
     previous: Option<(bool, bool)>,
 }
 
 pub(super) struct Menus {
     application: Retained<NSMenu>,
-    groups: [Group; GROUPS.len()],
+    groups: Vec<Group>,
     items: Vec<Item>,
 }
 
@@ -194,62 +125,112 @@ impl Menus {
             .and_then(|item| item.submenu())
             .ok_or_else(|| io::Error::other("NSMenu application"))?;
         let quit = quit_item(&application).ok_or_else(|| io::Error::other("NSMenu terminate:"))?;
-        let groups = GROUPS.map(|_| {
-            let menu = NSMenu::new(mtm);
-            menu.setAutoenablesItems(false);
-            let title = NSMenuItem::new(mtm);
-            root.addItem(&title);
-            title.setSubmenu(Some(&menu));
-            Group { title, menu }
-        });
-        let mut items = Vec::new();
-        for (index, entry) in catalog().iter().enumerate() {
-            let view = if entry.command == Command::Quit {
-                quit.clone()
-            } else if matches!(entry.command, Command::ReviewSettings | Command::Updates) {
-                let item = NSMenuItem::new(mtm);
-                application.insertItem_atIndex(&item, 1);
-                item
-            } else {
-                let item = NSMenuItem::new(mtm);
-                let menu = &groups[group(&entry.command)].menu;
-                if matches!(
-                    entry.command,
-                    Command::Open
-                        | Command::Cut
-                        | Command::Find
-                        | Command::ZoomIn
-                        | Command::Language(Language::Russian)
-                        | Command::Interface(ro_shell::Interface::Compact)
-                        | Command::Theme(ro_shell::Theme::System)
-                ) {
-                    menu.addItem(&NSMenuItem::separatorItem(mtm));
-                }
-                menu.addItem(&item);
-                item
-            };
-            view.setTag((index + 1) as isize);
-            if let Some(keys) = entry.keys {
-                let (key, mask) = equivalent(keys);
-                view.setKeyEquivalent(&NSString::from_str(&key));
-                view.setKeyEquivalentModifierMask(mask);
-            }
-            // SAFETY: один аргумент id, void. Время жизни объекта-адресата
-            // покрывает все меню. AppKit обнуляет слабую ссылку при удалении.
-            unsafe {
-                view.setTarget(Some(target));
-                view.setAction(Some(sel!(rustOfficeCommand:)));
-            }
-            items.push(Item {
-                view,
-                previous: None,
-            });
-        }
-        Ok(Self {
+        let mut menus = Self {
             application,
-            groups,
-            items,
-        })
+            groups: Vec::new(),
+            items: Vec::new(),
+        };
+        let layout = menu::layout();
+        for group in &layout.bar {
+            let item = NSMenuItem::new(mtm);
+            root.addItem(&item);
+            menus.populate(item, group, target);
+        }
+        let settings = NSMenuItem::new(mtm);
+        menus.application.insertItem_atIndex(&settings, 1);
+        menus.populate(settings, &layout.settings, target);
+        for (index, entry) in catalog().iter().enumerate() {
+            match entry.command {
+                Command::Quit => menus.bind(quit.clone(), index, false, target),
+                Command::Updates => {
+                    let updates = NSMenuItem::new(mtm);
+                    menus.application.insertItem_atIndex(&updates, 2);
+                    menus.bind(updates, index, false, target);
+                }
+                _ => {}
+            }
+        }
+        Ok(menus)
+    }
+
+    fn populate(&mut self, title: Retained<NSMenuItem>, spec: &Menu, target: &Delegate) {
+        let mtm = target.mtm();
+        let menu = NSMenu::new(mtm);
+        menu.setAutoenablesItems(false);
+        title.setSubmenu(Some(&menu));
+        let first = self.items.len();
+        for section in &spec.sections {
+            let Section::Commands {
+                title: label,
+                indices,
+                visibility,
+            } = section
+            else {
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
+                continue;
+            };
+            let start = self.items.len();
+            let parent = if let Some(label) = label {
+                let item = NSMenuItem::new(mtm);
+                let child = NSMenu::new(mtm);
+                child.setAutoenablesItems(false);
+                menu.addItem(&item);
+                item.setSubmenu(Some(&child));
+                self.groups.push(Group {
+                    label: *label,
+                    title: item,
+                    menu: child.clone(),
+                    range: start..start + indices.len(),
+                    contextual: *visibility == Visibility::Context,
+                });
+                child
+            } else {
+                menu.clone()
+            };
+            for &index in indices {
+                if catalog()[index].command == Command::EditorTint {
+                    parent.addItem(&NSMenuItem::separatorItem(mtm));
+                }
+                let view = NSMenuItem::new(mtm);
+                parent.addItem(&view);
+                self.bind(view, index, *visibility != Visibility::Always, target);
+            }
+        }
+        self.groups.push(Group {
+            label: spec.title,
+            title,
+            menu,
+            range: first..self.items.len(),
+            contextual: false,
+        });
+    }
+
+    fn bind(
+        &mut self,
+        view: Retained<NSMenuItem>,
+        index: usize,
+        hide_disabled: bool,
+        target: &Delegate,
+    ) {
+        let entry = &catalog()[index];
+        view.setTag((index + 1) as isize);
+        if let Some(keys) = entry.keys {
+            let (key, mask) = equivalent(keys);
+            view.setKeyEquivalent(&NSString::from_str(&key));
+            view.setKeyEquivalentModifierMask(mask);
+        }
+        // SAFETY: один аргумент id, void. Время жизни объекта-адресата
+        // покрывает все меню. AppKit обнуляет слабую ссылку при удалении.
+        unsafe {
+            view.setTarget(Some(target));
+            view.setAction(Some(sel!(rustOfficeCommand:)));
+        }
+        self.items.push(Item {
+            index,
+            view,
+            hide_disabled,
+            previous: None,
+        });
     }
 
     pub fn sync(
@@ -265,14 +246,15 @@ impl Menus {
                 .is_some_and(|item| item.previous.is_none());
         if relabel {
             label_application(&self.application, state.language);
-            for (group, title) in self.groups.iter().zip(GROUPS) {
-                let name = NSString::from_str(title.get(state.language));
+            for group in &self.groups {
+                let name = NSString::from_str(group.label.get(state.language));
                 group.title.setTitle(&name);
                 group.menu.setTitle(&name);
             }
         }
         let mut changed = false;
-        for (item, entry) in self.items.iter_mut().zip(catalog()) {
+        for item in &mut self.items {
+            let entry = &catalog()[item.index];
             if relabel {
                 let name = entry.title.get(state.language);
                 let title = if entry.command == Command::Quit {
@@ -283,31 +265,37 @@ impl Menus {
                     name
                 };
                 item.view.setTitle(&NSString::from_str(title));
+                if entry.command == Command::EditorTint {
+                    let hint = NSString::from_str(menu::TINT_HINT.get(state.language));
+                    item.view.setToolTip(Some(&hint));
+                }
             }
-            let checked = match entry.command {
-                Command::Toggle(panel) => state.panels.shows(panel),
-                Command::Focus => state.panels.focus,
-                Command::ReviewTools => state.panels.review,
-                Command::Discussion => state.panels.discussion,
-                Command::Interface(mode) => state.interface == mode,
-                Command::FormattingMarks => state.formatting_marks,
-                Command::MarkMistakes => state.marks_mistakes,
-                Command::ShareWithAgents => state.is_shared,
-                Command::RecordMacro => state.is_recording,
-                Command::Language(language) => language == state.language,
-                Command::Theme(theme) => theme == state.theme,
-                Command::EditorTint => state.editor_tint,
-                _ => false,
-            };
+            let checked = menu::checked(&entry.command, state);
             let available = enabled(&entry.command);
             if item.previous.is_none_or(|(was, _)| was != available) {
                 item.view.setEnabled(available);
+                if item.hide_disabled {
+                    item.view.setHidden(!available);
+                }
                 changed = true;
             }
             if item.previous.is_none_or(|(_, was)| was != checked) {
                 item.view.setState(isize::from(checked));
             }
             item.previous = Some((available, checked));
+        }
+        if changed {
+            // Отмечаем родительские пункты только при смене доступности.
+            // Скрытый раздел не меняет теги команд или их сочетания.
+            for group in &self.groups {
+                let active = self.items[group.range.clone()]
+                    .iter()
+                    .any(|i| i.previous.is_some_and(|(on, _)| on));
+                group.title.setEnabled(active);
+                if group.contextual {
+                    group.title.setHidden(!active);
+                }
+            }
         }
         changed
     }
