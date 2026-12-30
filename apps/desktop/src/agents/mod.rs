@@ -133,7 +133,9 @@ impl Agents {
     }
 
     pub fn close_all(&mut self) {
-        self.activity.clear();
+        for activity in self.activity.values_mut() {
+            activity.revoke();
+        }
         self.open.clear();
         self.offers.clear();
     }
@@ -428,7 +430,9 @@ impl App {
         }
         if self.agents.is_open(id) {
             self.revoke_agent_access(id);
-            self.agents.activity.remove(&id);
+            if let Some(activity) = self.agents.activity.get_mut(&id) {
+                activity.revoke();
+            }
             let text = language.pick(
                 "Вкладка закрыта для агентов.",
                 "The tab is closed to agents.",

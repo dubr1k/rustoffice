@@ -39,6 +39,14 @@ struct Event {
     result: Receipt,
 }
 impl Activity {
+    /// При отзыве доступа завершаем запуск и забываем всё, кроме выбора клиента.
+    pub fn revoke(&mut self) {
+        *self = Self {
+            agent: self.agent,
+            ..Self::default()
+        };
+    }
+
     pub fn reset(&mut self) {
         debug_assert!(self.run.is_none());
         self.chat = Default::default();

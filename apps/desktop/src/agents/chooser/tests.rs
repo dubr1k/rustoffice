@@ -289,11 +289,43 @@ fn presentation_brief_is_separate_from_the_source_and_its_agent_chat() {
     until_visible(&mut stage, &mut app, "Дать доступ и запустить");
     assert!(stage.text().contains("Codex"));
     assert!(!stage.text().contains("Claude Code"));
-    app.agents.chooser.list = Some(vec![claude]);
+    app.agents.chooser.list = Some(vec![claude.clone()]);
     stage.frame(vec![], |ui| app.show(ui));
     assert!(!stage.text().contains("Дать доступ и запустить"));
     assert!(stage.text().contains("Прежний агент недоступен"));
     assert!(app.tabs_for_agents().is_empty());
+
+    // Отзыв доступа очищает переписку, но не подставляет клиента соседней вкладки.
+    app.agents.chooser.list = Some(vec![codex.clone(), claude]);
+    press(&mut stage, &mut app, "Назад в чат");
+    choose(&mut stage, &mut app, "Меню чата");
+    press(&mut stage, &mut app, "Подключить вручную (MCP)");
+    press(&mut stage, &mut app, "Открыть доступ к вкладке");
+    assert!(app.agents.is_open(deck));
+    let doc = &app.window.tab(deck).unwrap().document;
+    let focus = crate::agents::chat::Focus::new(doc, None, true);
+    let chat = &mut app.agents.activity.get_mut(&deck).unwrap().chat;
+    chat.begin(&codex, "Уточни".into(), focus);
+    chat.finish("Вопрос о маяке".into());
+    until_visible(&mut stage, &mut app, "Вопрос о маяке");
+    press(&mut stage, &mut app, "Закрыть доступ");
+    assert!(app.tabs_for_agents().is_empty());
+    assert!(stage.text().contains("Codex"));
+    assert!(!stage.text().contains("Claude Code"));
+    assert!(!stage.text().contains("Вопрос о маяке"));
+    assert!(stage.find("Задание агенту").is_some());
+    assert_eq!(app.agents.activity[&source].task, "Исправь опечатки");
+
+    // Потеря общего канала завершает все чаты, не меняя выбор во вкладках.
+    app.window.activate(source);
+    app.share_with_agents(&stage.ctx);
+    assert!(app.agents.is_open(source));
+    app.agents.close_all();
+    assert!(app.tabs_for_agents().is_empty());
+    until_visible(&mut stage, &mut app, "Claude Code");
+    assert!(stage.find("Задание агенту").is_some());
+    app.window.activate(deck);
+    until_visible(&mut stage, &mut app, "Codex");
     drop(app);
     std::fs::remove_dir_all(dir).unwrap();
 }
