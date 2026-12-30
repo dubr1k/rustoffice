@@ -88,6 +88,7 @@ pub struct App {
     pub(crate) errands: Vec<Errand>,
     pub(crate) folder: Option<PathBuf>,
     pub(crate) recovery: Option<Arc<Recovery>>,
+    pub(crate) recovering: Option<crate::recovery::Batch>,
     /// Прежние версии документов.
     pub(crate) versions: Option<Versions>,
     pub(crate) side: Side,
@@ -245,6 +246,7 @@ impl App {
             errands: Vec::new(),
             folder: None,
             recovery: None,
+            recovering: None,
             versions: None,
             side: Side::default(),
             papers: crate::papers::Papers::default(),

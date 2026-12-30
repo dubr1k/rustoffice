@@ -5,6 +5,8 @@
 //! одинаковый файл.
 
 mod build;
+mod design;
+pub use design::{Design, Mark, design};
 mod slides;
 mod writer;
 
@@ -37,7 +39,7 @@ macro_rules! template {
     };
 }
 
-static ALL: [Template; 10] = [
+static ALL: [Template; 14] = [
     template!(
         "writer/letter",
         Writer,
@@ -119,6 +121,46 @@ static ALL: [Template; 10] = [
         )
     ),
     template!(
+        "slides/studio",
+        Slides,
+        "studio.json",
+        Phrase::new("Студия", "Studio"),
+        Phrase::new(
+            "Портфолио с яркими геометрическими акцентами",
+            "A portfolio with bold geometric accents"
+        )
+    ),
+    template!(
+        "slides/orbit",
+        Slides,
+        "orbit.json",
+        Phrase::new("Орбита", "Orbit"),
+        Phrase::new(
+            "Тёмный фон и светлые акценты для показа продукта",
+            "A dark product launch deck with bright accents"
+        )
+    ),
+    template!(
+        "slides/atlas",
+        Slides,
+        "atlas.json",
+        Phrase::new("Атлас", "Atlas"),
+        Phrase::new(
+            "Отчёт с зелёной палитрой и золотыми акцентами",
+            "A report in forest green and gold"
+        )
+    ),
+    template!(
+        "slides/edition",
+        Slides,
+        "edition.json",
+        Phrase::new("Издание", "Edition"),
+        Phrase::new(
+            "Лекция на тёплой бумаге с тонкой рамкой",
+            "A lecture with fine rules on warm paper"
+        )
+    ),
+    template!(
         "markdown/meeting",
         Markdown,
         "meeting.md",
@@ -155,7 +197,7 @@ impl Template {
                 return build::open(content.as_bytes().to_vec(), options);
             }
             DocumentKind::Sheets => build::sheets(content, options),
-            DocumentKind::Slides => slides::build(content, options),
+            DocumentKind::Slides => slides::build(content, design(self.id), options),
             DocumentKind::Writer => writer::build(content, options),
             DocumentKind::Pdf => Err("PDF".to_owned()),
         }?;

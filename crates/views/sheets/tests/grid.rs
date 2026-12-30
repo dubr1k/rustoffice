@@ -501,3 +501,104 @@ fn formula_bar_keeps_last_digit_when_tab_arrives_in_same_frame() {
     assert_eq!(desk.value("A1"), Value::Number(6.));
     assert_eq!(desk.active(), "B1");
 }
+
+#[test]
+fn function_picker_and_pointing_keep_the_destination_until_enter() {
+    let mut desk = Desk::new(Language::Russian);
+    desk.type_in("7");
+    desk.send(key(Key::Enter, NONE));
+    desk.click("C1");
+    desk.send(click(128., 17.));
+    desk.send(Vec::new());
+    assert!(
+        desk.stage.text().contains("Вставить функцию"),
+        "{}",
+        desk.stage.text()
+    );
+    desk.type_in("SUM");
+    assert!(
+        desk.stage.text().contains("Складывает"),
+        "{}",
+        desk.stage.text()
+    );
+    desk.send(key(Key::Enter, NONE));
+    assert!(
+        desk.stage.text().contains("=СУММ("),
+        "{}",
+        desk.stage.text()
+    );
+    desk.click("A1");
+    desk.send(key(Key::F4, NONE));
+    assert!(desk.stage.text().contains("$A$1"), "{}", desk.stage.text());
+    assert_eq!(desk.value("C1"), Value::Blank);
+    desk.send(key(Key::Enter, NONE));
+    assert_eq!(desk.value("C1"), Value::Number(7.));
+}
+
+#[test]
+fn point_at_a_range_inside_parentheses_without_losing_the_suffix() {
+    let mut desk = Desk::new(Language::English);
+    desk.type_in("12");
+    desk.send(key(Key::Enter, NONE));
+    desk.click("D5");
+    desk.type_in("=SUM()+3");
+    for _ in 0..3 {
+        desk.send(key(Key::ArrowLeft, NONE));
+    }
+    let ((x, y), (_, end)) = (desk.center("A1"), desk.center("A3"));
+    desk.send(press(x, y));
+    desk.send(drag(x, end));
+    desk.send(release(x, end));
+    desk.send(key(Key::F4, NONE));
+    assert!(
+        desk.stage.text().contains("=SUM($A$1:$A$3)+3"),
+        "{}",
+        desk.stage.text()
+    );
+    desk.send(key(Key::Enter, NONE));
+    assert_eq!(desk.value("D5"), Value::Number(15.));
+}
+
+#[test]
+fn next_argument_allows_two_mouse_picks_in_the_same_formula() {
+    let mut desk = Desk::new(Language::Russian);
+    for (cell, value) in [("A1", "8"), ("B1", "9")] {
+        desk.click(cell);
+        desk.type_in(value);
+        desk.send(key(Key::Enter, NONE));
+    }
+    desk.click("C1");
+    desk.type_in("=СУММ(");
+    desk.click("A1");
+    let at = desk.stage.find("; Следующий").unwrap().center();
+    desk.send(press(at.x, at.y));
+    desk.send(release(at.x, at.y));
+    desk.click("B1");
+    desk.send(key(Key::Enter, NONE));
+    assert_eq!(
+        desk.value("C1"),
+        Value::Number(17.),
+        "{}",
+        desk.stage.text()
+    );
+}
+
+#[test]
+fn filter_the_function_list_before_inserting() {
+    let mut desk = Desk::new(Language::Russian);
+    for label in ["fx", "Все функции ▾", "Логика", "ЕСЛИ"] {
+        let at = desk
+            .stage
+            .find(label)
+            .unwrap_or_else(|| panic!("{label} — {}", desk.stage.text()))
+            .center();
+        desk.send(press(at.x, at.y));
+        desk.send(release(at.x, at.y));
+        desk.send(Vec::new());
+    }
+    assert!(
+        desk.stage.text().contains("=ЕСЛИ("),
+        "{}",
+        desk.stage.text()
+    );
+}

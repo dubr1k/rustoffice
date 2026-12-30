@@ -11,7 +11,7 @@ use crate::build::{apply, blank, parse};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Deck {
-    theme: String,
+    theme: Option<String>,
     slides: Vec<Slide>,
 }
 
@@ -27,7 +27,11 @@ struct Slide {
     notes: Option<String>,
 }
 
-pub(crate) fn build(content: &str, options: &OpenOptions) -> Result<OpenDocument, String> {
+pub(crate) fn build(
+    content: &str,
+    design: Option<crate::Design>,
+    options: &OpenOptions,
+) -> Result<OpenDocument, String> {
     let deck: Deck = parse(content)?;
     let mut document = blank(DocumentKind::Slides, options)?;
     let own = count(&document);
@@ -41,9 +45,16 @@ pub(crate) fn build(content: &str, options: &OpenOptions) -> Result<OpenDocument
     let mut edits: Vec<Edit> = spare.collect();
     edits.push(Edit::SetTheme {
         at: "#1".to_owned(),
-        theme: deck.theme,
+        theme: design
+            .as_ref()
+            .map(|d| d.theme.to_owned())
+            .or(deck.theme)
+            .ok_or("Slides · theme")?,
     });
     apply(&mut document, &edits, options)?;
+    if let Some(design) = design {
+        design.apply(&mut document, options)?;
+    }
     Ok(document)
 }
 

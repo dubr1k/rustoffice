@@ -316,8 +316,8 @@ impl Recovery {
         tab.drafted = None;
     }
 
-    pub fn discard(&self, draft: &Draft) {
-        let _ = self.drafts.remove(&draft.id);
+    pub fn discard(&self, draft: &Draft) -> Result<(), StorageError> {
+        self.drafts.remove(&draft.id)
     }
 
     /// Открывает черновик как новый документ. Исходный файл не трогается,

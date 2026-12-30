@@ -1,0 +1,33 @@
+{
+  "slides": [
+    {
+      "layout": "title",
+      "texts": [
+        "Product launch",
+        "Features and demo"
+      ]
+    },
+    {
+      "layout": "twoObj",
+      "texts": [
+        "Audience",
+        "Customer needs",
+        "How the product helps"
+      ]
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Live demo",
+        "Walk through one task from start to finish"
+      ]
+    },
+    {
+      "layout": "secHead",
+      "texts": [
+        "Getting started",
+        "Timeline and access"
+      ]
+    }
+  ]
+}

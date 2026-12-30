@@ -50,6 +50,13 @@ impl Tools<'_> {
             self.layouts(ui, session);
         }
         ui.separator();
+        let gallery = icon_button(
+            ui,
+            Icon::Paint,
+            self.language.pick("Оформление слайдов", "Slide design"),
+            self.document.read_only().is_none(),
+        );
+        crate::inspector::slides::gallery::show(ui, &gallery, self.language, &theme, self.output);
         self.button(ui, Icon::Text, SlideAction::TextBox.into());
         self.shapes(ui);
         self.button(ui, Icon::Image, Command::InsertImage);

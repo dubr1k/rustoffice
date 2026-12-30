@@ -57,6 +57,7 @@ mod printing;
 mod proofer;
 mod recognize;
 mod recording;
+mod recovery;
 mod redaction;
 mod request;
 mod rereading;

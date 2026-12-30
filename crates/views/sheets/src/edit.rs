@@ -1,5 +1,7 @@
 //! Правка ячейки: поле на месте ячейки и строка формул показывают один текст.
 
+mod guide;
+
 use std::ops::Range as Span;
 
 use egui::text::{CCursor, CharIndex};
@@ -36,6 +38,7 @@ pub(crate) struct Edit {
     cursor: Option<usize>,
     /// Часть текста, которую ввели указателем.
     pointed: Option<Span<usize>>,
+    caret: Span<usize>,
     chosen: usize,
     /// Подсказка закрыта клавишей Escape.
     is_quiet: bool,
@@ -57,6 +60,7 @@ pub(crate) enum Finish {
 impl Edit {
     pub fn typed(key: CellKey, text: String) -> Self {
         Self {
+            caret: text.len()..text.len(),
             cursor: Some(text.chars().count()),
             key,
             first: key,
@@ -90,7 +94,7 @@ impl Edit {
     }
 
     pub fn accepts_reference(&self) -> bool {
-        self.pointed.is_some() || formula::expects_reference(&self.text)
+        self.reference_position().is_some()
     }
 
     /// Продолжает ввод в строке формул: её видно на любом листе.
@@ -107,10 +111,11 @@ impl Edit {
         {
             address = format!("{}!{address}", ro_calc::syntax::quote_sheet(&data.name));
         }
-        let place = self
-            .pointed
-            .take()
-            .unwrap_or(self.text.len()..self.text.len());
+        let Some(place) = self.reference_position() else {
+            return;
+        };
+        self.error = None;
+        self.caret = place.start + address.len()..place.start + address.len();
         self.text.replace_range(place.clone(), &address);
         self.pointed = Some(place.start..place.start + address.len());
         self.cursor = Some(self.text[..place.start + address.len()].chars().count());
@@ -227,7 +232,8 @@ impl SheetsView {
     // когда поле уже приняло текст, пришедший в том же кадре.
     fn edit_keys(&mut self, ui: &Ui, language: Language) -> Option<Finish> {
         let edit = self.edit.as_mut().filter(|_| !self.is_behind)?;
-        let found = suggestions(ui.ctx(), edit, language);
+        guide::keyboard(ui, edit);
+        let found = suggestions(edit, language);
         let key = |modifiers: Modifiers, key: Key| {
             ui.input_mut(|input| input.consume_key(modifiers, key))
         };
@@ -241,7 +247,7 @@ impl SheetsView {
             }
             if key(Modifiers::NONE, Key::Tab) {
                 let name = found[edit.chosen].name;
-                accept(ui.ctx(), edit, name);
+                accept(edit, name);
                 return None;
             }
             if key(Modifiers::NONE, Key::Escape) {
@@ -307,8 +313,37 @@ impl SheetsView {
         } else if !was_editing {
             let title = language.pick("Вставить формулу", "Insert formula");
             let editable = editable && !session.model().is_locked(session.selection().key());
-            if icon_button(ui, Icon::Function, title, editable).clicked() {
-                self.edit = Some(Edit::typed(session.selection().key(), "=".to_owned()));
+            let button = ui
+                .add_enabled(
+                    editable,
+                    egui::Button::new(egui::RichText::new("fx").italics().strong().size(16.))
+                        .min_size(egui::vec2(30., 26.))
+                        .frame_when_inactive(false),
+                )
+                .on_hover_text(title);
+            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, editable, title));
+            if button.clicked() {
+                self.library_open = !self.library_open;
+            }
+            if !editable {
+                self.library_open = false;
+            }
+            if self.library_open {
+                let width = (ui.ctx().content_rect().width() - 32.).clamp(280., 369.);
+                let mut selected = None;
+                egui::Popup::from_response(&button)
+                    .open_bool(&mut self.library_open)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .width(width)
+                    .layout(egui::Layout::top_down(egui::Align::Min))
+                    .show(|ui| {
+                        ui.set_width(width);
+                        selected = crate::function_library(ui, language, "", button.clicked());
+                    });
+                if let Some(name) = selected {
+                    self.library_open = false;
+                    self.start_function(session, name);
+                }
             }
         }
         // Пока формула ждёт ссылку, выделенная ячейка может быть и на другом
@@ -489,7 +524,10 @@ impl SheetsView {
         }
         let bar = bar_field(grid, first);
         let has_focus = ui.memory(|memory| memory.has_focus(field) || memory.has_focus(bar));
-        if !has_focus && !self.is_behind && !self.edit.as_ref().is_some_and(|edit| edit.wants_focus)
+        if !has_focus
+            && !self.is_behind
+            && !ui.input(|i| i.pointer.primary_down())
+            && !self.edit.as_ref().is_some_and(|edit| edit.wants_focus)
         {
             return self.finish(session, Finish::Keep, language);
         }
@@ -498,6 +536,7 @@ impl SheetsView {
 }
 
 fn changed(edit: &mut Edit, text: String) {
+    edit.caret = text.len()..text.len();
     edit.text = text;
     edit.pointed = None;
     edit.chosen = 0;
@@ -510,11 +549,19 @@ fn changed(edit: &mut Edit, text: String) {
 /// набором. Делается после показа: щелчок мимо поля снимает с него фокус.
 fn focus(ctx: &Context, edit: &mut Edit, field: Id) {
     if !edit.wants_focus {
+        if ctx.memory(|m| m.has_focus(field))
+            && let Some(range) =
+                TextEdit::load_state(ctx, field).and_then(|state| state.cursor.char_range())
+        {
+            let (a, b) = (range.primary.index.0, range.secondary.index.0);
+            edit.set_position(a.min(b), a.max(b));
+        }
         return;
     }
     edit.wants_focus = false;
     ctx.memory_mut(|memory| memory.request_focus(field));
     if let Some(cursor) = edit.cursor.take() {
+        edit.set_position(cursor, cursor);
         let mut state = TextEdit::load_state(ctx, field).unwrap_or_default();
         let cursor = CCursor::new(CharIndex(cursor));
         state.cursor.set_char_range(Some(CCursorRange::one(cursor)));
@@ -523,28 +570,23 @@ fn focus(ctx: &Context, edit: &mut Edit, field: Id) {
     ctx.request_repaint();
 }
 
-fn cursor_of(ctx: &Context, edit: &Edit) -> usize {
-    // Идентификатор поля в ячейке зависит от сетки, поэтому берётся то поле,
-    // у которого сейчас клавиатура.
-    let field = ctx.memory(|memory| memory.focused());
-    let state = field.and_then(|field| TextEdit::load_state(ctx, field));
-    let range = state.and_then(|state| state.cursor.char_range());
-    range.map_or(edit.text.chars().count(), |range| range.primary.index.0)
+fn cursor_of(edit: &Edit) -> usize {
+    edit.text[..edit.caret.end].chars().count()
 }
 
-fn suggestions(ctx: &Context, edit: &Edit, language: Language) -> Vec<formula::Suggestion> {
+fn suggestions(edit: &Edit, language: Language) -> Vec<formula::Suggestion> {
     if edit.is_quiet || edit.pointed.is_some() {
         return Vec::new();
     }
-    let span = formula::prefix(&edit.text, cursor_of(ctx, edit));
+    let span = formula::prefix(&edit.text, cursor_of(edit));
     span.map_or(Vec::new(), |span| {
         formula::suggestions(&edit.text[span], language, SUGGESTIONS)
     })
 }
 
 /// Ставит имя функции с открытой скобкой вместо начатого слова.
-fn accept(ctx: &Context, edit: &mut Edit, name: &str) {
-    let Some(span) = formula::prefix(&edit.text, cursor_of(ctx, edit)) else {
+fn accept(edit: &mut Edit, name: &str) {
+    let Some(span) = formula::prefix(&edit.text, cursor_of(edit)) else {
         return;
     };
     let mut name = name.to_owned();
@@ -552,13 +594,16 @@ fn accept(ctx: &Context, edit: &mut Edit, name: &str) {
         name.push('(');
     }
     edit.text.replace_range(span.clone(), &name);
-    edit.cursor = Some(edit.text[..span.start + name.len()].chars().count());
+    let at = span.start + name.len() + usize::from(!name.ends_with('('));
+    edit.caret = at..at;
+    edit.cursor = Some(edit.text[..at].chars().count());
+    edit.is_quiet = true;
     edit.chosen = 0;
     edit.wants_focus = true;
 }
 
 fn list(ui: &Ui, kit: &Kit, edit: &mut Edit, below: Rect, language: Language) {
-    let found = suggestions(ui.ctx(), edit, language);
+    let found = suggestions(edit, language);
     if found.is_empty() {
         return;
     }
@@ -568,12 +613,26 @@ fn list(ui: &Ui, kit: &Kit, edit: &mut Edit, below: Rect, language: Language) {
     let mut picked = None;
     area.show(ui.ctx(), |ui| {
         Frame::popup(ui.style()).show(ui, |ui| {
+            ui.set_width((ui.ctx().content_rect().width() - 36.).clamp(160., 330.));
             for (index, entry) in found.iter().enumerate() {
                 let mut text = egui::RichText::new(entry.name);
                 if !entry.is_supported {
                     text = text.color(kit.colors.weak);
                 }
-                let mut label = ui.selectable_label(index == edit.chosen, text);
+                let mut label = ui.add_sized(
+                    vec2(ui.available_width(), 23.),
+                    egui::Button::new(text)
+                        .frame_when_inactive(index == edit.chosen)
+                        .selected(index == edit.chosen)
+                        .shortcut_text(formula::help::category(entry.entry.category, language))
+                        .truncate(),
+                );
+                if label.hovered() && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO) {
+                    edit.chosen = index;
+                }
+                if label.is_pointer_button_down_on() {
+                    edit.wants_focus = true;
+                }
                 if !entry.is_supported {
                     label = label.on_hover_text(language.pick(
                         "Функция не вычисляется, формула сохранится в файле",
@@ -584,10 +643,17 @@ fn list(ui: &Ui, kit: &Kit, edit: &mut Edit, below: Rect, language: Language) {
                     picked = Some(entry.name);
                 }
             }
+            ui.separator();
+            let e = found[edit.chosen.min(found.len() - 1)].entry;
+            ui.strong(formula::help::signature(e, language));
+            ui.label(formula::help::about(e, language));
+            if let Some(s) = formula::help::example(e, language) {
+                ui.monospace(s);
+            }
         });
     });
     if let Some(name) = picked {
-        accept(ui.ctx(), edit, name);
+        accept(edit, name);
     }
 }
 

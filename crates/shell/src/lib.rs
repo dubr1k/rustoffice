@@ -10,6 +10,7 @@ mod command;
 mod export;
 mod files;
 pub mod find;
+pub mod menu;
 mod outline;
 pub mod spelling;
 mod summary;

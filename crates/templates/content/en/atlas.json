@@ -1,0 +1,33 @@
+{
+  "slides": [
+    {
+      "layout": "title",
+      "texts": [
+        "Quarterly results",
+        "Performance review"
+      ]
+    },
+    {
+      "layout": "twoObj",
+      "texts": [
+        "Trends",
+        "Previous period",
+        "Current period"
+      ]
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Drivers of growth",
+        "The main factor and its impact"
+      ]
+    },
+    {
+      "layout": "secHead",
+      "texts": [
+        "Next quarter",
+        "Priorities and owners"
+      ]
+    }
+  ]
+}

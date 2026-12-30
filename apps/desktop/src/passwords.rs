@@ -112,7 +112,7 @@ impl App {
         }
         match closed {
             Closed::File(path) => self.not_opened(&path, &refusal.reason),
-            Closed::Draft(_) => self.complain(&refusal.reason),
+            Closed::Draft(draft) => self.complain(&format!("{} — {}", draft.title, refusal.reason)),
         }
     }
 

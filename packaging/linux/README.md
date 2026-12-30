@@ -1,6 +1,6 @@
 # Сборка RustOffice by dubr1k для Linux
 
-Скачайте [архив Ink для Linux x86-64](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/rustoffice-0.1.2-linux-x86_64.tar.gz) и следуйте [инструкции для Linux](../../docs/install.ru.md#linux).
+Скачайте [архив Ink для Linux x86-64](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz) и следуйте [инструкции для Linux](../../docs/install.ru.md#linux).
 
 В корне проекта выполните
 

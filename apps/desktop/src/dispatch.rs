@@ -324,13 +324,8 @@ impl App {
             Request::SendOut(recipients, is_pdf) => self.send_out(recipients, is_pdf),
             Request::UseBook(request) => self.use_book(request),
             Request::Reread(table) => self.reread(table),
-            Request::Restore(draft) => self.restore(draft),
-            Request::Discard(draft) => {
-                if let Some(recovery) = &self.recovery {
-                    recovery.discard(&draft);
-                }
-                self.shared.drafts.retain(|other| other.id != draft.id);
-            }
+            Request::Restore(ids) => self.recover_selected(ctx, ids),
+            Request::Discard(draft) => self.ask(ctx, Question::DiscardDraft(Box::new(draft))),
             Request::AcceptOcr(page, layer) => self.accept_text(page, layer),
             Request::Stop(index) => {
                 let job = self.jobs.running().get(index);
@@ -954,6 +949,7 @@ impl App {
             (Question::RecordShow | Question::Takes(..) | Question::Redact(..), _) => {}
             (Question::RunMacro(launch), Answer::Open) => self.trust_and_run(ctx, launch),
             (Question::RunMacro(_), _) => {}
+            (Question::DiscardDraft(draft), Answer::Drop) => self.discard_draft(&draft),
             (Question::DeleteTemplate(path), Answer::Drop) => self.delete_template(&path),
             (Question::Link(address), Answer::CopyLink) => ctx.copy_text(address),
             // Отмена останавливает и закрытие программы.
@@ -980,18 +976,21 @@ impl App {
             Report::Settings(_) | Report::Library(_) | Report::Words(_) => self.stored(ctx, report),
             Report::Template(result) => self.created(result),
             Report::TemplateSaved(result) => self.template_saved(ctx, result),
-            Report::Restored(draft, result) => match result {
-                Ok(restored) => {
-                    let (name, document) = *restored;
-                    let id = self.place(name, None, document);
-                    if let Some(tab) = self.window.tab_mut(id) {
-                        tab.attach_draft(&draft);
+            Report::Restored(draft, result) => {
+                self.is_opening = false;
+                match result {
+                    Ok(restored) => {
+                        let (name, document) = *restored;
+                        let id = self.place(name, None, document);
+                        if let Some(tab) = self.window.tab_mut(id) {
+                            tab.attach_draft(&draft);
+                        }
+                        self.shared.drafts.retain(|other| other.id != draft.id);
+                        self.unlocking = None;
                     }
-                    self.shared.drafts.retain(|other| other.id != draft.id);
-                    self.unlocking = None;
+                    Err(refusal) => self.refused(ctx, Closed::Draft(draft), refusal),
                 }
-                Err(refusal) => self.refused(ctx, Closed::Draft(draft), refusal),
-            },
+            }
             Report::Scanned(target, scanned) => self.scanned(ctx, &target, *scanned),
             Report::Recognized(target, page, result) => self.recognized(ctx, target, page, result),
             Report::Pages(target, at, result) => self.choose_pages(ctx, target, at, result),

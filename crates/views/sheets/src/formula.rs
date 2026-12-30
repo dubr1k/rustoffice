@@ -1,6 +1,10 @@
 //! Текст формулы во время ввода: подсказка функций и адреса в тексте.
 //! Разбор приблизительный, окончательный выполняет движок.
 
+pub(crate) mod context;
+pub(crate) mod help;
+pub(crate) mod library;
+
 use std::ops::Range as Span;
 
 use ro_calc::{Range, SheetId, catalog, is_implemented};
@@ -9,6 +13,7 @@ use ro_sheets::Workbook;
 
 pub(crate) struct Suggestion {
     pub name: &'static str,
+    pub entry: &'static catalog::Entry,
     /// Движок умеет её вычислять.
     pub is_supported: bool,
 }
@@ -42,28 +47,27 @@ pub(crate) fn prefix(text: &str, cursor: usize) -> Option<Span<usize>> {
 /// Функции с таким началом на языке пользователя. Английское имя подходит
 /// при любом языке, как и при вводе.
 pub(crate) fn suggestions(start: &str, language: Language, limit: usize) -> Vec<Suggestion> {
-    let wanted = start.to_uppercase();
+    let wanted = start.to_uppercase().replace('Ё', "Е");
     let name = |entry: &'static catalog::Entry| match language {
         Language::Russian if !entry.russian.is_empty() => entry.russian,
         _ => entry.name,
     };
     let mut found: Vec<&'static catalog::Entry> = catalog::entries()
         .iter()
-        .filter(|entry| name(entry).starts_with(&wanted) || entry.name.starts_with(&wanted))
+        .filter(|entry| {
+            name(entry).replace('Ё', "Е").starts_with(&wanted) || entry.name.starts_with(&wanted)
+        })
         .collect();
-    // Точное совпадение означает, что имя уже введено.
-    if found.iter().any(|entry| name(entry) == wanted) && found.len() == 1 {
-        return Vec::new();
-    }
     found.sort_by_key(|entry| {
         (
-            !name(entry).starts_with(&wanted),
+            !name(entry).replace('Ё', "Е").starts_with(&wanted),
             name(entry).len(),
             name(entry),
         )
     });
     let shown = found.into_iter().take(limit).map(|entry| Suggestion {
         name: name(entry),
+        entry,
         is_supported: is_implemented(entry.name),
     });
     shown.collect()
@@ -76,13 +80,17 @@ pub(crate) fn references(text: &str, own: bool, sheet: SheetId, book: &Workbook)
         return output;
     };
     let mut quoted = false;
+    let mut sheet_name = false;
     let mut word = String::new();
     for symbol in body.chars().chain([' ']) {
-        if symbol == '"' {
+        if symbol == '"' && !sheet_name {
             quoted = !quoted;
+        } else if symbol == '\'' && !quoted {
+            sheet_name = !sheet_name;
         }
-        let is_part =
-            symbol.is_alphanumeric() || matches!(symbol, '$' | ':' | '!' | '.' | '_' | '\'');
+        let is_part = sheet_name
+            || symbol.is_alphanumeric()
+            || matches!(symbol, '$' | ':' | '!' | '.' | '_' | '\'');
         if is_part && !quoted {
             word.push(symbol);
             continue;
@@ -162,6 +170,17 @@ mod tests {
         );
         let shown: Vec<String> = found.iter().map(Range::to_string).collect();
         assert_eq!(shown, ["A1:B2", "C3", "D4"]);
+        let spaced = Workbook::with_sheet("План 1").unwrap();
+        let other = references(
+            "=SUM('План 1'!B4:B9",
+            false,
+            spaced.first_sheet().unwrap(),
+            &spaced,
+        );
+        assert_eq!(
+            other.iter().map(Range::to_string).collect::<Vec<_>>(),
+            ["B4:B9"]
+        );
         assert!(expects_reference("=СУММ("));
         assert!(!expects_reference("=A1"));
         assert_eq!(

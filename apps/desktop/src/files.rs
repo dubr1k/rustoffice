@@ -1,7 +1,6 @@
 //! Открытие, сохранение и закрытие документов.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use egui::Context;
 use rfd::AsyncFileDialog;
@@ -9,7 +8,6 @@ use ro_automation::Occasion;
 use ro_documents::{DocumentKind, OpenDocument};
 use ro_i18n::{Phrase, tr};
 use ro_shell::{Loaded, Refusal, SaveJob, Saved, Source, TabId, load, save};
-use ro_storage::Draft;
 
 use crate::app::App;
 use crate::dialogs::{Question, sentence};
@@ -38,7 +36,7 @@ impl App {
         let is_editable = self.window.active().is_some_and(|tab| {
             tab.document.kind() != DocumentKind::Pdf && tab.document.read_only().is_none()
         });
-        let is_waiting = self.is_opening || !self.queue.is_empty();
+        let is_waiting = self.is_opening || self.recovering.is_some() || !self.queue.is_empty();
         if is_waiting && (is_editable || ctx.text_edit_focused()) {
             self.is_typing_on |= ctx.input(|input| input.events.iter().any(keys::is_text));
         }
@@ -46,6 +44,12 @@ impl App {
 
     /// Открывает следующий файл из очереди.
     pub(crate) fn open_next(&mut self, ctx: &Context) {
+        if self.recovering.is_some() {
+            if self.is_opening || self.is_asking() || self.is_quitting || self.can_quit {
+                return;
+            }
+            self.next_draft();
+        }
         while !self.is_opening
             && let Some(path) = self.queue.pop_front()
         {
@@ -353,18 +357,6 @@ impl App {
                 self.ask(ctx, Question::NotSaved(id, reason));
             }
         }
-    }
-
-    pub(crate) fn restore(&mut self, draft: Draft) {
-        let Some(recovery) = self.recovery.clone() else {
-            return;
-        };
-        let (options, language) = (self.options(), self.window.language);
-        let title = Phrase::new("Восстановление", "Recovery");
-        self.jobs.start(title, None, move || {
-            let result = Arc::as_ref(&recovery).restore(&draft, &options, language);
-            Report::Restored(Box::new(draft), result.map(Box::new))
-        });
     }
 }
 

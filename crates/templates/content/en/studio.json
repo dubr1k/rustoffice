@@ -1,0 +1,33 @@
+{
+  "slides": [
+    {
+      "layout": "title",
+      "texts": [
+        "Design studio",
+        "Selected work   /   2026"
+      ]
+    },
+    {
+      "layout": "twoObj",
+      "texts": [
+        "Approach",
+        "What matters to our audience",
+        "How we test ideas"
+      ]
+    },
+    {
+      "layout": "obj",
+      "texts": [
+        "Case study",
+        "Challenge, solution and impact"
+      ]
+    },
+    {
+      "layout": "secHead",
+      "texts": [
+        "Let’s talk",
+        "Name and contact details"
+      ]
+    }
+  ]
+}

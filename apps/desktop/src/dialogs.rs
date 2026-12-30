@@ -30,6 +30,7 @@ pub enum Question {
     Takes(TabId, Box<Takes>),
     /// Стереть файл своего шаблона.
     DeleteTemplate(PathBuf),
+    DiscardDraft(Box<ro_storage::Draft>),
     /// Записать ли копию без отмеченного содержимого. Строки называют места,
     /// где тот же текст останется.
     Redact(TabId, Vec<String>),
@@ -211,6 +212,11 @@ pub fn ask(ui: &mut Ui, kit: &Kit, window: &Window, question: &mut Question) -> 
                 name(&launch.tab)
             ),
         ),
+        Question::DiscardDraft(draft) => {
+            let name=&draft.title;
+            (tr!(language,"Удалить черновик «{name}»?","Delete the draft of “{name}”?"),
+             language.pick("Несохранённые изменения пропадут. Исходный файл останется без изменений.", "Unsaved changes will be lost. The original file will stay unchanged.").to_owned())
+        }
         Question::DeleteTemplate(path) => {
             let name = crate::templates::title(path);
             (
@@ -281,6 +287,10 @@ pub fn ask(ui: &mut Ui, kit: &Kit, window: &Window, question: &mut Question) -> 
         Question::RunMacro(_) => &[
             (Answer::Cancel, "Отмена", "Cancel"),
             (Answer::Open, "Запустить", "Run"),
+        ],
+        Question::DiscardDraft(_) => &[
+            (Answer::Cancel, "Отмена", "Cancel"),
+            (Answer::Drop, "Удалить черновик", "Delete draft"),
         ],
         Question::DeleteTemplate(_) => &[
             (Answer::Cancel, "Отмена", "Cancel"),

@@ -27,6 +27,7 @@ pub(crate) const BAR: f32 = 12.0;
 pub struct SheetsView {
     pub focus_mode: bool,
     pub hide_formula_bar: bool,
+    pub(crate) library_open: bool,
     fit: fit::Fit,
     pub(crate) columns: Lane,
     pub(crate) rows: Lane,
@@ -213,7 +214,9 @@ impl SheetsView {
             ),
             whole.max,
         );
-        let grid = Rect::from_min_max(bar.left_bottom(), tabs.right_top());
+        let guide = self.edit.as_ref().is_some_and(Edit::formula) && whole.height() > 180.;
+        let extra = if guide { 29. } else { 0. };
+        let grid = Rect::from_min_max(bar.left_bottom() + vec2(0., extra), tabs.right_top());
         let part = |ui: &mut Ui, rect: Rect| {
             let layout = Layout::left_to_right(Align::Center);
             ui.new_child(UiBuilder::new().max_rect(rect).layout(layout))
@@ -226,6 +229,11 @@ impl SheetsView {
                 self.formula_bar(&mut top, kit, session, id, editable),
                 language,
             );
+        }
+        if guide && let Some(edit) = self.edit.as_mut() {
+            let mut row = part(ui, Rect::from_min_max(bar.left_bottom(), grid.right_top()));
+            row.set_clip_rect(row.max_rect().intersect(ui.clip_rect()));
+            edit.guide(&mut row, kit, session);
         }
         if show_tabs {
             let mut bottom = part(ui, tabs);

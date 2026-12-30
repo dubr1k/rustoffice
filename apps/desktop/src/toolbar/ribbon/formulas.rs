@@ -5,9 +5,7 @@ use super::{
 };
 use crate::views::View;
 use egui::Ui;
-use ro_calc::{catalog, is_implemented};
 use ro_documents::OpenDocument;
-use ro_i18n::Language;
 use ro_view_kit::Icon;
 
 const LIBRARY: &[(&str, &str, &str, Icon)] = &[
@@ -23,6 +21,7 @@ const LIBRARY: &[(&str, &str, &str, Icon)] = &[
         Icon::Link,
     ),
     ("math", "Математические", "Math & Trig", Icon::Function),
+    ("statistical", "Статистические", "Statistical", Icon::Chart),
     ("other", "Другие функции", "More Functions", Icon::Dots),
 ];
 
@@ -44,65 +43,13 @@ pub(super) fn show(ui: &mut Ui, tools: &mut Tools<'_>, view: Option<&mut View>) 
         |ui| {
             for &(category, ru, en, icon) in LIBRARY {
                 let button = tile(ui, icon, &format!("{} ▾", l.pick(ru, en)), enabled);
-                crate::popover::show(ui, &button, Some(265.), |ui| {
-                    let id = button.id.with("query");
-                    let mut query = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
-                    let input = ui.add(
-                        ro_view_kit::singleline(&mut query)
-                            .hint_text(l.pick("Найти функцию", "Find a function"))
-                            .char_limit(64),
-                    );
-                    if button.clicked() {
-                        input.request_focus();
+                crate::popover::show(ui, &button, Some(369.), |ui| {
+                    if let Some(name) =
+                        ro_sheets_view::function_library(ui, l, category, button.clicked())
+                    {
+                        view.start_function(session, name);
+                        ui.close();
                     }
-                    if input.changed() {
-                        ui.data_mut(|d| d.insert_temp(id, query.clone()));
-                    }
-                    let needle = query.to_uppercase();
-                    let mut entries: Vec<_> = catalog::entries()
-                        .iter()
-                        .filter(|e| match category {
-                            "" => true,
-                            "other" => !LIBRARY.iter().any(|c| c.0 == e.category),
-                            _ => category == e.category,
-                        })
-                        .filter(|e| e.name.contains(&needle) || e.russian.contains(&needle))
-                        .map(|e| {
-                            let name = if l == Language::Russian && !e.russian.is_empty() {
-                                e.russian
-                            } else {
-                                e.name
-                            };
-                            (name, e)
-                        })
-                        .collect();
-                    entries.sort_unstable_by_key(|(name, e)| {
-                        (*name != needle && e.name != needle, *name)
-                    });
-                    if entries.is_empty() {
-                        ui.label(l.pick("Ничего не найдено", "No matches"));
-                    }
-                    let height = ui.spacing().interact_size.y;
-                    let mut list = egui::ScrollArea::vertical().max_height(310.);
-                    if input.changed() {
-                        list = list.vertical_scroll_offset(0.);
-                    }
-                    list.show_rows(ui, height, entries.len(), |ui, range| {
-                        for &(name, entry) in &entries[range] {
-                            let available = is_implemented(entry.name);
-                            let button = ui.add_enabled(
-                                available,
-                                egui::Button::new(name)
-                                    .frame_when_inactive(false)
-                                    .min_size(egui::vec2(235., height)),
-                            );
-                            if button.on_hover_text(entry.syntax).clicked() {
-                                view.start_function(session, name);
-                                ui.data_mut(|d| d.remove::<String>(id));
-                                ui.close();
-                            }
-                        }
-                    });
                 });
             }
         },

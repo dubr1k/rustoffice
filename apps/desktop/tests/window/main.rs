@@ -16,6 +16,7 @@ mod review;
 mod slides;
 mod sorting;
 mod spacing;
+mod start;
 #[cfg(target_os = "macos")]
 mod trackpad;
 mod versions;
@@ -82,5 +83,38 @@ fn updates_history_is_separate_and_reopens_on_latest() {
             assert!(desk.sees("0.1.0"));
             desk.press(Key::Escape, Modifiers::NONE);
         }
+    }
+}
+
+#[test]
+fn application_menu_opens_settings_and_theme_on_hover() {
+    for (code, menu, settings, theme, tint) in [
+        ("ru", "Меню", "Настройки", "Тема", "Цвет окна по редактору"),
+        ("en", "Menu", "Settings", "Theme", "Tint window by editor"),
+    ] {
+        let folder = desk::folder(&format!("menu-theme-{code}"));
+        std::fs::write(
+            folder.join("settings.json"),
+            format!(r#"{{"language":"{code}"}}"#),
+        )
+        .unwrap();
+        let mut desk = desk::Desk::new(&folder, vec![]);
+        desk.choose(menu);
+        for title in [settings, theme] {
+            let row = desk
+                .stage
+                .find(title)
+                .unwrap_or_else(|| panic!("{title}: {}", desk.stage.text()));
+            desk.send(vec![egui::Event::PointerMoved(row.center())]);
+        }
+        let theme_row = desk.stage.find(theme).unwrap();
+        let tint_row = desk.stage.find(tint).unwrap();
+        assert!(
+            tint_row.right() < theme_row.left(),
+            "{code}: {tint_row:?} {theme_row:?}"
+        );
+        desk.click_on(tint);
+        assert!(desk.app.window().editor_tint);
+        assert!(!desk.sees(tint));
     }
 }
