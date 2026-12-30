@@ -38,6 +38,8 @@ pub struct Library {
     files: Vec<Known>,
     /// Пользователь попросил не запоминать открытые файлы.
     pub is_paused: bool,
+    /// Число строк до раскрытия. Не влияет на срок хранения истории.
+    preview_rows: Option<usize>,
 }
 
 /// Что сделать со списком.
@@ -48,6 +50,7 @@ pub enum LibraryEdit {
     /// Забыть недавние. Избранные остаются.
     Clear,
     Pause(bool),
+    PreviewRows(usize),
 }
 
 impl Library {
@@ -55,6 +58,10 @@ impl Library {
     pub fn load(folder: &Path) -> Self {
         let bytes = read(&place(folder), MAX_BYTES).unwrap_or_default();
         serde_json::from_slice(&bytes).unwrap_or_default()
+    }
+
+    pub fn preview_rows(&self) -> usize {
+        self.preview_rows.unwrap_or(4).clamp(2, 8)
     }
 
     pub fn favorites(&self) -> impl Iterator<Item = &Known> {
@@ -114,6 +121,7 @@ impl Library {
                 self.trim();
             }
             LibraryEdit::Forget(path) => self.files.retain(|file| file.path != *path),
+            LibraryEdit::PreviewRows(n) => self.preview_rows = Some(*n),
             LibraryEdit::Clear => self.clear_recent(),
             LibraryEdit::Pause(is_paused) => {
                 self.is_paused = *is_paused;

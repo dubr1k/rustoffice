@@ -16,6 +16,7 @@ mod review;
 mod slides;
 mod sorting;
 mod spacing;
+mod start;
 #[cfg(target_os = "macos")]
 mod trackpad;
 mod versions;

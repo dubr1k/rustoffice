@@ -912,13 +912,22 @@ fn draft_actions_align_with_the_open_file_button() {
                     .iter()
                     .filter_map(|(_, node)| {
                         let text = node.label().or_else(|| node.value())?;
-                        text.starts_with(prefix).then(|| node.bounds().unwrap())
+                        let matched = if prefix == recover || prefix == delete {
+                            text == prefix
+                        } else {
+                            text.starts_with(prefix)
+                        };
+                        matched.then(|| node.bounds().unwrap())
                     })
                     .collect();
                 rects.sort_by(|a, b| a.y0.total_cmp(&b.y0));
                 rects
             };
             let open = rows(open)[0];
+            assert!(
+                open.x0 >= 0. && open.x1 <= f64::from(width),
+                "{width}: {open:?}"
+            );
             let recover = rows(recover);
             let delete = rows(delete);
             assert_eq!((recover.len(), delete.len()), (2, 2));

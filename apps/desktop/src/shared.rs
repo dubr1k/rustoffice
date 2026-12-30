@@ -39,6 +39,7 @@ pub(crate) struct Shared {
     pub templates: Vec<PathBuf>,
     /// Черновики прошлых запусков.
     pub drafts: Vec<Draft>,
+    pub restoring: std::sync::Weak<()>,
     pub board: Board,
     /// Рисунки пользователя доступны во всех окнах, но не попадают в настройки.
     pub stamps: crate::stamps::Stamps,
@@ -92,6 +93,7 @@ impl Shared {
             is_storing_words: false,
             templates: Vec::new(),
             drafts: Vec::new(),
+            restoring: Default::default(),
             board: Board::default(),
             stamps: Default::default(),
             extracted: Extracted::default(),

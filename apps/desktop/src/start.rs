@@ -1,12 +1,13 @@
 //! Начальный экран: новый документ, открытие файла и восстановление.
 
+mod drafts;
 pub mod files;
 pub mod templates;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use egui::{Align2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Align2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, vec2};
 use ro_documents::DocumentKind;
 use ro_i18n::{Language, plural, tr};
 use ro_shell::{Command, shortcut};
@@ -39,6 +40,7 @@ pub fn show(
     ui: &mut Ui,
     kit: &Kit,
     drafts: &[Draft],
+    busy: bool,
     library: &Library,
     own: &[PathBuf],
     output: &mut Vec<Request>,
@@ -47,31 +49,67 @@ pub fn show(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.vertical_centered(|ui| {
-                ui.set_max_width(820.0);
-                ui.add_space((ui.available_height() * 0.05).min(44.0));
-                crate::brand::show(ui, true, kit.colors.is_dark);
-                ui.add_space(16.0);
-                // Карточки переносятся на новую строку в узком окне.
-                let width = ui.available_width();
-                let (columns, used) = grid(width);
-                for kinds in DocumentKind::ALL.chunks(columns) {
-                    ui.horizontal(|ui| {
-                        ui.add_space(((width - used) / 2.0).max(0.0));
-                        ui.spacing_mut().item_spacing.x = GAP;
-                        for kind in kinds {
-                            card(ui, kit, *kind, output);
+                // set_max_width может также расширить дочерний Ui за края
+                // узкого окна. Оставляем поля для прокрутки и фокуса.
+                let width = (ui.available_width() - 24.).clamp(CARD.x, 820.);
+                ui.set_max_width(width);
+                let compact = !drafts.is_empty()
+                    || library.recent().next().is_some()
+                    || library.favorites().next().is_some()
+                    || library.is_paused;
+                let used = if compact {
+                    ui.add_space(12.);
+                    ui.allocate_ui_with_layout(
+                        vec2(width.min(232.), 0.),
+                        egui::Layout::top_down(egui::Align::Center),
+                        |ui| crate::brand::show(ui, true, kit.colors.is_dark),
+                    );
+                    ui.add_space(7.);
+                    width.min(720.)
+                } else {
+                    ui.add_space((ui.available_height() * 0.05).min(44.0));
+                    crate::brand::show(ui, true, kit.colors.is_dark);
+                    ui.add_space(16.0);
+                    grid(width).1
+                };
+                ui.allocate_ui_with_layout(
+                    vec2(used, 0.),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_width(used);
+                        let columns = if compact {
+                            if used >= 690. {
+                                6
+                            } else if used >= 355. {
+                                3
+                            } else {
+                                2
+                            }
+                        } else {
+                            grid(width).0
+                        };
+                        let gap = if compact { 6. } else { GAP };
+                        let tile = if compact {
+                            vec2((used - (columns - 1) as f32 * gap) / columns as f32, 60.)
+                        } else {
+                            CARD
+                        };
+                        for kinds in DocumentKind::ALL.chunks(columns) {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = gap;
+                                for kind in kinds {
+                                    card(ui, kit, *kind, tile, output);
+                                }
+                            });
+                            ui.add_space(if compact { 2. } else { GAP });
                         }
-                    });
-                    ui.add_space(GAP);
-                }
-                if open_file(ui, kit, used).clicked() {
-                    output.push(Command::Open.into());
-                }
-                if !drafts.is_empty() {
-                    ui.add_space(28.0);
-                    recovered(ui, kit, used, drafts, output);
-                }
-                files::show(ui, kit, library, output);
+                        if open_file(ui, kit, used, compact).clicked() {
+                            output.push(Command::Open.into());
+                        }
+                        drafts::show(ui, kit, drafts, busy, output);
+                        files::show(ui, kit, library, output);
+                    },
+                );
                 templates::show(ui, kit, own, output);
                 ui.add_space(24.0);
             });
@@ -91,13 +129,14 @@ fn background(ui: &Ui, kit: &Kit, rect: Rect, response: &egui::Response) {
     painter.rect_stroke(rect, 10.0, stroke, StrokeKind::Inside);
 }
 
-fn open_file(ui: &mut Ui, kit: &Kit, width: f32) -> egui::Response {
+fn open_file(ui: &mut Ui, kit: &Kit, width: f32, compact: bool) -> egui::Response {
     let (language, colors) = (kit.language, kit.colors);
     let title = language.pick("Открыть файл…", "Open file…");
     let keys = shortcut(&Command::Open)
         .map(|keys| keys.label(ui.ctx().os().is_mac()))
         .unwrap_or_default();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 52.0), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, if compact { 38. } else { 52. }), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(
             egui::accesskit::Role::Button,
@@ -131,7 +170,7 @@ fn open_file(ui: &mut Ui, kit: &Kit, width: f32) -> egui::Response {
     ))
 }
 
-fn card(ui: &mut Ui, kit: &Kit, kind: DocumentKind, output: &mut Vec<Request>) {
+fn card(ui: &mut Ui, kit: &Kit, kind: DocumentKind, size: egui::Vec2, output: &mut Vec<Request>) {
     let (language, colors) = (kit.language, kit.colors);
     let (icon, color) = kind_look(kind);
     // PDF не создают с нуля, его открывают.
@@ -159,13 +198,31 @@ fn card(ui: &mut Ui, kit: &Kit, kind: DocumentKind, output: &mut Vec<Request>) {
             Command::Open,
         ),
     };
-    let (rect, response) = ui.allocate_exact_size(CARD, Sense::click());
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| {
         let title = format!("{title}, {note}");
         egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, title)
     });
     background(ui, kit, rect, &response);
     let painter = ui.painter();
+    if size != CARD {
+        let mark = Rect::from_center_size(rect.center_top() + vec2(0., 18.), vec2(22., 22.));
+        paint_icon(painter, mark, icon, colors.kind(color));
+        painter.text(
+            rect.center_bottom() - vec2(0., 16.),
+            Align2::CENTER_CENTER,
+            title,
+            ro_view_kit::control_font(ui, 13.),
+            colors.text,
+        );
+        if response
+            .on_hover_text(format!("{title} · {note}"))
+            .clicked()
+        {
+            output.push(command.into());
+        }
+        return;
+    }
     let label = |text: &str, size, color| {
         painter.layout_no_wrap(text.to_owned(), ro_view_kit::control_font(ui, size), color)
     };
@@ -184,45 +241,26 @@ fn card(ui: &mut Ui, kit: &Kit, kind: DocumentKind, output: &mut Vec<Request>) {
     }
 }
 
-fn recovered(ui: &mut Ui, kit: &Kit, width: f32, drafts: &[Draft], output: &mut Vec<Request>) {
-    let language = kit.language;
-    ui.label(
-        RichText::new(language.pick(
-            "Несохранённые документы прошлого запуска",
-            "Unsaved documents from the last run",
-        ))
-        .strong(),
-    );
-    ui.add_space(6.0);
-    let row = egui::Layout::left_to_right(egui::Align::Center);
-    let size = vec2(width, ui.spacing().interact_size.y);
-    let stacked = width == CARD.x;
-    for draft in drafts {
-        let label = |ui: &mut Ui| {
-            let title = format!("{} — {}", draft.title, age(draft.saved_at, language));
-            ui.add(egui::Label::new(title).truncate());
-        };
-        if stacked {
-            ui.allocate_ui_with_layout(size, row, label);
-        }
-        ui.allocate_ui_with_layout(size, row, |ui| {
-            let actions = egui::Aligned::new(Align2::RIGHT_CENTER).id_salt(&draft.id);
-            actions.show(ui, |ui| {
-                if ui
-                    .button(language.pick("Восстановить", "Recover"))
-                    .clicked()
-                {
-                    output.push(Request::Restore(draft.clone()));
-                }
-                if ui.button(language.pick("Удалить", "Delete")).clicked() {
-                    output.push(Request::Discard(draft.clone()));
-                }
-            });
-            if !stacked {
-                label(ui);
-            }
-        });
+fn disclosure(ui: &mut Ui, l: Language, expanded: &mut bool, count: usize) {
+    let title = if *expanded {
+        l.pick("Свернуть ▴", "Collapse ▴").to_owned()
+    } else {
+        tr!(l, "Показать все ({count}) ▾", "Show all ({count}) ▾")
+    };
+    if ui.button(title).clicked() {
+        *expanded = !*expanded;
     }
+}
+
+/// Длинный список прокручивается под неподвижной строкой управления.
+fn scroll_list(ui: &mut Ui, key: &str, rows: impl FnOnce(&mut Ui)) {
+    let height = (ui.ctx().content_rect().height() * 0.38).clamp(142., 366.);
+    ScrollArea::vertical()
+        .id_salt(key)
+        .min_scrolled_height(height)
+        .max_height(height)
+        .auto_shrink([false, true])
+        .show(ui, rows);
 }
 
 fn age(saved_at: u64, language: Language) -> String {

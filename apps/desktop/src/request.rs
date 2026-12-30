@@ -131,7 +131,7 @@ pub enum Request {
     UseBook(crate::linked_books::BookRequest),
     /// Прочитать таблицу в тексте с другой кодировкой или разделителем.
     Reread(ro_documents::TableOptions),
-    Restore(Draft),
+    Restore(Vec<String>),
     Discard(Draft),
     AcceptOcr(usize, OcrLayer),
     /// Остановить фоновую работу с этим номером в списке.

@@ -217,6 +217,7 @@ impl App {
                         ui,
                         &self.shared.kit,
                         &self.shared.drafts,
+                        self.shared.restoring.upgrade().is_some(),
                         &self.shared.library,
                         &self.shared.templates,
                         output,
