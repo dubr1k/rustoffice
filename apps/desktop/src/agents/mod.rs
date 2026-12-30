@@ -113,6 +113,17 @@ impl Agents {
     pub fn offer(&self, id: TabId) -> Option<&Offer> {
         self.offers.get(&id)
     }
+    /// Новая вкладка получает только задание и выбор клиента, без истории и доступа.
+    pub(crate) fn prepare_presentation(&mut self, source: TabId, id: TabId, task: String) {
+        let agent = self.activity.get_mut(&source).and_then(|previous| {
+            previous.tray = chooser::Tray::Chat;
+            previous.agent
+        });
+        let activity = self.activity.entry(id).or_default();
+        activity.agent = agent;
+        activity.whole_document = true;
+        activity.task = task;
+    }
 
     /// Забывает закрытую вкладку.
     pub fn forget(&mut self, id: TabId) {

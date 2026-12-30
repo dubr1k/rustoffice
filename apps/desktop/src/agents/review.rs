@@ -40,6 +40,7 @@ pub(crate) fn show(
         );
         match action {
             Some(Action::Launch(agent)) => output.push(Request::LaunchAgent(tab, Box::new(agent))),
+            Some(Action::Presentation(task)) => output.push(Request::NewPresentation(tab, task)),
             Some(Action::Stop) => output.push(Request::StopAgent(tab)),
             Some(Action::Share) => output.push(Command::ShareWithAgents.into()),
             Some(Action::Close) => output.push(Command::Toggle(ro_shell::Panel::Assistant).into()),

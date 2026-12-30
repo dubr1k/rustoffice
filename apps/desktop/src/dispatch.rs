@@ -340,6 +340,13 @@ impl App {
             }
             Request::OpenLink(address) => self.open_link(ctx, address),
             Request::Assistant(step) => self.assist(ctx, step),
+            Request::NewPresentation(source, task) => {
+                if self.window.active_id() == Some(source)
+                    && let Some(id) = self.create(DocumentKind::Slides)
+                {
+                    self.agents.prepare_presentation(source, id, task);
+                }
+            }
             Request::LaunchAgent(tab, agent) => self.launch_agent(ctx, tab, *agent),
             Request::StopAgent(tab) => self.stop_agent(tab),
             Request::Agent(verdict) => self.judge(ctx, verdict),
@@ -363,7 +370,9 @@ impl App {
             return;
         }
         match command {
-            Command::New(kind) => self.create(kind),
+            Command::New(kind) => {
+                self.create(kind);
+            }
             Command::Open => self.pick_files(),
             Command::Save => self.save_active(ctx),
             Command::SaveAs => {
@@ -745,13 +754,17 @@ impl App {
         }
     }
 
-    fn create(&mut self, kind: DocumentKind) {
+    fn create(&mut self, kind: DocumentKind) -> Option<ro_shell::TabId> {
         match blank(kind, &self.options()) {
             Ok((name, document)) => {
-                self.window.open(name, None, document);
+                let id = self.window.open(name, None, document);
                 self.wants_focus = true;
+                Some(id)
             }
-            Err(reason) => self.complain(&reason),
+            Err(reason) => {
+                self.complain(&reason);
+                None
+            }
         }
     }
 

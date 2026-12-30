@@ -203,6 +203,101 @@ fn slide_shortcuts_and_long_history_leave_the_composer_in_place() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn presentation_brief_is_separate_from_the_source_and_its_agent_chat() {
+    let dir = std::env::temp_dir().join(format!(
+        "ro-brief-{}-{}",
+        std::process::id(),
+        u64::from_ne_bytes(ro_channel::random().unwrap())
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let mut stage = Stage::new(1280., 980.);
+    let mut app = App::new(
+        &stage.ctx,
+        Start {
+            folder: Some(dir.clone()),
+            files: vec![],
+            language: Language::Russian,
+            has_system_clipboard: false,
+        },
+    );
+    let source = open(&mut app);
+    let revision = app.window.tab(source).unwrap().document.revision();
+    let codex = Harness {
+        id: "codex",
+        name: "Codex",
+        path: "codex".into(),
+        graphical: false,
+    };
+    let claude = Harness {
+        id: "claude",
+        name: "Claude Code",
+        path: "claude".into(),
+        graphical: false,
+    };
+    app.agents.chooser.list = Some(vec![codex.clone(), claude.clone()]);
+    app.agents.chooser.shown = true;
+    app.window.panels.toggle(Panel::Assistant);
+    until_visible(&mut stage, &mut app, "Задание агенту");
+    press(&mut stage, &mut app, "Исправь опечатки");
+    press(&mut stage, &mut app, "Создать презентацию");
+    let prepare = "Открыть в новой вкладке";
+    press(&mut stage, &mut app, prepare);
+    assert_eq!(app.window.active_id(), Some(source));
+    press(&mut stage, &mut app, "Назад в чат");
+    assert_eq!(app.agents.activity[&source].task, "Исправь опечатки");
+    choose(&mut stage, &mut app, "Меню чата");
+    press(&mut stage, &mut app, "Создать презентацию");
+    for (hint, value) in [
+        ("Что важно рассказать?", "Как работает маяк"),
+        ("Например, для инвесторов", "Школьники"),
+        ("Например, светлый фон, графика", "Морские цвета"),
+    ] {
+        press(&mut stage, &mut app, hint);
+        stage.frame(text(value), |ui| app.show(ui));
+        stage.frame(vec![], |ui| app.show(ui));
+    }
+    press(&mut stage, &mut app, prepare);
+    let deck = app.window.active_id().unwrap();
+    assert_ne!(deck, source);
+    let tab = app.window.tab(deck).unwrap();
+    assert_eq!(tab.document.kind(), DocumentKind::Slides);
+    assert!(tab.source.is_none());
+    let draft = &app.agents.activity[&deck];
+    assert!(draft.whole_document && draft.run.is_none() && draft.chat.owner().is_none());
+    for value in ["Как работает маяк", "Школьники", "Морские цвета"]
+    {
+        assert!(draft.task.contains(value));
+    }
+    assert!(!draft.task.contains("Исправь опечатки"));
+    assert_eq!(
+        app.window.tab(source).unwrap().document.revision(),
+        revision
+    );
+    assert_eq!(app.agents.activity[&source].task, "Исправь опечатки");
+    choose(&mut stage, &mut app, "Отправить");
+    assert!(stage.text().contains("Дать доступ и запустить"));
+    assert!(app.tabs_for_agents().is_empty());
+
+    // Смена клиента в исходной вкладке не меняет ожидающее подтверждение.
+    app.window.activate(source);
+    stage.frame(vec![], |ui| app.show(ui));
+    choose(&mut stage, &mut app, "Выбрать агента");
+    press(&mut stage, &mut app, "Claude Code");
+    assert!(stage.text().contains("Claude Code"));
+    app.window.activate(deck);
+    until_visible(&mut stage, &mut app, "Дать доступ и запустить");
+    assert!(stage.text().contains("Codex"));
+    assert!(!stage.text().contains("Claude Code"));
+    app.agents.chooser.list = Some(vec![claude]);
+    stage.frame(vec![], |ui| app.show(ui));
+    assert!(!stage.text().contains("Дать доступ и запустить"));
+    assert!(stage.text().contains("Прежний агент недоступен"));
+    assert!(app.tabs_for_agents().is_empty());
+    drop(app);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 fn slide_review(folder: Option<std::path::PathBuf>) -> (Stage, App, TabId) {
     use crate::agents::Offer;
     use ro_agent_access::{Call, Engine, contract::ProposeRequest, proposal_mark, window::OpenTab};

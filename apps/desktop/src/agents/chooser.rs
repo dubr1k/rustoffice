@@ -1,4 +1,5 @@
 //! Выбор установленного агента и явный запуск для одной вкладки.
+mod brief;
 mod composer;
 mod welcome;
 
@@ -19,6 +20,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 pub(super) enum Action {
     Launch(Harness),
+    Presentation(String),
     Stop,
     Share,
     Close,
@@ -30,6 +32,7 @@ pub(super) enum Tray {
     Chat,
     Connection,
     Confirm,
+    Presentation(Box<brief::Brief>),
 }
 
 #[derive(Default)]
@@ -65,7 +68,7 @@ impl Chooser {
         &mut self,
         ui: &mut Ui,
         kit: &Kit,
-        selected: &mut Option<String>,
+        preferred: &mut Option<String>,
         connection: Option<Connection>,
         activity: &mut Activity,
         shared: bool,
@@ -92,10 +95,17 @@ impl Chooser {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         let busy = activity.run.is_some();
         let list = self.list.as_deref().unwrap_or_default();
-        let agent = list
-            .iter()
-            .find(|a| Some(a.id) == selected.as_deref())
-            .or_else(|| list.first());
+        let mut agent = match activity.agent {
+            Some(id) => list.iter().find(|a| a.id == id),
+            None => {
+                let initial = list
+                    .iter()
+                    .find(|a| Some(a.id) == preferred.as_deref())
+                    .or_else(|| list.first());
+                activity.agent = initial.map(|a| a.id);
+                initial
+            }
+        };
         let mut action = None;
         let mut refresh = false;
         let header = area.with_max_y(area.top() + 53.).shrink2(vec2(10., 0.));
@@ -158,8 +168,12 @@ impl Chooser {
                 ScrollArea::vertical().max_height(388.).show(ui, |ui| {
                     for a in list {
                         if row(ui, a, agent.is_some_and(|current| current.id == a.id)).clicked() {
-                            *selected = Some(a.id.into());
-                            activity.tray = Tray::Chat;
+                            *preferred = Some(a.id.into());
+                            activity.agent = Some(a.id);
+                            agent = Some(a);
+                            if !matches!(activity.tray, Tray::Presentation(_)) {
+                                activity.tray = Tray::Chat;
+                            }
                             ui.close();
                         }
                     }
@@ -183,6 +197,16 @@ impl Chooser {
             }
             let menu = icon_button(ui, Icon::Dots, l.pick("Меню чата", "Chat menu"), true);
             chat_menu(&menu, kit).show(|ui| {
+                if !busy
+                    && agent.is_some()
+                    && !matches!(activity.tray, Tray::Presentation(_))
+                    && ui
+                        .button(l.pick("Создать презентацию", "Create presentation"))
+                        .clicked()
+                {
+                    activity.tray = Tray::Presentation(Box::default());
+                    ui.close();
+                }
                 if ui.button(l.pick("Модели", "Models")).clicked() {
                     self.shown = false;
                     activity.tray = Tray::Chat;
@@ -260,7 +284,7 @@ impl Chooser {
         let chat =
             activity.tray == Tray::Chat && agent.is_some_and(|a| activity.chat.belongs_to(a));
         ScrollArea::vertical()
-            .id_salt(("messages", chat, activity.tray == Tray::Chat))
+            .id_salt(("messages", chat, std::mem::discriminant(&activity.tray)))
             .auto_shrink([false, false])
             .min_scrolled_height(0.)
             .stick_to_bottom(chat)
@@ -279,6 +303,13 @@ impl Chooser {
                 if activity.tray == Tray::Connection || agent.is_none() {
                     if agent.is_none() && self.pending.is_some() {
                         ui.spinner();
+                        return;
+                    }
+                    if agent.is_none() && !list.is_empty() {
+                        ui.label(l.pick(
+                            "Прежний агент недоступен. Выберите другого в заголовке.",
+                            "The previous agent is unavailable. Choose another in the header.",
+                        ));
                         return;
                     }
                     if agent.is_none() {
@@ -308,6 +339,12 @@ impl Chooser {
                     return;
                 }
                 let agent = agent.unwrap();
+                if let Tray::Presentation(brief) = &mut activity.tray {
+                    if let Some(task) = brief.show(ui, l) {
+                        action = Some(Action::Presentation(task));
+                    }
+                    return;
+                }
                 if activity.tray == Tray::Confirm {
                     ui.strong(agent.name);
                     if direct(agent)
@@ -355,7 +392,9 @@ impl Chooser {
                     }
                 }
                 if !chat && !busy {
-                    welcome::show(ui, kit, tab, &mut activity.task, input, body.height());
+                    if welcome::show(ui, kit, tab, &mut activity.task, input, body.height()) {
+                        activity.tray = Tray::Presentation(Box::default());
+                    }
                 } else {
                     activity.chat.show(ui, l, &activity.progress);
                 }

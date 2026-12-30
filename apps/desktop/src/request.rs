@@ -140,6 +140,7 @@ pub enum Request {
     Assistant(Step),
     /// Решение о правках внешнего агента.
     Agent(crate::agents::Verdict),
+    NewPresentation(TabId, String),
     LaunchAgent(TabId, Box<ro_host::harness::Harness>),
     StopAgent(TabId),
     /// Вернуть фокус документу.

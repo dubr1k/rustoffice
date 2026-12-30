@@ -1,14 +1,24 @@
 name: Document round trips
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
+  push:
+    branches: ["feat/**", "fix/**"]
+    paths: &document_paths
       - .github/workflows/document-tests.yml
       - Cargo.toml
       - Cargo.lock
       - .cargo/**
+      - apps/desktop/**
+      - apps/mcp/**
+      - tools/stage/**
       - crates/**
+  pull_request:
+    branches: [main]
+    paths: *document_paths
+
+concurrency:
+  group: documents-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -43,3 +53,12 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           cargo test --locked -p ro-storage -p ro-delimited
           cargo test --locked -p ro-documents --test tables
+      - name: Test tab access and MCP presentation previews
+        run: |
+          cargo test --locked -p ro-agent-access --test window
+          cargo test --locked -p ro-mcp --test protocol -- \
+            presentation_visual_preview_then_apply single_tab_server_rejects_files_and_other_tabs
+      - name: Test agent chat, slide review and user consent
+        run: |
+          cargo test --locked -p ro-desktop --lib -- agents:: windows::approval::
+          cargo test --locked -p ro-desktop --test window -- assistant::

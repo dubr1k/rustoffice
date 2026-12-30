@@ -40,7 +40,14 @@ fn suggestions(kind: DocumentKind, l: Language) -> [&'static str; 3] {
     }
 }
 
-pub(super) fn show(ui: &mut Ui, kit: &Kit, tab: &Tab, task: &mut String, input: Id, height: f32) {
+pub(super) fn show(
+    ui: &mut Ui,
+    kit: &Kit,
+    tab: &Tab,
+    task: &mut String,
+    input: Id,
+    height: f32,
+) -> bool {
     ui.vertical_centered(|ui| {
         let compact = height < 290.;
         let edge = ui.visuals().widgets.noninteractive.bg_stroke;
@@ -70,5 +77,21 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, tab: &Tab, task: &mut String, input: 
                 ui.memory_mut(|m| m.request_focus(input));
             }
         }
-    });
+        let create = kit
+            .language
+            .pick("Создать презентацию", "Create presentation");
+        ui.add(
+            Button::new(
+                RichText::new(create)
+                    .size(14.5)
+                    .color(ui.visuals().hyperlink_color),
+            )
+            .min_size(vec2(0., if compact { 32. } else { 39. }))
+            .corner_radius(20)
+            .stroke(ui.visuals().selection.stroke)
+            .wrap(),
+        )
+        .clicked()
+    })
+    .inner
 }

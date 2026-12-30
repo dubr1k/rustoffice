@@ -89,6 +89,7 @@ fn needs_text(request: &Request) -> bool {
         | Request::RecognizePages
         | Request::PreviewRange(_)
         | Request::ApplyRange(..)
+        | Request::NewPresentation(..)
         | Request::Agent(crate::agents::Verdict::Accept)
         | Request::Assistant(Step::Accept | Step::ConfirmWord(..)) => true,
         _ => false,

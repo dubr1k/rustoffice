@@ -14,6 +14,8 @@ use std::{
 #[derive(Default)]
 pub(super) struct Activity {
     events: VecDeque<Event>,
+    /// Общая настройка задаёт только начальный выбор новой вкладки.
+    pub agent: Option<&'static str>,
     pub chat: super::chat::Chat,
     pub tray: super::chooser::Tray,
     pub progress: String,
