@@ -84,6 +84,8 @@ record! {
         key: Option<String> = "ключ операции: повтор с ним не создаёт вторую копию", "operation key: repeating it never creates a second copy";
         before: Option<Vec<String>> = "что должно быть в исходнике, вид адрес=значение", "what the source must contain, written as address=value";
         expect: Option<Vec<String>> = "ожидаемые значения в формате адрес=значение, проверяются и при повторе", "expected results as address=value, also checked on retry";
+        #[serde(skip_serializing_if = "Option::is_none")]
+        render_page: Option<usize> = "только preview: номер слайда для PNG, начиная с 1", "preview only: 1-based slide number to render as PNG";
         language: Option<String> = "ru или en", "ru or en";
     }
 }
@@ -249,6 +251,7 @@ impl BatchItem {
             key: self.key.clone(),
             before: self.before.clone(),
             expect: self.expect.clone(),
+            render_page: None,
             language,
         }
     }

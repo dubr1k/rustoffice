@@ -114,3 +114,61 @@ fn extract(
     call.cancel.check()?;
     Ok((index + 1, ro_export::encode_png(&pixels)?))
 }
+
+/// Рендерит результат правок в памяти, не создавая файл.
+pub(super) fn preview_image(
+    engine: &Engine,
+    document: &OpenDocument,
+    page: usize,
+    scope: Scope,
+    call: &Call<'_>,
+) -> Result<crate::contract::PreviewImage, Failure> {
+    let OpenDocument::Slides(opened) = document else {
+        return Err(Failure::invalid(
+            "нужна презентация",
+            "a presentation is required",
+        ));
+    };
+    if page == 0 || page > opened.session.model().slides.len() {
+        return Err(Failure::invalid(
+            "такого слайда нет",
+            "there is no such slide",
+        ));
+    }
+    let view = super::source::View {
+        path: std::path::PathBuf::new(),
+        home: None,
+        size: 0,
+        revision: ro_storage::Fingerprint::of(&[]),
+        document: std::sync::Arc::new(document.clone()),
+    };
+    let order = Order {
+        pages: Some(page.to_string().parse()?),
+        dpi: DEFAULT_DPI,
+        ..Order::new(Format::Png, scope.language)
+    };
+    let outcome = export(
+        engine.material(&view, None),
+        &order,
+        call.cancel,
+        &|_, _| {},
+    )?;
+    let [file]: [_; 1] = outcome
+        .files
+        .try_into()
+        .map_err(|_| Failure::invalid("такого слайда нет", "there is no such slide"))?;
+    if file.bytes.len() > MAX_BYTES {
+        return Err(Failure::invalid(
+            "снимок больше 4 МиБ",
+            "snapshot exceeds 4 MiB",
+        ));
+    }
+    let mut data = String::new();
+    base64::encode(&file.bytes, &mut data);
+    Ok(crate::contract::PreviewImage {
+        page,
+        mime_type: "image/png".to_owned(),
+        size: file.bytes.len() as u64,
+        data,
+    })
+}

@@ -1,0 +1,45 @@
+name: Document round trips
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/document-tests.yml
+      - Cargo.toml
+      - Cargo.lock
+      - .cargo/**
+      - crates/**
+
+permissions:
+  contents: read
+
+jobs:
+  documents:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: "1.100.1"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "4"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev
+      - name: Test document round trips
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo test --locked -p ro-storage -p ro-delimited
+          cargo test --locked -p ro-documents --test tables

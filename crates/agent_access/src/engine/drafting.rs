@@ -23,6 +23,7 @@ pub struct Draft {
     revision: String,
     warnings: Vec<String>,
     checked: Vec<Checked>,
+    image: Option<crate::contract::PreviewImage>,
 }
 
 impl Draft {
@@ -52,6 +53,7 @@ impl Draft {
             consequences,
             changes_truncated: is_truncated,
             warnings: self.warnings.clone(),
+            image: self.image.clone(),
             checked: self.checked.clone(),
         }
     }
@@ -128,6 +130,10 @@ impl Engine {
             path: tab.address.clone(),
             revision: tab.revision.to_string(),
             warnings,
+            image: request
+                .render_page
+                .map(|page| super::snapshot::preview_image(self, &copy, page, scope, call))
+                .transpose()?,
             checked: check(&copy, request.expect.as_deref(), scope)?,
         })
     }

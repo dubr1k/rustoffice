@@ -35,6 +35,7 @@ struct Prepared {
     is_truncated: bool,
     warnings: Vec<String>,
     checked: Vec<Checked>,
+    image: Option<crate::contract::PreviewImage>,
 }
 
 impl Engine {
@@ -61,6 +62,7 @@ impl Engine {
             consequences: prepared.consequences,
             changes_truncated: prepared.is_truncated,
             warnings: prepared.warnings,
+            image: prepared.image,
             checked: prepared.checked,
         })
     }
@@ -71,6 +73,12 @@ impl Engine {
         scope: Scope,
         call: &Call<'_>,
     ) -> Result<ApplyResult, Failure> {
+        if request.render_page.is_some() {
+            return Err(Failure::invalid(
+                "render_page доступен только в preview",
+                "render_page is only available in preview",
+            ));
+        }
         let output = request.output.as_deref().ok_or_else(|| {
             Failure::invalid(
                 "укажите output: путь новой копии",
@@ -250,6 +258,10 @@ impl Engine {
             consequences,
             is_truncated,
             warnings,
+            image: request
+                .render_page
+                .map(|page| super::snapshot::preview_image(self, &copy, page, scope, call))
+                .transpose()?,
             checked: check(&copy, request.expect.as_deref(), scope)?,
         })
     }

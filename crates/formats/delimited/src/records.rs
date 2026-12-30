@@ -65,7 +65,11 @@ impl<'t> Reader<'t> {
                     return Err(DelimitedError::OpenQuote(start));
                 };
                 let (text, after) = (&rest[..end], &rest[end + 1..]);
-                self.line += text.matches('\n').count();
+                let mut lines = text;
+                while let Some((_, rest)) = split_line(lines) {
+                    self.line += 1;
+                    lines = rest;
+                }
                 output.push_str(text);
                 match after.strip_prefix('"') {
                     Some(after) => {
@@ -88,10 +92,17 @@ impl<'t> Reader<'t> {
     }
 }
 
+fn split_line(text: &str) -> Option<(&str, &str)> {
+    let index = text.find(['\r', '\n'])?;
+    let rest = &text[index..];
+    let rest = rest.strip_prefix("\r\n").unwrap_or(&rest[1..]);
+    Some((&text[..index], rest))
+}
+
 /// Первая строка `sep=;`, которой Excel сообщает разделитель.
 pub(crate) fn declared(text: &str) -> Option<(char, &str)> {
-    let (line, rest) = text.split_once('\n').unwrap_or((text, ""));
-    let mut symbols = line.trim_end_matches('\r').strip_prefix("sep=")?.chars();
+    let (line, rest) = split_line(text).unwrap_or((text, ""));
+    let mut symbols = line.strip_prefix("sep=")?.chars();
     let (delimiter, None) = (symbols.next()?, symbols.next()) else {
         return None;
     };
@@ -154,6 +165,10 @@ mod tests {
         assert_eq!(known[3], ["последняя"]);
         let open = records("a\nb,\"c\n", ',');
         assert_eq!(open, Err(DelimitedError::OpenQuote(2)));
+        for ending in ["\r", "\n", "\r\n"] {
+            let input = format!("\"a{ending}b\"{ending}\"c");
+            assert_eq!(records(&input, ','), Err(DelimitedError::OpenQuote(3)));
+        }
     }
 
     #[test]
@@ -163,6 +178,7 @@ mod tests {
         assert_eq!(guess("a\tb, c\n1\t2\n"), '\t');
         assert_eq!(guess("один столбец\nбез разделителя\n"), ',');
         assert_eq!(declared("sep=|\r\na|b"), Some(('|', "a|b")));
+        assert_eq!(declared("sep=|\ra|b"), Some(('|', "a|b")));
         assert_eq!(declared("sep=;;\na"), None);
     }
 }

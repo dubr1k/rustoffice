@@ -54,6 +54,39 @@ fn values_survive_the_round_trip() {
 }
 
 #[test]
+fn csv_directive_like_values_survive_export() {
+    let mut options = options();
+    options.table.delimiter = Some(',');
+    for (input, expected) in [
+        (
+            "\"sep=;\"\r\nданные\r\n",
+            vec![(0, 0, "sep=;"), (1, 0, "данные")],
+        ),
+        ("\"sep=\",\r\nx,y\r\n", vec![(0, 0, "sep="), (1, 1, "y")]),
+    ] {
+        let document = open(input.as_bytes(), &options);
+        let OpenDocument::Sheets(opened) = &document else {
+            panic!("ожидалась книга")
+        };
+        let book = opened.session.model();
+        let written =
+            ro_delimited::write(book, book.first_sheet().unwrap(), ',', Language::Russian).unwrap();
+        let again = open(&written.bytes, &options);
+        for (row, column, expected) in expected {
+            assert_eq!(value(&document, row, column), Value::text(expected));
+            assert_eq!(value(&again, row, column), Value::text(expected));
+        }
+    }
+}
+
+#[test]
+fn csv_directive_accepts_cr_line_endings() {
+    let document = open(b"sep=|\ra|b\r1|2\r", &options());
+    assert_eq!(value(&document, 0, 0), Value::text("a"));
+    assert_eq!(value(&document, 0, 1), Value::text("b"));
+}
+
+#[test]
 fn reading_can_be_changed() {
     let mut options = options();
     options.table = TableOptions {

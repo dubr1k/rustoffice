@@ -119,13 +119,18 @@ impl<W: Write + Send> Server<W> {
         is_initialized: bool,
     ) -> Result<Reply, ProtocolError> {
         let language = self.engine.settings().language;
+        let instructions = if self.tab.is_some() {
+            tools::tab_instructions(language)
+        } else {
+            tools::instructions(language)
+        };
         if method == "initialize" {
             let wanted = params.get("protocolVersion").and_then(Value::as_str);
             return Ok(Reply::Now(json!({
                 "protocolVersion": negotiate(wanted),
                 "capabilities": {"tools": {}},
                 "serverInfo": server_info(),
-                "instructions": tools::instructions(language),
+                "instructions": instructions,
             })));
         }
         // `ping` разрешён и до открытия сеанса.
@@ -136,7 +141,7 @@ impl<W: Write + Send> Server<W> {
                 json!({
                     "supportedVersions": supported(),
                     "capabilities": {"tools": {}},
-                    "instructions": tools::instructions(language),
+                    "instructions": instructions,
                 }),
             ))),
             "ping" => Ok(Reply::Now(complete(era, json!({})))),

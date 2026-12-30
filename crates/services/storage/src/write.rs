@@ -215,8 +215,7 @@ pub fn replace_from(
     // ставится заранее, иначе её унесла бы замена.
     let dropped = Origin::of(&[source, Some(&real)]).put(temporary.path());
     // Запись большого файла занимает время, поэтому проверка повторяется.
-    unchanged()?;
-    rename_over(temporary.path(), &real).map_err(|error| StorageError::io(target, error))?;
+    rename_over(target, unchanged, || fs::rename(temporary.path(), &real))?;
     temporary.moved();
     sync_folder(folder(&real));
     Ok(Stored::new(target, bytes, dropped))
@@ -227,13 +226,18 @@ pub fn replace_from(
 /// В Windows замену открытого файла система отклоняет кодом 5 или 32, пока
 /// файл держит другая программа: антивирус, поиск, синхронизация. Обычно это
 /// доли секунды, поэтому попытка повторяется до секунды с растущей паузой.
-fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
+fn rename_over(
+    target: &Path,
+    check: impl Fn() -> Result<(), StorageError>,
+    mut rename: impl FnMut() -> io::Result<()>,
+) -> Result<(), StorageError> {
     #[cfg(windows)]
     {
         let mut pause = std::time::Duration::from_millis(2);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
         loop {
-            match fs::rename(from, to) {
+            check()?;
+            match rename() {
                 Err(error)
                     if matches!(error.raw_os_error(), Some(5 | 32))
                         && std::time::Instant::now() < deadline =>
@@ -241,10 +245,61 @@ fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
                     std::thread::sleep(pause);
                     pause = (pause * 2).min(std::time::Duration::from_millis(100));
                 }
-                other => return other,
+                result => return result.map_err(|error| StorageError::io(target, error)),
             }
         }
     }
     #[cfg(not(windows))]
-    fs::rename(from, to)
+    {
+        check()?;
+        rename().map_err(|error| StorageError::io(target, error))
+    }
+}
+
+#[cfg(all(test, windows))]
+mod retry_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn rechecks_version_before_retrying_busy_rename() {
+        for code in [5, 32] {
+            for changed in [false, true] {
+                let version = Cell::new("old");
+                let attempts = Cell::new(0);
+                let path = Path::new("document");
+                let result = rename_over(
+                    path,
+                    || {
+                        if version.get() == "old" {
+                            Ok(())
+                        } else {
+                            Err(StorageError::ChangedOutside(path.to_owned()))
+                        }
+                    },
+                    || {
+                        attempts.set(attempts.get() + 1);
+                        if attempts.get() == 1 {
+                            if changed {
+                                version.set("foreign");
+                            }
+                            Err(io::Error::from_raw_os_error(code))
+                        } else {
+                            Ok(())
+                        }
+                    },
+                );
+                if changed {
+                    assert!(
+                        matches!(&result, Err(StorageError::ChangedOutside(actual)) if actual == path)
+                    );
+                    assert_eq!(attempts.get(), 1);
+                    assert_eq!(version.get(), "foreign");
+                } else {
+                    assert!(result.is_ok());
+                    assert_eq!(attempts.get(), 2);
+                }
+            }
+        }
+    }
 }

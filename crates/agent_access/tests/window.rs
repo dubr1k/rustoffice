@@ -24,12 +24,22 @@ struct Kit {
 
 impl Kit {
     fn new(name: &str) -> Self {
+        Self::with_document(
+            name,
+            OpenDocument::open_named(
+                "# План\n\n- [ ] Позвонить\n".as_bytes().to_vec(),
+                "md",
+                &OpenOptions::default(),
+            )
+            .unwrap(),
+        )
+    }
+
+    fn with_document(name: &str, document: OpenDocument) -> Self {
         let name = format!("ro-agent-window-{}-{name}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
-        let bytes = "# План\n\n- [ ] Позвонить\n".as_bytes().to_vec();
-        let document = OpenDocument::open_named(bytes, "md", &OpenOptions::default()).unwrap();
         let tab = OpenTab::new(7, document, None, b"launch");
         let door = Door::open(GREETING, MEETING, move |mut peer| {
             let ask = Ask::read(&peer.receive(MAX_MESSAGE).unwrap()).unwrap();
@@ -113,6 +123,28 @@ fn an_open_tab_is_read_and_edited_through_the_window() {
     request["revision"] = "0".repeat(64).into();
     let error = kit.run("propose", request).unwrap_err();
     assert_eq!(error.code, ErrorCode::Conflict);
+}
+
+#[test]
+fn slide_tab_preview_renders_without_changing_the_tab() {
+    let document =
+        OpenDocument::blank(ro_documents::DocumentKind::Slides, &OpenOptions::default()).unwrap();
+    let kit = Kit::with_document("slide-preview", document);
+    let seen = kit.run("inspect", json!({"path": "tab:7"})).unwrap();
+    let preview = kit
+        .run(
+            "preview",
+            json!({
+                "path": "tab:7", "revision": seen["revision"], "render_page": 1,
+                "edits": [{"op": "set_text", "at": "#1/title", "text": "Draft"}]
+            }),
+        )
+        .unwrap();
+    assert_eq!(preview["image"]["mime_type"], "image/png");
+    assert!(!preview["image"]["data"].as_str().unwrap().is_empty());
+    let after = kit.run("inspect", json!({"path": "tab:7"})).unwrap();
+    assert_eq!(seen["revision"], after["revision"]);
+    assert!(!after.to_string().contains("Draft"));
 }
 
 #[test]

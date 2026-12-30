@@ -15,8 +15,8 @@ pub use response::{
     ApplyResult, BatchResult, CapabilitiesResult, Checked, CompareResult, Decision, ErrorReport,
     ExportResult, ExportedFile, Features, FolderItem, FolderResult, FormatInfo, FunctionInfo,
     InspectResult, ItemResult, ItemStatus, Match, MergeResult, MergedFile, OcrInfo,
-    OperationSummary, Preserved, PreviewResult, ProposeResult, ReadResult, Response, SearchResult,
-    SnapshotResult, SpellingMistake, SpellingResult, TabInfo, TabsResult, TemplateInfo,
-    VerifyResult,
+    OperationSummary, Preserved, PreviewImage, PreviewResult, ProposeResult, ReadResult, Response,
+    SearchResult, SnapshotResult, SpellingMistake, SpellingResult, TabInfo, TabsResult,
+    TemplateInfo, VerifyResult,
 };
 pub use tools::{Tool, tools};

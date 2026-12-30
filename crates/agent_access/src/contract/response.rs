@@ -179,6 +179,16 @@ record! {
 
 record! {
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    pub struct PreviewImage {
+        page: usize = "номер слайда", "slide number";
+        mime_type: String = "формат изображения", "image format";
+        size: u64 = "размер PNG в байтах", "PNG size in bytes";
+        data: String = "PNG в base64", "base64-encoded PNG";
+    }
+}
+
+record! {
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     pub struct PreviewResult {
         #[serde(skip_serializing_if = "Option::is_none")]
         path: Option<String> = "", "";
@@ -188,6 +198,8 @@ record! {
         consequences: Vec<Change> = "что изменится вслед за ними", "what changes as a result";
         changes_truncated: bool = "перечень показан не полностью", "the list is incomplete";
         warnings: Vec<String> = "", "";
+        #[serde(skip_serializing_if = "Option::is_none")]
+        image: Option<PreviewImage> = "визуальный результат правок", "visual result of the edits";
         checked: Vec<Checked> = "проверенные ожидания", "checked expectations";
     }
 }

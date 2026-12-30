@@ -106,8 +106,8 @@ static TOOLS: [Tool; 16] = [
         name: "preview",
         title: Phrase::new("Проверка правок", "Preview edits"),
         about: Phrase::new(
-            "Проверяет правки в памяти и показывает их последствия без записи на диск.",
-            "Checks edits on an in-memory copy and shows the changes and their consequences. Writes nothing to disk.",
+            "Проверяет правки в памяти без записи. render_page показывает результат на слайде как PNG.",
+            "Checks edits in memory without writing. render_page shows the resulting slide as PNG.",
         ),
         writes: false,
         request: change_schema,
@@ -121,7 +121,14 @@ static TOOLS: [Tool; 16] = [
             "Applies the same edits as preview and writes a new verified copy to output. The source is never modified and an existing file is never replaced.",
         ),
         writes: true,
-        request: ChangeRequest::schema,
+        request: |language| {
+            let mut schema = ChangeRequest::schema(language);
+            schema["properties"]
+                .as_object_mut()
+                .unwrap()
+                .remove("render_page");
+            schema
+        },
         result: ApplyResult::schema,
     },
     Tool {

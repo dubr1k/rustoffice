@@ -21,11 +21,12 @@ Use absolute paths. Report `access_denied` and never bypass it. Set `language` t
 
 1. `inspect` for addresses and `revision`.
 2. Limit `read` or `search` by `at` and `max_bytes`. While `truncated`, pass `next_cursor` as `cursor`. Join parts by address and `part_from`.
-3. `preview` that revision. Review `changes`, `consequences`, `warnings`.
-4. `apply` the same edits with `expect`, `key` and a new `output` path. Never overwrite.
-5. `verify` against `source`. Report path, changes and warnings.
+3. `preview` that revision with `render_page` set to the 1-based slide number. Review the PNG, `changes`, `consequences` and `warnings`. Iterate without writing a file.
+4. For a file, `apply` the same edits without `render_page`, with `expect`, `key` and a new `output` path. Never overwrite. For an open tab, use `propose` instead and let the user accept the edit.
+5. For a saved copy, `verify` against `source`. Report path, changes and warnings.
 
 Restart on `conflict`. For uncertain writes retry with the same `key` and check `repeated: true`. Query `capabilities` by `kind`.
+For a new presentation, use `new: "slides"` instead of `path` and `revision` in preview and apply. Add and arrange elements using the operations returned by `capabilities` with `kind: "slides"`. The file workflow requires a permitted output folder; a single-tab agent cannot create files.
 
 Use `export` for a new PDF or PNG, `snapshot` for a `page` image, `folder` for batches, `tabs` and `propose` for open documents.
 

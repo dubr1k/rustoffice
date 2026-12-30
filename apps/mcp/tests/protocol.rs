@@ -212,6 +212,80 @@ fn answers_equal_the_engine() {
 }
 
 #[test]
+fn presentation_visual_preview_then_apply() {
+    let folder = Folder::new("slides-visual");
+    let mut client = Client::start(&folder, &[]);
+    let output = folder.path("out/slides.pptx");
+    let edits = json!([{"op": "set_text", "at": "#1/title", "text": "Agent presentation"}]);
+    let preview = client.call(
+        "office_preview",
+        json!({
+            "new": "slides", "edits": edits, "render_page": 1
+        }),
+        modern,
+    );
+    assert_eq!(preview["result"]["isError"], false, "{preview}");
+    let image = &preview["result"]["content"][0];
+    assert_eq!(image["type"], "image");
+    assert_eq!(image["mimeType"], "image/png");
+    assert!(!image["data"].as_str().unwrap().is_empty());
+    assert_eq!(preview["result"]["structuredContent"]["image"]["data"], "");
+    assert!(!folder.0.join("out/slides.pptx").exists());
+    let invalid = client.call(
+        "office_preview",
+        json!({
+            "new": "slides", "edits": edits, "render_page": 0
+        }),
+        modern,
+    );
+    assert_eq!(invalid["result"]["isError"], true);
+    let missing = client.call(
+        "office_preview",
+        json!({
+            "new": "slides", "edits": edits, "render_page": 99999
+        }),
+        modern,
+    );
+    assert_eq!(missing["result"]["isError"], true, "{missing}");
+    let saved = client.call(
+        "office_apply",
+        json!({
+            "new": "slides", "edits": edits, "output": output, "key": "slides-visual"
+        }),
+        modern,
+    );
+    assert_eq!(saved["result"]["isError"], false, "{saved}");
+    let before = fs::read(&output).unwrap();
+    let stale = client.call(
+        "office_preview",
+        json!({
+            "path": output, "revision": "0".repeat(64), "edits": edits, "render_page": 1
+        }),
+        modern,
+    );
+    assert_eq!(stale["result"]["isError"], true);
+    assert_eq!(fs::read(&output).unwrap(), before);
+    let snapshot = client.call(
+        "office_snapshot",
+        json!({"path": output, "page": 1}),
+        modern,
+    );
+    assert_eq!(snapshot["result"]["isError"], false, "{snapshot}");
+    assert_eq!(image["data"], snapshot["result"]["content"][0]["data"]);
+    let read = client.call(
+        "office_read",
+        json!({"path": output, "at": "#1/title"}),
+        modern,
+    );
+    assert_eq!(read["result"]["isError"], false, "{read}");
+    assert!(
+        read["result"]["structuredContent"]
+            .to_string()
+            .contains("Agent presentation")
+    );
+}
+
+#[test]
 fn server_does_not_start_without_folders() {
     let folder = Folder::new("folders");
     let output = folder.command(&["--lang", "ru"]).output().unwrap();
@@ -326,6 +400,16 @@ fn closed_input_stops_the_server() {
 fn single_tab_server_rejects_files_and_other_tabs() {
     let folder = Folder::new("tab-only");
     let mut client = Client::spawn(&mut folder.command(&["--tab", "tab:4"]));
+    let discover = client.ask("server/discover", modern(json!({})));
+    let instructions = discover["result"]["instructions"].as_str().unwrap();
+    assert!(instructions.contains("office_propose"));
+    assert!(instructions.contains("office_snapshot"));
+    assert!(!instructions.contains("office_apply"));
+    let init = client.ask("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}));
+    assert_eq!(
+        init["result"]["instructions"],
+        discover["result"]["instructions"]
+    );
     let found = client.ask("tools/list", modern(json!({})));
     let tools = found["result"]["tools"].as_array().unwrap();
     assert!(tools.iter().any(|v| v["name"] == "office_propose"));
