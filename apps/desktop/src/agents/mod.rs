@@ -65,6 +65,14 @@ impl From<Verdict> for Request {
     }
 }
 
+/// Выбор фиксируется до фоновой сборки шаблона, без доступа и переписки исходной вкладки.
+#[derive(Debug, Clone)]
+pub struct Presentation {
+    pub agent: &'static str,
+    pub template: Option<&'static ro_templates::Template>,
+    pub task: String,
+}
+
 /// Предложение агента, которое ждёт решения.
 pub(crate) struct Offer {
     draft: Draft,
@@ -113,16 +121,11 @@ impl Agents {
     pub fn offer(&self, id: TabId) -> Option<&Offer> {
         self.offers.get(&id)
     }
-    /// Новая вкладка получает только задание и выбор клиента, без истории и доступа.
-    pub(crate) fn prepare_presentation(&mut self, source: TabId, id: TabId, task: String) {
-        let agent = self.activity.get_mut(&source).and_then(|previous| {
-            previous.tray = chooser::Tray::Chat;
-            previous.agent
-        });
+    pub(crate) fn prepare_presentation(&mut self, id: TabId, brief: Presentation) {
         let activity = self.activity.entry(id).or_default();
-        activity.agent = agent;
+        activity.agent = Some(brief.agent);
         activity.whole_document = true;
-        activity.task = task;
+        activity.task = brief.task;
     }
 
     /// Забывает закрытую вкладку.

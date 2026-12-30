@@ -484,7 +484,7 @@ impl App {
         let name = copy_name(&history.title, &version);
         self.jobs.start(READ, None, move || {
             let document = open_version(&versions, &path, &version, &options);
-            Report::Template(document.map(|document| Box::new((name, document))))
+            Report::Template(document.map(|document| Box::new((name, document))), None)
         });
     }
 

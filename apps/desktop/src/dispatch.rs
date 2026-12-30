@@ -305,7 +305,7 @@ impl App {
             Request::ForgetWord(word) => self.shared.kit.proof.unlearn(&word),
             Request::OpenFile(path) => self.enqueue(vec![path]),
             Request::Library(edit) => self.edit_library(&edit),
-            Request::Create(origin) => self.create_from(origin),
+            Request::Create(origin) => self.create_from(origin, None),
             Request::DeleteTemplate(path) => self.ask(ctx, Question::DeleteTemplate(path)),
             Request::PickRecipients => self.pick_recipients(),
             Request::ReadRecipients(id, path, sheet) => self.read_recipients(id, path, sheet),
@@ -335,11 +335,14 @@ impl App {
             }
             Request::OpenLink(address) => self.open_link(ctx, address),
             Request::Assistant(step) => self.assist(ctx, step),
-            Request::NewPresentation(source, task) => {
-                if self.window.active_id() == Some(source)
-                    && let Some(id) = self.create(DocumentKind::Slides)
-                {
-                    self.agents.prepare_presentation(source, id, task);
+            Request::NewPresentation(source, brief) => {
+                if self.window.active_id() != Some(source) {
+                    return;
+                }
+                if let Some(template) = brief.template {
+                    self.create_from(crate::templates::Origin::Ready(template), Some(brief));
+                } else if let Some(id) = self.create(DocumentKind::Slides) {
+                    self.agents.prepare_presentation(id, brief);
                 }
             }
             Request::LaunchAgent(tab, agent) => self.launch_agent(ctx, tab, *agent),
@@ -974,7 +977,7 @@ impl App {
             }
             Report::Drafted(Err(reason)) => self.complain(&reason),
             Report::Settings(_) | Report::Library(_) | Report::Words(_) => self.stored(ctx, report),
-            Report::Template(result) => self.created(result),
+            Report::Template(result, brief) => self.created(result, brief),
             Report::TemplateSaved(result) => self.template_saved(ctx, result),
             Report::Restored(draft, result) => {
                 self.is_opening = false;

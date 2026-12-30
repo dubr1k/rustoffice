@@ -257,12 +257,15 @@ fn presentation_brief_is_separate_from_the_source_and_its_agent_chat() {
         stage.frame(text(value), |ui| app.show(ui));
         stage.frame(vec![], |ui| app.show(ui));
     }
+    press(&mut stage, &mut app, "Атлас");
+    press(&mut stage, &mut app, "Без шаблона");
     press(&mut stage, &mut app, prepare);
     let deck = app.window.active_id().unwrap();
     assert_ne!(deck, source);
     let tab = app.window.tab(deck).unwrap();
     assert_eq!(tab.document.kind(), DocumentKind::Slides);
     assert!(tab.source.is_none());
+    assert!(!app.agents.activity[&deck].task.contains("Атлас"));
     let draft = &app.agents.activity[&deck];
     assert!(draft.whole_document && draft.run.is_none() && draft.chat.owner().is_none());
     for value in ["Как работает маяк", "Школьники", "Морские цвета"]
@@ -326,6 +329,40 @@ fn presentation_brief_is_separate_from_the_source_and_its_agent_chat() {
     assert!(stage.find("Задание агенту").is_some());
     app.window.activate(deck);
     until_visible(&mut stage, &mut app, "Codex");
+
+    press(&mut stage, &mut app, "Создать презентацию");
+    press(&mut stage, &mut app, "Что важно рассказать?");
+    stage.frame(text("Путешествие к Луне"), |ui| {
+        app.show(ui)
+    });
+    press(&mut stage, &mut app, "Орбита");
+    assert_eq!(app.window.active_id(), Some(deck));
+    press(&mut stage, &mut app, prepare);
+    until_visible(&mut stage, &mut app, "Орбита.pptx");
+    let tab = app.window.active().unwrap();
+    assert_ne!(tab.id(), deck);
+    assert!(tab.source.is_none());
+    let ro_documents::OpenDocument::Slides(slides) = &tab.document else {
+        panic!("ожидалась презентация")
+    };
+    let model = slides.session.model();
+    assert_eq!(model.slides.len(), 4);
+    assert_eq!(model.masters[0].theme.name, "Night");
+    assert!(model.backdrop(&model.slides[0]).next().is_some());
+    let draft = &app.agents.activity[&tab.id()];
+    assert_eq!(draft.agent, Some("codex"));
+    assert!(draft.task.contains("Путешествие к Луне"));
+    assert!(draft.task.contains("Орбита"));
+    assert!(!draft.task.contains("маяк"));
+    assert!(draft.whole_document && draft.run.is_none() && draft.chat.owner().is_none());
+    assert!(app.tabs_for_agents().is_empty());
+    choose(&mut stage, &mut app, "Отправить");
+    assert!(stage.text().contains("Дать доступ и запустить"));
+    assert!(app.tabs_for_agents().is_empty());
+    assert_eq!(
+        app.window.tab(source).unwrap().document.revision(),
+        revision
+    );
     drop(app);
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -41,7 +41,10 @@ pub enum Report {
     Saved(TabId, Result<Saved, String>),
     Drafted(Result<(TabId, Revision), String>),
     /// Документ, собранный по шаблону.
-    Template(Result<Box<(String, OpenDocument)>, String>),
+    Template(
+        Result<Box<(String, OpenDocument)>, String>,
+        Option<crate::agents::Presentation>,
+    ),
     /// Название записанного шаблона.
     TemplateSaved(Result<String, String>),
     Restored(Box<Draft>, Result<Box<(String, OpenDocument)>, Refusal>),

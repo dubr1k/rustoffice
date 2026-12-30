@@ -152,7 +152,7 @@ impl App {
     fn leads_away(&self, report: &Report) -> bool {
         let active = self.window.active_id();
         match report {
-            Report::Opened(_, Ok(_)) | Report::Restored(_, Ok(_)) | Report::Template(Ok(_)) => {
+            Report::Opened(_, Ok(_)) | Report::Restored(_, Ok(_)) | Report::Template(Ok(_), _) => {
                 !self.is_typing_on
             }
             Report::Saved(_, Err(_)) => true,

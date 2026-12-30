@@ -1,4 +1,6 @@
 //! Описание новой презентации. В задание попадает только ввод из этой формы.
+use crate::agents::Presentation;
+use crate::inspector::slides::gallery;
 use egui::{Button, DragValue, TextEdit, Ui, vec2};
 use ro_i18n::{Language, tr};
 
@@ -8,6 +10,7 @@ pub(crate) struct Brief {
     audience: String,
     style: String,
     slides: u8,
+    template: Option<&'static str>,
 }
 
 impl Default for Brief {
@@ -17,12 +20,18 @@ impl Default for Brief {
             audience: String::new(),
             style: String::new(),
             slides: 6,
+            template: None,
         }
     }
 }
 
 impl Brief {
-    pub(super) fn show(&mut self, ui: &mut Ui, l: Language) -> Option<String> {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui,
+        l: Language,
+        agent: &'static str,
+    ) -> Option<Presentation> {
         ui.heading(l.pick("Новая презентация", "New presentation"));
         ui.weak(l.pick(
             "Откроется отдельная вкладка. Проверьте задание перед отправкой агенту.",
@@ -67,16 +76,33 @@ impl Brief {
             ui.add(DragValue::new(&mut self.slides).range(1..=30))
                 .labelled_by(label.id);
         });
+        ui.horizontal(|ui| {
+            ui.strong(l.pick("Шаблон", "Template"));
+            ui.selectable_value(&mut self.template, None, l.pick("Без шаблона", "Blank"));
+        });
+        let width = ui.available_width();
+        let columns = if width >= 340. { 4. } else { 2. };
+        let size = (width - (columns - 1.) * ui.spacing().item_spacing.x) / columns;
+        if let Some(template) = gallery::templates(ui, l, size, self.template) {
+            self.template = Some(template.id);
+        }
         ui.add_space(6.);
         let open = Button::new(l.pick("Открыть в новой вкладке", "Open in new tab"))
             .min_size(vec2(ui.available_width(), 36.))
             .wrap();
         ui.add_enabled(!self.topic.trim().is_empty(), open)
             .clicked()
-            .then(|| self.task(l))
+            .then(|| {
+                let template = self.template.and_then(ro_templates::find);
+                Presentation {
+                    agent,
+                    template,
+                    task: self.task(l, template),
+                }
+            })
     }
 
-    fn task(&self, l: Language) -> String {
+    fn task(&self, l: Language, template: Option<&ro_templates::Template>) -> String {
         let slides = self.slides;
         let topic = self.topic.trim();
         let mut task = tr!(
@@ -94,6 +120,14 @@ impl Brief {
                 task.push_str(": ");
                 task.push_str(value);
             }
+        }
+        if let Some(template) = template {
+            let name = template.title.get(l);
+            task.push_str(&tr!(
+                l,
+                "\nСохрани оформление шаблона «{name}». Замени все примеры, включая заметки и данные таблиц. Не используй сведения из шаблона как факты.",
+                "\nKeep the “{name}” template design. Replace all examples, including notes and table data. Do not treat sample content as facts."
+            ));
         }
         task.push_str(l.pick(
             "\nЗаполни существующие слайды, добавь недостающие или удали лишние. Не оставляй пустых слайдов. Сохрани текст и фигуры редактируемыми. Не выдумывай факты. Проверь композицию через office_preview с render_page и предложи всю презентацию одним office_propose.",

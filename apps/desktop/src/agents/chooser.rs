@@ -20,7 +20,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 pub(super) enum Action {
     Launch(Harness),
-    Presentation(String),
+    Presentation(super::Presentation),
     Stop,
     Share,
     Close,
@@ -340,8 +340,9 @@ impl Chooser {
                 }
                 let agent = agent.unwrap();
                 if let Tray::Presentation(brief) = &mut activity.tray {
-                    if let Some(task) = brief.show(ui, l) {
-                        action = Some(Action::Presentation(task));
+                    if let Some(presentation) = brief.show(ui, l, agent.id) {
+                        activity.tray = Tray::Chat;
+                        action = Some(Action::Presentation(presentation));
                     }
                     return;
                 }

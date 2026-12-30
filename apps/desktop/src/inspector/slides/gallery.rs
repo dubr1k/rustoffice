@@ -1,14 +1,17 @@
 //! Два явных действия: сменить тему образца или создать отдельную презентацию.
 use crate::{popover, request::Request, templates::Origin};
 use egui::{Align2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
-use ro_i18n::Language;
+use ro_i18n::{Language, Phrase};
 use ro_shell::actions::SlideAction;
 use ro_slides::{
     shapes::{Slot, Theme},
     themes,
 };
-use ro_templates::Mark;
+use ro_templates::{Mark, Template};
 use ro_view_kit::{control_font, rgb};
+use std::sync::LazyLock;
+
+static THEMES: LazyLock<Vec<(&str, Phrase, Theme)>> = LazyLock::new(themes);
 
 fn same(a: &Theme, b: &Theme) -> bool {
     a.colors == b.colors && a.major == b.major && a.minor == b.minor
@@ -111,9 +114,9 @@ fn card(
 }
 
 pub(crate) fn strip(ui: &mut Ui, l: Language, current: &Theme, output: &mut Vec<Request>) {
-    for (_, title, theme) in themes() {
-        let active = same(&theme, current);
-        let response = card(ui, 74., title.get(l), &theme, &[], active);
+    for (_, title, theme) in THEMES.iter() {
+        let active = same(theme, current);
+        let response = card(ui, 74., title.get(l), theme, &[], active);
         if response
             .on_hover_ui(|ui| {
                 ui.strong(title.get(l));
@@ -123,9 +126,41 @@ pub(crate) fn strip(ui: &mut Ui, l: Language, current: &Theme, output: &mut Vec<
             .clicked()
             && !active
         {
-            super::ask(output, SlideAction::Theme(Box::new(theme)));
+            super::ask(output, SlideAction::Theme(Box::new(theme.clone())));
         }
     }
+}
+
+/// Одна галерея для конструктора и чата. Действие при выборе задаёт вызывающая панель.
+pub(crate) fn templates(
+    ui: &mut Ui,
+    l: Language,
+    width: f32,
+    selected: Option<&str>,
+) -> Option<&'static Template> {
+    let mut clicked = None;
+    ui.horizontal_wrapped(|ui| {
+        for template in ro_templates::all() {
+            let Some(design) = ro_templates::design(template.id) else {
+                continue;
+            };
+            let Some((_, _, theme)) = THEMES.iter().find(|t| t.0 == design.theme) else {
+                continue;
+            };
+            let response = card(
+                ui,
+                width,
+                template.title.get(l),
+                theme,
+                design.marks,
+                selected == Some(template.id),
+            );
+            if response.on_hover_text(template.about.get(l)).clicked() {
+                clicked = Some(template);
+            }
+        }
+    });
+    clicked
 }
 
 pub(crate) fn show(
@@ -143,13 +178,12 @@ pub(crate) fn show(
             .max_height((ui.ctx().content_rect().height() - 138.).max(150.))
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(9., 6.);
-                let all = themes();
                 ui.strong(l.pick("Темы этой презентации", "Themes for this presentation"));
                 ui.weak(l.pick(
                     "Цвета и шрифты всех слайдов текущего образца",
                     "Colors and fonts for all slides using this master",
                 ));
-                for row in all.chunks(columns) {
+                for row in THEMES.chunks(columns) {
                     ui.horizontal(|ui| {
                         for (_, name, theme) in row {
                             let active = same(theme, current);
@@ -172,25 +206,9 @@ pub(crate) fn show(
                     "New presentation from a template",
                 ));
                 ui.weak(l.pick("Четыре слайда в новой вкладке", "Four slides in a new tab"));
-                let templates: Vec<_> = ro_templates::all()
-                    .iter()
-                    .filter_map(|t| Some((t, ro_templates::design(t.id)?)))
-                    .collect();
-                for row in templates.chunks(columns) {
-                    ui.horizontal(|ui| {
-                        for (template, design) in row {
-                            let Some((_, _, theme)) = all.iter().find(|t| t.0 == design.theme)
-                            else {
-                                continue;
-                            };
-                            let response =
-                                card(ui, size, template.title.get(l), theme, design.marks, false);
-                            if response.on_hover_text(template.about.get(l)).clicked() {
-                                output.push(Request::Create(Origin::Ready(template)));
-                                ui.close();
-                            }
-                        }
-                    });
+                if let Some(template) = templates(ui, l, size, None) {
+                    output.push(Request::Create(Origin::Ready(template)));
+                    ui.close();
                 }
             });
     });

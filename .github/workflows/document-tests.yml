@@ -61,4 +61,5 @@ jobs:
       - name: Test agent chat, slide review and user consent
         run: |
           cargo test --locked -p ro-desktop --lib -- agents:: windows::approval::
-          cargo test --locked -p ro-desktop --test window -- assistant::
+          cargo test --locked -p ro-desktop --test window -- \
+            assistant:: slides::design_gallery slides::ribbon_galleries

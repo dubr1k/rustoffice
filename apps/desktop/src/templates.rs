@@ -8,6 +8,7 @@ use ro_i18n::{Phrase, tr};
 use ro_shell::{SaveJob, TabId, from_template, save};
 use ro_templates::Template;
 
+use crate::agents::Presentation;
 use crate::app::App;
 use crate::jobs::Report;
 
@@ -63,7 +64,7 @@ fn free(folder: &Path, stem: &str, extension: &str) -> PathBuf {
 }
 
 impl App {
-    pub(crate) fn create_from(&mut self, origin: Origin) {
+    pub(crate) fn create_from(&mut self, origin: Origin, brief: Option<Presentation>) {
         let (options, language) = (self.options(), self.window.language);
         let work = Phrase::new("Создание по шаблону", "Creating from a template");
         self.jobs.start(work, None, move || {
@@ -75,15 +76,22 @@ impl App {
                 }),
                 Origin::Own(path) => from_template(path, &options, language),
             };
-            Report::Template(made.map(Box::new))
+            Report::Template(made.map(Box::new), brief)
         });
     }
 
-    pub(crate) fn created(&mut self, result: Result<Box<(String, OpenDocument)>, String>) {
+    pub(crate) fn created(
+        &mut self,
+        result: Result<Box<(String, OpenDocument)>, String>,
+        brief: Option<Presentation>,
+    ) {
         match result {
             Ok(made) => {
                 let (name, document) = *made;
-                self.place(name, None, document);
+                let id = self.place(name, None, document);
+                if let Some(brief) = brief {
+                    self.agents.prepare_presentation(id, brief);
+                }
             }
             Err(reason) => self.complain(&reason),
         }
