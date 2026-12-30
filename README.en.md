@@ -51,6 +51,7 @@ On the ribbon, choose **References → Sources and citations… → New source�
 
 Use **XLSX** workbooks to check calculations and build reports. Import and export tabular data as CSV or TSV.
 
+- In a build from `main`, click **fx** beside the formula bar. Search by name or description, hover for help and press **Enter** to insert a function. Alternatively, type `=SU`, select **SUM** with the arrow keys and press **Tab**. Drag from B2 to B10. **F4** cycles through reference types, **Next** starts another argument and **Enter** commits the formula.
 - Enter formulas in English or Russian, name ranges and fill cells automatically. Copy `=B2*$F$1` down one row and it becomes `=B3*$F$1`. The `$` signs keep both formulas linked to the rate in `F1`. Press **F9** to recalculate the workbook.
 - Freeze rows and columns, validate input and apply conditional formatting. Sort rows and filter several columns at once.
 - Build [pivot tables](docs/decisions/0073-pivot-tables.md) and charts, and filter results with slicers. Compare scenarios or use Goal Seek to find the unit price that would meet a revenue target.
@@ -62,6 +63,7 @@ Version 0.1.3 calculates **509 of 524** functions in the [Excel function catalog
 
 Build a **PPTX** deck and rehearse it in the same window.
 
+- In a build from `main`, open **Design → Templates** or **Slide design** on the compact toolbar. The top cards change colors and fonts on slides using the current master. The bottom cards open a four-slide deck in a new tab. Choose Studio for a portfolio, Orbit for a product demo, Atlas for a report or Edition for a lecture.
 - Choose a theme and layout, then add text, tables, pictures and charts. In the slide sorter, organize slides into sections, reorder them and copy groups to another presentation.
 - When moving or resizing shapes, use [guides](docs/decisions/0116-slide-guides.md) to line up edges and centers, match sizes and keep gaps even.
 - Set transitions and animation effects, and add speaker notes. For a shorter talk, create a [custom show](docs/decisions/0079-slide-shows.md) from selected slides while keeping the full deck intact.
