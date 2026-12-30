@@ -106,7 +106,7 @@ Restart RustOffice. Replace `--version` in the CLI check with `capabilities --js
 
 ## Updates and rollback
 
-From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. In 0.1.3, you can use **⋯ → Settings → RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new version manually once.
+From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. In the window, choose **⋯ → RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new version manually once.
 
 **What’s new** shows notes for one release. The installed version’s notes are available offline. When a check finds an update, its GitHub release notes appear here. Choose **Release history** for a short [summary of each release](../CHANGELOG.en.md). Select a version number to open its release page on GitHub. Choose **What’s new** to return to the details.
 

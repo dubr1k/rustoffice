@@ -55,7 +55,8 @@ fn every_command_has_a_home_and_shortcuts_are_unique() {
     }
     for (count, entry) in counts.into_iter().zip(catalog()) {
         match entry.command {
-            Command::Quit => assert_eq!(count, 0), // Команда системы или нижняя строка меню окна.
+            // У этих команд своё постоянное место в меню приложения и в «⋯».
+            Command::Quit | Command::Updates => assert_eq!(count, 0),
             Command::Theme(_)
             | Command::EditorTint
             | Command::Language(_)

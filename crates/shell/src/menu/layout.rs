@@ -305,8 +305,6 @@ pub(super) fn build() -> Layout {
             language.clone(),
             Divider,
             direct!(C::MarkMistakes | C::ReviewSettings),
-            Divider,
-            direct!(C::Updates),
         ],
     };
     let view = Menu {
