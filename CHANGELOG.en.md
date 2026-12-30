@@ -1,3 +1,18 @@
+## 0.1.3
+<!-- summary: Nested menus, easier access to settings and editor colors -->
+
+### Finding settings
+
+- Open **⋯ → Settings** in the top right of the window. On Mac, you can also use **RustOffice → Settings**. Hover over **Theme**, **Interface** or **Language** to see the choices. The current selection is marked.
+- Turn on **View → Theme → Tint window by editor**. Panels change color as you switch tabs. Writer uses blue, Sheets green, Slides orange, Markdown purple and PDF ruby red. High contrast temporarily disables tinting.
+
+### Commands for the active tab
+
+- The **Document** menu shows sections available in the active editor. Look for **Sort and filter** in Sheets, **Slide show** in Slides or **PDF pages** in PDF.
+- **File → Export** lists only applicable formats. To find a command by name, open **View → Command palette**.
+
+[Installation and rollback](https://github.com/dubr1k/rustoffice/blob/v0.1.3/docs/install.md#updates-and-rollback)
+
 ## 0.1.2
 <!-- summary: Review toolbar, PDF image drops and corner resizing -->
 
