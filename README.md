@@ -7,11 +7,11 @@
 
 # RustOffice
 
-[Скачать 0.1.2](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.2) · [Установка](#установка) · [Редакторы](#пять-редакторов) · [Редактор кода](#редактор-кода) · [LaTeX](#latex) · [Сборка из исходников](#запуск-из-исходников) · [Как внести изменения](#как-внести-изменения)
+[Скачать последний выпуск](https://github.com/dubr1k/rustoffice/releases/latest) · [Установка](#установка) · [Редакторы](#пять-редакторов) · [Редактор кода](#редактор-кода) · [LaTeX](#latex) · [Сборка из исходников](#запуск-из-исходников) · [Как внести изменения](#как-внести-изменения)
 
 RustOffice — настольный офисный пакет на Rust для macOS, Windows и Linux. В одном окне можно открыть отчёт, таблицу с расчётами, презентацию, заметки в Markdown, накладную в PDF и исходный код. Каждая вкладка запоминает выделение, масштаб и историю правок. Интерфейс доступен на русском и английском языках.
 
-**Версия 0.1.2.** Это публичный выпуск для тестирования. Начните с копий своих файлов. В [матрице совместимости](docs/compatibility.md) указано, что можно редактировать, что доступно только для просмотра и что может измениться при сохранении.
+**Версия 0.1.3.** Это версия для тестирования. Начните с копий своих файлов. В [матрице совместимости](docs/compatibility.md) указано, что можно редактировать, что доступно только для просмотра и что может измениться при сохранении.
 
 ## Пять редакторов
 
@@ -56,7 +56,7 @@ RustOffice — настольный офисный пакет на Rust для m
 - Стройте [сводные таблицы](docs/decisions/0073-pivot-tables.md) и диаграммы, фильтруйте итоги срезами. Сравнивайте сценарии и используйте подбор параметра, чтобы узнать, при какой цене выручка достигнет цели.
 - Чтобы получить сумму продаж по регионам, выделите данные с заголовками и откройте в инспекторе [**Преобразовать диапазон**](docs/decisions/0114-range-transform.md). Сгруппируйте строки по региону, выберите сумму по столбцу продаж и проверьте предпросмотр. На новый лист попадут готовые значения. После изменения исходных данных повторите расчёт.
 
-Версия 0.1.2 вычисляет **509 из 524** функций [каталога Excel](docs/excel-formulas.md). Для остальных 15 указаны [причины ограничений](crates/calc/catalog/gaps.tsv). В [сверке с Excel для Mac](docs/compatibility-results/2026-12-27-excel-mac.md) приведены примеры численных расхождений.
+Версия 0.1.3 вычисляет **509 из 524** функций [каталога Excel](docs/excel-formulas.md). Для остальных 15 указаны [причины ограничений](crates/calc/catalog/gaps.tsv). В [сверке с Excel для Mac](docs/compatibility-results/2026-12-27-excel-mac.md) приведены примеры численных расхождений.
 
 ### Slides
 
@@ -123,16 +123,16 @@ RustOffice — настольный офисный пакет на Rust для m
 
 Выберите файл для своей системы. В каждый пакет входят приложение, CLI и сервер MCP. Для установки не нужны Rust и учётная запись GitHub.
 
-| Система | Скачать 0.1.2 | Как установить |
+| Система | Скачать 0.1.3 | Как установить |
 |---|---|---|
-| [Mac с чипом Apple](docs/install.ru.md#macos) | [RustOffice-0.1.2-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-macos-arm64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
-| [Mac с процессором Intel](docs/install.ru.md#macos) | [RustOffice-0.1.2-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-macos-x86_64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
-| [Windows x64](docs/install.ru.md#windows) | **[Установщик EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64-Setup.exe)** | Дважды щёлкните по файлу, нажмите **Установить** и **Готово**. |
-| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.2-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/rustoffice-0.1.2-linux-x86_64.tar.gz) | Распакуйте архив и в папке с установщиком выполните `sh install.sh` без sudo. |
+| [Mac с чипом Apple](docs/install.ru.md#macos) | [RustOffice-0.1.3-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-macos-arm64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
+| [Mac с процессором Intel](docs/install.ru.md#macos) | [RustOffice-0.1.3-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-macos-x86_64.zip) | Распакуйте ZIP и перенесите `RustOffice.app` в «Программы». |
+| [Windows x64](docs/install.ru.md#windows) | **[Установщик EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe)** | Дважды щёлкните по файлу, нажмите **Установить** и **Готово**. |
+| [Linux x64](docs/install.ru.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.3-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz) | Распакуйте архив и в папке с установщиком выполните `sh install.sh` без sudo. |
 
-В Windows осьминог Ink теперь виден на значках мастера, приложения, CLI и сервера MCP. Для всех пяти загрузок доступны [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/SHA256SUMS) и [подпись списка](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/SHA256SUMS.sig).
+В Windows осьминог Ink виден на значках мастера, приложения, CLI и сервера MCP. Для всех пяти загрузок доступны [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS) и [подпись списка](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS.sig).
 
-Чтобы запустить RustOffice в Windows без установки, распакуйте [переносной ZIP с осьминогом](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64.zip) и откройте `rustoffice-desktop.exe`.
+Чтобы запустить RustOffice в Windows без установки, распакуйте [переносной ZIP с осьминогом](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64.zip) и откройте `rustoffice-desktop.exe`.
 
 [Полная инструкция](docs/install.ru.md) охватывает проверку загрузки, первый запуск, OCR, обновление, откат и удаление. У сборок Mac локальная подпись без нотаризации. Программы для Windows не подписаны.
 
@@ -141,7 +141,7 @@ RustOffice — настольный офисный пакет на Rust для m
 - **Поиск в документе.** Нажмите лупу в полосе вкладок или **Ctrl+F** (на Mac **⌘F**). **Enter** и **Shift+Enter** переходят между совпадениями, **Esc** закрывает поиск. В PDF и файлах только для чтения замена в этой панели недоступна.
 - **Поиск команды.** Нажмите **Ctrl+Shift+P** (на Mac **⇧⌘P**), введите часть названия, выберите строку стрелками и нажмите **Enter**. В узком окне палитру открывает значок клавиатуры.
 - **Правописание.** **F7** запускает [проверку слов](docs/decisions/0060-spelling.md) на русском и американском английском без сети. **Пропускать** действует до закрытия приложения. **В словарь** запоминает слово на компьютере. Через **Словарь** можно найти, добавить или убрать слово. Красные волны отключаются командой **Подчёркивать ошибки**.
-- **Вид окна.** Выберите компактную панель, панель в два ряда или ленту. В меню **Тема** включите **Цвет окна по редактору**, чтобы оттенок панелей менялся при переключении вкладок. Например, у Writer он синий, у Sheets зелёный, у кода янтарный. Настройка не меняет документ.
+- **Вид окна.** В **⋯ → Настройки → Интерфейс** выберите компактную панель, панель в два ряда или ленту. Включите **Вид → Тема → Цвет окна по редактору**, чтобы оттенок панелей менялся при переключении вкладок. Например, у Writer он синий, у Sheets зелёный, у кода янтарный. Настройка не меняет документ.
 - **Размер текста.** В Writer, Sheets и Slides нажмите стрелку рядом с кеглем или потяните её по горизонтали. Весь жест можно отменить за один шаг. Кнопка **Aa** слева меняет размер подписей в панели навигации (12–24 пт).
 - **Экспорт.** В Writer, Sheets, Slides и Markdown можно сохранить копию документа в формате PDF, PDF/A или PNG.
 - **История версий.** Нажмите на часы рядом с инспектором или откройте **Файл → История версий**. Выберите сохранение справа и нажмите **Сравнить**, **Открыть копию** или **Восстановить…**. Перед важной правкой нажмите **Сохранить версию** и введите название, например «До согласования». Найти её поможет фильтр **С названием**. [История хранится на этом компьютере](docs/decisions/0061-versions.md) и привязана к пути файла.
@@ -171,7 +171,7 @@ Cargo соберёт приложение и откроет окно. Для п�
 | [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | `artifacts/macos/RustOffice.app` с локальной подписью, без нотаризации. |
 | [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | Архив `.tar.gz` с установщиком для текущего пользователя. |
 | [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | ZIP с программами MSVC. Сборка в Git Bash на Windows или на Linux через Docker или `cargo-xwin`. |
-| [Мастер Windows](packaging/windows/README.md#установщик-exe) | `bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.2-windows-x64.zip artifacts/setup` | Установщик EXE и файл SHA-256. Нужен NSIS. |
+| [Мастер Windows](packaging/windows/README.md#установщик-exe) | `bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.3-windows-x64.zip artifacts/setup` | Установщик EXE и файл SHA-256. Нужен NSIS. |
 
 Для распознавания сканов нужны [Tesseract 5](https://github.com/tesseract-ocr/tesseract) и языковые данные, например `eng` или `rus`. Открывать и редактировать PDF можно и без него.
 
@@ -279,4 +279,4 @@ git push -u origin fix/writer-selection
 
 При распространении передайте копию лицензии, отметьте изменённые файлы и сохраните применимые уведомления об авторстве. В [NOTICE](NOTICE) указаны автор и ссылка на исходный проект. Подробнее об [условиях распространения](docs/distribution-options.md).
 
-На сторонние материалы действуют их собственные лицензии. [Перечень компонентов и уведомления для 0.1.2](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/THIRD-PARTY-NOTICES.txt).
+На сторонние материалы действуют их собственные лицензии. [Перечень компонентов и уведомления для 0.1.3](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/THIRD-PARTY-NOTICES.txt).

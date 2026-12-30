@@ -1,4 +1,4 @@
-# Install RustOffice by dubr1k 0.1.2
+# Install RustOffice by dubr1k 0.1.3
 
 [Русский](install.ru.md) · [Home](../README.en.md) · [macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Updates and rollback](#updates-and-rollback)
 
@@ -6,9 +6,9 @@ Each download includes all five editors, the `rustoffice` command line tool and 
 
 ## Get the right download
 
-1. Open [release 0.1.2](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.2). You can download it without signing in to GitHub.
-2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64-Setup.exe). On Linux, download the [Ink archive](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/rustoffice-0.1.2-linux-x86_64.tar.gz). On Mac, choose your processor in the [download table](../README.en.md#installation). The **Source code** links contain the source tree.
-3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/SHA256SUMS). Open it in a text editor and locate the line with your download’s filename. The built-in updater verifies the [signature](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/SHA256SUMS.sig).
+1. Open [release 0.1.3](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.3). You can download it without signing in to GitHub.
+2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe). On Linux, download the [Ink archive](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz). On Mac, choose your processor in the [download table](../README.en.md#installation). The **Source code** links contain the source tree.
+3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS). Open it in a text editor and locate the line with your download’s filename. The built-in updater verifies the [signature](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS.sig).
 4. Before running or extracting the file, check its hash using the instructions for your system. All 64 characters should match, ignoring case. If they differ, do not run the downloaded software.
 
 If you are testing a [new build from GitHub Actions](../tools/ci/README.md#github-actions), check its hash against that run’s summary. Two builds with the same version can have identical filenames and different contents.
@@ -17,13 +17,13 @@ If you already use RustOffice, [make a backup first](#updates-and-rollback). The
 
 ## macOS
 
-In **Apple menu → About This Mac**, look for the chip or processor. Choose `RustOffice-0.1.2-macos-arm64.zip` for Apple silicon or `RustOffice-0.1.2-macos-x86_64.zip` for Intel. Keep the original ZIP for verification if Safari extracts it automatically.
+In **Apple menu → About This Mac**, look for the chip or processor. Choose `RustOffice-0.1.3-macos-arm64.zip` for Apple silicon or `RustOffice-0.1.3-macos-x86_64.zip` for Intel. Keep the original ZIP for verification if Safari extracts it automatically.
 
 In Terminal, check the line for the file you downloaded.
 
 ```sh
 cd "$HOME/Downloads"
-shasum -a 256 RustOffice-0.1.2-macos-*.zip
+shasum -a 256 RustOffice-0.1.3-macos-*.zip
 ```
 
 1. Double-click the verified ZIP in Finder. Drag the entire `RustOffice.app` bundle to Applications (`/Applications`). To install only for yourself, use `~/Applications` and replace `/Applications` with `$HOME/Applications` in the commands below.
@@ -34,7 +34,7 @@ codesign --verify --deep --strict "/Applications/RustOffice.app"
 ```
 
 3. Open RustOffice from Applications. This build uses ad hoc signing without Developer ID or notarization. If macOS cannot verify the developer, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for Privacy & Security only if you trust the source and verified the download. Stop if macOS reports damage or malware.
-4. Check the CLI version. Expect `rustoffice 0.1.2 (RustOffice by dubr1k)`.
+4. Check the CLI version. Expect `rustoffice 0.1.3 (RustOffice by dubr1k)`.
 
 ```sh
 "/Applications/RustOffice.app/Contents/MacOS/rustoffice" --version
@@ -44,15 +44,15 @@ codesign --verify --deep --strict "/Applications/RustOffice.app"
 
 ## Windows
 
-If your copy of 0.1.1 shows a blue R, install version 0.1.2 over it. If only the pinned taskbar icon stays blue, unpin the shortcut and pin RustOffice again from the Start menu.
+If your copy of 0.1.1 shows a blue R, install version 0.1.3 over it. If only the pinned taskbar icon stays blue, unpin the shortcut and pin RustOffice again from the Start menu.
 
-1. Download [**RustOffice-0.1.2-windows-x64-Setup.exe**](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64-Setup.exe) for 64-bit Windows on Intel or AMD. The installer works without a separate ZIP.
+1. Download [**RustOffice-0.1.3-windows-x64-Setup.exe**](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe) for 64-bit Windows on Intel or AMD. The installer works without a separate ZIP.
 2. If RustOffice is installed, save your documents and close the app, CLI and MCP server. Double-click the installer and choose **Install**.
 3. Leave **Launch RustOffice** selected and click **Finish**. Next time, open **Start → RustOffice by dubr1k**.
 
 Setup installs the programs for your account in `%LOCALAPPDATA%\Programs\RustOffice` and adds an **Open with** entry. Your default apps stay the same. You can install without administrator rights or typing any commands.
 
-The installer and Windows programs have no Authenticode signature. SmartScreen may show a warning. Verify the source and [installer checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/SHA256SUMS). Contact your administrator if your organization blocks installation.
+The installer and Windows programs have no Authenticode signature. SmartScreen may show a warning. Verify the source and [installer checksum](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS). Contact your administrator if your organization blocks installation.
 
 <details>
 <summary>Check the SHA-256 hash in PowerShell</summary>
@@ -60,30 +60,30 @@ The installer and Windows programs have no Authenticode signature. SmartScreen m
 Open PowerShell in the download folder and compare the Hash value with the installer entry in `SHA256SUMS`. This command does not run the installer.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.2-windows-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\RustOffice-0.1.3-windows-x64-Setup.exe
 ```
 
 </details>
 
-**Run without installing.** Download the [portable Ink ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64.zip) and verify it against the ZIP entry in `SHA256SUMS`. Choose **Extract All** and open **`rustoffice-desktop.exe`** in the nested folder. Keep the other files alongside it. The `rustoffice.exe` file is the command line tool.
+**Run without installing.** Download the [portable Ink ZIP](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64.zip) and verify it against the ZIP entry in `SHA256SUMS`. Choose **Extract All** and open **`rustoffice-desktop.exe`** in the nested folder. Keep the other files alongside it. The `rustoffice.exe` file is the command line tool.
 
 **Remove.** Quit the app and choose **Settings → Apps → Installed apps → RustOffice by dubr1k → Uninstall**. For a portable copy, move any personal files elsewhere and remove the extracted folder.
 
 ## Linux
 
-The [rustoffice-0.1.2-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/rustoffice-0.1.2-linux-x86_64.tar.gz) archive is built on Ubuntu 24.04 for x86-64. It requires glibc 2.39 or later, OpenSSL 3 libraries (`libssl.so.3` and `libcrypto.so.3`) and a graphical Wayland or X11 session. X11 also requires `libxkbcommon-x11.so.0` from the `libxkbcommon-x11-0` package on Ubuntu 24.04. Check the CPU architecture with `uname -m` and the glibc version with `getconf GNU_LIBC_VERSION`.
+The [rustoffice-0.1.3-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz) archive is built on Ubuntu 24.04 for x86-64. It requires glibc 2.39 or later, OpenSSL 3 libraries (`libssl.so.3` and `libcrypto.so.3`) and a graphical Wayland or X11 session. X11 also requires `libxkbcommon-x11.so.0` from the `libxkbcommon-x11-0` package on Ubuntu 24.04. Check the CPU architecture with `uname -m` and the glibc version with `getconf GNU_LIBC_VERSION`.
 
 ```sh
 cd "$HOME/Downloads"
-sha256sum rustoffice-0.1.2-linux-x86_64.tar.gz
+sha256sum rustoffice-0.1.3-linux-x86_64.tar.gz
 ```
 
 Check the hash against the archive entry in `SHA256SUMS`. Close RustOffice, extract to an empty folder and install as your own user without `sudo`. If you already use 0.1.1 with the blue R, install to the same folder.
 
 ```sh
 work=$(mktemp -d "$HOME/rustoffice-install.XXXXXXXX") &&
-tar -xzf rustoffice-0.1.2-linux-x86_64.tar.gz -C "$work" &&
-cd "$work/rustoffice-0.1.2-linux-x86_64" &&
+tar -xzf rustoffice-0.1.3-linux-x86_64.tar.gz -C "$work" &&
+cd "$work/rustoffice-0.1.3-linux-x86_64" &&
 sh install.sh &&
 "$HOME/.local/bin/rustoffice" --version
 ```
@@ -106,7 +106,7 @@ Restart RustOffice. Replace `--version` in the CLI check with `capabilities --js
 
 ## Updates and rollback
 
-From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new version manually once.
+From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. In 0.1.3, you can use **⋯ → Settings → RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new version manually once.
 
 **What’s new** shows notes for one release. The installed version’s notes are available offline. When a check finds an update, its GitHub release notes appear here. Choose **Release history** for a short [summary of each release](../CHANGELOG.en.md). Select a version number to open its release page on GitHub. Choose **What’s new** to return to the details.
 

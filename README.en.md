@@ -7,11 +7,11 @@
 
 # RustOffice
 
-[Download 0.1.2](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.2) · [Installation](#installation) · [Editors](#five-editors) · [Code editor](#code-editor) · [LaTeX](#latex) · [Run from source](#run-from-source) · [Contributing](#contributing)
+[Download the latest release](https://github.com/dubr1k/rustoffice/releases/latest) · [Installation](#installation) · [Editors](#five-editors) · [Code editor](#code-editor) · [LaTeX](#latex) · [Run from source](#run-from-source) · [Contributing](#contributing)
 
 RustOffice is a desktop office suite written in Rust for macOS, Windows and Linux. Keep a report, its spreadsheet, a slide deck, your Markdown notes, a PDF and source code open in the same window. Each tab keeps its own selection, zoom level and undo history. The interface is available in English and Russian.
 
-**Version 0.1.2.** This is a public release for testing. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
+**Version 0.1.3.** This version is for testing. Start with copies of your files. The [compatibility matrix](docs/compatibility.md) distinguishes editing from preview and lists what may change when you save.
 
 ## Five editors
 
@@ -56,7 +56,7 @@ Use **XLSX** workbooks to check calculations and build reports. Import and expor
 - Build [pivot tables](docs/decisions/0073-pivot-tables.md) and charts, and filter results with slicers. Compare scenarios or use Goal Seek to find the unit price that would meet a revenue target.
 - To total sales by region, select the data with its headers and open [**Transform range**](docs/decisions/0114-range-transform.md) in the inspector. Group by region, sum the sales column and check the preview. The new sheet contains the resulting values. Run the transformation again when the source changes.
 
-Version 0.1.2 calculates **509 of 524** functions in the [Excel function catalog](docs/excel-formulas.md). See the [15 remaining functions](crates/calc/catalog/gaps.tsv) and the [Excel for Mac comparison](docs/compatibility-results/2026-12-27-excel-mac.md) for known numerical differences.
+Version 0.1.3 calculates **509 of 524** functions in the [Excel function catalog](docs/excel-formulas.md). See the [15 remaining functions](crates/calc/catalog/gaps.tsv) and the [Excel for Mac comparison](docs/compatibility-results/2026-12-27-excel-mac.md) for known numerical differences.
 
 ### Slides
 
@@ -123,16 +123,16 @@ Writer lays out the pages for PDF and DOCX export. Line and page breaks can diff
 
 Choose the download for your system. Each package includes the desktop app, CLI and MCP server. You can install it without Rust or a GitHub account.
 
-| System | Download 0.1.2 | How to install |
+| System | Download 0.1.3 | How to install |
 |---|---|---|
-| [Mac with Apple silicon](docs/install.md#macos) | [RustOffice-0.1.2-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-macos-arm64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
-| [Intel Mac](docs/install.md#macos) | [RustOffice-0.1.2-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-macos-x86_64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
-| [Windows x64](docs/install.md#windows) | **[EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64-Setup.exe)** | Double-click the file, choose **Install**, then **Finish**. |
-| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.2-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/rustoffice-0.1.2-linux-x86_64.tar.gz) | Extract the archive and run `sh install.sh` in the installer directory without sudo. |
+| [Mac with Apple silicon](docs/install.md#macos) | [RustOffice-0.1.3-macos-arm64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-macos-arm64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
+| [Intel Mac](docs/install.md#macos) | [RustOffice-0.1.3-macos-x86_64.zip](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-macos-x86_64.zip) | Extract the ZIP and drag `RustOffice.app` to Applications. |
+| [Windows x64](docs/install.md#windows) | **[EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe)** | Double-click the file, choose **Install**, then **Finish**. |
+| [Linux x64](docs/install.md#linux) · glibc 2.39+, OpenSSL 3 | [rustoffice-0.1.3-linux-x86_64.tar.gz](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz) | Extract the archive and run `sh install.sh` in the installer directory without sudo. |
 
-On Windows, the installer, app, CLI and MCP server now share the Ink octopus icon. All five downloads are covered by [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/SHA256SUMS) and [its signature](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/SHA256SUMS.sig).
+On Windows, the installer, app, CLI and MCP server share the Ink octopus icon. All five downloads are covered by [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS) and [its signature](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS.sig).
 
-To run on Windows without installing, extract the [portable ZIP with the octopus icon](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/RustOffice-0.1.2-windows-x64.zip) and open `rustoffice-desktop.exe`.
+To run on Windows without installing, extract the [portable ZIP with the octopus icon](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64.zip) and open `rustoffice-desktop.exe`.
 
 The [installation guide](docs/install.md) covers verification, first launch, optional OCR, updates, rollback and removal. Mac builds use ad hoc signing without notarization. Windows executables are unsigned.
 
@@ -141,7 +141,7 @@ The [installation guide](docs/install.md) covers verification, first launch, opt
 - **Find text.** Click the magnifying glass in the tab strip or press **Ctrl+F** (**⌘F** on Mac). **Enter** and **Shift+Enter** move between matches. **Esc** closes the bar. Replace is unavailable in this bar for PDFs and read-only documents.
 - **Find a command.** Press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type part of a command name, use the arrow keys and press **Enter**. In a narrow window, use the keyboard icon.
 - **Spelling.** Press **F7** to [check Russian and US English spelling](docs/decisions/0060-spelling.md) offline. **Ignore** lasts until you quit. **Add to dictionary** remembers the word on this computer. Use **Dictionary** to find, add or remove words. Toggle **Underline mistakes** to hide or show the red squiggles.
-- **Appearance.** Choose the compact toolbar, the two-row toolbar or the tabbed ribbon. Turn on **Theme → Tint window by editor** to change the panel color as you switch tabs. Writer uses blue, Sheets green and code amber. This leaves the document unchanged.
+- **Appearance.** Open **⋯ → Settings → Interface** to choose the compact toolbar, the two-row toolbar or the tabbed ribbon. Turn on **View → Theme → Tint window by editor** to change the panel color as you switch tabs. Writer uses blue, Sheets green and code amber. This leaves the document unchanged.
 - **Text size.** In Writer, Sheets and Slides, click a font size arrow or drag it horizontally. Undo the whole drag in one step. The **Aa** button in the left pane changes the size of navigation labels (12–24 pt).
 - **Export.** Save a copy of a Writer, Sheets, Slides or Markdown document as PDF, PDF/A or PNG.
 - **Version history.** Click the clock next to the inspector or choose **File → Version history**. Select a version on the right, then choose **Compare**, **Open a copy** or **Restore…**. Before a major change, click **Save version** and give it a name such as “Before review”. Use the **Named** filter to find it later. [History is local](docs/decisions/0061-versions.md) and tied to the file path.
@@ -171,7 +171,7 @@ For a local build, run the script from the repository root. Choose a new output 
 | [macOS](packaging/macos/README.md) | `sh packaging/macos/build.sh` | Locally signed `artifacts/macos/RustOffice.app`, not notarized. |
 | [Linux](packaging/linux/README.md) | `sh packaging/linux/build.sh` | A `.tar.gz` archive with a per-user installer. |
 | [Windows x64](packaging/windows/README.md) | `sh packaging/windows/build.sh` | A ZIP of MSVC binaries built in Git Bash on Windows or with Docker or `cargo-xwin` on Linux. |
-| [Windows Setup](packaging/windows/README.md#установщик-exe) | `bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.2-windows-x64.zip artifacts/setup` | An EXE installer and its SHA-256 checksum. Requires NSIS. |
+| [Windows Setup](packaging/windows/README.md#установщик-exe) | `bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.3-windows-x64.zip artifacts/setup` | An EXE installer and its SHA-256 checksum. Requires NSIS. |
 
 Scan recognition requires [Tesseract 5](https://github.com/tesseract-ocr/tesseract) and language data such as `eng` or `rus`. You can open and edit PDFs without it.
 
@@ -279,4 +279,4 @@ RustOffice’s own code is licensed under the [Apache License 2.0](LICENSE). You
 
 When redistributing the software, provide a copy of the license, mark modified files and retain applicable attribution notices. [NOTICE](NOTICE) identifies the author and links to the original project. See the [distribution guide in Russian](docs/distribution-options.md).
 
-Third-party materials retain their own licenses. [Third-party components and notices for 0.1.2](https://github.com/dubr1k/rustoffice/releases/download/v0.1.2/THIRD-PARTY-NOTICES.txt).
+Third-party materials retain their own licenses. [Third-party components and notices for 0.1.3](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/THIRD-PARTY-NOTICES.txt).
