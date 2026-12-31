@@ -67,6 +67,28 @@ impl Sample {
         Self::from_bytes(&self.name, bytes, self.language)
     }
 
+    /// Проверяем один шаг истории на дисковом представлении документа.
+    /// Возвращаем именно повторно открытый результат повтора правки.
+    pub fn check_history(&mut self, check: &mut crate::Outcome) -> Result<Self, String> {
+        let edited = self.saved()?;
+        check.holds(
+            "правка изменяет файл",
+            self.document.is_dirty() && edited.bytes != self.bytes,
+        );
+        check.holds("отмена доступна", self.document.undo());
+        check.holds(
+            "отмена возвращает исходные байты",
+            !self.document.is_dirty() && self.saved()?.bytes == self.bytes,
+        );
+        check.holds("повтор доступен", self.document.redo());
+        let copy = self.saved()?;
+        check.holds(
+            "повтор возвращает байты после правки",
+            self.document.is_dirty() && copy.bytes == edited.bytes,
+        );
+        Ok(copy)
+    }
+
     pub fn kind(&self) -> DocumentKind {
         self.document.kind()
     }

@@ -16,7 +16,7 @@ pub fn w01(folder: &Path) -> Result<Run, String> {
         &*source.bytes,
     );
     sample.apply(json!([{"op": "replace_text", "find": "Июнь", "with": "Июль"}]))?;
-    let copy = sample.saved()?;
+    let copy = sample.check_history(&mut check)?;
     check.equal(
         "новый заголовок",
         copy.text("p1")?,
@@ -31,12 +31,6 @@ pub fn w01(folder: &Path) -> Result<Run, String> {
         "изменён один фрагмент: стили, рисунок, сноска и комментарий на месте",
         copy.part(MAIN)?,
         source.part(MAIN)?.replace("Июнь", "Июль"),
-    );
-    sample.document.undo();
-    check.equal(
-        "отмена возвращает файл",
-        &*sample.saved()?.bytes,
-        &*source.bytes,
     );
     Ok(Run {
         outcome: check,

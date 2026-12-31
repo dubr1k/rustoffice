@@ -97,7 +97,7 @@ pub fn f01(folder: &Path) -> Result<Run, String> {
     let recognized = layer.is_some();
     let edits = layer.into_iter().chain([note, image]).collect();
     sample.apply(serde_json::Value::Array(edits))?;
-    let copy = sample.saved()?;
+    let copy = sample.check_history(&mut check)?;
     let after = open(&copy)?;
     check.equal("четыре страницы", after.page_count(), 4);
     check.holds("исходные байты целы", copy.bytes.starts_with(&source.bytes));

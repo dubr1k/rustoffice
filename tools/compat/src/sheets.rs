@@ -30,7 +30,7 @@ pub fn x01(folder: &Path) -> Result<Run, String> {
     let mut sample = Sample::open(folder, "X01.xlsx")?;
     check.equal("до правки", source.text("Итоги!B1")?, "37,5".to_owned());
     sample.apply(json!([{"op": "set_cells", "at": "Данные!A2", "values": [[4]]}]))?;
-    let copy = sample.saved()?;
+    let copy = sample.check_history(&mut check)?;
     check.equal("после правки", number(&copy, "Итоги!B1")?, Some(50.0));
     check.equal("зависимая формула", number(&copy, "Итоги!B2")?, Some(60.0));
     check.equal(

@@ -12,7 +12,7 @@ pub fn p01(folder: &Path) -> Result<Run, String> {
     let source = Sample::open(folder, "P01.pptx")?;
     let mut sample = Sample::open(folder, "P01.pptx")?;
     sample.apply(json!([{"op": "set_text", "at": "#2/title", "text": "Выручка выросла"}]))?;
-    let copy = sample.saved()?;
+    let copy = sample.check_history(&mut check)?;
     check.equal(
         "новый заголовок",
         copy.text("#2/title")?,
