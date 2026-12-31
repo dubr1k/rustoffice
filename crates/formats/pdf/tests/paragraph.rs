@@ -60,6 +60,94 @@ fn edit_alternating_lines_without_changing_the_other_column() {
 }
 
 #[test]
+fn wrap_into_an_explicit_second_column_preserving_heading_and_unused_lines() {
+    let (file, mut session) = columns();
+    let original = session.model().clone();
+    let page = &original.pages[0];
+    let input = Paragraph {
+        lines: vec![1, 3, 5],
+        width: Some(50.),
+        text: "Раз Два Три Четыре Пять Шесть Семь".into(),
+        font: ParagraphFont::UbuntuLight,
+    };
+    assert!(page.wrap_paragraph(&input).is_err());
+    let right = page.next_column(&input.lines).unwrap();
+    assert_eq!(right, [2, 4, 6]);
+    let wrapped = page.wrap_columns(&input, &right).unwrap();
+    assert!(!wrapped[3].text.is_empty());
+    assert_eq!(
+        wrapped
+            .iter()
+            .filter(|row| !row.text.is_empty())
+            .map(|row| row.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+        input.text
+    );
+    let edit = original.change_columns(0, &input, &right).unwrap();
+    session.commit(edit).unwrap();
+    assert_eq!(session.undo_depth(), 1);
+    let (doc, _) = save(&file, &session);
+    for (i, row) in input.lines.iter().chain(&right).zip(wrapped) {
+        let before = page.text[*i].rect;
+        if !row.text.is_empty() {
+            assert!(
+                doc.pages[0]
+                    .text
+                    .iter()
+                    .any(|line| line.text == row.text && line.rect.intersects(&before))
+            );
+        }
+    }
+    for i in [0, 7, 8] {
+        assert!(doc.pages[0].text.contains(&page.text[i]));
+    }
+    assert!(session.undo());
+    assert_eq!(session.model(), &original);
+    assert!(session.redo());
+    assert_eq!(save(&file, &session).0, doc);
+}
+
+#[test]
+fn refuse_uncertain_or_overlapping_column_transitions() {
+    let (_, session) = columns();
+    let mut page = session.model().pages[0].clone();
+    let mut input = Paragraph {
+        lines: vec![1, 3, 5],
+        width: None,
+        text: "One\nTwo\nThree\nFour\nFive\nSix".into(),
+        font: ParagraphFont::Original,
+    };
+    let right = [2, 4, 6];
+    assert!(page.wrap_columns(&input, &right).is_ok());
+    for wrong in [[2, 6, 8], [4, 6, 8], [1, 3, 5], [2, 4, 5]] {
+        assert!(page.wrap_columns(&input, &wrong).is_err());
+    }
+    input.width = Some(280.);
+    assert!(page.wrap_columns(&input, &right).is_err());
+    input.width = None;
+    input.text.push_str("\nSeven");
+    assert!(page.wrap_columns(&input, &right).is_err());
+    let mut note = page.text[4].clone();
+    note.rect.x += 60.;
+    page.text.push(note);
+    assert!(page.next_column(&input.lines).is_none());
+    page.text.pop();
+    page.widgets.push(ro_pdf::Widget {
+        field: ro_pdf::FieldId(1),
+        state: None,
+        rect: page.text[4].rect,
+        turns: 0,
+        is_shown: true,
+        origin: None,
+    });
+    assert!(page.next_column(&input.lines).is_none());
+    page.widgets.clear();
+    page.text[6].rect.y += 6.;
+    assert!(page.next_column(&input.lines).is_none());
+}
+
+#[test]
 fn refuse_an_ambiguous_column_or_text_in_the_gap() {
     let (_, session) = columns();
     let mut page = session.model().pages[0].clone();

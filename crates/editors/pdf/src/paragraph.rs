@@ -139,9 +139,17 @@ impl Page {
         &self,
         input: &Paragraph<L>,
     ) -> Result<Vec<LineEdit>, EditError> {
-        let lines = indices(&input.lines);
-        let (left, original) = self.edges(&lines)?;
-        let right = input.width.map_or(original, |width| left + width);
+        self.wrap_columns(input, &[])
+    }
+
+    fn right_edge(
+        &self,
+        lines: &[usize],
+        width: Option<f32>,
+        paired: bool,
+    ) -> Result<f32, EditError> {
+        let (left, original) = self.edges(lines)?;
+        let right = width.map_or(original, |width| left + width);
         if !right.is_finite()
             || right <= left
             || left < 0.0
@@ -152,25 +160,52 @@ impl Page {
         // В колонке с разрывами в нумерации проверяем и исходную область:
         // между строками мог остаться фрагмент, не вошедший в абзац.
         let disjoint = lines.windows(2).any(|p| p[0] + 1 != p[1]);
-        if disjoint || right > original + 0.01 {
+        if paired || disjoint || right > original + 0.01 {
             let top = self.paragraph_rect(lines[0]).ok_or_else(unrelated)?.y;
             let bottom = self
                 .paragraph_rect(lines[lines.len() - 1])
                 .ok_or_else(unrelated)?
                 .bottom();
-            let edge = if disjoint { left } else { original };
+            let edge = if disjoint || paired { left } else { original };
             let extra = Rect::new(edge, top, right - edge, bottom - top);
             if self.text.iter().enumerate().any(|(index, line)| {
                 !line.is_blank()
                     && self.straight(&line.rect).intersects(&extra)
                     && !lines.contains(&index)
-            }) {
+            }) || self
+                .widgets
+                .iter()
+                .any(|w| self.straight(&w.rect).intersects(&extra))
+            {
                 return Err(EditError::InvalidParagraph(Phrase::new(
-                    "на этой ширине абзац перекроет соседний текст",
-                    "the paragraph would overlap adjacent text at this width",
+                    "на этой ширине абзац перекроет соседний текст или поле формы",
+                    "the paragraph would overlap adjacent text or a form field at this width",
                 )));
             }
         }
+        Ok(right)
+    }
+
+    /// Вторая колонка задаётся явным списком, в том числе при применении
+    /// предпросмотра. При несовпадении геометрии отказываем до правки.
+    pub fn wrap_columns<L: Clone + IntoIterator<Item = usize>>(
+        &self,
+        input: &Paragraph<L>,
+        next: &[usize],
+    ) -> Result<Vec<LineEdit>, EditError> {
+        let lines = indices(&input.lines);
+        let right = self.right_edge(&lines, input.width, !next.is_empty())?;
+        let second = if next.is_empty() {
+            right
+        } else {
+            if self.next_column(&lines).as_deref() != Some(next) || right >= self.edges(next)?.0 {
+                return Err(EditError::InvalidParagraph(Phrase::new(
+                    "выберите две непересекающиеся колонки по 2–50 строк на одной высоте",
+                    "select two separate columns of 2–50 aligned lines each",
+                )));
+            }
+            self.right_edge(next, input.width, true)?
+        };
         if input.text.chars().take(MAX_CHARS + 1).count() > MAX_CHARS {
             return Err(overflow());
         }
@@ -193,10 +228,11 @@ impl Page {
             return Err(EditError::NoSymbol(symbol));
         }
 
-        let mut rows = Vec::with_capacity(lines.len());
+        let mut rows = Vec::with_capacity(lines.len() + next.len());
         let mut rest = Some(text.as_str());
-        for index in lines {
+        for (n, &index) in lines.iter().chain(next).enumerate() {
             let mut edit = self.line_edit(index).ok_or_else(unrelated)?;
+            let right = if n < lines.len() { right } else { second };
             let room = right - self.paragraph_rect(index).ok_or_else(unrelated)?.x;
             if room <= 0.0 {
                 return Err(overflow());
@@ -264,12 +300,22 @@ impl Document {
         page: usize,
         input: &Paragraph<L>,
     ) -> Result<PdfTransaction, EditError> {
+        self.change_columns(page, input, &[])
+    }
+
+    /// Перенос в явно выбранную правую колонку входит в ту же отмену.
+    pub fn change_columns<L: Clone + IntoIterator<Item = usize>>(
+        &self,
+        page: usize,
+        input: &Paragraph<L>,
+        next: &[usize],
+    ) -> Result<PdfTransaction, EditError> {
         let sheet = self.page(page)?;
-        let rows = sheet.wrap_paragraph(input)?;
+        let rows = sheet.wrap_columns(input, next)?;
         let mut operations = Vec::new();
         let lines = indices(&input.lines);
         let first = *lines.first().ok_or_else(unrelated)?;
-        for (line, mut edit) in lines.into_iter().zip(rows) {
+        for (line, mut edit) in lines.into_iter().chain(next.iter().copied()).zip(rows) {
             let known = sheet.line_edit(line).ok_or_else(unrelated)?;
             if edit.text == known.text && edit.font == known.font && known.paragraph_width.is_none()
             {

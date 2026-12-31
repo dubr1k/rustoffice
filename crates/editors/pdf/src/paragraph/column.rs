@@ -1,6 +1,6 @@
 //! Связность строк на странице не зависит от порядка операторов Tj в PDF.
 
-use super::{EditError, Page, Paragraph, unrelated};
+use super::{EditError, Page, Paragraph, Rect, unrelated};
 
 impl Page {
     /// Ищем строки с тем же отступом по обе стороны от выбранной строки.
@@ -63,5 +63,51 @@ impl Page {
             .get(..count)
             .map(<[usize]>::to_vec)
             .ok_or_else(unrelated)
+    }
+
+    /// Предлагаем только одну однозначную соседнюю колонку. Автоматически
+    /// её строки не меняются: для продолжения нужен явный выбор справа.
+    pub fn next_column(&self, lines: &[usize]) -> Option<Vec<usize>> {
+        if !(2..=Paragraph::MAX_LINES / 2).contains(&lines.len()) {
+            return None;
+        }
+        let (left, edge) = self.edges(lines).ok()?;
+        let top = self.paragraph_rect(lines[0])?;
+        let aligned = |a: Rect, b: Rect| {
+            (a.y - b.y).abs() <= a.height * 0.25 && (a.height - b.height).abs() <= a.height * 0.1
+        };
+        let mut starts = (0..self.text.len()).filter(|&i| {
+            self.paragraph_rect(i)
+                .is_some_and(|rect| rect.x >= edge + top.height * 0.5 && aligned(top, rect))
+        });
+        let first = starts.next()?;
+        if starts.next().is_some() {
+            return None;
+        }
+        let other = self.column_from(first, lines.len()).ok()?;
+        let (start, end) = self.edges(&other).ok()?;
+        if start < edge + top.height * 0.5 {
+            return None;
+        }
+        let mut block = Rect::new(left, top.y, end - left, top.height);
+        for (&a, &b) in lines.iter().zip(&other) {
+            let (a, b) = (self.paragraph_rect(a)?, self.paragraph_rect(b)?);
+            if !aligned(a, b) {
+                return None;
+            }
+            block = block.union(&a).union(&b);
+        }
+        // Между блоками могут стоять подпись, номер или поле формы.
+        // Одна лишь близость базовых линий не разрешает затронуть их.
+        let obstacle = self.text.iter().enumerate().any(|(i, line)| {
+            !line.is_blank()
+                && self.straight(&line.rect).intersects(&block)
+                && !lines.contains(&i)
+                && !other.contains(&i)
+        }) || self
+            .widgets
+            .iter()
+            .any(|w| self.straight(&w.rect).intersects(&block));
+        (!obstacle).then_some(other)
     }
 }
