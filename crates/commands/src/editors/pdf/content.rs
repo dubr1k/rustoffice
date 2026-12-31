@@ -86,7 +86,7 @@ pub(super) fn paragraph(
     scratch: &mut Scratch<Document>,
     at: &str,
     lines: usize,
-    column: bool,
+    (column, next_column): (bool, Option<&str>),
     text: &str,
     width: Option<f32>,
     font: ro_pdf::ParagraphFont,
@@ -100,12 +100,33 @@ pub(super) fn paragraph(
     if lines > ro_pdf::Paragraph::MAX_LINES {
         return Err(CommandError::unknown_address(at));
     }
+    let sheet = &scratch.model().pages[page];
     let indices = if column {
-        scratch.model().pages[page]
+        sheet
             .column_from(first, lines)
             .map_err(|error| message(&error))?
     } else {
         (first..end).collect()
+    };
+    let next = if let Some(address) = next_column {
+        let invalid = || {
+            CommandError::invalid(&ro_i18n::Phrase::new(
+                "для next_column укажите column=true, 2–50 строк и первую строку соседней правой колонки на той же странице",
+                "next_column requires column=true, 2–50 lines and the first line of the adjacent right column on the same page",
+            ))
+        };
+        let Some(Ok((other, Part::Line(start)))) = part(scratch.model(), address) else {
+            return Err(invalid());
+        };
+        if !column || other != page {
+            return Err(invalid());
+        }
+        sheet
+            .next_column(&indices)
+            .filter(|right| right.first() == Some(&start))
+            .ok_or_else(invalid)?
+    } else {
+        Vec::new()
     };
     let input = ro_pdf::Paragraph {
         lines: indices,
@@ -115,11 +136,11 @@ pub(super) fn paragraph(
     };
     let edit = scratch
         .model()
-        .change_paragraph(page, &input)
+        .change_columns(page, &input, &next)
         .map_err(|error| message(&error))?;
     let before = scratch.model().clone();
     scratch.commit(edit)?;
-    let changed = input.lines.into_iter().filter(|line| {
+    let changed = input.lines.into_iter().chain(next).filter(|line| {
         before.pages[page].line_edits.get(line) != scratch.model().pages[page].line_edits.get(line)
     });
     Ok(changed

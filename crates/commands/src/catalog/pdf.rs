@@ -181,6 +181,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "брать строки вниз по колонке от at, по умолчанию подряд по номерам",
                 "follow the column down from at, default is consecutive line numbers",
             ),
+            field(
+                "next_column",
+                FieldType::Text,
+                false,
+                "адрес начала соседней правой колонки на той же странице. Требуются column=true и 2–50 строк в каждой колонке. Лишние строки обеих колонок очищаются",
+                "first line address in the adjacent right column on the same page. Requires column=true and 2–50 lines per column. Unused lines in both columns are cleared",
+            ),
             TEXT,
             field(
                 "width",

@@ -27,6 +27,8 @@ struct Draft {
     group: Vec<usize>,
     positions: Range<usize>,
     input: Paragraph<Vec<usize>>,
+    neighbor: Option<Vec<usize>>,
+    paired: bool,
     original: String,
     focus: bool,
 }
@@ -60,7 +62,7 @@ impl Editor {
             if !ui.add(illustrated(Icon::Rewrite, open)).clicked() {
                 return false;
             }
-            self.draft = Some(Draft::new(key, page, group.clone(), 0..group.len()));
+            self.draft = Some(Draft::new(key, page, group.clone(), 0..group.len(), false));
         }
         let Some(draft) = &mut self.draft else {
             return false;
@@ -73,16 +75,33 @@ impl Editor {
 }
 
 impl Draft {
-    fn new(key: Key, page: &Page, group: Vec<usize>, positions: Range<usize>) -> Self {
+    fn new(
+        key: Key,
+        page: &Page,
+        group: Vec<usize>,
+        positions: Range<usize>,
+        paired: bool,
+    ) -> Self {
         let lines = group[positions.clone()].to_vec();
+        let neighbor = page.next_column(&lines);
+        let next = if paired {
+            neighbor.as_deref().unwrap_or_default()
+        } else {
+            &[]
+        };
         let original = lines
             .iter()
+            .chain(next)
             .map(|&index| page.text[index].text.trim())
             .collect::<Vec<_>>()
             .join("\n");
         let original = original.trim_matches('\n').to_owned();
-        let width = page.paragraph_width(&lines).ok();
-        let bundled = lines.iter().all(|&index| {
+        let width = if paired {
+            None
+        } else {
+            page.paragraph_width(&lines).ok()
+        };
+        let bundled = lines.iter().chain(next).all(|&index| {
             page.line_edits
                 .get(&index)
                 .is_some_and(|edit| edit.font == ParagraphFont::UbuntuLight)
@@ -96,6 +115,8 @@ impl Draft {
             key,
             group,
             positions,
+            neighbor,
+            paired,
             input: Paragraph {
                 lines,
                 width,
@@ -136,7 +157,36 @@ impl Draft {
         });
         let lines = first - base - 1..last - base;
         if lines != self.positions {
-            *self = Self::new(self.key, page, self.group.clone(), lines);
+            *self = Self::new(self.key, page, self.group.clone(), lines, false);
+        }
+    }
+
+    fn columns(&mut self, ui: &mut Ui, l: Language, page: &Page) {
+        if self.neighbor.is_none() {
+            return;
+        }
+        let action = if self.paired {
+            l.pick("Только левая колонка", "Left column only")
+        } else {
+            l.pick("Включить правую колонку", "Include right column")
+        };
+        if ui
+            .add_enabled(self.input.text == self.original, Button::new(action))
+            .clicked()
+        {
+            *self = Self::new(
+                self.key,
+                page,
+                self.group.clone(),
+                self.positions.clone(),
+                !self.paired,
+            );
+        }
+        if self.paired {
+            ui.label(l.pick(
+                "Сначала заполняется левая колонка, затем правая. Ширина каждой сохраняется.",
+                "Text fills the left column first, then the right. Each keeps its width.",
+            ));
         }
     }
 
@@ -149,10 +199,18 @@ impl Draft {
         output: &mut Vec<Request>,
     ) -> bool {
         heading(ui, l.pick("Абзац страницы", "Page paragraph"));
-        self.range(ui, l, page, line);
+        if !self.paired {
+            self.range(ui, l, page, line);
+        }
+        self.columns(ui, l, page);
         let title = l.pick("Текст абзаца", "Paragraph text");
         let field = TextEdit::multiline(&mut self.input.text)
-            .id_salt(("pdf paragraph", self.key, self.input.lines.clone()))
+            .id_salt((
+                "pdf paragraph",
+                self.key,
+                self.input.lines.clone(),
+                self.paired,
+            ))
             .desired_width(f32::INFINITY)
             .desired_rows(5);
         let field = ui.add(field).accessible_name(title);
@@ -171,15 +229,16 @@ impl Draft {
         }
         let help = l.pick("Enter задаёт перенос. Слова переносятся автоматически. Неиспользованные строки будут очищены.", "Enter starts a new line. Words wrap automatically. Unused lines will be cleared.");
         ui.add(Label::new(RichText::new(help).weak()).wrap());
-        ui.horizontal_wrapped(|ui| {
-            let label = ui.label(l.pick("Ширина, пт", "Width, pt"));
-            let width = self.input.width.get_or_insert(1.0);
-            let field = DragValue::new(width)
-                .range(1.0..=14_400.0)
-                .speed(0.5)
-                .max_decimals(2);
-            ui.add(field).labelled_by(label.id);
-        });
+        if let Some(width) = &mut self.input.width {
+            ui.horizontal_wrapped(|ui| {
+                let label = ui.label(l.pick("Ширина, пт", "Width, pt"));
+                let field = DragValue::new(width)
+                    .range(1.0..=14_400.0)
+                    .speed(0.5)
+                    .max_decimals(2);
+                ui.add(field).labelled_by(label.id);
+            });
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(l.pick("Шрифт", "Font"));
             ui.selectable_value(
@@ -193,13 +252,21 @@ impl Draft {
                 "Ubuntu Light",
             );
         });
-        let preview = page.wrap_paragraph(&self.input);
+        let next = if self.paired {
+            self.neighbor.as_deref().unwrap_or_default()
+        } else {
+            &[]
+        };
+        let preview = page.wrap_columns(&self.input, next);
         let mut changed = false;
         match preview {
             Ok(rows) => {
                 let title = l.pick("Переносы на странице", "Line breaks on page");
                 ui.label(RichText::new(title).strong());
-                for (index, row) in self.input.lines.iter().copied().zip(rows) {
+                for (index, row) in self.input.lines.iter().chain(next).copied().zip(rows) {
+                    if next.first() == Some(&index) {
+                        ui.label(RichText::new(l.pick("Правая колонка", "Right column")).strong());
+                    }
                     let before = page
                         .line_edits
                         .get(&index)
@@ -221,7 +288,8 @@ impl Draft {
         ui.horizontal_wrapped(|ui| {
             let apply = l.pick("Применить абзац", "Apply paragraph");
             if ui.add_enabled(changed, Button::new(apply)).clicked() {
-                let action = ContentAction::Paragraph(self.key.2, self.input.clone());
+                let action =
+                    ContentAction::Paragraph(self.key.2, self.input.clone(), next.to_vec());
                 output.push(Request::Commit(Action::Content(action)));
             }
             ui.button(l.pick("Отмена", "Cancel")).clicked()

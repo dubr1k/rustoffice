@@ -51,6 +51,7 @@ Use `{"op":"add_page_labels","at":"1:3","prefix":"R-","start":17,"digits":5}` fo
 
 - `{"op":"set_paragraph","at":"1/2","lines":3,"width":120,"font":"original","text":"Three short lines of text"}` wraps words within the available line positions. Use 2–100 adjacent horizontal lines of one column. Width in points is optional. Choose `ubuntu_light` to replace the font. Preview every line and allow page scope for a proposal.
 - `{"op":"set_paragraph","at":"1/2","column":true,"lines":4,"text":"New paragraph"}` counts four lines down from the anchor by position in one column, e.g. 1/2, 1/4, 1/6 and 1/8. Omitting `column` keeps consecutive numbering. Verify the list of changed and cleared addresses.
+- `{"op":"set_paragraph","at":"1/2","column":true,"next_column":"1/3","lines":4,"text":"One\nTwo\nThree\nFour\nFive"}` flows from four lines on the left into four on the right. Choose 2–50 aligned rows per column on one page. Omit `width` to keep each original width. Ambiguous layouts and overflow are rejected. Preview the page first because unused lines in both columns are cleared.
 
 - `read` returns lines `2/5` with `rect` and page images `2/i1` as `image`. `{"op":"set_text","at":"2/5","text":"Total: 75"}` rewrites one line. A line does not wrap: keep the new text about as long as the old one, or split it between existing lines.
 - `set_content` changes `rect`, `size` and `color` of a line. Only the top left corner of `rect` matters. For an image it takes `rect` (proportions are kept) and `image`, a path to a PNG or JPEG that replaces it.

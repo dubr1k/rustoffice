@@ -35,6 +35,7 @@ Read the [PDF reference](references/operations.md) before merging, splitting, re
 
 - Page `2`, range `1:3`, text line `2/5`, image `2/i1`. Use `read` for line bounds and `inspect` for `images`. A `rect` is `[x, y, width, height]` in points from the top left.
 - `set_text` and `delete` change page text. `set_content` changes position, size, color or image. `set_paragraph` wraps 2–100 adjacent lines of one column. Use `column: true` for interleaved columns. Otherwise line IDs must be consecutive. Preview every line.
+- For an explicit two-column edit, set `column` to `true` and `next_column` to the first line address on the right. Require 2–50 aligned lines per column on the same page. Confirm the page scope and preview every changed or cleared line in both columns.
 - `annotate` adds a `highlight`, `underline`, `strikeout`, `rectangle`, `note`, `text` or `redaction` mark. `draw` adds lines. `set_annotation` changes an annotation such as `a1`.
 - `add_image` fits a PNG or JPEG from an allowed folder into `rect` or centers it on the page. Put a screen reader description in `text`. Use `set_annotation` to move or replace the resulting stamp.
 - A mark or crop leaves data recoverable. Only on explicit request, preview [permanent removal](references/operations.md#redaction) with `redact` and review affected areas with the user.

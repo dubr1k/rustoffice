@@ -267,6 +267,39 @@ fn typed_note_is_undone_in_one_step() {
 }
 
 #[test]
+fn pdf_two_columns_need_explicit_preview_and_undo_together() {
+    let root = folder("pdf-columns");
+    let path = root.join("columns.pdf");
+    let source = include_bytes!("../../../../crates/formats/pdf/tests/samples/columns.pdf");
+    fs::write(&path, source).unwrap();
+    let mut desk = open(&root, vec![path]);
+    desk.open_commands();
+    desk.send(text("Править текст и изображения страницы"));
+    desk.press(Key::Enter, Modifiers::NONE);
+    let at = line(&desk, 1);
+    desk.tap(at.x, at.y);
+    desk.click_on("Править абзац…");
+    desk.click_on("Включить правую колонку");
+    assert!(desk.sees("Только левая колонка"));
+    click_named(&mut desk, Role::MultilineTextInput, "Текст абзаца");
+    desk.press(Key::A, COMMAND);
+    desk.send(vec![egui::Event::Paste(
+        "One\nTwo\nThree\nFour\nFive".into(),
+    )]);
+    assert!(!desk.document().is_dirty());
+    desk.click_on("Применить абзац");
+    let OpenDocument::Pdf(opened) = desk.document() else {
+        unreachable!()
+    };
+    let page = &opened.session.model().pages[0];
+    assert_eq!(page.text[0].text, "FIELD NOTES");
+    assert_eq!(page.text[1].text, "One");
+    assert_eq!(page.text[2].text, "Five");
+    desk.press(Key::Z, COMMAND);
+    assert!(!desk.document().is_dirty());
+}
+
+#[test]
 fn pdf_paragraph_previews_before_apply_and_undo_restores_all_lines() {
     let root = folder("pdf-paragraph");
     let path = copy(&root, "paragraph.pdf");

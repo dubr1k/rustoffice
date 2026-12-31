@@ -1015,6 +1015,8 @@ pub enum Edit {
         lines: usize,
         #[serde(default)]
         column: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next_column: Option<String>,
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         width: Option<f32>,
