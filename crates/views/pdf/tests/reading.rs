@@ -732,3 +732,85 @@ fn small_pinch_steps_do_not_accumulate_rounding_errors() {
         );
     }
 }
+
+#[test]
+fn pinch_below_a_fitted_page_keeps_its_edge() {
+    let mut desk = Desk::with_size(400., 800.);
+    desk.view.toggle_fit_page();
+    desk.session.select(Selection {
+        page: 1,
+        ..Default::default()
+    });
+    desk.send(vec![]);
+    desk.wait(1);
+    let at = egui::pos2(200., 660.);
+    let zoom = desk.view.fitted_zoom().unwrap() * 1.1;
+    desk.view.manual_zoom(Some(at));
+    desk.stage.frame(vec![Event::PointerMoved(at)], |ui| {
+        desk.view
+            .show(ui, &desk.kit, &mut desk.session, zoom, &desk.source);
+    });
+    let pages = desk.stage.pictures();
+    assert!(
+        pages
+            .iter()
+            .any(|(_, rect)| (rect.bottom() - 648.).abs() <= 1.),
+        "{pages:?}"
+    );
+}
+
+#[test]
+fn pinch_starts_at_the_pointed_pages_scale_and_restores_fitted_scroll() {
+    let mut desk = Desk::new();
+    let turn = desk.session.model().turn_pages(1..2, 1).unwrap();
+    desk.session.commit(turn).unwrap();
+    desk.session.select(Selection::default());
+    desk.view.toggle_fit_page();
+    desk.send(vec![]);
+    let at = egui::pos2(400., 550.);
+    for _ in 0..10 {
+        desk.send(vec![
+            Event::PointerMoved(at),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0., -16.),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Trackpad,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+    }
+    desk.wait(0);
+    desk.wait(1);
+    let top = |desk: &Desk| {
+        desk.stage
+            .pictures()
+            .into_iter()
+            .find(|(_, r)| r.width() > 700.)
+            .unwrap()
+            .1
+            .top()
+    };
+    let initial = top(&desk);
+    assert!(initial < at.y && initial > 300., "{initial}");
+    assert_eq!(desk.view.current_page(), 1);
+    let zoom = desk.view.fitted_zoom_at(&desk.session, Some(at)).unwrap();
+    assert!((zoom * ro_view_kit::SCREEN_PER_POINT - 572. / 300.).abs() < 0.001);
+    for factor in [1.01, 1.02, 1.03] {
+        desk.view.manual_zoom(Some(at));
+        desk.stage.frame(vec![Event::PointerMoved(at)], |ui| {
+            desk.view.show(
+                ui,
+                &desk.kit,
+                &mut desk.session,
+                zoom * factor,
+                &desk.source,
+            );
+        });
+        assert!((top(&desk) + (at.y - initial) * factor - at.y).abs() <= 1.);
+    }
+    assert_eq!(desk.view.previous_view(), Some(1.));
+    desk.send(vec![]);
+    assert_eq!(desk.view.fit_mode(), Some(ro_pdf_view::FitMode::Page));
+    assert!((top(&desk) - initial).abs() <= 1.);
+}

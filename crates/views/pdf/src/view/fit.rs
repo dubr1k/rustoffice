@@ -38,6 +38,7 @@ pub(super) struct Fit {
     previous: Option<Snapshot>,
     pin: Option<Position>,
     pub(super) cursor: Option<egui::Pos2>,
+    pinching: bool,
     reset: bool,
     resume: Option<usize>,
 }
@@ -49,6 +50,15 @@ impl Place {
         };
         let available = (vec2(self.width, height) - Vec2::splat(2. * GAP)).max(Vec2::splat(1.));
         (available / vec2(page.width, page.height)).min_elem()
+    }
+}
+
+impl Snapshot {
+    /// В режиме целой страницы высота окна отведена каждому листу
+    /// вместе с его полями, даже если на листе много свободного места.
+    fn fitted_page(self, at: egui::Pos2) -> Option<usize> {
+        let height = self.place.fit_height?;
+        Some(((at.y - self.place.origin.y) / height) as usize)
     }
 }
 
@@ -69,11 +79,26 @@ impl PdfView {
     pub fn fitted_zoom(&self) -> Option<f32> {
         self.fit.zoom
     }
+
+    /// После подгонки соседний лист может иметь другой масштаб.
+    pub fn fitted_zoom_at(&self, session: &PdfSession, cursor: Option<egui::Pos2>) -> Option<f32> {
+        if self.fit.mode == Some(FitMode::Page)
+            && let Some(last) = self.fit.last
+            && let Some(at) = cursor.filter(|p| last.viewport.contains(*p))
+            && let Some(index) = last.fitted_page(at)
+            && let Some(page) = session.model().pages.get(index)
+        {
+            return Some(last.place.scale_for(page) / SCREEN_PER_POINT);
+        }
+        self.fitted_zoom()
+    }
+
     pub fn has_previous_view(&self) -> bool {
         self.fit.previous.is_some()
     }
 
     pub fn set_fit_mode(&mut self, mode: Option<FitMode>) {
+        self.fit.pinching = false;
         self.fit.previous = self.fit.last;
         self.fit.mode = mode;
         self.fit.zoom = mode.map(|_| 1.);
@@ -97,9 +122,13 @@ impl PdfView {
             self.set_fit_mode(None);
             return;
         };
-        self.set_fit_mode(None);
+        let cursor = cursor.filter(|p| last.viewport.contains(*p));
+        // Серия кадров одного щипка даёт один шаг возврата к прежнему виду.
+        if !self.fit.pinching || cursor.is_none() {
+            self.set_fit_mode(None);
+        }
         self.fit.pin = Some(last.center);
-        self.fit.cursor = cursor.filter(|p| last.viewport.contains(*p));
+        self.fit.cursor = cursor;
     }
 
     pub(super) fn resize_panel(&mut self) {
@@ -180,14 +209,19 @@ impl PdfView {
         // Указатель и центр могут находиться на разных листах. Зазоры
         // между ними не масштабируются, а в режиме «Страница целиком»
         // у каждого листа может быть свой масштаб.
+        self.fit.pinching = self.fit.cursor.is_some();
         if let Some(at) = self.fit.cursor.take()
             && let Some(last) = self.fit.last
-            && let Some((page, point)) = self.locate(session.model(), last.place, at, None)
+            && let Some((page, _)) =
+                self.locate(session.model(), last.place, at, last.fitted_page(at))
         {
+            // Поля и зазоры не масштабируются. Удерживаем ближайший край листа.
+            let rect = self.area(session.model(), last.place, page);
+            let edge = rect.clamp(at);
             self.fit.pin = Some(Position {
                 page,
-                local: vec2(point.x, point.y),
-                screen: at - last.viewport.min,
+                local: (edge - rect.min) / last.place.scale_for(&pages[page]),
+                screen: edge - last.viewport.min,
             });
         }
         if let Some(n) = self.fit.resume.take()
@@ -271,7 +305,20 @@ impl PdfView {
                         .last
                         .is_some_and(|s| s.center.screen != viewport * 0.5)
                 {
-                    area = area.scroll_offset(vec2(0., target as f32 * viewport.y));
+                    let mut y = target as f32 * viewport.y;
+                    if let Some(pin) = pin {
+                        let place = Place {
+                            origin: egui::Pos2::ZERO,
+                            width: viewport.x,
+                            scale,
+                            fit_height: Some(viewport.y),
+                        };
+                        y = self.area(session.model(), place, target).top()
+                            + pin.local.y * place.scale_for(page)
+                            - pin.screen.y;
+                    }
+                    area = area
+                        .vertical_scroll_offset(y.clamp(0., viewport.y * (pages.len() - 1) as f32));
                     self.seen = Some(selection);
                     self.travel.aim = None;
                 }
