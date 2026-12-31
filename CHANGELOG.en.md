@@ -1,5 +1,5 @@
 ## 0.1.4
-<!-- summary: Trackpad zoom and multiple range selection in Sheets -->
+<!-- summary: Trackpad zoom and safer file copies -->
 
 This version is in development.
 
@@ -7,13 +7,19 @@ This version is in development.
 
 - PDF keeps the point under the pointer in place even when the center of the window is on another page. On Mac, pinching stops momentum from the previous scroll.
 - Writer and Slides zoom around the point on the page or slide. Sheets keeps the same cell under the pointer. Markdown keeps the current line or preview block in view.
+- When pages are fitted individually in PDF, zoom starts at the scale of the page under the pointer. In the gap between pages, the nearest edge stays in place. Previous view restores the scroll position.
+- On Mac, simultaneous scrolling and pinching no longer shifts the document. When the slide sorter changes the number of columns, it keeps the thumbnail under the pointer at the same height.
+
+### Saving a copy
+
+- If RustOffice adds an extension and the file already exists, choose another name or enter the full name with its extension and confirm replacement. Save a copy also protects the original document against overwrites.
+
+## 0.1.3
+<!-- summary: Nested menus, easier access to settings and editor colors -->
 
 ### Nonadjacent ranges in Sheets
 
 - Hold ⌘ on Mac or Ctrl on Windows and Linux to add a range to the selection. Status bar totals count each cell in overlapping ranges once.
-
-## 0.1.3
-<!-- summary: Nested menus, easier access to settings and editor colors -->
 
 ### Finding settings
 
