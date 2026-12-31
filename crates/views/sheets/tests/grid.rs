@@ -759,3 +759,38 @@ fn pinch_keeps_the_same_cell_under_the_pointer() {
     }
     assert_eq!(desk.session.selection().active, Cell::parse("G12").unwrap());
 }
+
+#[test]
+fn pinch_roundtrip_after_diagonal_scroll_restores_the_same_cell() {
+    let mut desk = Desk::new(Language::Russian);
+    let (x, y) = desk.center("G12");
+    let at = egui::pos2(x, y);
+    for _ in 0..8 {
+        desk.send(vec![
+            Event::PointerMoved(at),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(-32., -15.),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Trackpad,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+    }
+    desk.send(click(x, y));
+    let before = desk.session.selection().active;
+    let initial = Cell::parse("G12").unwrap();
+    assert!(before.row > initial.row && before.column > initial.column);
+    for (zoom, factor) in [(1.6, 1.6), (1., 1. / 1.6)] {
+        for events in [
+            vec![Event::PointerMoved(at), Event::Zoom(factor)],
+            click(x, y),
+        ] {
+            desk.stage.frame(events, |ui| {
+                desk.view
+                    .show(ui, &mut desk.kit, &mut desk.session, zoom, true, &|_| None);
+            });
+        }
+        assert_eq!(desk.session.selection().active, before);
+    }
+}
