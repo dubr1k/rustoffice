@@ -1,3 +1,17 @@
+## 0.1.4
+<!-- summary: Trackpad zoom and multiple range selection in Sheets -->
+
+This version is in development.
+
+### Trackpad zoom
+
+- PDF keeps the point under the pointer in place even when the center of the window is on another page. On Mac, pinching stops momentum from the previous scroll.
+- Writer and Slides zoom around the point on the page or slide. Sheets keeps the same cell under the pointer. Markdown keeps the current line or preview block in view.
+
+### Nonadjacent ranges in Sheets
+
+- Hold ⌘ on Mac or Ctrl on Windows and Linux to add a range to the selection. Status bar totals count each cell in overlapping ranges once.
+
 ## 0.1.3
 <!-- summary: Nested menus, easier access to settings and editor colors -->
 
