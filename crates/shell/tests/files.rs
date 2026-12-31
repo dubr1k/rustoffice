@@ -96,16 +96,61 @@ fn export_can_replace_only_the_exact_dialog_path() {
 }
 
 #[test]
+fn automatic_extension_never_confirms_replacement() {
+    let folder = Folder::new("implicit-extension");
+    let samples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic");
+    for name in ["W01.docx", "X01.xlsx", "P01.pptx", "M01.md", "F01.pdf"] {
+        let mut window = Window::new(RU);
+        let opened = load(&samples.join(name), &options(), RU).unwrap();
+        let id = window.open(opened.name, Some(opened.source), opened.document);
+        let tab = window.tab(id).unwrap();
+        let path = folder
+            .0
+            .join(format!("План.v2.{}", tab.document.plain_extension()));
+        let picked = folder.0.join("План.v2");
+        let job = SaveJob::from_dialog(tab, picked);
+        // Файл появился уже после закрытия диалога.
+        fs::write(&path, "чужие данные").unwrap();
+        assert!(save(&job, RU).is_err(), "{name}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "чужие данные");
+        fs::remove_file(&path).unwrap();
+        assert_eq!(save(&job, RU).unwrap().stored.path, path);
+        assert!(save(&job, RU).is_err());
+    }
+}
+
+#[test]
 fn copy_replaces_the_file_chosen_by_the_user() {
     let folder = Folder::new("copy");
-    let path = folder.0.join("Заметка.md");
+    let path = folder.0.join("Заметка.MD");
     fs::write(&path, "прежнее содержимое").unwrap();
     let mut window = Window::new(RU);
     let id = open(&mut window, DocumentKind::Markdown);
     type_text(&mut window, id, "новое");
-    let job = SaveJob::copy_to(window.tab(id).unwrap(), path.clone());
+    let job = SaveJob::from_dialog(window.tab(id).unwrap(), path.clone());
     save(&job, RU).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "новое");
+}
+
+#[test]
+#[cfg(unix)]
+fn copy_through_symlink_cannot_replace_the_open_document() {
+    let folder = Folder::new("linked-copy");
+    let path = folder.0.join("original.md");
+    let link = folder.0.join("alias.md");
+    fs::write(&path, "раз").unwrap();
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    let mut window = Window::new(RU);
+    let id = open(&mut window, DocumentKind::Markdown);
+    type_text(&mut window, id, "два");
+    let tab = window.tab_mut(id).unwrap();
+    tab.saved(&save(&SaveJob::from_dialog(tab, link.clone()), RU).unwrap());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "два");
+    fs::write(&path, "чужие изменения").unwrap();
+    for target in [&link, &path] {
+        assert!(save(&SaveJob::from_dialog(tab, target.clone()), RU).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "чужие изменения");
+    }
 }
 
 #[test]
@@ -123,6 +168,9 @@ fn file_changed_by_another_program_is_not_overwritten() {
     assert!(save(&job, RU).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), "чужой");
     assert!(window.tab(id).unwrap().document.is_dirty());
+    let same = SaveJob::copy_to(window.tab(id).unwrap(), path.clone());
+    assert!(save(&same, RU).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "чужой");
     // Копия в другое место остаётся доступной.
     let copy = folder.0.join("b.md");
     save(&SaveJob::copy_to(window.tab(id).unwrap(), copy.clone()), RU).unwrap();

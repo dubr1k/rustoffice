@@ -201,7 +201,7 @@ impl App {
         let title = Phrase::new("Выбор файла", "Choosing a file");
         self.jobs.start(title, None, move || {
             let path = wait(picked).map(|file| file.path().to_owned());
-            Report::Place(id, path.map(|path| with_extension(path, kind, own)))
+            Report::Place(id, path)
         });
     }
 
@@ -262,7 +262,7 @@ impl App {
 
     pub(crate) fn save_copy(&mut self, id: TabId, path: PathBuf) {
         if let Some(tab) = self.window.tab(id) {
-            let job = SaveJob::copy_to(tab, path);
+            let job = SaveJob::from_dialog(tab, path);
             self.write(id, job);
         }
     }
@@ -357,34 +357,5 @@ impl App {
                 self.ask(ctx, Question::NotSaved(id, reason));
             }
         }
-    }
-}
-
-/// Дописывает расширение, если пользователь его не указал.
-fn with_extension(path: PathBuf, kind: DocumentKind, own: &str) -> PathBuf {
-    let known = path.extension().map(|text| text.to_ascii_lowercase());
-    let is_known = known.is_some_and(|known| {
-        let mut all = kind.extensions().iter();
-        all.any(|extension| known == *extension)
-    });
-    if is_known {
-        return path;
-    }
-    let mut name = path.into_os_string();
-    name.push(".");
-    name.push(own);
-    name.into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extension_is_added_once() {
-        let add = |path: &str| with_extension(path.into(), DocumentKind::Writer, "docx");
-        assert_eq!(add("/a/отчёт"), Path::new("/a/отчёт.docx"));
-        assert_eq!(add("/a/отчёт.DOCX"), Path::new("/a/отчёт.DOCX"));
-        assert_eq!(add("/a/v1.2"), Path::new("/a/v1.2.docx"));
     }
 }

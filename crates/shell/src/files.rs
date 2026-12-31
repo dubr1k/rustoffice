@@ -9,10 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ro_documents::{DocumentError, DocumentKind, OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
 use ro_session::Revision;
-use ro_storage::{
-    Draft, Drafts, Fingerprint, StorageError, Stored, Versions, read, replace_from, write_copy,
-    write_new,
-};
+use ro_storage::{Draft, Drafts, Fingerprint, StorageError, Stored, Versions, read, replace_from};
 
 use crate::{Source, Tab, TabId, Target};
 
@@ -101,13 +98,17 @@ pub fn blank(kind: DocumentKind, options: &OpenOptions) -> Result<(String, OpenD
     Ok((format!("{name}.{}", kind.extension()), document))
 }
 
+enum Destination {
+    Original(Fingerprint),
+    ConfirmedCopy,
+    NewCopy,
+}
+
 /// Снимок документа, который нужно записать.
 pub struct SaveJob {
     target: Target,
     path: PathBuf,
-    /// Что должно лежать в файле сейчас. `None` — замену подтвердил
-    /// пользователь, прежнее содержимое не важно.
-    expected: Option<Fingerprint>,
+    destination: Destination,
     /// Файл, из которого открыт документ, если запись идёт в другой.
     origin: Option<PathBuf>,
     document: OpenDocument,
@@ -131,7 +132,7 @@ impl SaveJob {
         Some(Self {
             target: tab.target(),
             path: source.path.clone(),
-            expected: Some(source.revision),
+            destination: Destination::Original(source.revision),
             origin: None,
             document: tab.document.clone(),
             history: None,
@@ -144,11 +145,30 @@ impl SaveJob {
         Self {
             target: tab.target(),
             path,
-            expected: None,
+            destination: Destination::ConfirmedCopy,
             origin: tab.home().map(|source| source.path.clone()),
             document: tab.document.clone(),
             history: None,
         }
+    }
+
+    /// Для шаблона и автоматически дополненного имени замены не разрешали.
+    pub fn new_copy(tab: &Tab, path: PathBuf) -> Self {
+        Self {
+            destination: Destination::NewCopy,
+            ..Self::copy_to(tab, path)
+        }
+    }
+
+    /// Диалог подтверждает замену только по указанному в нём пути.
+    pub fn from_dialog(tab: &Tab, mut path: PathBuf) -> Self {
+        let known = path.extension().map(|s| s.to_ascii_lowercase());
+        if known.is_some_and(|s| tab.document.kind().extensions().iter().any(|e| s == *e)) {
+            return Self::copy_to(tab, path);
+        }
+        path.as_mut_os_string().push(".");
+        path.as_mut_os_string().push(tab.document.plain_extension());
+        Self::new_copy(tab, path)
     }
 
     /// Сохранять версии документа.
@@ -164,17 +184,22 @@ pub fn save(job: &SaveJob, language: Language) -> Result<Saved, String> {
     let bytes = bytes.map_err(|error| error.localize(language))?;
     // Прежнее содержимое читается до замены: у документа, который открыли
     // впервые, это самая первая версия.
-    let before = job.history.as_ref();
-    let before = before.and_then(|_| read(&job.path, MAX_KEPT).ok());
-    let existing = || Some(Fingerprint::of(&read(&job.path, u64::MAX).ok()?));
-    let stored = match job.expected.or_else(existing) {
-        Some(expected) => replace_from(&job.path, &bytes, &expected, job.origin.as_deref()),
-        None => match &job.origin {
-            Some(origin) => write_copy(&job.path, &bytes, origin),
-            None => write_new(&job.path, &bytes),
-        },
+    let before = job
+        .history
+        .as_ref()
+        .filter(|_| !matches!(job.destination, Destination::NewCopy))
+        .and_then(|_| read(&job.path, MAX_KEPT).ok());
+    let origin = job.origin.as_deref();
+    let stored = match job.destination {
+        Destination::Original(expected) => replace_from(&job.path, &bytes, &expected, None)
+            .map_err(|error| error.localize(language))?,
+        Destination::ConfirmedCopy => {
+            crate::export::store_copy(&job.path, &bytes, origin, language)?
+        }
+        Destination::NewCopy => {
+            crate::create(&job.path, &bytes, origin).map_err(|error| error.localize(language))?
+        }
     };
-    let stored = stored.map_err(|error| error.localize(language))?;
     let history_error = job.history.as_ref().and_then(|history| {
         let mut kept = before.iter().map(Vec::as_slice).chain([&*bytes]);
         let failed = kept.find_map(|bytes| history.add(&stored.path, bytes, None).err());

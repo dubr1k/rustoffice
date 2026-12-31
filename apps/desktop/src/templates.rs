@@ -104,7 +104,7 @@ impl App {
         let stem = title(Path::new(&tab.name));
         let folder = folder(&state);
         let place = free(&folder, &stem, tab.document.plain_extension());
-        let job = SaveJob::copy_to(tab, place);
+        let job = SaveJob::new_copy(tab, place);
         let work = Phrase::new("Сохранение шаблона", "Saving a template");
         self.jobs.start(work, None, move || {
             let ready = fs::create_dir_all(&folder).map_err(|error| error.to_string());

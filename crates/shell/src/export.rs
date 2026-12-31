@@ -154,8 +154,23 @@ pub fn store(
     origin: Option<&Path>,
     language: Language,
 ) -> Result<(), String> {
-    let real = std::fs::canonicalize(path).ok();
-    if origin.is_some() && real.as_deref() == origin {
+    store_copy(path, bytes, origin, language).map(drop)
+}
+
+pub(super) fn store_copy(
+    path: &Path,
+    bytes: &[u8],
+    origin: Option<&Path>,
+    language: Language,
+) -> Result<Stored, String> {
+    // После «Сохранить как» сама вкладка может ссылаться на файл через симлинк.
+    if let Some(source) = origin
+        && (source == path
+            || matches!(
+                (std::fs::canonicalize(source), std::fs::canonicalize(path)),
+                (Ok(original), Ok(target)) if original == target
+            ))
+    {
         return Err(language
             .pick(
                 "это открытый документ, выберите другой файл",
@@ -167,7 +182,7 @@ pub fn store(
         Ok(known) => replace_from(path, bytes, &Fingerprint::of(&known), origin),
         Err(_) => create(path, bytes, origin),
     };
-    stored.map(drop).map_err(|error| error.localize(language))
+    stored.map_err(|error| error.localize(language))
 }
 
 /// Записывает новый файл. В Windows он получает отметку документа о загрузке
