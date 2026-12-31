@@ -283,3 +283,24 @@ fn pinch_keeps_the_line_or_preview_block_at_the_pointer() {
         );
     }
 }
+
+#[test]
+fn pinch_in_top_padding_returns_to_first_line() {
+    let source = (0..100).map(|i| format!("Line{i}\n\n")).collect::<String>();
+    for mode in [Mode::Source, Mode::Visual, Mode::Preview] {
+        let mut desk = Desk::new(&source, mode);
+        desk.send(vec![]);
+        let before = desk.stage.find("Line0").unwrap().top();
+        for (zoom, factor) in [(2., 2.), (1., 0.5)] {
+            let at = egui::pos2(100., 5.);
+            for events in [vec![Event::PointerMoved(at), Event::Zoom(factor)], vec![]] {
+                desk.stage.frame(events, |ui| {
+                    desk.view
+                        .show(ui, &mut desk.kit, &mut desk.session, zoom, true, None);
+                });
+            }
+        }
+        let after = desk.stage.find("Line0").unwrap().top();
+        assert!((before - after).abs() <= 1., "{mode:?} {before} {after}");
+    }
+}

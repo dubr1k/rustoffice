@@ -25,7 +25,9 @@ pub(crate) struct Pin {
 impl Stack {
     pub fn zoom_pin(&self, ui: &egui::Ui, padding: f32) -> Option<Pin> {
         let screen = ro_view_kit::zoom_focus(ui, ui.max_rect())?.y - padding;
-        let y = self.scroll + screen;
+        // Отступы не входят в высоту строки и не растут вместе со шрифтом.
+        let y = (self.scroll + screen).clamp(0., self.total());
+        let screen = y - self.scroll;
         let index = self.at(y);
         let height = self.top(index + 1) - self.top(index);
         if height <= 0. {
