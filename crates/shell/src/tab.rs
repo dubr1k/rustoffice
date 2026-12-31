@@ -96,7 +96,13 @@ impl Tab {
 
     pub fn set_zoom(&mut self, zoom: f32) {
         if zoom.is_finite() {
-            self.zoom = zoom.clamp(*Self::ZOOM.start(), *Self::ZOOM.end());
+            // После серии обратных шагов у 100% остаётся погрешность f32.
+            // Даже она может изменить округление высоты текстового блока.
+            self.zoom = if (zoom - 1.).abs() <= 8. * f32::EPSILON {
+                1.
+            } else {
+                zoom.clamp(*Self::ZOOM.start(), *Self::ZOOM.end())
+            };
         }
     }
 

@@ -79,6 +79,21 @@ fn edit(window: &mut Window, id: TabId) {
 }
 
 #[test]
+fn reciprocal_pinch_steps_restore_exact_normal_size() {
+    let (mut window, tabs) = five();
+    let tab = window.tab_mut(tabs[3]).unwrap();
+    let step = 1.6f32.powf(1. / 20.);
+    for factor in [step, 1. / step] {
+        for _ in 0..20 {
+            tab.set_zoom(tab.zoom() * factor);
+        }
+    }
+    assert_eq!(tab.zoom(), 1.);
+    tab.set_zoom(1.0001);
+    assert_eq!(tab.zoom(), 1.0001);
+}
+
+#[test]
 fn undo_touches_only_the_active_tab() {
     let (mut window, tabs) = five();
     for id in tabs {
