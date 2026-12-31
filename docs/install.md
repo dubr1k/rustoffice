@@ -6,9 +6,11 @@ Each download includes all five editors, the `rustoffice` command line tool and 
 
 ## Get the right download
 
-1. Open [release 0.1.3](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.3). You can download it without signing in to GitHub.
-2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe). On Linux, download the [Ink archive](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz). On Mac, choose your processor in the [download table](../README.en.md#installation). The **Source code** links contain the source tree.
-3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS). Open it in a text editor and locate the line with your download’s filename. The built-in updater verifies the [signature](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS.sig).
+> **Manual upgrade only.** The in-app updater cannot install 0.1.3. To upgrade from an earlier version, follow the [manual installation and rollback instructions](#manual-installation-and-rollback).
+
+1. Check the [release list](https://github.com/dubr1k/rustoffice/releases). The package links below will only become public once 0.1.3 is published.
+2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe). On Linux, download the [Ink archive](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz). On Mac, [choose the archive for your processor](#macos). The **Source code** links contain the source tree.
+3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS). Open it in a text editor and locate the line with your download’s filename. The checksum list for 0.1.3 is unsigned. Comparing checksums can detect file corruption but cannot confirm the source of a download.
 4. Before running or extracting the file, check its hash using the instructions for your system. All 64 characters should match, ignoring case. If they differ, do not run the downloaded software.
 
 If you are testing a [new build from GitHub Actions](../tools/ci/README.md#github-actions), check its hash against that run’s summary. Two builds with the same version can have identical filenames and different contents.
@@ -88,7 +90,7 @@ sh install.sh &&
 "$HOME/.local/bin/rustoffice" --version
 ```
 
-Open RustOffice from the application menu or run `"$HOME/.local/bin/rustoffice-desktop"`. To try it before installing, run `./bin/rustoffice-desktop` from the directory containing the installer. If icons are missing, check for `shared-mime-info` and `desktop-file-utils`. If you see `GLIBC_… not found`, [build on your distribution](../README.en.md#run-from-source).
+Open RustOffice from the application menu or run `"$HOME/.local/bin/rustoffice-desktop"`. To try it before installing, run `./bin/rustoffice-desktop` from the directory containing the installer. If icons are missing, check for `shared-mime-info` and `desktop-file-utils`. If you see `GLIBC_… not found`, [build on your distribution](../packaging/linux/README.md).
 
 **Remove.** Keep the archive or the folder containing `install.sh`. The installer does not copy itself to `~/.local`. Run `sh install.sh --uninstall` from the extracted directory. If you used `--prefix /absolute/path`, specify the same prefix for updates and removal.
 
@@ -105,6 +107,8 @@ For scanned documents, install Tesseract 5 and the `eng` and `rus` language data
 Restart RustOffice. Replace `--version` in the CLI check with `capabilities --json`. If `features.ocr.available` is `true` but `features.ocr.languages` lacks `rus`, install the Russian language data. Use `RUSTOFFICE_TESSERACT` for a custom executable path and `TESSDATA_PREFIX` for the data directory. The [CLI and MCP guide](../skills/README.md) uses executables in the same folder.
 
 ## Updates and rollback
+
+To upgrade to 0.1.3, follow the [manual installation steps](#manual-installation-and-rollback). The in-app update modes below apply only to releases with signed checksums.
 
 From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. In the window, choose **⋯ → RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new version manually once.
 
