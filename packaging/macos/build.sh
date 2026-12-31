@@ -14,7 +14,8 @@ case "$out" in
 esac
 [ ! -e "$out" ] && [ ! -L "$out" ] || fail "Каталог уже занят, выберите другой — $out"
 
-data=${RUSTOFFICE_OCR_DATA:-}
+. "$here/ocr.sh"
+data=$(ocr_data /Applications/RustOffice.app/Contents/Resources/tessdata)
 if [ -n "$data" ]; then
     (cd "$data" && shasum -a 256 -c "$here/tessdata.sha256") ||
         fail 'Нужны проверенные словари, лицензия и конфигурация TSV.'

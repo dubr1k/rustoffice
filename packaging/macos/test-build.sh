@@ -39,8 +39,18 @@ xls.icns com.microsoft.excel.xls
 xlsx.icns org.openxmlformats.spreadsheetml.sheet
 ICONS
 
-unset RUSTOFFICE_OCR_DATA
 mkdir "$root/bin" "$root/Проверка пакета"
+. "$here/ocr.sh"
+(
+    unset CI RUSTOFFICE_OCR_DATA
+    installed="$root/Проверка пакета"
+    [ "$(ocr_data "$root/нет")" = "" ]
+    [ "$(ocr_data "$installed")" = "$installed" ]
+    [ "$(RUSTOFFICE_OCR_DATA='' ocr_data "$installed")" = "" ]
+    [ "$(CI=true ocr_data "$installed")" = "" ]
+    [ "$(CI=true RUSTOFFICE_OCR_DATA="$root" ocr_data "$installed")" = "$root" ]
+)
+export RUSTOFFICE_OCR_DATA=''
 cat > "$root/bin/iconutil" <<'STUB'
 #!/bin/sh
 exit 76

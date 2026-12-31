@@ -54,7 +54,9 @@ CARGO_BUILD_TARGET=aarch64-apple-darwin bash tools/ci/package.sh artifacts/macos
 
 Сборка без языковых данных использует установленный Tesseract и его словари. Без самой программы работают просмотр PDF и обычное редактирование. Программа ищет Tesseract в том числе в `/opt/homebrew/bin` и `/usr/local/bin`. Для другого пути есть `RUSTOFFICE_TESSERACT`.
 
-Для резервного набора `rus+eng` подготовьте отдельный каталог. Нужны четыре файла.
+При повторной локальной сборке `build.sh` проверяет резервный набор в `/Applications/RustOffice.app/Contents/Resources/tessdata`. Если каталог есть, скрипт переносит проверенные файлы в новую сборку. При несовпадении сумм сборка останавливается. Явное `RUSTOFFICE_OCR_DATA=""` отключает перенос. В CI и при запуске `tools/ci/package.sh` автоматического переноса нет.
+
+Для первой сборки с резервным набором `rus+eng` подготовьте отдельный каталог. Нужны четыре файла.
 
 - [eng.traineddata](https://github.com/tesseract-ocr/tessdata_fast/blob/main/eng.traineddata) и [rus.traineddata](https://github.com/tesseract-ocr/tessdata_fast/blob/main/rus.traineddata) из tessdata_fast.
 - [LICENSE](https://github.com/tesseract-ocr/tessdata_fast/blob/main/LICENSE) с условиями Apache 2.0.

@@ -9,7 +9,8 @@ case "$(uname -s)" in
     MINGW*|MSYS*) platform=windows ;;
     *) echo "Unsupported build host" >&2; exit 1 ;;
 esac
-sh "packaging/$platform/build.sh" "$out"
+# Архив для распространения не зависит от установки на машине сборки.
+RUSTOFFICE_OCR_DATA=${RUSTOFFICE_OCR_DATA:-} sh "packaging/$platform/build.sh" "$out"
 id=$(cargo pkgid --locked --offline -p ro-desktop)
 version=${id##*@}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
