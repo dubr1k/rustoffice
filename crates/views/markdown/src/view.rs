@@ -210,7 +210,7 @@ impl MarkdownView {
                 child.spacing_mut().interact_size.y = 0.0;
                 tree.block(&mut child, &parsed.blocks[index]);
                 let height = child.min_rect().height() + 10.0 * zoom;
-                is_moved |= parsed.stack.measure(index, height);
+                is_moved |= parsed.stack.measure_block(index, height);
                 index += 1;
             }
             if is_moved {

@@ -82,6 +82,13 @@ impl Stack {
         self.rebuild(start);
     }
 
+    /// В предпросмотре отступы растут вместе с масштабом. Округляем до
+    /// сравнения, иначе несколько шагов меньше допуска оставляют у каждого
+    /// блока долю пункта от прошлого масштаба, а ниже они складываются.
+    pub fn measure_block(&mut self, index: usize, height: f32) -> bool {
+        self.measure(index, (height * 2.).round() * 0.5)
+    }
+
     /// `true`, если высота изменилась и место следующих элементов другое.
     pub fn measure(&mut self, index: usize, height: f32) -> bool {
         let is_same = (self.heights[index] - height).abs() < 0.5;
@@ -147,6 +154,18 @@ impl Stack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_blocks_do_not_accumulate_fractional_padding_after_zoom() {
+        let mut stack = Stack::default();
+        stack.splice(0..0, [40.; 8].into_iter());
+        for height in [40., 42., 40.2, 40.] {
+            for index in 0..stack.len() {
+                stack.measure_block(index, height);
+            }
+        }
+        assert_eq!(stack.total(), 320.);
+    }
 
     #[test]
     fn places_follow_measured_heights() {
