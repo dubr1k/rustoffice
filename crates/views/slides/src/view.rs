@@ -44,6 +44,7 @@ pub struct SlidesView {
     /// В низком окне заметки по умолчанию скрыты до явного включения.
     notes_choice: Option<bool>,
     sorter_zoom: Option<f32>,
+    last_slide: Option<Place>,
     pub(crate) pictures: Pictures,
     pub(crate) vectors: Vectors,
     pub(crate) drag: Drag,
@@ -332,11 +333,28 @@ impl SlidesView {
             }
         };
         let area = ScrollArea::both().id_salt(id).auto_shrink(false);
-        let shown = area.show_viewport(ui, |ui, viewport| {
+        let focus = ro_view_kit::zoom_focus(ui, ui.max_rect());
+        let area = if let Some(last) = self.last_slide
+            && let Some(screen) = focus
+        {
+            let field = (paper + Vec2::splat(2. * MARGIN)).max(view);
+            let corner = ((field - paper) * 0.5).round();
+            let local = (screen - last.origin.to_vec2()) / last.scale;
+            let offset = corner + local * scale - screen;
+            area.scroll_offset(offset.clamp(Vec2::ZERO, field - view))
+        } else {
+            area
+        };
+        let shown = ro_view_kit::zoom_viewport(area, ui, focus.is_some(), |ui, viewport| {
             let field = (paper + Vec2::splat(2.0 * MARGIN)).max(viewport.size());
             ui.set_min_size(field);
             let corner = ui.min_rect().min;
-            let origin = corner + ((field - paper) / 2.0).round();
+            let inset = ((field - paper) / 2.0).round();
+            let origin = corner + inset;
+            self.last_slide = Some(Place {
+                origin: (inset - viewport.min.to_vec2()).to_pos2(),
+                scale,
+            });
             let place = Place { origin, scale };
             let response = ui.interact(
                 Rect::from_min_size(corner, field),

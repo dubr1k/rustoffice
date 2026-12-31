@@ -30,6 +30,7 @@ fn thumbnail_width(zoom: f32, room: f32, margin: f32) -> f32 {
 #[derive(Default)]
 pub(crate) struct Sorter {
     pub is_open: bool,
+    previous: Option<(Layout, f32)>,
     /// Слайд, который ведут указателем.
     dragged: Option<SlideId>,
     /// Номер слайда, число столбцов и видимость миниатюры при прокрутке.
@@ -188,7 +189,18 @@ impl SlidesView {
         let folded = group.filter(|group| group.collapsed);
         let mut actions = Actions::default();
         let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
-        let shown = area.show_viewport(ui, |ui, viewport| {
+        let focus = ro_view_kit::zoom_focus(ui, ui.max_rect());
+        let area = if let Some((old, top)) = &self.sorter.previous
+            && let Some(at) = focus
+            && let Some(y) = layout.zoom_scroll(old, *top, at.to_pos2())
+        {
+            area.vertical_scroll_offset(
+                y.clamp(0., (layout.height - ui.available_height()).max(0.)),
+            )
+        } else {
+            area
+        };
+        let shown = ro_view_kit::zoom_viewport(area, ui, focus.is_some(), |ui, viewport| {
             let field = vec2(room, layout.height.max(viewport.height()));
             ui.set_min_size(field);
             let corner = ui.min_rect().min;
@@ -300,11 +312,14 @@ impl SlidesView {
                     }
                     None => layout.rect(index).expand2(vec2(0.0, HEADING)),
                 };
-                ui.scroll_to_rect(rect.translate(corner.to_vec2()), None);
+                if focus.is_none() {
+                    ui.scroll_to_rect(rect.translate(corner.to_vec2()), None);
+                }
             }
             response = merged;
             response
         });
+        self.sorter.previous = Some((layout, shown.state.clamped_offset().y));
         let error = self.finish(ui, session, actions);
         SlidesShown {
             response: shown.inner,

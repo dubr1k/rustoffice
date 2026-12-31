@@ -38,8 +38,19 @@ impl SheetsView {
     ) -> f32 {
         let selection = *session.selection();
         let mut zoom = self.fitted_zoom().unwrap_or(manual);
+        let pin = ro_view_kit::zoom_focus(ui, cells)
+            .filter(|_| self.seen_sheet() == Some(selection.sheet))
+            .map(|screen| {
+                let x = f64::from(screen.x);
+                let y = f64::from(screen.y);
+                (x, y, self.columns.zoom_pin(x), self.rows.zoom_pin(y))
+            });
         self.update(ui, kit, session, cells, zoom * SCREEN_PER_POINT);
-        if std::mem::take(&mut self.fit.restore) {
+        let restore = std::mem::take(&mut self.fit.restore);
+        if let Some((x, y, column, row)) = pin {
+            self.columns.restore_pin(x, column);
+            self.rows.restore_pin(y, row);
+        } else if restore {
             self.reveal_cell(selection.active);
         }
         // Пересчитываем при изменении окна. Выбор другой ячейки не должен

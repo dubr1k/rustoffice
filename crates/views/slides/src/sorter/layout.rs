@@ -148,6 +148,20 @@ impl Layout {
         place(row(top))..place(row(bottom) + 1)
     }
 
+    /// При смене числа столбцов миниатюра может перейти в другой ряд.
+    /// Возвращаем её на прежнюю высоту под указателем.
+    pub fn zoom_scroll(&self, old: &Self, top: f32, screen: Pos2) -> Option<f32> {
+        let at = screen + vec2(0., top);
+        let index = old.slide_at(at)?;
+        let before = old.rect(index);
+        let after = self.rect(index);
+        if !after.is_positive() {
+            return None;
+        }
+        let fraction = (at.y - before.top()) / before.height();
+        Some(after.top() + fraction * after.height() - screen.y)
+    }
+
     pub fn slide_at(&self, point: Pos2) -> Option<usize> {
         let group = self.groups_in(point.y, point.y).first()?;
         let mut seen = self.slides_in(group, point.y, point.y);
@@ -344,6 +358,16 @@ mod tests {
             layout.slot(layout.rect(3003).left_center()).unwrap().index,
             3003
         );
+    }
+
+    #[test]
+    fn pinch_preserves_the_thumbnail_row_across_column_changes() {
+        let old = layout(40, None);
+        let new = Layout::new(330., 20., vec2(124., 84.), 40, std::iter::empty());
+        assert_ne!(old.columns, new.columns);
+        let at = old.rect(13).center() - vec2(0., 130.);
+        let top = new.zoom_scroll(&old, 130., at).unwrap();
+        assert_eq!(new.rect(13).center().y - top, at.y);
     }
 
     #[test]

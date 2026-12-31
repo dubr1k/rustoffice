@@ -108,6 +108,7 @@ impl Editor {
         let is_restyled = self.metrics != stamp;
         self.metrics = stamp;
         let columns = (width / symbol.max(1.0)) as usize;
+        let pin = self.lines.stack.zoom_pin(ui, PADDING);
         self.lines
             .update(session.model().text(), columns, row, is_restyled);
         self.lines.reveal(*session.selection());
@@ -140,7 +141,8 @@ impl Editor {
             self.dress(ui, kit, session, width, sheet.as_mut());
         }
         let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
-        let shown = area.show_viewport(ui, |ui, viewport| {
+        let area = self.lines.stack.align(area, pin);
+        let shown = ro_view_kit::zoom_viewport(area, ui, pin.is_some(), |ui, viewport| {
             self.height = viewport.height();
             let total = (self.lines.stack.total() + 2.0 * PADDING).max(viewport.height());
             let size = vec2(ui.available_width(), total);
@@ -159,6 +161,7 @@ impl Editor {
             self.paint(
                 ui, kit, session, &response, viewport, origin, metrics, editable, figures,
             );
+            self.lines.stack.track(ui, viewport, pin);
             self.reveal(ui, kit, session, &response, origin, metrics);
             response
         });

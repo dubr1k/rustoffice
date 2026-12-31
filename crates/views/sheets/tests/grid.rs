@@ -743,3 +743,19 @@ fn additive_selection_is_local_to_the_current_sheet_and_revision() {
     desk.send(Vec::new());
     assert!(desk.view.additional_ranges(&desk.session).is_empty());
 }
+
+#[test]
+fn pinch_keeps_the_same_cell_under_the_pointer() {
+    let mut desk = Desk::new(Language::Russian);
+    let (x, y) = desk.center("G12");
+    for events in [
+        vec![Event::PointerMoved(egui::pos2(x, y)), Event::Zoom(2.)],
+        click(x, y),
+    ] {
+        desk.stage.frame(events, |ui| {
+            desk.view
+                .show(ui, &mut desk.kit, &mut desk.session, 2., true, &|_| None);
+        });
+    }
+    assert_eq!(desk.session.selection().active, Cell::parse("G12").unwrap());
+}

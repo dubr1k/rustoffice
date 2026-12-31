@@ -40,7 +40,7 @@ pub use illustrated::{illustrated, illustrated_check, menu_checkbox};
 pub use local::{LocalPicture, LocalPictures};
 pub use people::{People, Person, people_dots, person_color};
 pub use picture::{Picture, Pictures};
-pub use pointer::{pointer_pos, primary_edges, ruler_drag};
+pub use pointer::{pointer_pos, primary_edges, ruler_drag, zoom_focus, zoom_viewport};
 pub use proof::Proof;
 pub use ro_shapes::corner_scale;
 pub use theme::{Colors, KindColor, apply, rgb};

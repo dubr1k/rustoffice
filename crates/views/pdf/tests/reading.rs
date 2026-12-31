@@ -684,3 +684,51 @@ fn release_after_escape_does_not_restore_the_cancelled_region() {
     desk.send(release(x + 120., y + 120.));
     assert_eq!(*desk.session.selection(), Selection::default());
 }
+
+#[test]
+fn pinch_keeps_the_page_under_the_pointer_even_when_the_center_is_on_another_page() {
+    let mut desk = Desk::new();
+    desk.wait(1);
+    // Вторая страница начинается на 561, центр окна ещё на первой.
+    let at = egui::pos2(400., 581.);
+    desk.view.manual_zoom(Some(at));
+    for _ in 0..3 {
+        desk.stage.frame(vec![Event::PointerMoved(at)], |ui| {
+            desk.view
+                .show(ui, &desk.kit, &mut desk.session, 3., &desk.source);
+        });
+    }
+    let pages = desk.stage.pictures();
+    assert!(
+        pages
+            .iter()
+            .any(|(_, rect)| (rect.top() + 60. - at.y).abs() < 1.),
+        "{pages:?}"
+    );
+}
+
+#[test]
+fn small_pinch_steps_do_not_accumulate_rounding_errors() {
+    let mut desk = Desk::new();
+    desk.view.resume_at(1);
+    desk.send(vec![]);
+    desk.wait(1);
+    // До указателя 200 точек от начала второй страницы. Проверяем
+    // каждый кадр, чтобы обратный жест не скрыл скачок на увеличении.
+    let at = egui::pos2(400., 233.);
+    for step in (1..=80).chain((0..80).rev()) {
+        desk.view.manual_zoom(Some(at));
+        let zoom = 1. + step as f32 * 0.001875;
+        desk.stage.frame(vec![Event::PointerMoved(at)], |ui| {
+            desk.view
+                .show(ui, &desk.kit, &mut desk.session, zoom, &desk.source);
+        });
+        let pages = desk.stage.pictures();
+        assert!(
+            pages
+                .iter()
+                .any(|(_, rect)| (rect.top() + 200. * zoom - at.y).abs() <= 1.),
+            "{step}: {pages:?}"
+        );
+    }
+}

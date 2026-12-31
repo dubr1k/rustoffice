@@ -67,6 +67,20 @@ impl Lane {
         (index, (place - self.axis.start(index)).max(0.0))
     }
 
+    /// Номер и доля ячейки под указателем. Размеры округляются по
+    /// отдельности, поэтому умножение общей прокрутки даёт ошибку.
+    pub fn zoom_pin(&self, screen: f64) -> (u32, f64) {
+        let (index, inside) = self.corner(screen.max(self.frozen_size()));
+        let size = self.axis.size(index);
+        (index, if size > 0. { inside / size } else { 0. })
+    }
+
+    pub fn restore_pin(&mut self, screen: f64, (index, fraction): (u32, f64)) {
+        let at = self.axis.start(index) + fraction * self.axis.size(index);
+        self.scroll = at - screen.max(self.frozen_size());
+        self.clamp();
+    }
+
     pub fn spans(&self) -> Vec<Span> {
         let edge = self.frozen_size();
         let mut spans = Vec::with_capacity(2);
@@ -133,6 +147,18 @@ mod tests {
             frozen: 2,
             scroll: 400.0,
             view: 200.0,
+        }
+    }
+
+    #[test]
+    fn pinch_respects_hidden_rows_and_the_frozen_boundary() {
+        for screen in [10., 125.] {
+            let mut rows = lane();
+            let pin = rows.zoom_pin(screen);
+            rows.axis = Axis::new(1000, 31., [(3, 0.)]);
+            rows.restore_pin(screen, pin);
+            assert_eq!(rows.zoom_pin(screen), pin);
+            assert_eq!(rows.place(1), 31.);
         }
     }
 

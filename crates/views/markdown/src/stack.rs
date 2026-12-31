@@ -10,9 +10,61 @@ pub(crate) struct Stack {
     /// Верхний край каждого элемента и общий низ последним.
     tops: Vec<f32>,
     hidden: Vec<Range<usize>>,
+    scroll: f32,
+}
+
+/// Положение в строке исходника или блоке предпросмотра до перевёрстки.
+#[derive(Clone, Copy)]
+pub(crate) struct Pin {
+    index: usize,
+    fraction: f32,
+    screen: f32,
+    room: f32,
 }
 
 impl Stack {
+    pub fn zoom_pin(&self, ui: &egui::Ui, padding: f32) -> Option<Pin> {
+        let screen = ro_view_kit::zoom_focus(ui, ui.max_rect())?.y - padding;
+        let y = self.scroll + screen;
+        let index = self.at(y);
+        let height = self.top(index + 1) - self.top(index);
+        if height <= 0. {
+            return None;
+        }
+        let fraction = ((y - self.top(index)) / height).clamp(0., 1.);
+        let room = ui.available_height() - 2. * padding;
+        Some(Pin {
+            index,
+            fraction,
+            screen,
+            room,
+        })
+    }
+
+    fn offset(&self, pin: Pin) -> f32 {
+        let top = self.top(pin.index);
+        let height = self.top(pin.index + 1) - top;
+        (top + pin.fraction * height - pin.screen).clamp(0., (self.total() - pin.room).max(0.))
+    }
+
+    pub fn align(&self, area: egui::ScrollArea, pin: Option<Pin>) -> egui::ScrollArea {
+        if let Some(pin) = pin.filter(|pin| pin.index < self.len()) {
+            area.vertical_scroll_offset(self.offset(pin))
+        } else {
+            area
+        }
+    }
+
+    /// После измерения видимых строк уточняем примерные высоты, в том числе
+    /// перед следующим шагом того же жеста.
+    pub fn track(&mut self, ui: &egui::Ui, viewport: egui::Rect, pin: Option<Pin>) {
+        self.scroll = viewport.top();
+        if let Some(pin) = pin.filter(|pin| pin.index < self.len()) {
+            self.scroll = self.offset(pin);
+            ui.scroll_with_delta(egui::vec2(0., viewport.top() - self.scroll));
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.heights.len()
     }

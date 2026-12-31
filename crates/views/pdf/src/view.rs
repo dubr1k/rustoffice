@@ -167,10 +167,12 @@ impl PdfView {
         ui.painter().rect_filled(ui.max_rect(), 0.0, canvas);
         let id = ui.scope_id().with("pdf");
         let fit = self.fit_mode() == Some(FitMode::Page);
+        let zooming = self.fit.cursor.is_some();
         let (area, canvas, scale) = self.canvas(session, ui.available_size(), zoom);
         let area = area.id_salt(id.with(fit)).auto_shrink(false);
+        let screen = ui.available_rect_before_wrap();
         let mut erased = None;
-        let shown = area.show_viewport(ui, |ui, viewport| {
+        let shown = ro_view_kit::zoom_viewport(area, ui, zooming, |ui, viewport| {
             let size = canvas.max(viewport.size());
             ui.set_min_size(size);
             let place = Place {
@@ -186,7 +188,13 @@ impl PdfView {
             self.displayed = visible.clone();
             self.others = kit.people.known(session.guests());
             self.follow(session, place, view, visible.clone());
-            self.update_zoom(ui, session, place, view, zoom);
+            // Начало отрисовки округлено до пикселя. Для следующего шага
+            // жеста сохраняем точную прокрутку до этого округления.
+            let logical = Place {
+                origin: screen.min - viewport.min.to_vec2(),
+                ..place
+            };
+            self.update_zoom(ui, session, logical, screen, zoom);
             self.mark_place(session.model(), place, view);
             if session.model().read_only.is_some() || self.review.is_some() {
                 self.spare = self.pen.take().or(self.spare.take());

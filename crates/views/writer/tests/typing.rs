@@ -561,3 +561,24 @@ fn fast_ruler_drag_is_not_a_text_selection() {
         Some((60. * 20. / scale).round() as i32)
     );
 }
+
+#[test]
+fn pinch_keeps_the_same_spot_on_the_sheet() {
+    let mut desk = Desk::new(Document::from_lines(["Текст"]));
+    desk.send(vec![]);
+    let at = egui::pos2(500., 338.);
+    for (zoom, events) in [
+        (2., vec![Event::PointerMoved(at), Event::Zoom(2.)]),
+        (2., vec![]),
+    ] {
+        desk.stage.frame(events, |ui| {
+            let shown = desk
+                .view
+                .show(ui, &mut desk.kit, &mut desk.session, zoom, true, &|_| None);
+            // От верхней линейки до указателя было 300, стало 600.
+            let canvas = shown.response.rect;
+            assert!((canvas.top() + 38. + 600. - at.y).abs() < 1., "{canvas:?}");
+            assert!((canvas.center().x - at.x).abs() < 1., "{canvas:?}");
+        });
+    }
+}

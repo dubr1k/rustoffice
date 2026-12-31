@@ -178,12 +178,14 @@ impl MarkdownView {
         let bar = ui.spacing().scroll.allocated_width();
         // Длинные строки трудно читать, поэтому колонка ограничена.
         let width = (ui.available_width() - 2.0 * PADDING - bar).clamp(80.0, 760.0 * zoom.max(1.0));
+        let pin = self.parsed.stack.zoom_pin(ui, PADDING);
         self.parsed.update(ui.ctx(), session, width);
         // Один предпросмотр прокручивается к пункту структуры и месту ссылки.
         let follows = self.mode != Mode::Visual && self.followed != Some(session.selection().head);
         let response = ui.interact(ui.max_rect(), id, Sense::click());
         let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
-        let shown = area.show_viewport(ui, |ui, viewport| {
+        let area = self.parsed.stack.align(area, pin);
+        let shown = ro_view_kit::zoom_viewport(area, ui, pin.is_some(), |ui, viewport| {
             let parsed = &mut self.parsed;
             let height = (parsed.stack.total() + 2.0 * PADDING).max(viewport.height());
             ui.set_min_size(vec2(ui.available_width(), height));
@@ -227,6 +229,7 @@ impl MarkdownView {
                     ui.scroll_to_rect(place, None);
                 }
             }
+            parsed.stack.track(ui, viewport, pin);
             tree.pressed
         });
         (response, shown.inner)

@@ -110,6 +110,7 @@ impl WriterView {
         if editable && let Err(reason) = self.band_bar(ui, kit, session, id) {
             error = Some(reason.localize(language));
         }
+        let pin = self.zoom_pin(ui);
         let scale = self.page_zoom(ui, session, zoom) * SCREEN_PER_POINT;
         self.update(ui.ctx(), kit, session, scale);
         if ui.memory(|memory| memory.has_focus(id)) {
@@ -123,8 +124,9 @@ impl WriterView {
             }
         }
         let area = ScrollArea::both().id_salt(id).auto_shrink(false);
-        let area = self.align_page(area, ui.available_size());
-        let shown = area.show_viewport(ui, |ui, viewport| {
+        let zooming = pin.is_some();
+        let area = self.align_page(area, ui.available_size(), pin);
+        let shown = ro_view_kit::zoom_viewport(area, ui, zooming, |ui, viewport| {
             self.track_page(viewport);
             self.height = viewport.height();
             let canvas = self.canvas(viewport.size());

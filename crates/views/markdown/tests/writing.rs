@@ -258,3 +258,28 @@ fn cell_dialog_centers_the_value_in_the_field() {
         "{line:?} in {field:?}"
     );
 }
+
+#[test]
+fn pinch_keeps_the_line_or_preview_block_at_the_pointer() {
+    let source = (0..100).map(|i| format!("Line{i}\n\n")).collect::<String>();
+    for mode in [Mode::Source, Mode::Visual, Mode::Preview] {
+        let mut desk = Desk::new(&source, mode);
+        desk.send(vec![]);
+        let at = desk.stage.find("Line8").unwrap().center();
+        for events in [
+            vec![Event::PointerMoved(at), Event::Zoom(1.5)],
+            vec![],
+            vec![],
+        ] {
+            desk.stage.frame(events, |ui| {
+                desk.view
+                    .show(ui, &mut desk.kit, &mut desk.session, 1.5, true, None);
+            });
+        }
+        let line = desk.stage.find("Line8").unwrap();
+        assert!(
+            (line.center().y - at.y).abs() < 5.,
+            "{mode:?} {line:?} {at:?}"
+        );
+    }
+}

@@ -24,6 +24,7 @@ struct Snapshot {
     manual: f32,
     center: Position,
     viewport: egui::Rect,
+    place: Place,
     region: Option<(usize, Rect)>,
 }
 
@@ -36,6 +37,7 @@ pub(super) struct Fit {
     last: Option<Snapshot>,
     previous: Option<Snapshot>,
     pin: Option<Position>,
+    pub(super) cursor: Option<egui::Pos2>,
     reset: bool,
     resume: Option<usize>,
 }
@@ -77,6 +79,7 @@ impl PdfView {
         self.fit.zoom = mode.map(|_| 1.);
         self.fit.region = None;
         self.fit.pin = None;
+        self.fit.cursor = None;
         self.fit.reset = true;
     }
 
@@ -94,15 +97,9 @@ impl PdfView {
             self.set_fit_mode(None);
             return;
         };
-        let mut anchor = last.center;
-        if let Some(at) = cursor.filter(|p| last.viewport.contains(*p)) {
-            let at = at - last.viewport.min;
-            let scale = self.fit.zoom.unwrap_or(last.manual) * SCREEN_PER_POINT;
-            anchor.local += (at - anchor.screen) / scale;
-            anchor.screen = at;
-        }
         self.set_fit_mode(None);
-        self.fit.pin = Some(anchor);
+        self.fit.pin = Some(last.center);
+        self.fit.cursor = cursor.filter(|p| last.viewport.contains(*p));
     }
 
     pub(super) fn resize_panel(&mut self) {
@@ -164,6 +161,7 @@ impl PdfView {
             manual,
             center,
             viewport: view,
+            place,
             region: self.fit.region,
         });
     }
@@ -179,6 +177,19 @@ impl PdfView {
         let pages = &session.model().pages;
         let selection = *session.selection();
         let current = self.current.min(pages.len().saturating_sub(1));
+        // Указатель и центр могут находиться на разных листах. Зазоры
+        // между ними не масштабируются, а в режиме «Страница целиком»
+        // у каждого листа может быть свой масштаб.
+        if let Some(at) = self.fit.cursor.take()
+            && let Some(last) = self.fit.last
+            && let Some((page, point)) = self.locate(session.model(), last.place, at, None)
+        {
+            self.fit.pin = Some(Position {
+                page,
+                local: vec2(point.x, point.y),
+                screen: at - last.viewport.min,
+            });
+        }
         if let Some(n) = self.fit.resume.take()
             && let Some(page) = pages.get(n)
         {
@@ -329,10 +340,13 @@ impl PdfView {
                 });
             }
             if let Some(pos) = pin.or(focus) {
-                let origin = vec2(
-                    (size.x - page.width * scale) * 0.5,
-                    self.tops[target] * scale + GAP * (target as f32 + 1.),
-                );
+                let place = Place {
+                    origin: egui::Pos2::ZERO,
+                    width: size.x,
+                    scale,
+                    fit_height: None,
+                };
+                let origin = self.area(session.model(), place, target).min.to_vec2();
                 let offset =
                     (origin + pos.local * scale - pos.screen).clamp(Vec2::ZERO, size - viewport);
                 area = area.scroll_offset(offset);

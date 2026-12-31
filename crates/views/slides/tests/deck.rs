@@ -992,3 +992,21 @@ fn custom_guides_snap_resize_and_move_without_editing_slide_settings() {
     desk.view.guides.remove(0);
     assert_eq!(desk.view.guides.lines().count(), 0);
 }
+
+#[test]
+fn pinch_keeps_the_same_spot_on_the_slide() {
+    let mut desk = Desk::new();
+    let at = egui::pos2(424., 224.);
+    for events in [vec![Event::PointerMoved(at), Event::Zoom(2.)], vec![]] {
+        desk.stage.frame(events, |ui| {
+            let shown = desk
+                .view
+                .show(ui, &mut desk.kit, &mut desk.session, 2., true, &|_| None);
+            let origin = shown.response.rect.min + egui::Vec2::splat(24.);
+            assert!(
+                (origin + egui::vec2(800., 400.) - at).length() < 1.,
+                "{origin:?}"
+            );
+        });
+    }
+}

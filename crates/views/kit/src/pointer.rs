@@ -73,3 +73,40 @@ pub fn primary_edges(ui: &Ui) -> (Option<Pos2>, Option<Pos2>) {
         (start, end)
     })
 }
+
+/// Точка жеста относительно области документа. В разделённом виде положение
+/// второй половины сохраняем относительно её центра.
+pub fn zoom_focus(ui: &Ui, area: egui::Rect) -> Option<egui::Vec2> {
+    ui.input(|input| {
+        if input.zoom_delta() == 1.0 {
+            return None;
+        }
+        let at = input.pointer.hover_pos()?;
+        Some(if area.contains(at) {
+            at - area.min
+        } else {
+            area.size() * 0.5
+        })
+    })
+}
+
+/// После увеличения новая прокрутка может превышать предел предыдущего
+/// кадра. На время жеста отключаем возврат к старой границе и инерцию.
+/// Обычную прокрутку за пределами жеста оставляем без изменений.
+pub fn zoom_viewport<R>(
+    area: egui::ScrollArea,
+    ui: &mut Ui,
+    zooming: bool,
+    draw: impl FnOnce(&mut Ui, egui::Rect) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    if !zooming {
+        return area.show_viewport(ui, draw);
+    }
+    let previous = ui.spacing().scroll.kinetic;
+    let kinetic = &mut ui.spacing_mut().scroll.kinetic;
+    kinetic.rubber_band = false;
+    kinetic.decay_time = 0.;
+    let shown = area.animated(false).show_viewport(ui, draw);
+    ui.spacing_mut().scroll.kinetic = previous;
+    shown
+}

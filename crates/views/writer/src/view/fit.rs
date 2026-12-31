@@ -11,9 +11,31 @@ pub(crate) struct Fit {
     align: bool,
     page: usize,
     fraction: f32,
+    viewport: Option<Rect>,
+}
+
+pub(super) struct Pin {
+    page: usize,
+    local: Vec2,
+    screen: Vec2,
 }
 
 impl WriterView {
+    /// Берём адрес на старом листе до пересчёта вёрстки.
+    pub(super) fn zoom_pin(&self, ui: &Ui) -> Option<Pin> {
+        let viewport = self.fit.viewport?;
+        let screen = ro_view_kit::zoom_focus(ui, ui.available_rect_before_wrap())?;
+        let at = viewport.min.to_vec2() + screen;
+        let page = self.layout.page_at(at.y);
+        self.layout.pages.get(page)?;
+        let corner = self.page_corner(page, self.canvas(viewport.size()));
+        Some(Pin {
+            page,
+            local: (at - corner) / self.layout_scale(),
+            screen,
+        })
+    }
+
     /// Номер листа с кареткой с единицы, как на панели миниатюр.
     pub fn current_page(&self, session: &WriterSession) -> usize {
         self.spot(session.model(), session.selection().head)
@@ -70,7 +92,19 @@ impl WriterView {
         zoom
     }
 
-    pub(super) fn align_page(&mut self, area: ScrollArea, size: Vec2) -> ScrollArea {
+    pub(super) fn align_page(
+        &mut self,
+        area: ScrollArea,
+        size: Vec2,
+        pin: Option<Pin>,
+    ) -> ScrollArea {
+        if let Some(pin) = pin.filter(|p| p.page < self.layout.pages.len()) {
+            self.fit.align = false;
+            let canvas = self.canvas(size);
+            let corner = self.page_corner(pin.page, canvas);
+            let offset = corner + pin.local * self.layout_scale() - pin.screen;
+            return area.scroll_offset(offset.clamp(Vec2::ZERO, canvas - size));
+        }
         if !std::mem::take(&mut self.fit.align) {
             return area;
         }
@@ -88,6 +122,7 @@ impl WriterView {
 
     // При прокрутке каретка может остаться на другом листе.
     pub(super) fn track_page(&mut self, viewport: Rect) {
+        self.fit.viewport = Some(viewport);
         let center = viewport.center().y;
         self.fit.page = self.layout.page_at(center);
         if let Some(paper) = self.layout.pages.get(self.fit.page) {
