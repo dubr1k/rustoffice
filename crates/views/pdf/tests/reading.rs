@@ -808,6 +808,16 @@ fn pinch_starts_at_the_pointed_pages_scale_and_restores_fitted_scroll() {
             );
         });
         assert!((top(&desk) + (at.y - initial) * factor - at.y).abs() <= 1.);
+        // Между шагами жеста окно успевает перерисовать готовый растр.
+        desk.stage.frame(vec![], |ui| {
+            desk.view.show(
+                ui,
+                &desk.kit,
+                &mut desk.session,
+                zoom * factor,
+                &desk.source,
+            );
+        });
     }
     assert_eq!(desk.view.previous_view(), Some(1.));
     desk.send(vec![]);

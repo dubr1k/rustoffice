@@ -1,6 +1,7 @@
 //! Подгонка листа и переходы между масштабами. Все координаты документа в пунктах.
 use super::{GAP, Page, PdfSession, PdfView, Place, Rect, SCREEN_PER_POINT};
 use egui::{ScrollArea, Ui, Vec2, vec2};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum FitMode {
@@ -38,7 +39,7 @@ pub(super) struct Fit {
     previous: Option<Snapshot>,
     pin: Option<Position>,
     pub(super) cursor: Option<egui::Pos2>,
-    pinching: bool,
+    last_pinch: Option<Instant>,
     reset: bool,
     resume: Option<usize>,
 }
@@ -98,7 +99,7 @@ impl PdfView {
     }
 
     pub fn set_fit_mode(&mut self, mode: Option<FitMode>) {
-        self.fit.pinching = false;
+        self.fit.last_pinch = None;
         self.fit.previous = self.fit.last;
         self.fit.mode = mode;
         self.fit.zoom = mode.map(|_| 1.);
@@ -123,10 +124,17 @@ impl PdfView {
             return;
         };
         let cursor = cursor.filter(|p| last.viewport.contains(*p));
-        // Серия кадров одного щипка даёт один шаг возврата к прежнему виду.
-        if !self.fit.pinching || cursor.is_none() {
+        // Между событиями щипка бывают кадры без ввода, например при
+        // готовности растра. Они не должны дробить один шаг возврата.
+        let now = Instant::now();
+        let continues = self
+            .fit
+            .last_pinch
+            .is_some_and(|time| now.duration_since(time) < Duration::from_millis(250));
+        if !continues || cursor.is_none() {
             self.set_fit_mode(None);
         }
+        self.fit.last_pinch = cursor.map(|_| now);
         self.fit.pin = Some(last.center);
         self.fit.cursor = cursor;
     }
@@ -209,7 +217,6 @@ impl PdfView {
         // Указатель и центр могут находиться на разных листах. Зазоры
         // между ними не масштабируются, а в режиме «Страница целиком»
         // у каждого листа может быть свой масштаб.
-        self.fit.pinching = self.fit.cursor.is_some();
         if let Some(at) = self.fit.cursor.take()
             && let Some(last) = self.fit.last
             && let Some((page, _)) =
