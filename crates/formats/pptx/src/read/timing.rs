@@ -39,14 +39,22 @@ pub(crate) fn effect_nodes(tree: &XmlTree) -> Vec<(NodeId, Option<ShapeId>)> {
     output
 }
 
+/// В условии запуска тоже бывает spTgt. Проигрыватель указан непосредственно
+/// в cMediaNode, а не в списке условий его узла времени.
+pub(crate) fn player(tree: &XmlTree, node: NodeId) -> Option<ShapeId> {
+    let target = tree.path(node, ns::SLIDE, &["tgtEl", "spTgt"])?;
+    number(tree, target, "spid").map(ShapeId)
+}
+
 /// Узнаёт, как играют записи: громкость, повтор и закадровый голос.
 pub(super) fn playback(tree: &XmlTree, shapes: &mut [Shape]) {
     let timing = tree.child(tree.root(), ns::SLIDE, "timing").into_iter();
     let nodes = timing.flat_map(|timing| tree.descendants_named(timing, ns::SLIDE, "cMediaNode"));
     for node in nodes {
-        let target = tree.descendants_named(node, ns::SLIDE, "spTgt").next();
-        let own = target.and_then(|node| number(tree, node, "spid"));
-        let own = shapes.iter_mut().find(|shape| Some(shape.id.0) == own);
+        let Some(id) = player(tree, node) else {
+            continue;
+        };
+        let own = shapes.iter_mut().find(|shape| shape.id == id);
         let Some(track) = own.and_then(|shape| shape.track.as_mut()) else {
             continue;
         };
@@ -105,7 +113,12 @@ fn effect(context: &Context<'_>, node: NodeId) -> Option<Effect> {
     let mut actions = Vec::new();
     collect(context, node, &[], &mut actions);
     let actions = actions.into_iter().map(|(action, _)| action).collect();
-    let target = tree.descendants_named(node, ns::SLIDE, "spTgt").next()?;
+    // Условие нажатия может ссылаться на другую фигуру. Сначала ищем
+    // собственную цель действия, в том числе у вложенных групп.
+    let target = tree
+        .descendants_named(node, ns::SLIDE, "cBhvr")
+        .find_map(|behavior| tree.path(behavior, ns::SLIDE, &["tgtEl", "spTgt"]))
+        .or_else(|| tree.descendants_named(node, ns::SLIDE, "spTgt").next())?;
     let shape = ShapeId(number(tree, target, "spid")?);
     Some(Effect {
         shape,
@@ -226,7 +239,7 @@ fn timing(tree: &XmlTree, node: NodeId, change: Change) -> Action {
         Some(value) => value.trim().parse::<u32>().ok(),
         None => None,
     };
-    let share = |name: &str| number(tree, node, name).unwrap_or(0_u32).min(100_000);
+    let share = |name: &str| ratio(tree, node, name).unwrap_or(0).clamp(0, 100_000) as u32;
     let pace = tree.attribute(node, "tmFilter").map(|text| {
         let pairs = text.split(';').filter_map(|pair| {
             let (at, value) = pair.split_once(',')?;
@@ -354,8 +367,8 @@ fn finite(text: &str) -> Option<f64> {
 /// Доля в стотысячных. Бывает записана и с процентами.
 fn ratio(tree: &XmlTree, node: NodeId, name: &str) -> Option<i32> {
     let text = tree.attribute(node, name)?;
-    match text.strip_suffix('%') {
-        Some(percent) => Some((percent.trim().parse::<f64>().ok()? * 1000.0) as i32),
+    match text.trim().strip_suffix('%') {
+        Some(percent) => Some((finite(percent)? * 1000.0).round() as i32),
         None => text.trim().parse().ok(),
     }
 }

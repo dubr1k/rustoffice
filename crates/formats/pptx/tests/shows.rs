@@ -178,6 +178,142 @@ fn playback_of_a_recording_survives_the_file() {
     assert_eq!(copy.track.unwrap().playback, wanted);
 }
 
+fn recording_slide(video: bool) -> Vec<u8> {
+    let mut desk = Desk::blank();
+    let slide = desk.deck().slides[0].id;
+    let recording = Recording {
+        media: Media {
+            extension: if video { "mp4" } else { "wav" },
+            bytes: b"recording".as_slice().into(),
+        },
+        is_video: video,
+        size: None,
+        duration: Some(3210),
+    };
+    let frame = desk.deck().recording_frame(&recording);
+    desk.run(|deck| deck.add_recording(slide, "Запись", frame, &recording, ""));
+    desk.save()
+}
+
+const SLIDE: &str = "ppt/slides/slide1.xml";
+
+#[test]
+fn recording_verification_distinguishes_resource_numbers_and_external_links() {
+    let bytes = recording_slide(false);
+    let desk = Desk::new(&bytes);
+    for outside in [false, true] {
+        let mut deck = desk.deck().clone();
+        let player = deck.slides[0].shapes.last_mut().unwrap();
+        let track = player.track.as_mut().unwrap();
+        if outside {
+            track.is_external = true;
+        } else {
+            track.resource = "ppt/media/media987.wav".to_owned();
+        }
+        assert!(matches!(
+            desk.file.write(&deck),
+            Err(ro_pptx::PptxError::Verification { slide: 1 })
+        ));
+    }
+    assert_eq!(desk.save(), bytes);
+}
+
+#[test]
+fn media_extension_does_not_need_the_legacy_link() {
+    for video in [false, true] {
+        let bytes = with_part(&recording_slide(video), SLIDE, |mut body| {
+            let start = body
+                .find(if video {
+                    "<a:videoFile "
+                } else {
+                    "<a:audioFile "
+                })
+                .unwrap();
+            let end = start + body[start..].find("/>").unwrap() + 2;
+            body.replace_range(start..end, "");
+            body.replace(
+                "</p14:media>",
+                "<p14:trim st=\"220\" end=\"45\"/></p14:media>",
+            )
+        });
+        let mut desk = Desk::new(&bytes);
+        let slide = &desk.deck().slides[0];
+        let id = slide.id;
+        let track = slide.shapes.last().unwrap().track.clone().unwrap();
+        assert_eq!(track.is_video, video);
+        assert!(!track.is_external);
+        assert_eq!(track.playback.trim, (220, 45));
+        desk.run(|deck| deck.duplicate_slide(id));
+        let saved = desk.save();
+        check_links(&saved);
+        let copy = Desk::new(&saved);
+        assert_eq!(
+            copy.deck().slides[1].shapes.last().unwrap().track.as_ref(),
+            Some(&track)
+        );
+        let (old, new) = (parts(&bytes), parts(&saved));
+        assert_eq!(old[SLIDE], new[SLIDE]);
+        assert_eq!(new[&track.resource], "recording");
+        // Совпадение имени элемента в чужом расширении не превращает
+        // картинку в проигрыватель, само расширение остаётся в файле.
+        let other = with_part(&bytes, SLIDE, |body| {
+            body.replace(
+                "http://schemas.microsoft.com/office/powerpoint/2010/main",
+                "urn:other",
+            )
+        });
+        let unknown = Desk::new(&other);
+        assert!(
+            unknown.deck().slides[0]
+                .shapes
+                .last()
+                .unwrap()
+                .track
+                .is_none()
+        );
+        assert_eq!(unknown.save(), other);
+    }
+}
+
+#[test]
+fn timing_percentages_and_trigger_shape_are_distinct_from_the_player() {
+    let bytes = with_part(&recording_slide(false), SLIDE, |body| {
+        body.replace("dur=\"3210\"", "dur=\"3210\" accel=\"12.5%\" decel=\"25%\"")
+            .replace("vol=\"80000\"", "vol=\"37.5%\"")
+            .replace(
+                "nodeType=\"clickEffect\"><p:stCondLst><p:cond delay=\"0\"/>",
+                "nodeType=\"clickEffect\"><p:stCondLst><p:cond evt=\"onClick\" delay=\"0\"><p:tgtEl><p:spTgt spid=\"2\"/></p:tgtEl></p:cond>",
+            )
+            .replace(
+                "display=\"0\"><p:stCondLst><p:cond delay=\"indefinite\"/>",
+                "display=\"0\"><p:stCondLst><p:cond evt=\"onClick\" delay=\"0\"><p:tgtEl><p:spTgt spid=\"2\"/></p:tgtEl></p:cond>",
+            )
+    });
+    let mut desk = Desk::new(&bytes);
+    let read = |desk: &Desk| {
+        let slide = &desk.deck().slides[0];
+        let action = &slide.effects[0].actions[0];
+        assert_eq!(slide.effects[0].shape, slide.shapes.last().unwrap().id);
+        assert_eq!((action.accelerate, action.decelerate), (12_500, 25_000));
+        let track = slide.shapes.last().unwrap().track.as_ref().unwrap();
+        assert_eq!(track.playback.volume, 37_500);
+        slide.id
+    };
+    let id = read(&desk);
+    desk.run(|deck| deck.change_effect(id, 0, |effect| effect.delay = 240));
+    let saved = desk.save();
+    check_links(&saved);
+    let copy = Desk::new(&saved);
+    read(&copy);
+    assert_eq!(copy.deck().slides[0].effects[0].delay, 240);
+    let body = &parts(&saved)[SLIDE];
+    assert_eq!(body.matches("<p:audio>").count(), 1);
+    assert_eq!(body.matches("evt=\"onClick\"").count(), 2);
+    assert!(body.contains("accel=\"12.5%\""));
+    assert!(desk.session.undo());
+    assert_eq!(desk.save(), bytes);
+}
+
 #[test]
 fn unknown_content_of_a_show_is_kept() {
     let source = Desk::blank().save();

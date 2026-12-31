@@ -267,34 +267,44 @@ impl ShapeReader<'_> {
             ("audioFile", false),
             ("wavAudioFile", false),
         ];
-        let (link, is_video) = kinds
+        let legacy = kinds
             .iter()
-            .find_map(|(name, is_video)| Some((tree.child(own, ns::DRAWING, name)?, *is_video)))?;
+            .find_map(|(name, is_video)| Some((tree.child(own, ns::DRAWING, name)?, *is_video)));
         let id = |node: NodeId, name: &str| tree.attribute_ns(node, ns::REL, name);
-        let media = tree
-            .descendants(own)
-            .find(|node| tree.local_name(*node) == "media");
-        let trim = media.and_then(|node| {
-            let inner = |node: &NodeId| tree.local_name(*node) == "trim";
-            tree.elements(node).into_iter().find(inner)
-        });
+        const P14: &str = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+        let media = tree.descendants_named(own, P14, "media").next();
+        let trim = media.and_then(|node| tree.child(node, P14, "trim"));
         // Время здесь бывает с долями миллисекунды.
         let part = |name: &str| {
             let text = tree.attribute(trim?, name)?;
-            text.parse::<f64>().ok().map(|own| own as u32)
+            let value = text.trim().parse::<f64>().ok()?;
+            value.is_finite().then_some(value as u32)
         };
         let playback = Playback {
             trim: (part("st").unwrap_or(0), part("end").unwrap_or(0)),
             ..Playback::default()
         };
         let embedded = media.and_then(|node| id(node, "embed"));
-        let link = id(link, "link").or_else(|| id(link, "embed"));
+        let link = legacy.and_then(|(link, _)| id(link, "link").or_else(|| id(link, "embed")));
         let ids = [embedded, link];
         let inside = ids
             .iter()
             .flatten()
             .find_map(|id| target(self.package, self.relationships, id));
         if let Some(resource) = inside {
+            // Слайд PowerPoint 2010 может содержать только p14:media.
+            // Вид определяем по типу части пакета, без обращения к записи.
+            let is_video = match legacy {
+                Some((_, video)) => video,
+                None => {
+                    let mime = self.package.content_type(&resource).ok()??;
+                    match mime.split_once('/')?.0 {
+                        kind if kind.eq_ignore_ascii_case("video") => true,
+                        kind if kind.eq_ignore_ascii_case("audio") => false,
+                        _ => return None,
+                    }
+                }
+            };
             return Some(Track {
                 is_video,
                 resource,
@@ -303,6 +313,7 @@ impl ShapeReader<'_> {
                 playback,
             });
         }
+        let (_, is_video) = legacy?;
         let known = self.relationships.iter();
         let mut known = known.filter(|known| known.is_external());
         let outside = known.find(|known| ids.iter().flatten().any(|id| *known.id == **id))?;

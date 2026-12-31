@@ -16,7 +16,7 @@ use ro_slides::{
 };
 
 use crate::read::number;
-use crate::read::timing::{action_places, delay, effect_nodes};
+use crate::read::timing::{action_places, delay, effect_nodes, player};
 
 /// Слайд файла, из которого берутся неизменённые эффекты.
 pub(super) struct Source<'a> {
@@ -415,10 +415,10 @@ impl Writer<'_> {
                     }
                     owner = tree.parent(node);
                 }
-                let target = tree.descendants_named(*node, ns::SLIDE, "spTgt").next();
-                let shape = target.and_then(|node| number(tree, node, "spid"));
-                shapes.extend(shape.map(ShapeId));
-                shape.is_none_or(|shape| self.slide.shape(ShapeId(shape)).is_ok())
+                let media = tree.child(*node, ns::SLIDE, "cMediaNode");
+                let shape = media.and_then(|node| player(tree, node));
+                shapes.extend(shape);
+                shape.is_none_or(|shape| self.slide.shape(shape).is_ok())
             })
             .collect();
         let mut output = String::new();

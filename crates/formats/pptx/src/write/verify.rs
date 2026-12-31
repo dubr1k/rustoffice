@@ -252,7 +252,11 @@ fn same_shape(deck: &Presentation, a: &Shape, b: &Shape) -> bool {
             (Some(a), Some(b)) => {
                 (a.is_video, a.is_narration) == (b.is_video, b.is_narration)
                     && a.playback == b.playback
-                    && same_resource(Some(&a.resource), Some(&b.resource))
+                    // Две записи media1 и media2 могут отличаться только номером.
+                    // Новое имя при записи получают лишь добавленные вложения.
+                    && a.is_external == b.is_external
+                    && (a.resource == b.resource
+                        || (!a.is_external && deck.media.contains_key(&a.resource)))
             }
             (a, b) => a.is_none() && b.is_none(),
         }
