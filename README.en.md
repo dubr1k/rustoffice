@@ -60,7 +60,8 @@ Press **Ctrl+Shift+P** (**⇧⌘P** on Mac) to search for commands. **F7** check
 ### PDF
 
 - Reorder, rotate and extract pages or compare two pages side by side.
-- Edit text within a single column, fill in forms, annotate pages and add images. To redact sensitive data, apply permanent redactions and check the resulting copy. Cropping a page leaves hidden content in the file.
+- Edit a paragraph in one column or continue it in the adjacent column on the right when the rows align. Preview both columns before applying the changes.
+- Fill in forms, annotate pages and add images. To redact sensitive data, apply permanent redactions and check the resulting copy. Cropping a page leaves hidden content in the file.
 - Recognize scanned text and add a searchable text layer. OCR requires [Tesseract and language data](docs/install.md#first-launch-and-ocr).
 - Export text and images to DOCX, simple tables to XLSX and pages to PPTX.
 
