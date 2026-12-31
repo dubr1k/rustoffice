@@ -27,7 +27,7 @@ impl Document {
         let area = table.area_at(row, column);
         let first = area.column as usize;
         let widths = table.widths.get(first..first + area.columns as usize)?;
-        let margins = table.margins.0;
+        let margins = table.cell_margins(area.row, area.column).0;
         let margins = (margins[0] + margins[2]).max(0) as u32;
         Some(widths.iter().sum::<u32>().saturating_sub(margins))
     }

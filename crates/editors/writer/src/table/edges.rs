@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::{Axis, BorderSide, BorderStyle, CellArea};
-use crate::{Alignment, Fill, LineSpacing, Table};
+use crate::{Alignment, CellMargins, Fill, LineSpacing, Table};
 
 /// Одна сторона в том виде, в каком она записана.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -112,6 +112,9 @@ pub struct TableStyle {
     pub looks: BTreeMap<TablePart, CellLook>,
     /// Сколько строк и столбцов в одной полосе. Ноль означает одну.
     pub bands: [u32; 2],
+    /// Общие поля ячеек с учётом цепочки базовых стилей.
+    #[serde(default)]
+    pub margins: CellMargins,
 }
 
 /// Какие части стиля включены у таблицы.
@@ -144,6 +147,11 @@ pub struct TableEdges {
     pub looks: BTreeMap<(u32, u32), (Option<Fill>, CellAlign)>,
     /// Наименьшая высота строк исходного файла в двадцатых долях пункта.
     pub heights: BTreeMap<u32, u32>,
+    /// Поля в исходной сетке, включая значения незаданных сторон.
+    #[serde(default)]
+    pub row_margins: BTreeMap<u32, CellMargins>,
+    #[serde(default)]
+    pub cell_margins: BTreeMap<u32, BTreeMap<u32, CellMargins>>,
 }
 
 /// Начало и длина области вдоль строк и столбцов.
@@ -270,6 +278,18 @@ impl Table {
     pub fn row_height(&self, row: u32) -> u32 {
         let source = self.source_line(Axis::Rows, row);
         self.edges.heights.get(&source).copied().unwrap_or(0)
+    }
+
+    /// Поля остаются у своего образца при вставке соседних строк и столбцов.
+    pub fn cell_margins(&self, row: u32, column: u32) -> CellMargins {
+        let (row, column) = self.source_cell(row, column);
+        self.edges
+            .cell_margins
+            .get(&row)
+            .and_then(|line| line.get(&column))
+            .or_else(|| self.edges.row_margins.get(&row))
+            .copied()
+            .unwrap_or(self.margins)
     }
 
     fn source_cell(&self, row: u32, column: u32) -> (u32, u32) {

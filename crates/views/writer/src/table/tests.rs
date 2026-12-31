@@ -50,6 +50,39 @@ fn layout(texts: Vec<Paragraph>, table: Table, height: u32) -> Layout {
 }
 
 #[test]
+fn cell_margins_change_the_text_area_and_page_breaks() {
+    let mut table = Table {
+        rows: 4,
+        columns: 1,
+        widths: vec![3000],
+        ..Table::default()
+    };
+    table
+        .edges
+        .row_margins
+        .insert(0, ro_writer::CellMargins([120, 80, 160, 80]));
+    table
+        .edges
+        .cell_margins
+        .entry(2)
+        .or_default()
+        .insert(0, ro_writer::CellMargins([400, 200, 200, 160]));
+    let texts = (0..4).map(|i| cell(i, 1, i, 0)).collect();
+    let pages = layout(texts, table, 54);
+    assert_eq!(pages.placed[0].x, 26.);
+    assert_eq!(pages.placed[0].width, 136.);
+    assert_eq!(pages.placed[0].pieces[0].y, 24.);
+    assert_eq!(pages.placed[1].pieces[0].y, 46.);
+    assert_eq!(pages.placed[2].x, 40.);
+    assert_eq!(pages.placed[2].width, 120.);
+    assert_eq!(pages.placed[2].pieces[0].page, 1);
+    assert_eq!(pages.placed[2].pieces[0].y, 30.);
+    assert_eq!(pages.placed[3].pieces[0].y, 56.);
+    assert_eq!(pages.cells[3].rect.bottom(), 74.);
+    assert_eq!(pages.pages.len(), 2);
+}
+
+#[test]
 fn vertical_merge_uses_room_already_taken_by_both_neighbours() {
     for column in [0, 1] {
         let mut table = Table {

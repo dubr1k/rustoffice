@@ -125,12 +125,14 @@ impl Flow<'_> {
         room: Room,
     ) -> Vec<Line> {
         let edges = columns(table, shaper.scale, room.width);
-        let margin = |side: usize| twips(table.margins.0[side], shaper.scale);
-        let (before, after) = (margin(0), margin(2));
         // До версии 2013 Word сдвигал таблицу влево, чтобы её текст стоял
         // вровень с абзацами. Теперь у поля стоит сама граница.
         let is_shifted = shaper.document.has_old_tables && table.place == Place::Body;
-        let shift = if is_shifted { before } else { 0.0 };
+        let shift = if is_shifted {
+            twips(table.margins.0[0], shaper.scale)
+        } else {
+            0.0
+        };
         let free = room.width - edges.last().copied().unwrap_or(0.0);
         let x = room.x
             + match table.align {
@@ -166,11 +168,15 @@ impl Flow<'_> {
                 rect: Rect::from_min_max(pos2(left, 0.0), pos2(right, 0.0)),
                 copied: None,
             });
+            let [before, top, after, bottom] = table
+                .cell_margins(row, column)
+                .0
+                .map(|value| twips(value, shaper.scale));
             let inner = Room {
                 x: left + before,
                 width: (right - left - before - after).max(8.0),
             };
-            let mut content = self.cell(shaper, table, parts, (cell, inner));
+            let mut content = self.cell(shaper, (top, bottom), parts, (cell, inner));
             let align = table.cell_align(row, column);
             let own = (align != CellAlign::Top).then(|| Line {
                 height: content.height,
@@ -213,12 +219,12 @@ impl Flow<'_> {
     fn cell(
         &mut self,
         shaper: &mut Shaper<'_>,
-        table: &Table,
+        (top, bottom): (f32, f32),
         parts: Vec<Part>,
         (cell, room): (usize, Room),
     ) -> Line {
         let mut output = Line::default();
-        let mut y = twips(table.margins.0[1], shaper.scale);
+        let mut y = top;
         let mut previous = 0.0;
         for part in parts {
             let index = match part {
@@ -256,7 +262,7 @@ impl Flow<'_> {
             y += height + previous;
             output.texts.push(placed);
         }
-        output.height = y + twips(table.margins.0[3], shaper.scale);
+        output.height = y + bottom;
         output
     }
 

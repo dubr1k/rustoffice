@@ -2,13 +2,14 @@
 //! Остальное оформление таблиц из стиля окно пока не показывает, в файле оно
 //! сохраняется.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ro_codecs::xml::{NodeId, XmlTree};
 use ro_opc::ns;
 use ro_writer::{
-    CellAlign, CellLook, Edge, Edges, Fill, StyleParts, TableEdges, TablePart, TableStyle,
+    CellAlign, CellLook, CellMargins, Edge, Edges, Fill, StyleParts, TableEdges, TablePart,
+    TableStyle,
 };
 
 use super::borders::{self, SIDES};
@@ -90,6 +91,9 @@ fn resolve(tree: &XmlTree, nodes: &HashMap<String, NodeId>, id: &str) -> TableSt
         cover(&mut style.edges, look(tree, node));
         style.look = letters(tree, node).over(style.look);
         let properties = tree.child(node, ns::WORD, "tblPr");
+        if let Some(node) = properties.and_then(|node| tree.child(node, ns::WORD, "tblCellMar")) {
+            style.margins = margins(tree, node, style.margins);
+        }
         let names = ["tblStyleRowBandSize", "tblStyleColBandSize"];
         for (size, name) in style.bands.iter_mut().zip(names) {
             let value = properties.and_then(|node| child_value(tree, node, name));
@@ -144,6 +148,32 @@ fn letters(tree: &XmlTree, node: NodeId) -> CellLook {
         auto_after: paragraph.auto_after,
         line: paragraph.line,
     }
+}
+
+/// Незаданные стороны наследуются отдельно. Явный ноль отменяет поле.
+pub(super) fn margins(tree: &XmlTree, node: NodeId, mut base: CellMargins) -> CellMargins {
+    let sides = [
+        ["start", "left"],
+        ["top", "top"],
+        ["end", "right"],
+        ["bottom", "bottom"],
+    ];
+    for (margin, names) in base.0.iter_mut().zip(sides) {
+        let side = names
+            .iter()
+            .find_map(|name| tree.child(node, ns::WORD, name));
+        if let Some(side) = side {
+            let value = match attribute(tree, side, "type").as_deref() {
+                Some("nil") => Some(0),
+                Some("dxa") | None => properties::length(tree, side, "w"),
+                _ => None,
+            };
+            if let Some(value) = value {
+                *margin = value.clamp(0, 1440);
+            }
+        }
+    }
+    base
 }
 
 /// Собственные заливка и место текста ячейки.
@@ -229,11 +259,7 @@ pub(super) fn table(tree: &XmlTree, node: NodeId, styles: &TableStyles) -> Table
         own: group(tree, tree.path(node, ns::WORD, &["tblPr", "tblBorders"])),
         style: styles.find(style.as_deref()),
         parts: parts(tree, look),
-        rows: BTreeMap::new(),
-        cells: BTreeMap::new(),
-        looks: BTreeMap::new(),
-        vertical: BTreeMap::new(),
-        heights: BTreeMap::new(),
+        ..TableEdges::default()
     }
 }
 

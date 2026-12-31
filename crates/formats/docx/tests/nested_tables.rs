@@ -110,6 +110,47 @@ fn heading_rows_are_written_and_undone() {
 }
 
 #[test]
+fn nested_table_uses_the_remaining_width_after_inherited_and_local_margins() {
+    let markup = r#"<w:tcMar><w:start w:w="400" w:type="dxa"/><w:top w:type="nil"/></w:tcMar>"#;
+    let table = body(markup)
+        .replace(
+            "</w:tblPr>",
+            r#"<w:tblCellMar><w:bottom w:w="80"/></w:tblCellMar></w:tblPr>"#,
+        )
+        .replacen(
+            "<w:tr>",
+            r#"<w:tr><w:tblPrEx><w:tblCellMar><w:end w:w="200"/></w:tblCellMar></w:tblPrEx>"#,
+            1,
+        );
+    let mut package = Package::open(sample(&table), Limits::default()).unwrap();
+    let styles = String::from_utf8(package.part("word/styles.xml").unwrap().to_vec()).unwrap();
+    let styles = styles.replace(
+        "</w:tblBorders>",
+        r#"</w:tblBorders><w:tblCellMar><w:top w:w="100"/><w:left w:w="140"/></w:tblCellMar>"#,
+    );
+    package
+        .replace("word/styles.xml", styles.into_bytes())
+        .unwrap();
+    let bytes = package.to_bytes().unwrap();
+    let (file, mut session) = open(&bytes);
+    let doc = session.model();
+    let caret = Selection::caret(Position::new(doc.paragraphs()[0].id, 0));
+    let edit = doc.insert_table(&caret, 1, 2, &[]).unwrap();
+    session.commit(edit).unwrap();
+    // В каждой колонке (3000 - 400 - 200) / 2 твипов.
+    assert_eq!(session.model().tables[1].widths, [1200, 1200]);
+    let (xml_after, copy) = saved(&file, &session);
+    let outer = &copy.tables[0];
+    assert_eq!(outer.cell_margins(0, 0).0, [400, 0, 200, 80]);
+    assert_eq!(outer.cell_margins(0, 1).0, [140, 100, 200, 80]);
+    assert_eq!(outer.cell_margins(1, 0).0, [140, 100, 108, 80]);
+    assert_eq!(copy.tables[1].widths, [1200, 1200]);
+    assert!(xml_after.contains(markup));
+    assert!(session.undo());
+    assert_eq!(saved(&file, &session).0, xml(&bytes));
+}
+
+#[test]
 fn table_is_inserted_into_a_cell_and_removed() {
     let bytes = sample(&body(""));
     let (file, mut session) = open(&bytes);

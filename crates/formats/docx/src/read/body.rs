@@ -189,23 +189,13 @@ impl Reader<'_> {
         let table = self.tables.len() as u32;
         let properties = tree.child(node, ns::WORD, "tblPr");
         let edges = table_styles::table(tree, node, &self.styles.tables);
-        let mut margins = CellMargins::default();
+        let mut margins = edges
+            .style
+            .as_ref()
+            .map(|style| style.margins)
+            .unwrap_or_default();
         if let Some(listed) = properties.and_then(|node| tree.child(node, ns::WORD, "tblCellMar")) {
-            // В новых документах стороны названы по направлению письма.
-            let sides = [
-                ["left", "start"],
-                ["top", "top"],
-                ["right", "end"],
-                ["bottom", "bottom"],
-            ];
-            for (margin, names) in margins.0.iter_mut().zip(sides) {
-                let side = names
-                    .iter()
-                    .find_map(|name| tree.child(listed, ns::WORD, name));
-                if let Some(value) = side.and_then(|side| length(tree, side, "w")) {
-                    *margin = value.clamp(0, 1440);
-                }
-            }
+            margins = table_styles::margins(tree, listed, margins);
         } else if edges.style.is_none()
             && properties
                 .and_then(|node| tree.child(node, ns::WORD, "tblStyle"))
@@ -261,6 +251,11 @@ impl Reader<'_> {
             if let Some(height) = table_styles::height(tree, node) {
                 known.edges.heights.insert(row, height);
             }
+            let mut row_margins = margins;
+            if let Some(own) = tree.path(node, ns::WORD, &["tblPrEx", "tblCellMar"]) {
+                row_margins = table_styles::margins(tree, own, margins);
+                known.edges.row_margins.insert(row, row_margins);
+            }
             let number = |node: Option<NodeId>, name: &str| {
                 node.and_then(|node| child_value(tree, node, name))
                     .and_then(|value| value.parse::<u32>().ok())
@@ -281,6 +276,15 @@ impl Reader<'_> {
                 }
                 if let Some(own) = table_styles::cell_look(tree, cell) {
                     known.edges.looks.insert((row, column), own);
+                }
+                if let Some(own) = properties.and_then(|node| tree.child(node, ns::WORD, "tcMar")) {
+                    let cell = table_styles::margins(tree, own, row_margins);
+                    known
+                        .edges
+                        .cell_margins
+                        .entry(row)
+                        .or_default()
+                        .insert(column, cell);
                 }
                 let spans = &mut known.spans;
                 if merge.is_some() && !restarts {
