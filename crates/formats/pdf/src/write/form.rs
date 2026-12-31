@@ -243,8 +243,17 @@ impl<'a> Writer<'a> {
         form.set("BBox", paper.frame(&widget.rect));
         form.set("Resources", "<<>>");
         let look = update.add_stream(form, content.as_bytes());
+        // Рисунки при наведении и нажатии заданы автором формы. У нескольких
+        // полей может быть один словарь AP, поэтому меняем локальную копию.
+        let mut appearances = match dict.get::<Dict<'_>>("AP") {
+            Some(existing) => {
+                Entries::parse(existing.data()).ok_or(PdfError::Unsupported(STRUCTURE))?
+            }
+            None => Entries::default(),
+        };
+        appearances.set("N", look);
         let entries = self.entries(id)?;
-        entries.set("AP", format!("<</N {look}>>"));
+        entries.set("AP", appearances.to_bytes());
         Ok(())
     }
 

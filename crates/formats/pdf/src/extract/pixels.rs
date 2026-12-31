@@ -1,6 +1,6 @@
 //! Прямые каналы RGBA, с поворотом и отражением как на странице.
 
-use hayro_interpret::hayro_syntax::object::Stream;
+use hayro_interpret::hayro_syntax::object::{Name, Stream};
 use hayro_interpret::kurbo::Affine;
 use hayro_interpret::{Image, ImageData, LumaData, Paint};
 use image::metadata::Orientation;
@@ -28,7 +28,11 @@ pub(super) fn check(width: u32, height: u32) -> Result<(), PdfError> {
     }
 }
 
-fn pixels(mut image: DynamicImage, orientation: u8, opacity: f32) -> Result<Pixels, PdfError> {
+pub(super) fn oriented(
+    mut image: DynamicImage,
+    orientation: u8,
+    opacity: f32,
+) -> Result<Pixels, PdfError> {
     image.apply_orientation(Orientation::from_exif(orientation).ok_or_else(unavailable)?);
     let mut image = image.into_rgba8();
     if opacity < 1.0 {
@@ -43,7 +47,7 @@ pub(super) fn picture(picture: &Picture, turns: u8, opacity: f32) -> Result<Pixe
     let (_, _, mut image) = picture::decode(&picture.data)?;
     check(image.width(), image.height())?;
     image.apply_orientation(Orientation::from_exif(picture.orientation).ok_or_else(unavailable)?);
-    pixels(image, [1, 6, 3, 8][usize::from(turns % 4)], opacity)
+    oriented(image, [1, 6, 3, 8][usize::from(turns % 4)], opacity)
 }
 
 /// Направление осей изображения в координатах экрана. Произвольный наклон
@@ -83,6 +87,7 @@ pub(super) fn decode(
     let size = (image.width(), image.height());
     check(size.0, size.1)?;
     let code = orientation(place);
+    let clipboard = window.as_ref().is_some_and(|clip| clip.prefer_original);
     if code.is_err() && window.is_none() {
         return Err(unavailable());
     }
@@ -102,10 +107,15 @@ pub(super) fn decode(
             }
             // Декодер может вернуть только цвет, если повреждена маска.
             // Проекция в этом случае открыла бы скрытые участки.
-            let masked = code.is_err()
-                && ["SMask", "Mask", "SMaskInData"]
-                    .iter()
-                    .any(|key| raster.stream().dict().contains_key(*key));
+            let dict = raster.stream().dict();
+            let masked = (code.is_err() || clipboard)
+                && (dict.contains_key("Mask")
+                    || (dict.contains_key("SMask")
+                        && dict
+                            .get::<Name<'_>>("SMask")
+                            .is_none_or(|name| name.as_str() != "None"))
+                    || (dict.contains_key("SMaskInData")
+                        && dict.get::<i32>("SMaskInData") != Some(0)));
             raster.with_rgba(
                 |data, mask| {
                     if !masked || mask.is_some() {
@@ -127,16 +137,17 @@ pub(super) fn decode(
         }
     }
     let source = result?;
-    if let Ok(code) = code {
-        return pixels(source.into(), code, opacity);
+    if let Ok(code) = code
+        && !clipboard
+    {
+        return oriented(source.into(), code, opacity);
     }
     if source.dimensions() != size {
         return Err(unavailable());
     }
-    let image = window
+    window
         .ok_or_else(unavailable)?
-        .render(source, place, opacity)?;
-    Pixels::new(image.width(), image.height(), image.into_raw()).ok_or_else(unavailable)
+        .render(source, place, opacity, code.ok())
 }
 
 fn colors(data: ImageData, mask: Option<LumaData>) -> Result<RgbaImage, PdfError> {

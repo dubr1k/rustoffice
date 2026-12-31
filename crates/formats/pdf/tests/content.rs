@@ -121,6 +121,33 @@ fn letters_missing_from_the_font_come_from_the_own_one() {
 }
 
 #[test]
+fn only_foreign_words_use_the_fallback_font() {
+    use hayro_interpret::hayro_syntax::{
+        Pdf,
+        object::{Dict, Stream},
+    };
+    let (document, saved) = edited(&[&rewrite("Second line", "Price Сумма 75")]);
+    line(&document, 0, "Price Сумма 75");
+    line(&document, 0, "Total: 50");
+    line(&document, 1, "Shared stamp");
+    let pdf = Pdf::new(std::sync::Arc::new(saved)).unwrap();
+    let fonts = &pdf.pages().first().unwrap().resources().fonts;
+    let map = fonts
+        .keys()
+        .find_map(|name| {
+            fonts
+                .get::<Dict<'_>>(name.as_str())?
+                .get::<Stream<'_>>("ToUnicode")
+        })
+        .unwrap();
+    let map = map.decoded_data().unwrap();
+    let map = String::from_utf8_lossy(&map);
+    assert!(map.contains("<0421>"));
+    // P и 7 есть в исходном Helvetica.
+    assert!(!map.contains("<0050>") && !map.contains("<0037>"), "{map}");
+}
+
+#[test]
 fn a_shared_form_changes_only_on_this_page() {
     let (document, _) = edited(&[&rewrite("Shared stamp", "Own stamp")]);
     line(&document, 0, "Own stamp");
@@ -217,6 +244,79 @@ fn reads_the_imported_source_and_refuses_pending_redactions() {
     assert!(file.extract_image(&session.model().pages[1], 0).is_err());
     let other = file.extract_image(&session.model().pages[0], 0).unwrap();
     assert_eq!(other.rgba(), [121, 121, 121, 255]);
+}
+
+#[test]
+fn copying_a_mirrored_image_uses_visible_pixels_and_rejects_broken_masks() {
+    let image =
+        "/Type/XObject/Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8";
+    let copy = |clip: &str, mask: &str| {
+        let source = assemble(&[
+            "<</Type/Catalog/Pages 2 0 R>>".into(),
+            "<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 300 400]>>".into(),
+            "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</XObject<</P 5 0 R>>>>>>".into(),
+            stream("", &format!("q {clip} -80 0 0 40 180 100 cm /P Do Q")),
+            stream(&format!("{image}{mask}"), "!x"),
+            stream(image, "\0p"),
+        ]);
+        let (file, doc) = PdfFile::open(source, Limits::default()).unwrap();
+        file.extract_image_for_clipboard(&doc.pages[0], 0)
+    };
+    let full = copy("", "/SMask 6 0 R").unwrap();
+    assert_eq!(full.size(), (2, 1));
+    assert_eq!(full.rgba(), [120, 120, 120, 112, 0, 0, 0, 0]);
+    let unmasked = copy("", "/SMask/None/SMaskInData 0").unwrap();
+    assert_eq!(unmasked.rgba(), [120, 120, 120, 255, 33, 33, 33, 255]);
+    assert!(copy("", "/SMask<</Broken true>>").is_err());
+    assert!(copy("100 100 m 180 100 l 180 140 l h W n", "").is_err());
+}
+
+#[test]
+fn clipboard_applies_the_axis_aligned_clip_and_soft_mask_before_copying() {
+    let image =
+        "/Type/XObject/Subtype/Image/Width 4/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8";
+    let source = assemble(&[
+        "<</Type/Catalog/Pages 2 0 R>>".into(),
+        "<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 300 400]>>".into(),
+        "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</XObject<</P 5 0 R>>>>>>".into(),
+        stream("", "q 120 100 60 40 re W n 80 0 0 40 100 100 cm /P Do Q"),
+        stream(&format!("{image}/SMask 6 0 R"), "!!xx"),
+        stream(image, "p\0pp"),
+    ]);
+    let (file, doc) = PdfFile::open(source, Limits::default()).unwrap();
+    let page = &doc.pages[0];
+    let copied = file.extract_image_for_clipboard(page, 0).unwrap();
+    assert!(file.extract_image_for_cut(page, 0).is_err());
+    let pixels = copied.rgba().as_chunks::<4>().0;
+    assert_eq!(pixels[0], [0; 4]);
+    assert!(
+        pixels
+            .iter()
+            .all(|pixel| *pixel == [0; 4] || pixel[..3] == [120; 3])
+    );
+    assert!(pixels.iter().any(|pixel| pixel[3] == 112));
+    let mut session = PdfSession::new(doc);
+    let moved = session
+        .model()
+        .place_image(0, 0, Rect::new(20., 30., 80., 40.))
+        .unwrap();
+    session.commit(moved).unwrap();
+    assert!(
+        file.extract_image_for_clipboard(&session.model().pages[0], 0)
+            .is_err()
+    );
+    assert!(session.undo());
+    session
+        .commit(session.model().turn_pages(0..1, 1).unwrap())
+        .unwrap();
+    let saved = file.write(session.model()).unwrap();
+    let (file, opened) = PdfFile::open(saved, Limits::default()).unwrap();
+    let turned = file
+        .extract_image_for_clipboard(&opened.pages[0], 0)
+        .unwrap();
+    let (w, h) = copied.size();
+    let before = image::RgbaImage::from_raw(w, h, copied.rgba().to_vec()).unwrap();
+    assert_eq!(image::imageops::rotate90(&before).as_raw(), turned.rgba());
 }
 
 #[test]

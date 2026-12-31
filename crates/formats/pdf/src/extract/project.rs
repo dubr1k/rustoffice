@@ -3,6 +3,7 @@
 
 use hayro_interpret::kurbo::{Affine, BezPath, PathEl, Point, Rect};
 use image::{Rgba, RgbaImage};
+use ro_paper::Pixels;
 
 use super::{pixels, unavailable};
 use crate::PdfError;
@@ -39,7 +40,8 @@ impl Window {
         mut source: RgbaImage,
         transform: Affine,
         opacity: f32,
-    ) -> Result<RgbaImage, PdfError> {
+        orientation: Option<u8>,
+    ) -> Result<Pixels, PdfError> {
         let [a, b, c, d, _, _] = transform.as_coeffs();
         let det = transform.determinant().abs();
         let (u, v) = (a.hypot(b), c.hypot(d));
@@ -63,11 +65,11 @@ impl Window {
         if !full.is_finite() || !clip.is_finite() || clip.width() <= 0. || clip.height() <= 0. {
             return Err(unavailable());
         }
-        // При обычном копировании целого повёрнутого рисунка не меняем
-        // разрешение, пропорции и направление пикселей исходника.
+        // Целый рисунок копируем без потери разрешения. Поворот на прямой
+        // угол и отражение не требуют интерполяции.
         if self.prefer_original
             && clip == full
-            && transform.determinant() > 0.
+            && (orientation.is_some() || transform.determinant() > 0.)
             && (a * c + b * d).abs() <= u * v * 1e-5
         {
             let mut visible = false;
@@ -79,7 +81,10 @@ impl Window {
                     visible = true;
                 }
             }
-            return visible.then_some(source).ok_or_else(unavailable);
+            if !visible {
+                return Err(unavailable());
+            }
+            return pixels::oriented(source.into(), orientation.unwrap_or(1), 1.);
         }
         // Сохраняем наиболее подробную ось исходного растра. У крошечного
         // значка нужно несколько точек, чтобы были видны углы поворота.
@@ -118,7 +123,10 @@ impl Window {
             visible |= pixel[3] != 0;
             pixel
         });
-        visible.then_some(result).ok_or_else(unavailable)
+        if !visible {
+            return Err(unavailable());
+        }
+        Pixels::new(width, height, result.into_raw()).ok_or_else(unavailable)
     }
 }
 

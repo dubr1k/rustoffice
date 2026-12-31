@@ -89,6 +89,7 @@ fn words(
 
 /// Коды и ширины новых букв. У пробела без кода только ширина.
 type Codes = Vec<(char, Option<Vec<u8>>, f64)>;
+type Run = (Vec<u8>, Codes);
 
 struct Line<'t, 'a> {
     trace: &'t Trace<'a>,
@@ -122,12 +123,12 @@ impl<'t> Line<'t, '_> {
 
     /// Коды в одном из шрифтов рядом: в шрифте соседней буквы, других букв
     /// строки или в другой части того же шрифта.
-    fn own_codes(
+    fn own_codes<'s>(
         &self,
         alphabets: &mut Alphabets,
         host: usize,
-        text: &str,
-    ) -> Result<Option<(Vec<u8>, Codes)>, Obstacle> {
+        text: &'s str,
+    ) -> Result<Vec<(&'s str, Option<Run>)>, Obstacle> {
         let layer = self.shown(host).layer;
         let own = self.font(host)?;
         let mut fonts = vec![own.to_vec()];
@@ -139,26 +140,38 @@ impl<'t> Line<'t, '_> {
             }
         }
         fonts.extend(Alphabets::relatives(self.trace, layer, own));
+        let mut words: Vec<_> = text
+            .split_inclusive(char::is_whitespace)
+            .map(|word| (word, None))
+            .collect();
         for font in fonts {
             let Some(alphabet) = alphabets.get(self.trace, layer, &font) else {
                 continue;
             };
             let used: HashSet<u32> = self.trace.codes(layer, &font);
-            let codes = text.chars().map(|symbol| {
-                let symbol = plain_space(symbol);
-                match alphabet.code(symbol, &used) {
-                    Some((code, width)) => {
-                        let bytes = code.to_be_bytes()[4 - alphabet.bytes..].to_vec();
-                        Some((symbol, Some(bytes), width))
-                    }
-                    None => (symbol == ' ').then_some((symbol, None, GAP)),
+            for (word, encoded) in &mut words {
+                if encoded.is_some() {
+                    continue;
                 }
-            });
-            if let Some(codes) = codes.collect() {
-                return Ok(Some((font, codes)));
+                let codes = word.chars().map(|symbol| {
+                    let symbol = plain_space(symbol);
+                    match alphabet.code(symbol, &used) {
+                        Some((code, width)) => {
+                            let bytes = code.to_be_bytes()[4 - alphabet.bytes..].to_vec();
+                            Some((symbol, Some(bytes), width))
+                        }
+                        None => (symbol == ' ').then_some((symbol, None, GAP)),
+                    }
+                });
+                if let Some(codes) = codes.collect() {
+                    *encoded = Some((font.clone(), codes));
+                }
+            }
+            if words.iter().all(|(_, codes)| codes.is_some()) {
+                break;
             }
         }
-        Ok(None)
+        Ok(words)
     }
 }
 
@@ -239,22 +252,35 @@ pub(super) fn plan(
             (None, None) => (first, true),
         }
     };
-    let mut fresh: Option<(Vec<u8>, Codes)> = None;
+    let mut fresh = Vec::new();
     if bounds.0 < bounds.2 {
         let text = &new[bounds.0..bounds.2];
-        if edit.font == ParagraphFont::Original {
-            fresh = line.own_codes(alphabets, host(bounds).0, text)?;
-        }
-        if fresh.is_none() {
-            // Одна чужая буква посреди слова заметнее, чем целое слово.
-            bounds = words(old, new, bounds);
-            let codes = new[bounds.0..bounds.2].chars().map(|symbol| {
+        let runs = if edit.font == ParagraphFont::Original {
+            let runs = line.own_codes(alphabets, host(bounds).0, text)?;
+            // Если шрифт пришлось сменить, сохраняем цельность граничных слов.
+            // Остальные слова строки остаются набраны исходным шрифтом.
+            let full = words(old, new, bounds);
+            if full != bounds && runs.iter().any(|(_, codes)| codes.is_none()) {
+                bounds = full;
+                line.own_codes(alphabets, host(bounds).0, &new[bounds.0..bounds.2])?
+            } else {
+                runs
+            }
+        } else {
+            vec![(text, None)]
+        };
+        for (word, run) in runs {
+            if let Some(run) = run {
+                fresh.push(run);
+                continue;
+            }
+            let codes = word.chars().map(|symbol| {
                 let symbol = plain_space(symbol);
                 let (code, width) = spare.code(symbol).ok_or(Obstacle::Symbol(symbol))?;
                 Ok((symbol, Some(code.to_be_bytes().to_vec()), width))
             });
             let codes: Result<Codes, Obstacle> = codes.collect();
-            fresh = Some((spare.font().to_vec(), codes?));
+            fresh.push((spare.font().to_vec(), codes?));
         }
     }
     let (start, old_end, _) = bounds;
@@ -301,7 +327,7 @@ pub(super) fn plan(
     };
     let kept = parts.iter().filter(|(_, range)| range.end <= start);
     pieces.extend(kept.map(|(letter, _)| piece(*letter, None, line.origin(*letter))));
-    if let Some((font, codes)) = fresh {
+    for (font, codes) in fresh {
         for (symbol, code, width) in codes {
             let is_short = code.as_ref().is_some_and(|code| code.len() == 1);
             let own = pen;

@@ -312,20 +312,37 @@ impl<'a> Device<'a> for Reader<'_> {
         let size = (self.area.width() as f32, self.area.height() as f32);
         let turn = turned(Affine::IDENTITY, size, self.turns);
         let (opacity, normal) = self.group();
+        let copying = matches!(self.target, Target::Page(_, Mode::Clipboard | Mode::Cut));
         let window = self
             .clip()
             .filter(|_| {
-                self.project
+                (self.project || copying)
                     && normal
                     && props.soft_mask.is_none()
                     && props.blend_mode == BlendMode::Normal
             })
             .map(|clip| project::Window {
-                prefer_original: matches!(self.target, Target::Page(_, Mode::Clipboard)),
+                prefer_original: copying,
                 page: turn.transform_rect_bbox(self.area),
                 clip: turn.transform_rect_bbox(clip),
             });
         self.result = Some(opacity.ok_or_else(unavailable).and_then(|alpha| {
+            // При копировании нельзя достраивать вырезку по её рамке:
+            // это раскроет пиксели, спрятанные произвольным контуром.
+            if copying {
+                let bounds = window.as_ref().ok_or_else(unavailable)?;
+                // Вырезание удаляет весь объект. Для перенесённого изображения
+                // вырезка исходного потока может отличаться от новой.
+                if !self.project {
+                    let shape =
+                        Rect::new(0., 0., f64::from(image.width()), f64::from(image.height()));
+                    let matrix = turn * props.transform;
+                    let full = matrix.transform_rect_bbox(shape);
+                    if full.intersect(bounds.clip) != full || is_angled(matrix) {
+                        return Err(unavailable());
+                    }
+                }
+            }
             let alpha = match self.target {
                 Target::Page(_, Mode::Replacement) if alpha <= 0. => return Err(unavailable()),
                 Target::Page(_, Mode::Replacement) => 1.,

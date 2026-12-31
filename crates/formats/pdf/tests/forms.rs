@@ -98,6 +98,35 @@ fn viewers_show_the_written_looks() {
 }
 
 #[test]
+fn filling_text_keeps_rollover_and_pressed_appearances() {
+    use hayro_interpret::hayro_syntax::{
+        Pdf,
+        object::{Dict, ObjectIdentifier, Stream},
+    };
+    let source = sample_with("", "/AP<</N 11 0 R/R 11 0 R/D 11 0 R>>");
+    let (file, doc) = open(&source);
+    let other = doc.fields[1..].to_vec();
+    let mut session = PdfSession::new(doc);
+    fill(&mut session, "person.name", "Мария");
+    let saved = file.write(session.model()).unwrap();
+    assert!(saved.starts_with(&source));
+    let (_, after) = open(&saved);
+    assert_eq!(after.fields[0].text(), "Мария");
+    assert_eq!(after.fields[1..], other);
+    let pdf = Pdf::new(std::sync::Arc::new(saved)).unwrap();
+    let field = pdf
+        .xref()
+        .get::<Dict<'_>>(ObjectIdentifier::new(5, 0))
+        .unwrap();
+    let looks = field.get::<Dict<'_>>("AP").unwrap();
+    for mode in ["R", "D"] {
+        assert!(looks.get::<Stream<'_>>(mode).is_some(), "{mode}");
+    }
+    let current = looks.get::<Stream<'_>>("N").unwrap();
+    assert!(!current.decoded_data().unwrap().is_empty());
+}
+
+#[test]
 fn wrong_values_are_refused() {
     let (_, document) = open(&sample());
     let [name, agree, _, city] = document.fields.as_slice() else {
