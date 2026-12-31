@@ -72,3 +72,36 @@ fn pinch_and_command_held_before_scroll_still_zoom() {
     ]);
     assert!(zoom(&desk) > pinched);
 }
+
+#[test]
+fn pinch_stops_momentum_but_allows_the_next_scroll() {
+    let root = folder("trackpad-pdf-pinch");
+    let path = super::fields::copy(&root, "pinch.pdf");
+    let mut desk = super::fields::open(&root, vec![path]);
+    let page_top = |desk: &Desk| {
+        desk.stage
+            .pictures()
+            .into_iter()
+            .find(|(_, rect)| rect.size().min_elem() > 400.)
+            .unwrap()
+            .1
+            .top()
+    };
+    let momentum = |phase| scroll(MouseWheelSource::Momentum, phase, Modifiers::NONE);
+    desk.send(vec![
+        Event::PointerMoved(egui::pos2(600., 430.)),
+        Event::Zoom(1.5),
+    ]);
+    let top = page_top(&desk);
+    desk.send(vec![
+        momentum(TouchPhase::Start),
+        momentum(TouchPhase::Move),
+    ]);
+    desk.send(vec![momentum(TouchPhase::Move)]);
+    assert_eq!(page_top(&desk), top);
+    desk.send(vec![momentum(TouchPhase::End)]);
+    let touch = |phase| scroll(MouseWheelSource::Trackpad, phase, Modifiers::NONE);
+    desk.send(vec![touch(TouchPhase::Start), touch(TouchPhase::Move)]);
+    assert!(page_top(&desk) > top + 5.);
+    assert!(!desk.document().is_dirty());
+}

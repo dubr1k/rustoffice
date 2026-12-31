@@ -170,7 +170,7 @@ impl App {
         window.panels.outline = shared.settings.outline;
         window.panels.inspector = shared.settings.inspector;
         #[cfg(target_os = "macos")]
-        ctx.add_plugin(crate::macos::Trackpad);
+        ctx.add_plugin(crate::macos::Trackpad::default());
         // Масштабом документа управляет программа, а не egui.
         ctx.options_mut(|options| {
             options.zoom_with_keyboard = false;
