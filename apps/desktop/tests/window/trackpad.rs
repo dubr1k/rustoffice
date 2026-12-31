@@ -105,3 +105,31 @@ fn pinch_stops_momentum_but_allows_the_next_scroll() {
     assert!(page_top(&desk) > top + 5.);
     assert!(!desk.document().is_dirty());
 }
+
+#[test]
+fn pinch_does_not_pan_when_trackpad_sends_both_axes_in_one_frame() {
+    fn page(name: &str, simultaneous: bool) -> egui::Rect {
+        let root = folder(name);
+        let path = super::fields::copy(&root, "pinch.pdf");
+        let mut desk = super::fields::open(&root, vec![path]);
+        let mut events = vec![Event::PointerMoved(egui::pos2(600., 430.)), Event::Zoom(2.)];
+        if simultaneous {
+            events.push(Event::MouseWheel {
+                unit: MouseWheelUnit::Point,
+                delta: egui::vec2(-24., -30.),
+                phase: TouchPhase::Move,
+                source: MouseWheelSource::Trackpad,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        desk.send(events);
+        desk.send(vec![]);
+        desk.stage
+            .pictures()
+            .into_iter()
+            .find(|(_, r)| r.size().min_elem() > 400.)
+            .unwrap()
+            .1
+    }
+    assert_eq!(page("pinch-alone", false), page("pinch-mixed", true));
+}

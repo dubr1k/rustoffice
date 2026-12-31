@@ -768,7 +768,10 @@ impl App {
             }
             if let Some(view) = self.views.get_mut(&tab.id()) {
                 let fit = match &*view {
-                    View::Pdf(v, _) => v.fitted_zoom(),
+                    View::Pdf(v, _) => match &tab.document {
+                        OpenDocument::Pdf(opened) => v.fitted_zoom_at(&opened.session, cursor),
+                        _ => v.fitted_zoom(),
+                    },
                     View::Writer(v) => v.fitted_zoom(),
                     View::Sheets(v) => v.fitted_zoom(),
                     _ => None,
