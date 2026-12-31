@@ -9,7 +9,8 @@ pub(crate) enum Fence {
     Outside,
     /// Строка с ограждением или чертой метаданных.
     Edge,
-    Inside,
+    /// Глубина цитаты, в которой начался блок.
+    Inside(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +25,7 @@ pub(crate) enum Tone {
     Html,
 }
 
-pub(crate) type BlockState = Option<(char, usize)>;
+pub(crate) type BlockState = Option<(char, usize, usize)>;
 
 #[cfg(test)]
 fn fences(text: &str) -> Vec<Fence> {
@@ -37,11 +38,17 @@ fn fences(text: &str) -> Vec<Fence> {
 
 pub(crate) fn fence(line: &str, number: usize, open: &mut BlockState) -> Fence {
     let line = line.trim_end_matches('\r');
-    let body = line.trim_start_matches(' ');
     if number == 0 && line == "---" {
-        *open = Some(('-', 3));
+        *open = Some(('-', 3, 0));
         return Fence::Edge;
     }
+    let limit = open.map_or(usize::MAX, |(_, _, depth)| depth);
+    let (_, end, depth) = crate::lists::quotes(line, limit);
+    if depth < limit {
+        *open = None;
+    }
+    let line = &line[end..];
+    let body = line.trim_start_matches(' ');
     let symbol = body
         .chars()
         .next()
@@ -50,21 +57,22 @@ pub(crate) fn fence(line: &str, number: usize, open: &mut BlockState) -> Fence {
         body.len() - body.trim_start_matches(symbol).len()
     });
     match (*open, symbol) {
-        (Some((mark, size)), Some(symbol)) if mark == symbol => {
-            let is_end = length >= size && body[length..].trim().is_empty();
+        (Some((mark, size, _)), Some(symbol)) if mark == symbol => {
+            let is_end =
+                length >= size && line.len() - body.len() < 4 && body[length..].trim().is_empty();
             if is_end && (mark != '-' || line == "---") {
                 *open = None;
                 return Fence::Edge;
             }
-            Fence::Inside
+            Fence::Inside(depth)
         }
-        (Some(_), _) => Fence::Inside,
+        (Some(_), _) => Fence::Inside(depth),
         (None, Some(symbol @ ('`' | '~'))) if length >= 3 && line.len() - body.len() < 4 => {
             // В строке с обратными апострофами это код внутри текста.
             if symbol == '`' && body[length..].contains('`') {
                 return Fence::Outside;
             }
-            *open = Some((symbol, length));
+            *open = Some((symbol, length, depth));
             Fence::Edge
         }
         _ => Fence::Outside,
@@ -75,7 +83,7 @@ pub(crate) fn fence(line: &str, number: usize, open: &mut BlockState) -> Fence {
 pub(crate) fn spans(line: &str, fence: Fence) -> Vec<(Range<usize>, Tone)> {
     match fence {
         Fence::Edge => return whole(line, Tone::Mark),
-        Fence::Inside => return whole(line, Tone::Code),
+        Fence::Inside(_) => return whole(line, Tone::Code),
         Fence::Outside => {}
     }
     let mut output = Vec::new();
@@ -246,8 +254,21 @@ mod tests {
         use Fence::{Edge, Inside, Outside};
         let text = "---\ntitle: a\n---\n# a\n```rust\n# b\n~~~\n```\n`a` ```b```\n";
         let expected = [
-            Edge, Inside, Edge, Outside, Edge, Inside, Inside, Edge, Outside, Outside,
+            Edge,
+            Inside(0),
+            Edge,
+            Outside,
+            Edge,
+            Inside(0),
+            Inside(0),
+            Edge,
+            Outside,
+            Outside,
         ];
         assert_eq!(fences(text), expected);
+        assert_eq!(
+            fences("> > ~~~\n> > > ~~~\n> >     ~~~\n> > ~~~\n> ~~~\n- текст"),
+            [Edge, Inside(2), Inside(2), Edge, Edge, Outside]
+        );
     }
 }

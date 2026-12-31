@@ -90,7 +90,14 @@ impl Editor {
                         )
                     }
                     (false, Some(grammar)) => (grammar.enter)(source, &selection, line),
-                    (false, None) => lists::enter(source, &selection, line),
+                    (false, None) => {
+                        let row = self.lines.line_of(selection.head);
+                        let literal = match self.lines.fence(row) {
+                            crate::highlight::Fence::Inside(depth) => Some(depth),
+                            _ => None,
+                        };
+                        lists::enter(source, &selection, line, literal)
+                    }
                 };
                 commit(session, edit, None)
             }

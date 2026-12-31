@@ -169,6 +169,56 @@ fn link_is_reported_only_after_a_click() {
 }
 
 #[test]
+#[ignore = "замер задержки ввода в release на крупных файлах"]
+fn large_markdown_typing_latency() {
+    for mib in [1, 4, 20] {
+        let unit = "> - [ ] Сверить **данные** и `code`\n\n";
+        let size = mib << 20;
+        let mut source = unit.repeat(size / unit.len());
+        source.push_str(&" ".repeat(size - source.len()));
+        let started = std::time::Instant::now();
+        let mut desk = Desk::new(&source, Mode::Source);
+        let open = started.elapsed();
+        desk.send(key(Key::Home, Modifiers::CTRL));
+        assert_eq!(desk.head(), 0);
+        let mut elapsed = Vec::new();
+        for _ in 0..60 {
+            let started = std::time::Instant::now();
+            desk.type_in("я");
+            elapsed.push(started.elapsed());
+        }
+        assert_eq!(
+            desk.source().strip_prefix(&"я".repeat(60)),
+            Some(source.as_str())
+        );
+        elapsed.sort();
+        eprintln!(
+            "{mib} MiB open={open:?} p50={:?} p95={:?}",
+            elapsed[29], elapsed[56]
+        );
+    }
+}
+
+#[test]
+fn enter_respects_quoted_tasks_and_literal_blocks() {
+    for (before, after) in [
+        ("> > 9) [X] Да", "> > 9) [X] Да\n> > 10) [ ] "),
+        (">   - [ ] ", ">   "),
+        ("> > ", "> "),
+        ("~~~md\n- [x] пример", "~~~md\n- [x] пример\n"),
+        ("---\n- элемент", "---\n- элемент\n"),
+        ("> ```md\r\n> - пример", "> ```md\r\n> - пример\r\n> "),
+    ] {
+        let mut desk = Desk::new(before, Mode::Source);
+        desk.session.select(Selection::caret(before.len()));
+        desk.type_in("\n");
+        assert_eq!(desk.source(), after);
+        assert!(desk.session.undo());
+        assert_eq!(desk.source(), before);
+    }
+}
+
+#[test]
 fn long_document_opens_at_once_and_jumps_to_the_end() {
     let source: String = (0..60_000)
         .map(|line| format!("Строка {line}\n\n"))

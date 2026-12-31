@@ -135,7 +135,10 @@ impl MarkdownView {
             let found = text.get(marker.clone());
             found.is_some_and(|found| matches!(found, "[ ]" | "[x]" | "[X]"))
         };
-        if let Some((marker, done)) = pressed.task.filter(|(marker, _)| is_marker(marker)) {
+        if editable
+            && self.parsed.current(session)
+            && let Some((marker, done)) = pressed.task.filter(|(marker, _)| is_marker(marker))
+        {
             let result = session.commit(mark_task(marker, done, session.selection()));
             error = result.err().map(|reason| reason.localize(kit.language));
         }
@@ -180,8 +183,12 @@ impl MarkdownView {
         let width = (ui.available_width() - 2.0 * PADDING - bar).clamp(80.0, 760.0 * zoom.max(1.0));
         let pin = self.parsed.stack.zoom_pin(ui, PADDING);
         self.parsed.update(ui.ctx(), session, width);
+        // Пока фоновый разбор не догнал правку, старые смещения могут
+        // указывать на другую задачу или ячейку с такой же разметкой.
+        let current = self.parsed.current(session);
         // Один предпросмотр прокручивается к пункту структуры и месту ссылки.
-        let follows = self.mode != Mode::Visual && self.followed != Some(session.selection().head);
+        let follows =
+            current && self.mode != Mode::Visual && self.followed != Some(session.selection().head);
         let response = ui.interact(ui.max_rect(), id, Sense::click());
         let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
         let area = self.parsed.stack.align(area, pin);
@@ -194,7 +201,7 @@ impl MarkdownView {
                 kit,
                 figures: &mut self.figures,
                 zoom,
-                editable,
+                editable: editable && current,
                 pressed: Pressed::default(),
                 links: Vec::new(),
             };

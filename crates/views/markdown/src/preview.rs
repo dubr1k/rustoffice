@@ -32,6 +32,10 @@ pub(crate) struct Parsed {
 }
 
 impl Parsed {
+    pub fn current(&self, session: &MarkdownSession) -> bool {
+        self.stamp == Some((session.id(), session.revision()))
+    }
+
     pub fn update(&mut self, ctx: &Context, session: &MarkdownSession, width: f32) {
         let stamp = (session.id(), session.revision());
         if let Some((wanted, receiver)) = &self.pending {
@@ -39,7 +43,9 @@ impl Parsed {
                 Ok((text, blocks)) => {
                     let wanted = *wanted;
                     self.pending = None;
-                    self.replace(text, blocks, wanted);
+                    if wanted == stamp {
+                        self.replace(text, blocks, wanted);
+                    }
                 }
                 Err(TryRecvError::Disconnected) => self.pending = None,
                 Err(TryRecvError::Empty) => {
@@ -47,9 +53,12 @@ impl Parsed {
                 }
             }
         }
-        if self.stamp != Some(stamp) && self.pending.is_none() {
-            let text = session.model().text();
-            if text.len() <= INSTANT {
+        let text = session.model().text();
+        if !self.current(session) && (self.pending.is_none() || text.len() <= INSTANT) {
+            if self.stamp.is_some() && self.text == text {
+                // Отмена вернула исходный текст, сохраняем измерения блоков.
+                self.stamp = Some(stamp);
+            } else if text.len() <= INSTANT {
                 self.replace(text.to_owned(), preview(text), stamp);
             } else {
                 self.start(ctx, text.to_owned(), stamp);
@@ -93,9 +102,8 @@ impl Parsed {
             let rows = (block.range.len() as f32 / columns).ceil().max(1.0);
             rows * 22.0 + 12.0
         });
-        let heights: Vec<f32> = heights.collect();
         let range = from.min(self.stack.len())..self.stack.len();
-        self.stack.splice(range, heights.into_iter());
+        self.stack.splice(range, heights);
     }
 
     /// Блок верхнего уровня, в котором находится байт исходника.
@@ -104,5 +112,32 @@ impl Parsed {
             .blocks
             .partition_point(|block| block.range.start <= offset);
         after.checked_sub(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ro_markdown::Source;
+
+    #[test]
+    fn late_preview_cannot_replace_the_tree_after_undo() {
+        let ctx = Context::default();
+        let mut session = MarkdownSession::new(Source::new("- [ ] первая"));
+        let mut parsed = Parsed::default();
+        parsed.update(&ctx, &session, 500.);
+        let new = "- [ ] вторая\n".repeat(8192);
+        let edit = session
+            .model()
+            .replace(0..session.model().text().len(), &new);
+        session.commit(edit).unwrap();
+        let (sender, receiver) = channel();
+        parsed.pending = Some(((session.id(), session.revision()), receiver));
+        assert!(session.undo());
+        sender.send((new, Vec::new())).unwrap();
+        parsed.update(&ctx, &session, 500.);
+        assert_eq!(parsed.text, "- [ ] первая");
+        assert_eq!(parsed.count, 1);
+        assert!(parsed.pending.is_none());
     }
 }

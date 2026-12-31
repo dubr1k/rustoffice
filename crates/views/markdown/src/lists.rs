@@ -14,35 +14,43 @@ pub(crate) fn marker(body: &str) -> Option<&str> {
         _ => return None,
     };
     let rest = &body[sign..];
-    if !rest.starts_with(' ') {
+    if !rest.starts_with([' ', '\t']) {
         return None;
     }
-    let mut size = sign + 1;
-    let task = ["[ ] ", "[x] ", "[X] "];
-    if task.iter().any(|mark| body[size..].starts_with(mark)) {
-        size += 4;
+    let mut size = body.len() - rest.trim_start_matches([' ', '\t']).len();
+    if let Some(after) = body.get(size + 3..)
+        && matches!(&body[size..size + 3], "[ ]" | "[x]" | "[X]")
+        && (after.is_empty() || after.starts_with([' ', '\t']))
+    {
+        size = body.len() - after.trim_start_matches([' ', '\t']).len();
     }
     Some(&body[..size])
 }
 
-/// Начало следующей строки после Enter.
-fn next_prefix(line: &str) -> Option<(String, bool)> {
-    let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
-    let body = &line[indent..];
-    if let Some(quote) = body.strip_prefix('>') {
-        let space = if quote.starts_with(' ') { " " } else { "" };
-        let is_empty = quote.trim().is_empty();
-        return Some((format!("{}>{space}", &line[..indent]), is_empty));
+/// Возвращает позиции до и после последнего знака цитаты и её глубину.
+/// Внутри блока кода лишние знаки '>' относятся к самому коду.
+pub(crate) fn quotes(line: &str, limit: usize) -> (usize, usize, usize) {
+    let (mut last, mut end, mut depth) = (0, 0, 0);
+    while depth < limit {
+        let body = line[end..].trim_start_matches(' ');
+        let start = line.len() - body.len();
+        if start - end > 3 || !body.starts_with('>') {
+            break;
+        }
+        last = end;
+        end = start + 1 + usize::from(body[1..].starts_with([' ', '\t']));
+        depth += 1;
     }
-    let mark = marker(body)?;
-    let is_empty = body[mark.len()..].trim().is_empty();
+    (last, end, depth)
+}
+
+fn next_marker(mark: &str) -> String {
     let digits = mark.len() - mark.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     let next = match mark[..digits].parse::<u32>() {
-        Ok(number) => format!("{}{}", number + 1, &mark[digits..]),
-        Err(_) => mark.to_owned(),
+        Ok(number) if number < 999_999_999 => format!("{:0digits$}{}", number + 1, &mark[digits..]),
+        _ => mark.to_owned(),
     };
-    let next = next.replace("[x]", "[ ]").replace("[X]", "[ ]");
-    Some((format!("{}{next}", &line[..indent]), is_empty))
+    next.replace("[x]", "[ ]").replace("[X]", "[ ]")
 }
 
 /// Перевод строки. Пункт и цитата продолжаются, пустой пункт заканчивает список.
@@ -50,24 +58,38 @@ pub(crate) fn enter(
     source: &Source,
     selection: &Selection,
     line: Range<usize>,
+    literal_depth: Option<usize>,
 ) -> MarkdownTransaction {
     let text = &source.text()[line.clone()];
     let is_inside =
         selection.range().is_empty() && (line.start..=line.end).contains(&selection.head);
-    let Some((prefix, is_empty)) = next_prefix(text).filter(|_| is_inside) else {
+    if !is_inside {
         return source.insert_text(selection, "\n");
-    };
+    }
     let typed = selection.head - line.start;
-    if is_empty {
-        return source.replace(line, "");
+    let (last, end, _) = quotes(text, literal_depth.unwrap_or(usize::MAX));
+    if literal_depth.is_some() {
+        return source.insert_text(selection, &format!("\n{}", &text[..end.min(typed)]));
     }
-    // Каретка внутри знака пункта: обычный перевод строки.
-    let body = text.len() - text.trim_start().len();
-    let sign = marker(&text[body..]).map_or(1, str::len);
-    if typed < body + sign {
-        return source.insert_text(selection, "\n");
+    let body = text[end..].trim_start_matches([' ', '\t']);
+    let indent = text.len() - body.len();
+    if let Some(mark) = marker(body) {
+        if typed < indent + mark.len() {
+            return source.insert_text(selection, "\n");
+        }
+        if body[mark.len()..].trim().is_empty() {
+            return source.replace(line, if end == 0 { "" } else { &text[..indent] });
+        }
+        let prefix = format!("{}{}", &text[..indent], next_marker(mark));
+        return source.insert_text(selection, &format!("\n{prefix}"));
     }
-    source.insert_text(selection, &format!("\n{prefix}"))
+    if end > 0 && typed >= end {
+        if body.is_empty() {
+            return source.replace(line, &text[..last]);
+        }
+        return source.insert_text(selection, &format!("\n{}", &text[..end]));
+    }
+    source.insert_text(selection, "\n")
 }
 
 /// Сдвигает строки. Пункт получает отступ по ширине своего знака, иначе он
@@ -124,7 +146,7 @@ mod tests {
     fn typed(text: &str) -> String {
         let source = Source::new(text);
         let line = text.rfind('\n').map_or(0, |at| at + 1)..text.len();
-        let edit = enter(&source, &Selection::caret(text.len()), line);
+        let edit = enter(&source, &Selection::caret(text.len()), line, None);
         let mut session = MarkdownSession::new(source);
         session.commit(edit).unwrap();
         session.model().text().to_owned()

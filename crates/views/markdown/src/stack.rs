@@ -6,9 +6,9 @@ use std::ops::Range;
 #[derive(Default)]
 pub(crate) struct Stack {
     heights: Vec<f32>,
-    is_exact: Vec<bool>,
-    /// Верхний край каждого элемента и общий низ последним.
-    tops: Vec<f32>,
+    /// Дерево Фенвика, индексы с единицы. В суммах держим f64, иначе
+    /// округление дробной высоты накапливается к концу длинного документа.
+    sums: Vec<f64>,
     hidden: Vec<Range<usize>>,
     scroll: f32,
 }
@@ -74,12 +74,16 @@ impl Stack {
     /// Заменяет элементы диапазона новыми с примерной высотой.
     pub fn splice(&mut self, range: Range<usize>, estimates: impl Iterator<Item = f32>) {
         let start = range.start;
-        let old = self.heights.len() - range.len();
-        self.heights.splice(range.clone(), estimates);
-        let added = self.heights.len() - old;
-        self.is_exact
-            .splice(range, std::iter::repeat_n(false, added));
-        self.rebuild(start);
+        let len = self.len();
+        let previous = (range.len() == 1).then(|| self.heights[start]);
+        self.heights.splice(range, estimates);
+        if let Some(old) = previous
+            && self.len() == len
+        {
+            self.adjust(start, old);
+        } else {
+            self.rebuild();
+        }
     }
 
     /// В предпросмотре отступы растут вместе с масштабом. Округляем до
@@ -91,28 +95,59 @@ impl Stack {
 
     /// `true`, если высота изменилась и место следующих элементов другое.
     pub fn measure(&mut self, index: usize, height: f32) -> bool {
-        let is_same = (self.heights[index] - height).abs() < 0.5;
-        self.is_exact[index] = true;
-        if is_same {
+        let old = self.heights[index];
+        if (old - height).abs() < 0.5 {
             return false;
         }
         self.heights[index] = height;
-        self.rebuild(index);
+        self.adjust(index, old);
         true
     }
 
-    pub fn top(&self, index: usize) -> f32 {
-        self.tops.get(index).copied().unwrap_or(0.0)
+    fn adjust(&mut self, index: usize, old: f32) {
+        let delta = f64::from(self.heights[index]) - f64::from(old);
+        let first = self.hidden.partition_point(|range| range.end <= index);
+        if delta == 0. || self.hidden.get(first).is_some_and(|r| r.contains(&index)) {
+            return;
+        }
+        let mut i = index + 1;
+        while i <= self.len() {
+            self.sums[i] += delta;
+            i += i & i.wrapping_neg();
+        }
+    }
+
+    pub fn top(&self, mut index: usize) -> f32 {
+        if index > self.len() {
+            return 0.;
+        }
+        let mut sum = 0.;
+        while index != 0 {
+            sum += self.sums[index];
+            index &= index - 1;
+        }
+        sum as f32
     }
 
     pub fn total(&self) -> f32 {
-        self.tops.last().copied().unwrap_or(0.0)
+        self.top(self.len())
     }
 
     /// Элемент на этой высоте, первый или последний за краями.
     pub fn at(&self, y: f32) -> usize {
-        let after = self.tops.partition_point(|top| *top <= y);
-        after.saturating_sub(1).min(self.len().saturating_sub(1))
+        // Последняя верхняя граница не ниже y. При равенстве пропускаем
+        // свёрнутые строки. Сравнение в тех же координатах, что и top().
+        let mut step = self.len().next_power_of_two();
+        let (mut index, mut sum) = (0, 0.);
+        while step > 0 {
+            let next = index + step;
+            if next <= self.len() && (sum + self.sums[next]) as f32 <= y {
+                sum += self.sums[next];
+                index = next;
+            }
+            step >>= 1;
+        }
+        index.min(self.len().saturating_sub(1))
     }
 
     pub fn visible(&self, from: f32, to: f32) -> Range<usize> {
@@ -127,33 +162,49 @@ impl Stack {
         if self.hidden != ranges {
             self.hidden.clear();
             self.hidden.extend_from_slice(ranges);
-            self.rebuild(0);
+            self.rebuild();
         }
     }
 
-    fn rebuild(&mut self, from: usize) {
-        self.tops.resize(self.heights.len() + 1, 0.0);
-        let mut top = self.tops[from];
-        let mut hidden = self.hidden.partition_point(|range| range.end <= from);
-        for index in from..self.heights.len() {
-            self.tops[index] = top;
-            if let Some(range) = self.hidden.get(hidden)
-                && index >= range.start
-            {
-                if index + 1 == range.end {
-                    hidden += 1;
-                }
-                continue;
+    fn rebuild(&mut self) {
+        self.sums.clear();
+        self.sums.push(0.);
+        self.sums
+            .extend(self.heights.iter().copied().map(f64::from));
+        for range in &self.hidden {
+            // Список свёрнутых строк и длина текста обновляются по очереди.
+            let end = range.end.min(self.len());
+            if range.start < end {
+                self.sums[range.start + 1..=end].fill(0.);
             }
-            top += self.heights[index];
         }
-        self.tops[self.heights.len()] = top;
+        for i in 1..=self.len() {
+            let parent = i + (i & i.wrapping_neg());
+            if parent <= self.len() {
+                self.sums[parent] += self.sums[i];
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fractional_lines_keep_their_height_at_the_end_of_a_large_file() {
+        let mut stack = Stack::default();
+        let n = 1_000_000;
+        stack.splice(0..0, std::iter::repeat_n(18.5, n));
+        assert_eq!(stack.total(), 18_500_000.);
+        stack.hide(&[3..100, 1000..1003]);
+        stack.measure(50, 42.);
+        stack.measure(1, 20.5);
+        assert_eq!(stack.total(), 18_498_152.);
+        assert_eq!(stack.at(stack.top(3)), 100);
+        stack.hide(&[]);
+        assert_eq!(stack.total(), 18_500_025.5_f64 as f32);
+    }
 
     #[test]
     fn preview_blocks_do_not_accumulate_fractional_padding_after_zoom() {
