@@ -31,6 +31,7 @@ fn thumbnail_width(zoom: f32, room: f32, margin: f32) -> f32 {
 pub(crate) struct Sorter {
     pub is_open: bool,
     previous: Option<(Layout, f32)>,
+    pin: Option<(egui::Vec2, layout::Pin)>,
     /// Слайд, который ведут указателем.
     dragged: Option<SlideId>,
     /// Номер слайда, число столбцов и видимость миниатюры при прокрутке.
@@ -190,9 +191,17 @@ impl SlidesView {
         let mut actions = Actions::default();
         let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
         let focus = ro_view_kit::zoom_focus(ui, ui.max_rect());
-        let area = if let Some((old, top)) = &self.sorter.previous
-            && let Some(at) = focus
-            && let Some(y) = layout.zoom_scroll(old, *top, at.to_pos2())
+        // Между кадрами слайд может уйти в другой столбец. Пока указатель
+        // неподвижен, сохраняем номер слайда, с которого начали жест.
+        self.sorter.pin = focus.and_then(|at| {
+            if let Some(pin) = self.sorter.pin.filter(|(point, _)| *point == at) {
+                return Some(pin);
+            }
+            let (old, top) = self.sorter.previous.as_ref()?;
+            Some((at, old.zoom_pin(*top, at.to_pos2())?))
+        });
+        let area = if let Some((_, pin)) = self.sorter.pin
+            && let Some(y) = layout.zoom_scroll(pin)
         {
             area.vertical_scroll_offset(
                 y.clamp(0., (layout.height - ui.available_height()).max(0.)),

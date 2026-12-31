@@ -15,6 +15,14 @@ pub(super) const HEADING: f32 = 34.0;
 /// Высота пустой секции под заголовком: сюда можно бросить слайд.
 const EMPTY: f32 = 40.0;
 
+/// Положение внутри миниатюры до изменения числа столбцов.
+#[derive(Clone, Copy)]
+pub(super) struct Pin {
+    index: usize,
+    fraction: f32,
+    screen: f32,
+}
+
 pub(super) struct Group {
     /// Номер секции. Без секций все слайды лежат в одной группе.
     pub section: Option<usize>,
@@ -148,18 +156,30 @@ impl Layout {
         place(row(top))..place(row(bottom) + 1)
     }
 
-    /// При смене числа столбцов миниатюра может перейти в другой ряд.
-    /// Возвращаем её на прежнюю высоту под указателем.
-    pub fn zoom_scroll(&self, old: &Self, top: f32, screen: Pos2) -> Option<f32> {
+    /// В поле справа от сетки ориентируемся на ближайшую миниатюру ряда.
+    /// Область попадания для обычного щелчка остаётся прежней.
+    pub fn zoom_pin(&self, top: f32, screen: Pos2) -> Option<Pin> {
         let at = screen + vec2(0., top);
-        let index = old.slide_at(at)?;
-        let before = old.rect(index);
-        let after = self.rect(index);
-        if !after.is_positive() {
-            return None;
-        }
-        let fraction = (at.y - before.top()) / before.height();
-        Some(after.top() + fraction * after.height() - screen.y)
+        let group = self.groups_in(at.y, at.y).first()?;
+        let index = self.slides_in(group, at.y, at.y).min_by(|a, b| {
+            self.rect(*a)
+                .distance_sq_to_pos(at)
+                .total_cmp(&self.rect(*b).distance_sq_to_pos(at))
+        })?;
+        let before = self.rect(index);
+        let y = at.y.clamp(before.top(), before.bottom());
+        Some(Pin {
+            index,
+            fraction: (y - before.top()) / before.height(),
+            screen: y - top,
+        })
+    }
+
+    pub fn zoom_scroll(&self, pin: Pin) -> Option<f32> {
+        let after = self.rect(pin.index);
+        after
+            .is_positive()
+            .then(|| after.top() + pin.fraction * after.height() - pin.screen)
     }
 
     pub fn slide_at(&self, point: Pos2) -> Option<usize> {
@@ -366,8 +386,11 @@ mod tests {
         let new = Layout::new(330., 20., vec2(124., 84.), 40, std::iter::empty());
         assert_ne!(old.columns, new.columns);
         let at = old.rect(13).center() - vec2(0., 130.);
-        let top = new.zoom_scroll(&old, 130., at).unwrap();
+        let pin = old.zoom_pin(130., at).unwrap();
+        let top = new.zoom_scroll(pin).unwrap();
         assert_eq!(new.rect(13).center().y - top, at.y);
+        assert_eq!(old.zoom_scroll(pin), Some(130.));
+        assert_eq!(old.zoom_scroll(new.zoom_pin(top, at).unwrap()), Some(130.));
     }
 
     #[test]

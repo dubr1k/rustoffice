@@ -339,8 +339,10 @@ impl SlidesView {
         {
             let field = (paper + Vec2::splat(2. * MARGIN)).max(view);
             let corner = ((field - paper) * 0.5).round();
-            let local = (screen - last.origin.to_vec2()) / last.scale;
-            let offset = corner + local * scale - screen;
+            let old = Rect::from_min_size(last.origin, vec2(width, height) * last.scale);
+            let edge = old.clamp(screen.to_pos2());
+            let local = (edge - last.origin) / last.scale;
+            let offset = corner + local * scale - edge.to_vec2();
             area.scroll_offset(offset.clamp(Vec2::ZERO, field - view))
         } else {
             area

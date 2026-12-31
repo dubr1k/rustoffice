@@ -1010,3 +1010,19 @@ fn pinch_keeps_the_same_spot_on_the_slide() {
         });
     }
 }
+
+#[test]
+fn pinch_at_margin_does_not_pan_the_slide() {
+    let mut desk = Desk::new();
+    let at = egui::pos2(4., 4.);
+    for (zoom, factor) in [(1.5, 1.5), (3., 2.), (1.5, 0.5)] {
+        desk.stage
+            .frame(vec![Event::PointerMoved(at), Event::Zoom(factor)], |ui| {
+                let shown =
+                    desk.view
+                        .show(ui, &mut desk.kit, &mut desk.session, zoom, true, &|_| None);
+                let origin = shown.response.rect.min;
+                assert!(origin.to_vec2().length() < 1., "{origin:?}");
+            });
+    }
+}
