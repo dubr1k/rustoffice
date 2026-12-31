@@ -1,0 +1,83 @@
+name: Prepare RustOffice draft
+run-name: Prepare draft ${{ inputs.draft }} from build ${{ inputs.build }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Номер запуска Build RustOffice на main"
+        required: true
+        type: string
+      draft:
+        description: "ID существующего черновика для этого коммита"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency: prepare-draft-${{ inputs.draft }}
+
+jobs:
+  wait:
+    if: github.repository == 'dubr1k/rustoffice' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    outputs:
+      setup: ${{ steps.wait.outputs.setup }}
+    steps:
+      - name: Wait for packages and matching Windows Setup
+        id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          [[ $BUILD =~ ^[0-9]+$ ]]
+          api="repos/$GITHUB_REPOSITORY/actions"
+          while true; do
+            run=$(gh api "$api/runs/$BUILD")
+            jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .head_repository.full_name == $repo and .head_branch == "main" and
+              .path == ".github/workflows/build.yml"' <<< "$run" >/dev/null
+            if jq -e '.status == "completed"' <<< "$run" >/dev/null; then
+              jq -e '.conclusion == "success"' <<< "$run" >/dev/null
+              break
+            fi
+            echo "Waiting for Build RustOffice $BUILD"
+            sleep 45
+          done
+          for i in {1..45}; do
+            runs=$(gh api "$api/workflows/windows-setup.yml/runs?branch=main&per_page=30")
+            for id in $(jq -r --argjson b "$BUILD" '.workflow_runs[] |
+              select(.id > $b and .conclusion == "success") | .id' <<< "$runs"); do
+              if gh run view "$id" -R "$GITHUB_REPOSITORY" --log > setup.log &&
+                 grep -Eq "RUN_ID: $BUILD[[:space:]]*$" setup.log; then
+                echo "setup=$id" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
+            sleep 30
+          done
+          echo "::error::No successful Windows Setup for build $BUILD"
+          exit 1
+
+  stage:
+    needs: wait
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check packages and attach them to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+          SETUP: ${{ needs.wait.outputs.setup }}
+          DRAFT: ${{ inputs.draft }}
+        run: bash tools/ci/prepare-draft.sh
