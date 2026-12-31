@@ -153,3 +153,56 @@ fn an_unreadable_draft_does_not_block_the_rest() {
     assert!(desk.sees("Заметка 2.md"), "{}", desk.stage.text());
     assert!(path.join("d-2.json").exists());
 }
+
+#[test]
+fn folders_use_one_column_for_different_dates_and_wrap_in_narrow_windows() {
+    let dir = folder("start-folder-columns");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let folders = [
+        "/Users/demo/Downloads".to_owned(),
+        "/Users/demo/Documents".to_owned(),
+        format!("/Users/demo/Projects/{}/Sources", "ДлинноеИмя".repeat(5)),
+    ];
+    let files: Vec<_> = folders
+        .iter()
+        .enumerate()
+        .map(|(i, path)| {
+            serde_json::json!({
+                "path": format!("{path}/Report-{i}.pdf"),
+                "opened_at": now-[21*3600,2*86400,60][i],
+            })
+        })
+        .collect();
+    fs::write(
+        dir.join("files.json"),
+        serde_json::json!({"files":files}).to_string(),
+    )
+    .unwrap();
+    for width in [1280., 560., 360.] {
+        let desk = Desk::sized(width, 1500., &dir, vec![]);
+        let mut left = None;
+        for (i, path) in folders.iter().enumerate() {
+            let folder = desk
+                .stage
+                .text_shape(path)
+                .unwrap_or_else(|| panic!("нет пути {path}"));
+            let label = desk.stage.text_shape(&format!("Report-{i}.pdf")).unwrap();
+            assert!(!folder.galley.elided);
+            assert!((folder.pos.x - *left.get_or_insert(folder.pos.x)).abs() < 0.5);
+            let area = folder.galley.rect.translate(folder.pos.to_vec2());
+            let name = label.galley.rect.translate(label.pos.to_vec2());
+            if width > 1000. {
+                assert!(area.left() > name.right());
+            } else {
+                assert!(area.top() >= name.bottom());
+            }
+            assert!(area.right() < width - 60.);
+            if i == 2 {
+                assert!(folder.galley.rows.len() > 1);
+            }
+        }
+    }
+}

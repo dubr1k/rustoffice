@@ -168,11 +168,17 @@ pub(super) fn look(path: &Path) -> (Icon, ro_view_kit::KindColor) {
     kind_look(kind.unwrap_or(DocumentKind::Writer))
 }
 
-// В узком окне оставляем место имени и пути за счёт времени открытия.
-fn text_space(width: f32, age: f32) -> (f32, bool) {
-    let available = (width - 44.0 - 8.0).max(0.0);
-    let remaining = available - age - 16.0;
-    if remaining >= 260.0 {
+// Для всех строк резервируем одну и ту же ширину под время. Иначе
+// «2 дня назад» и «21 час назад» сдвигают соседний столбец папок.
+const AGE_WIDTH: f32 = 120.;
+const TEXT_LEFT: f32 = 44.;
+const RIGHT: f32 = 8.;
+const GAP: f32 = 16.;
+
+fn text_space(width: f32) -> (f32, bool) {
+    let available = (width - TEXT_LEFT - RIGHT).max(0.);
+    let remaining = available - AGE_WIDTH - GAP;
+    if remaining >= 260. {
         (remaining, true)
     } else {
         (available, false)
@@ -181,9 +187,9 @@ fn text_space(width: f32, age: f32) -> (f32, bool) {
 
 #[test]
 fn narrow_rows_prioritize_file_and_folder() {
-    assert_eq!(text_space(600.0, 120.0), (412.0, true));
-    assert_eq!(text_space(350.0, 120.0), (298.0, false));
-    assert_eq!(text_space(40.0, 120.0), (0.0, false));
+    assert_eq!(text_space(600.), (412., true));
+    assert_eq!(text_space(350.), (298., false));
+    assert_eq!(text_space(40.), (0., false));
 }
 
 fn row(ui: &mut Ui, kit: &Kit, file: &Known, expanded: bool, output: &mut Vec<Request>) {
@@ -194,11 +200,40 @@ fn row(ui: &mut Ui, kit: &Kit, file: &Known, expanded: bool, output: &mut Vec<Re
     let folder = folder.display().to_string();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let size = vec2(
-            (ui.available_width() - 2.0 * 32.0).max(0.),
-            if expanded { 48. } else { 32. },
+        let width = (ui.available_width() - 2. * 32.).max(0.);
+        let (space, show_age) = text_space(width);
+        let stacked = expanded || space < 440.;
+        let name_width = if stacked {
+            space
+        } else {
+            (space * 0.55).floor()
+        };
+        let path_width = if stacked {
+            space
+        } else {
+            space - name_width - GAP
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            name.clone(),
+            ro_view_kit::control_font(ui, 15.),
+            colors.text,
         );
-        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        job.wrap = egui::text::TextWrapping::truncate_at_width(name_width);
+        let title = ui.painter().layout_job(job);
+        // Путь виден целиком, включая длинные имена каталогов без пробелов.
+        let path = ui.painter().layout(
+            folder.clone(),
+            ro_view_kit::control_font(ui, 13.),
+            colors.weak,
+            path_width.max(1.),
+        );
+        let content_height = if stacked {
+            title.size().y + 3. + path.size().y
+        } else {
+            title.size().y.max(path.size().y)
+        };
+        let height = (content_height + 10.).max(if stacked { 48. } else { 32. });
+        let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         response.widget_info(|| {
             let title = format!("{name}, {folder}");
             egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, title)
@@ -210,63 +245,35 @@ fn row(ui: &mut Ui, kit: &Kit, file: &Known, expanded: bool, output: &mut Vec<Re
         let mark =
             egui::Rect::from_center_size(rect.left_center() + vec2(20.0, 0.0), vec2(21.0, 21.0));
         paint_icon(&painter, mark, icon, colors.kind(kind));
-        let age = super::age(file.opened_at, language);
-        let age = painter.layout_no_wrap(age, ro_view_kit::control_font(ui, 13.0), colors.weak);
-        let (space, show_age) = text_space(size.x, age.size().x);
-        let short = if !expanded && space >= 380. {
-            file.path
-                .parent()
-                .and_then(Path::file_name)
-                .map(|p| p.to_string_lossy())
+        let left = rect.left() + TEXT_LEFT;
+        let mid = rect.center().y;
+        let title_top = mid
+            - if stacked {
+                content_height
+            } else {
+                title.size().y
+            } / 2.;
+        let path_pos = if stacked {
+            egui::pos2(left, title_top + title.size().y + 3.)
         } else {
-            None
+            egui::pos2(left + name_width + GAP, mid - path.size().y / 2.)
         };
-        let room = if short.is_some() { space * 0.68 } else { space };
-        let line = |text: &str, font: egui::FontId, color: egui::Color32| {
-            let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
-            job.wrap = egui::text::TextWrapping::truncate_at_width(room);
-            painter.layout_job(job)
-        };
-        let left = rect.left() + 44.0;
-        let title = line(&name, ro_view_kit::control_font(ui, 15.0), colors.text);
-        let mut truncated = title.elided;
-        if expanded {
-            let below = line(&folder, ro_view_kit::control_font(ui, 13.5), colors.weak);
-            truncated |= below.elided;
-            let height = title.size().y + 3.0 + below.size().y;
-            let top = rect.center().y - height / 2.0;
-            let second = top + title.size().y + 3.0;
-            painter.galley(egui::pos2(left, top), title, colors.text);
-            painter.galley(egui::pos2(left, second), below, colors.weak);
-        } else {
-            painter.galley(
-                egui::pos2(left, rect.center().y - title.size().y / 2.),
-                title,
-                colors.text,
-            );
-            if let Some(short) = short {
-                let mut job = egui::text::LayoutJob::simple_singleline(
-                    short.into_owned(),
-                    ro_view_kit::control_font(ui, 13.),
-                    colors.weak,
-                );
-                job.wrap = egui::text::TextWrapping::truncate_at_width(space - room - 12.);
-                let sub = painter.layout_job(job);
-                painter.galley(
-                    egui::pos2(left + room + 12., rect.center().y - sub.size().y / 2.),
-                    sub,
-                    colors.weak,
-                );
-            }
-        }
+        let truncated = title.elided;
+        painter.galley(egui::pos2(left, title_top), title, colors.text);
+        painter.galley(path_pos, path, colors.weak);
         if show_age {
-            let at = rect.right_center() - vec2(age.size().x + 8.0, age.size().y / 2.0);
-            painter.galley(at, age, colors.weak);
+            painter.text(
+                rect.right_center() - vec2(RIGHT, 0.),
+                egui::Align2::RIGHT_CENTER,
+                super::age(file.opened_at, language),
+                ro_view_kit::control_font(ui, 13.),
+                colors.weak,
+            );
         }
         if response.clicked() {
             output.push(Request::OpenFile(file.path.clone()));
         }
-        if !expanded || truncated {
+        if truncated {
             response.on_hover_text(file.path.display().to_string());
         }
         let title = favorite_title(&name, file.is_favorite, language);

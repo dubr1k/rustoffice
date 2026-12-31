@@ -65,7 +65,7 @@ pub fn show(
                         |ui| crate::brand::show(ui, true, kit.colors.is_dark),
                     );
                     ui.add_space(7.);
-                    width.min(720.)
+                    width.min(784.)
                 } else {
                     ui.add_space((ui.available_height() * 0.05).min(44.0));
                     crate::brand::show(ui, true, kit.colors.is_dark);
@@ -82,15 +82,17 @@ pub fn show(
                                 6
                             } else if used >= 355. {
                                 3
-                            } else {
+                            } else if used >= 232. {
                                 2
+                            } else {
+                                1
                             }
                         } else {
                             grid(width).0
                         };
-                        let gap = if compact { 6. } else { GAP };
+                        let gap = if compact { 8. } else { GAP };
                         let tile = if compact {
-                            vec2((used - (columns - 1) as f32 * gap) / columns as f32, 60.)
+                            vec2((used - (columns - 1) as f32 * gap) / columns as f32, 70.)
                         } else {
                             CARD
                         };
@@ -206,13 +208,13 @@ fn card(ui: &mut Ui, kit: &Kit, kind: DocumentKind, size: egui::Vec2, output: &m
     background(ui, kit, rect, &response);
     let painter = ui.painter();
     if size != CARD {
-        let mark = Rect::from_center_size(rect.center_top() + vec2(0., 18.), vec2(22., 22.));
+        let mark = Rect::from_center_size(rect.center_top() + vec2(0., 22.), vec2(28., 28.));
         paint_icon(painter, mark, icon, colors.kind(color));
         painter.text(
-            rect.center_bottom() - vec2(0., 16.),
+            rect.center_bottom() - vec2(0., 18.),
             Align2::CENTER_CENTER,
             title,
-            ro_view_kit::control_font(ui, 13.),
+            ro_view_kit::control_font(ui, 14.),
             colors.text,
         );
         if response
