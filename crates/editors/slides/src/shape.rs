@@ -39,6 +39,9 @@ impl HolderKey {
     pub fn matches(&self, other: &Self) -> bool {
         match (self.index, other.index) {
             (Some(own), Some(wanted)) => own == wanted,
+            // У p:ph значение idx по умолчанию равно нулю. На слайде
+            // PowerPoint может оставить лишь индекс, а тип задать на макете.
+            (None, Some(0)) | (Some(0), None) => true,
             (None, None) => self.family() == other.family(),
             _ => self.family() == other.family() && self.family() != "body",
         }

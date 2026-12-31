@@ -85,6 +85,7 @@ fn same_layouts(
             });
             new.name == read.name
                 && new.master == read.master
+                && new.page.map == read.page.map
                 && (is_kept || same_page(expected, &new.page, &read.page))
         })
 }
@@ -117,6 +118,7 @@ fn same(
     a.id == b.id
         && a.hidden == b.hidden
         && a.shows_master == b.shows_master
+        && a.map == b.map
         && a.notes.trim_end() == b.notes.trim_end()
         && layout == second.layout(b).map(|known| &known.part)
         && same_fill(
