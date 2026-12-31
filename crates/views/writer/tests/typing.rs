@@ -582,3 +582,20 @@ fn pinch_keeps_the_same_spot_on_the_sheet() {
         });
     }
 }
+
+#[test]
+fn pinch_in_ruler_does_not_scroll_the_sheet() {
+    let mut desk = Desk::new(Document::from_lines(["Текст"]));
+    desk.send(vec![]);
+    let at = egui::pos2(500., 8.);
+    for (zoom, factor) in [(2., 2.), (1., 0.5)] {
+        desk.stage
+            .frame(vec![Event::PointerMoved(at), Event::Zoom(factor)], |ui| {
+                let shown =
+                    desk.view
+                        .show(ui, &mut desk.kit, &mut desk.session, zoom, true, &|_| None);
+                let top = shown.response.rect.top();
+                assert!(top.abs() <= 1., "{top}");
+            });
+    }
+}

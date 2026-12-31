@@ -27,12 +27,14 @@ impl WriterView {
         let screen = ro_view_kit::zoom_focus(ui, ui.available_rect_before_wrap())?;
         let at = viewport.min.to_vec2() + screen;
         let page = self.layout.page_at(at.y);
-        self.layout.pages.get(page)?;
+        let sheet = self.layout.pages.get(page)?.sheet;
         let corner = self.page_corner(page, self.canvas(viewport.size()));
+        // В линейке и зазорах фиксируем край листа, а не точку за ним.
+        let local = (at - corner).clamp(Vec2::ZERO, vec2(sheet.width, sheet.height));
         Some(Pin {
             page,
-            local: (at - corner) / self.layout_scale(),
-            screen,
+            local: local / self.layout_scale(),
+            screen: corner + local - viewport.min.to_vec2(),
         })
     }
 
