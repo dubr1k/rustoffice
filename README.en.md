@@ -41,6 +41,7 @@ Press **Ctrl+Shift+P** (**⇧⌘P** on Mac) to search for commands. **F7** check
 
 - Open **XLSX** workbooks and import or export CSV and TSV files. Freeze rows and columns, filter data and highlight values with conditional formatting.
 - Type `=SU`, select **SUM** with the arrow keys and press **Tab**. Drag from B2 to B10 and press **Enter**. **F4** cycles through reference types and **F9** recalculates the workbook.
+- Hold **⌘** on Mac or **Ctrl** on Windows and Linux while dragging to add another range. In a function such as `=SUM(A1:A4,C2:C4)`, Sheets inserts the argument separator for you.
 - Use **fx** to find a function by name or description. Enter formulas in English or Russian. Sheets calculates **509 of 524** functions in the [Excel function catalog](docs/excel-formulas.md).
 - Build charts and pivot tables, compare scenarios and use Goal Seek to find the unit price that would meet a revenue target.
 

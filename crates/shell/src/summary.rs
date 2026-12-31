@@ -33,7 +33,7 @@ pub fn summary(document: &OpenDocument, language: Language) -> String {
             let count = document.whole().text_statistics(None, true).words;
             word_count(count, language)
         }
-        OpenDocument::Sheets(opened) => cells(&opened.session, language),
+        OpenDocument::Sheets(opened) => sheet_summary(&opened.session, &[], language),
         OpenDocument::Slides(opened) => {
             let show = opened.session.model();
             let slide = opened.session.selection().slide;
@@ -92,26 +92,42 @@ pub fn word_count(count: usize, language: Language) -> String {
 }
 
 /// Сумма, среднее и количество для выделенных чисел, как в Excel.
-fn cells(session: &ro_sheets::SheetsSession, language: Language) -> String {
+pub fn sheet_summary(
+    session: &ro_sheets::SheetsSession,
+    extra: &[ro_calc::Range],
+    language: Language,
+) -> String {
     let (book, selection) = (session.model(), session.selection());
     let range = selection.range();
-    let address = book.address(selection.key());
-    if range.is_single() {
-        return address;
+    if range.is_single() && extra.is_empty() {
+        return book.address(selection.key());
     }
-    let sheet = book.book.sheet(selection.sheet);
-    let cells = sheet.into_iter().flat_map(|sheet| sheet.values());
-    let inside = cells.filter(|(cell, value)| range.contains(*cell) && !value.is_blank());
+    let inside = book
+        .selected_values(selection, extra)
+        .filter(|(_, value)| !value.is_blank());
+    let mut output = if extra.is_empty() {
+        format!("{}×{}", range.rows(), range.columns())
+    } else {
+        let count = extra.len() + 1;
+        let unit = plural(
+            language,
+            count as u64,
+            ["диапазон", "диапазона", "диапазонов"],
+            ["range", "ranges"],
+        );
+        format!("{count} {unit}")
+    };
     let (mut sum, mut numbers, mut filled) = (0.0, 0_u32, 0_usize);
-    for (_, value) in inside.take(MAX_CELLS) {
+    for (_, value) in inside.take(MAX_CELLS + 1) {
+        if filled == MAX_CELLS {
+            return output;
+        }
         filled += 1;
         if let Value::Number(number) = value {
             sum += number;
             numbers += 1;
         }
     }
-    let size = (range.rows(), range.columns());
-    let mut output = format!("{}×{}", size.0, size.1);
     let show = |number: f64| {
         let value = Value::Number(numeric::round15(number));
         coerce::to_text(&value, language)
@@ -130,4 +146,38 @@ fn cells(session: &ro_sheets::SheetsSession, language: Language) -> String {
         output += &tr!(language, " · Заполнено: {filled}", " · Count: {filled}");
     }
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ro_calc::{Cell, CellKey, Range};
+    use ro_sheets::{Selection, SheetsSession, Workbook};
+
+    #[test]
+    fn overlapping_ranges_count_each_value_once() {
+        let book = Workbook::with_sheet("Data").unwrap();
+        let sheet = book.first_sheet().unwrap();
+        let mut session = SheetsSession::new(book);
+        for (row, value) in [10., 20., 30., 99.].into_iter().enumerate() {
+            let key = CellKey::new(sheet, Cell::new(row as u32, 0));
+            session
+                .commit(session.model().set_value(key, Value::Number(value)))
+                .unwrap();
+        }
+        session.select(Selection {
+            sheet,
+            active: Cell::new(1, 0),
+            anchor: Cell::new(2, 0),
+        });
+        let extra = [Range::new(Cell::new(0, 0), Cell::new(1, 0))];
+        assert_eq!(
+            sheet_summary(&session, &extra, Language::English),
+            "2 ranges · Sum: 60 · Average: 20 · Count: 3"
+        );
+        assert_eq!(
+            sheet_summary(&session, &extra, Language::Russian),
+            "2 диапазона · Сумма: 60 · Среднее: 20 · Заполнено: 3"
+        );
+    }
 }

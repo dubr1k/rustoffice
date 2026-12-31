@@ -223,6 +223,15 @@ impl Sharing {
 }
 
 fn text(tab: &Tab, view: Option<&View>, language: Language) -> String {
+    if let (Some(View::Sheets(grid)), ro_documents::OpenDocument::Sheets(opened)) =
+        (view, &tab.document)
+    {
+        return ro_shell::sheet_summary(
+            &opened.session,
+            grid.additional_ranges(&opened.session),
+            language,
+        );
+    }
     // PDF листают без выделения: показывается видимая страница.
     let (Some(view), ro_documents::OpenDocument::Pdf(opened)) =
         (view.and_then(View::pdf), &tab.document)
