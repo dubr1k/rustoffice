@@ -23,3 +23,11 @@ text	blank	=SEARCH("","x",A1)	=ПОИСК("";"x";A1)	blank	#VALUE!	1	1
 text	type	=FIND("x","🙂Я🙂x",A1)	=НАЙТИ("x";"🙂Я🙂x";A1)	x	#VALUE!	6	6
 text	bounds	=LEN(REPLACE(REPT("a",A1),1,0,"z"))	=ДЛСТР(ЗАМЕНИТЬ(ПОВТОР("a";A1);1;0;"z"))	32767	#VALUE!	32766	32767
 text	change	=SEARCH("?x","🙂Я🙂x",A1)	=ПОИСК("?x";"🙂Я🙂x";A1)	6	#VALUE!	5	5
+spread	blank	=STDEV.P(A1:B1)	=СТАНДОТКЛОН.Г(A1:B1)	blank	0	4	4
+spread	type	=VAR.S(A1:B1)	=ДИСП.В(A1:B1)	x	#DIV/0!	8	8
+spread	bounds	=STDEV.S(A1:A2)	=СТАНДОТКЛОН.В(A1:A2)	12	#DIV/0!	24	#DIV/0!
+spread	change	=VAR.P(A1:B1)	=ДИСП.Г(A1:B1)	4	16	12	0
+regression	blank	=CORREL(A1:B1,B1:B2)	=КОРРЕЛ(A1:B1;B1:B2)	blank	#DIV/0!	24	-1
+regression	type	=SLOPE(A1:B1,B1:B2)	=НАКЛОН(A1:B1;B1:B2)	x	#DIV/0!	0	1
+regression	bounds	=INTERCEPT(B1:B2,A1:B1)	=ОТРЕЗОК(B1:B2;A1:B1)	12	#DIV/0!	0	12
+regression	change	=FORECAST(A1,B1:B2,B1:B2)	=ПРЕДСКАЗ(A1;B1:B2;B1:B2)	0	0	36	36

@@ -3,6 +3,7 @@
 
 pub mod bessel;
 pub mod distribution;
+pub mod moments;
 pub mod regression;
 pub mod smoothing;
 pub mod solve;

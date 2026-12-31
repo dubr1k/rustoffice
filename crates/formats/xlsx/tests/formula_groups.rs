@@ -1,4 +1,4 @@
-//! Сценарии пересчёта по группам с эталонными результатами из Excel для Mac.
+//! Сценарии пересчёта по группам. Сверка в Excel для Mac описана в docs/excel-formulas.md.
 
 use std::collections::BTreeSet;
 
@@ -14,6 +14,7 @@ fn expected(text: &str) -> Value {
         "#VALUE!" => Value::Error(ErrorKind::Value),
         "#NUM!" => Value::Error(ErrorKind::Num),
         "#REF!" => Value::Error(ErrorKind::Ref),
+        "#DIV/0!" => Value::Error(ErrorKind::Div0),
         _ => match text.strip_prefix("text:") {
             Some(value) => Value::text(value),
             None => Value::Number(text.parse().unwrap()),
@@ -75,6 +76,8 @@ fn localized_groups_recalculate_and_reopen() {
         "errors",
         "combinatorics",
         "text",
+        "spread",
+        "regression",
     ] {
         for case in ["blank", "type", "bounds", "change"] {
             assert!(seen.contains(&(group, case)), "{group}/{case}");

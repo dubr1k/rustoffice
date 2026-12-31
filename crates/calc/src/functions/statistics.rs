@@ -4,6 +4,7 @@ use super::Row;
 use crate::coerce;
 use crate::eval::Call;
 use crate::numeric::distribution as dist;
+use crate::numeric::moments::Paired;
 use crate::numeric::regression::{Fit, fit};
 use crate::numeric::{self, Sum, sum};
 use crate::value::{Array, ErrorKind, Value};
@@ -98,8 +99,8 @@ pub(super) const TABLE: &[Row] = &[
     ("COVAR", "rr", |c| covariance(c, 0.0)),
     ("COVARIANCE.P", "rr", |c| covariance(c, 0.0)),
     ("COVARIANCE.S", "rr", |c| covariance(c, 1.0)),
-    ("SLOPE", "rr", |c| Ok(Value::number(line(c, 0, 1)?.0))),
-    ("INTERCEPT", "rr", |c| Ok(Value::number(line(c, 0, 1)?.1))),
+    ("SLOPE", "rr", |c| line(c, 0, 1, None)),
+    ("INTERCEPT", "rr", |c| line(c, 0, 1, Some(0.))),
     ("STEYX", "rr", steyx),
     ("FORECAST", "srr", forecast),
     ("FORECAST.LINEAR", "srr", forecast),
@@ -169,8 +170,9 @@ pub(super) fn spread(numbers: Vec<f64>, sample: bool, root: bool) -> Output {
     if divisor <= 0.0 {
         return Err(ErrorKind::Div0);
     }
-    let variance = squares(&numbers) / divisor;
-    Ok(Value::number(if root { variance.sqrt() } else { variance }))
+    Ok(Value::number(numeric::moments::spread(
+        &numbers, divisor, root,
+    )))
 }
 
 fn skew(numbers: Vec<f64>, sample: bool) -> Output {
@@ -386,59 +388,39 @@ fn frequency(call: Call2<'_, '_, '_>) -> Output {
 
 fn correlation(call: Call2<'_, '_, '_>, finish: fn(f64) -> f64) -> Output {
     let pairs = call.pairs(0, 1)?;
-    let (a, b): (Vec<f64>, Vec<f64>) = pairs.into_iter().unzip();
-    if a.is_empty() {
+    if pairs.is_empty() {
         return Err(ErrorKind::Div0);
     }
-    let (middle_a, middle_b) = (mean(&a), mean(&b));
-    let shared = sum(a
-        .iter()
-        .zip(&b)
-        .map(|(x, y)| (x - middle_a) * (y - middle_b)));
-    let scale = (squares(&a) * squares(&b)).sqrt();
-    if scale == 0.0 {
-        return Err(ErrorKind::Div0);
-    }
-    Ok(Value::number(finish((shared / scale).clamp(-1.0, 1.0))))
+    let r = Paired::new(&pairs).correlation().ok_or(ErrorKind::Div0)?;
+    Ok(Value::number(finish(r)))
 }
 
 fn covariance(call: Call2<'_, '_, '_>, lost: f64) -> Output {
-    let (a, b): (Vec<f64>, Vec<f64>) = call.pairs(0, 1)?.into_iter().unzip();
-    let divisor = a.len() as f64 - lost;
+    let pairs = call.pairs(0, 1)?;
+    let divisor = pairs.len() as f64 - lost;
     if divisor <= 0.0 {
         return Err(ErrorKind::Div0);
     }
-    let (middle_a, middle_b) = (mean(&a), mean(&b));
-    let shared = sum(a
-        .iter()
-        .zip(&b)
-        .map(|(x, y)| (x - middle_a) * (y - middle_b)));
-    Ok(Value::number(shared / divisor))
+    Ok(Value::number(Paired::new(&pairs).covariance(divisor)))
 }
 
-/// Наклон и свободный член прямой по парам `y`, `x`.
-fn line(call: Call2<'_, '_, '_>, y: usize, x: usize) -> Result<(f64, f64), ErrorKind> {
-    let (y, x): (Vec<f64>, Vec<f64>) = call.pairs(y, x)?.into_iter().unzip();
-    if x.is_empty() {
+/// Без точки нужен сам наклон, в нуле — свободный член.
+fn line(call: Call2<'_, '_, '_>, y: usize, x: usize, at: Option<f64>) -> Output {
+    let pairs = call.pairs(y, x)?;
+    if pairs.is_empty() {
         return Err(ErrorKind::Div0);
     }
-    let (middle_x, middle_y) = (mean(&x), mean(&y));
-    let width = squares(&x);
-    if width == 0.0 {
-        return Err(ErrorKind::Div0);
-    }
-    let shared = sum(x
-        .iter()
-        .zip(&y)
-        .map(|(x, y)| (x - middle_x) * (y - middle_y)));
-    let slope = shared / width;
-    Ok((slope, middle_y - slope * middle_x))
+    let model = Paired::new(&pairs);
+    let result = match at {
+        None => model.slope(),
+        Some(x) => model.predict(x),
+    };
+    result.map(Value::number).ok_or(ErrorKind::Div0)
 }
 
 fn forecast(call: Call2<'_, '_, '_>) -> Output {
     let x = call.number(0)?;
-    let (slope, intercept) = line(call, 1, 2)?;
-    Ok(Value::number(intercept + slope * x))
+    line(call, 1, 2, Some(x))
 }
 
 fn steyx(call: Call2<'_, '_, '_>) -> Output {
