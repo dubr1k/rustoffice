@@ -1,7 +1,16 @@
 ## 0.1.4
-<!-- summary: Trackpad zoom and safer file copies -->
+<!-- summary: Trackpad zoom, PDF columns and Word tables -->
 
 This version is in development.
+
+### Working with documents
+
+- When editing a PDF paragraph, you can include the adjacent column on the right if its lines align. Preview both columns, including lines that will be cleared, and undo the changes in one step.
+- Editing a PDF preserves available word fonts and the hover and pressed states of form fields. Copying images respects cropping, mirroring and masks.
+- Writer accounts for individual cell margins and improves page breaks in Word tables with repeated headers and merged cells.
+- Sheets improves the accuracy of standard deviation, correlation, covariance and linear forecasts for large, small and closely spaced values.
+- Slides inherits title formatting from PowerPoint layouts more accurately, distinguishes animation triggers from their targets and recognizes embedded media without duplicate links.
+- Markdown speeds up typing in long files. Enter continues numbering and tasks inside quotes and leaves list examples in code blocks alone.
 
 ### Trackpad zoom
 
