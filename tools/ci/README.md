@@ -40,6 +40,21 @@ gh run list --workflow build.yml --branch main --limit 5
 
 Для упаковки выбран [NSIS 3.13](https://nsis.sourceforge.io/Docs/AppendixF.html) с Modern UI 2 и [сжатием zlib](https://nsis.sourceforge.io/License). Он позволяет использовать существующий сценарий установки без дублирования работы с реестром и без новых библиотек в приложении. Мастер запускается в Windows x64 как 32-разрядная программа, все три программы RustOffice остаются 64-разрядными. Сборка ZIP и встроенные обновления работают независимо от мастера.
 
+### Публикация подписанного черновика
+
+[Publish RustOffice](../../.github/workflows/publish.yml) запускается через `workflow_dispatch` на `main` только для согласованного выпуска. Дождитесь обеих сборок, [проверьте пакеты и подпишите список локально](../../docs/decisions/0125-updates.md#подготовка-согласованного-выпуска). Загрузите восемь файлов в черновик. Укажите полный SHA сборки в `target_commitish`, создайте на этом коммите лёгкий тег вида `v0.1.3`. Название выпуска должно совпадать с тегом. Закрытый ключ остаётся на машине подписания.
+
+Передайте номера черновика, сборки и установщика в `draft`, `build` и `setup`. В `metadata` передайте SHA-256 точного текста описания в UTF-8 и следующих за ним байтов `THIRD-PARTY-NOTICES.txt` без разделителя. Из каталога проверенного комплекта можно выполнить
+
+```sh
+set -eo pipefail
+metadata=$(cat Release-notes.md THIRD-PARTY-NOTICES.txt | shasum -a 256 | cut -d' ' -f1)
+gh workflow run publish.yml -R dubr1k/rustoffice --ref main \
+  -f draft="$DRAFT" -f build="$BUILD" -f setup="$SETUP" -f metadata="$metadata"
+```
+
+[Сценарий](publish.sh) скачивает черновик заново, сверяет подпись, пакеты, сведения о сборках и тег. После публикации проверяет `releases/latest` и анонимную загрузку списка и подписи. Если сбой произошёл на последней проверке, выпуск уже публичный. Перед дальнейшими действиями проверьте его состояние.
+
 ### Локальная проверка
 
 Из корня репозитория выполните `bash tools/ci/package.sh` на целевой ОС. Нужны Bash, Python 3 и инструменты сборки для [Mac](../../packaging/macos/README.md), [Linux](../../packaging/linux/README.md) или [Windows](../../packaging/windows/README.md). На Linux установите также `desktop-file-utils` и `shared-mime-info`. Для нативной сборки Windows в Git Bash нужны Rust MSVC x64, Visual Studio Build Tools с компонентами C++ и Windows SDK, LLVM (`llvm-objdump`, `llvm-rc`) и команда `python`. Проверка, меняющая реестр Windows, при обычном локальном запуске пропускается.

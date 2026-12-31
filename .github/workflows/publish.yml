@@ -1,0 +1,48 @@
+name: Publish RustOffice
+run-name: Publish draft ${{ inputs.draft }} from build ${{ inputs.build }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "ID подготовленного черновика GitHub Releases"
+        required: true
+        type: string
+      build:
+        description: "Номер успешного запуска Build RustOffice"
+        required: true
+        type: string
+      setup:
+        description: "Номер соответствующего запуска Windows Setup"
+        required: true
+        type: string
+      metadata:
+        description: "SHA-256 описания и файла THIRD-PARTY-NOTICES.txt вместе"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: publish-rustoffice
+
+jobs:
+  publish:
+    if: github.repository == 'dubr1k/rustoffice' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the signed draft, publish and check public updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+          BUILD: ${{ inputs.build }}
+          SETUP: ${{ inputs.setup }}
+          METADATA: ${{ inputs.metadata }}
+        run: bash tools/ci/publish.sh
