@@ -34,6 +34,7 @@ pub struct SheetsView {
     pub(crate) edit: Option<Edit>,
     pub(crate) preedit: String,
     pub(crate) drag: Drag,
+    pub(crate) multi: crate::multi::MultiSelection,
     /// Текст в поле адреса, пока его правят.
     pub(crate) address: Option<String>,
     /// Имя листа, пока его правят на вкладке.
@@ -194,6 +195,7 @@ impl SheetsView {
     ) -> SheetsShown {
         let language = kit.language;
         let mut error = None;
+        self.multi.sync(session);
         self.follow_entry(session, language);
         self.follow_sheet(session.selection());
         let whole = ui.max_rect();
@@ -245,6 +247,7 @@ impl SheetsView {
         }
         // Лист мог смениться щелчком по вкладке в этом же кадре.
         self.follow_sheet(session.selection());
+        self.multi.sync(session);
         self.greet_figure(session);
 
         let header = header_width(ui, &self.rows);
@@ -271,6 +274,10 @@ impl SheetsView {
         );
         self.remarks(session, &response, &areas, language);
         self.update(ui, kit, session, areas.cells, scale);
+        if self.edit.is_some() {
+            self.multi.reset();
+        }
+        self.multi.sync(session);
         self.reveal(*session.selection());
         self.scroll(ui, session, &response, &areas);
         self.highlight(session.model());
@@ -297,7 +304,7 @@ impl SheetsView {
             response.request_focus();
             ui.ctx().request_repaint();
         }
-        describe(&response, session, language, editable);
+        describe(&response, session, language, editable, &self.multi.previous);
         if response.has_focus() && self.edit.is_none() && editable {
             let rect = self.cell_rect(session.model(), session.selection().key().cell);
             let rect = rect.translate(areas.cells.min.to_vec2());
@@ -528,12 +535,28 @@ pub(crate) fn commit(
 }
 
 /// Активная ячейка для программ чтения с экрана.
-fn describe(response: &Response, session: &SheetsSession, language: Language, editable: bool) {
+fn describe(
+    response: &Response,
+    session: &SheetsSession,
+    language: Language,
+    editable: bool,
+    extra: &[ro_calc::Range],
+) {
     response.widget_info(|| {
         let (book, selection) = (session.model(), session.selection());
         let text = book.shown(selection.key(), language).text;
         let mut info = egui::WidgetInfo::text_edit(editable, &text, &text, "");
         let mut label = book.address(selection.key());
+        if !extra.is_empty() {
+            let ranges = extra
+                .iter()
+                .chain(std::iter::once(&selection.range()))
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            label.push_str(language.pick(". Выделены диапазоны ", ". Selected ranges "));
+            label.push_str(&ranges);
+        }
         if let Some(link) = book.link_at(selection.key()) {
             let title = language.pick("Ссылка", "Link");
             label = format!("{label}. {title}: {}", link.target);

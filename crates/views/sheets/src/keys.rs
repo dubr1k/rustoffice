@@ -97,10 +97,13 @@ impl SheetsView {
                 return Ok(());
             }
             Key::Delete | Key::Backspace if editable => {
-                let transaction = session.model().clear(&selection);
+                let transaction = session
+                    .model()
+                    .clear_ranges(&selection, &self.multi.previous);
                 return commit(session, transaction);
             }
             Key::Escape => {
+                self.multi.reset();
                 session.select(Selection::cell(selection.key()));
                 return Ok(());
             }
@@ -179,6 +182,11 @@ impl SheetsView {
             false => Selection::cell(CellKey::new(selection.sheet, target)),
         };
         session.select(next);
+        if extend {
+            self.multi.track(session);
+        } else {
+            self.multi.reset();
+        }
     }
 }
 

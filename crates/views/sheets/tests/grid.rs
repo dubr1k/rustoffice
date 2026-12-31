@@ -602,3 +602,144 @@ fn filter_the_function_list_before_inserting() {
         desk.stage.text()
     );
 }
+
+impl Desk {
+    fn choose(&mut self, from: &str, to: &str, modifiers: Modifiers) {
+        let (x, y) = self.center(from);
+        let mut events = press(x, y);
+        for event in &mut events {
+            if let Event::PointerButton {
+                modifiers: pressed, ..
+            } = event
+            {
+                *pressed = modifiers;
+            }
+        }
+        self.send(events);
+        let (x, y) = self.center(to);
+        if from != to {
+            self.send(drag(x, y));
+        }
+        // Модификатор можно отпустить до завершения жеста.
+        self.send(release(x, y));
+    }
+}
+
+#[test]
+fn additive_pick_keeps_both_rectangles_and_clears_only_their_cells() {
+    for modifier in [Modifiers::COMMAND, Modifiers::CTRL] {
+        let mut desk = Desk::new(Language::English);
+        for cell in ["A1", "B2", "C2", "D2", "E3"] {
+            desk.click(cell);
+            desk.type_in("7");
+            desk.send(key(Key::Enter, NONE));
+        }
+        desk.choose("A1", "B2", NONE);
+        desk.choose("E3", "D2", modifier);
+        assert!(desk.stage.text().contains("A1:B2"), "{}", desk.stage.text());
+        assert!(desk.stage.text().contains("D2:E3"));
+        desk.send(key(Key::Delete, NONE));
+        for cell in ["A1", "B2", "D2", "E3"] {
+            assert_eq!(desk.value(cell), Value::Blank);
+        }
+        assert_eq!(desk.value("C2"), Value::Number(7.));
+        assert!(desk.session.undo());
+        for cell in ["A1", "B2", "D2", "E3"] {
+            assert_eq!(desk.value(cell), Value::Number(7.));
+        }
+    }
+}
+
+#[test]
+fn additive_formula_drag_inserts_one_separator_and_preserves_suffix() {
+    for (language, name, sep, modifier) in [
+        (Language::Russian, "СУММ", ";", Modifiers::COMMAND),
+        (Language::English, "SUM", ",", Modifiers::CTRL),
+    ] {
+        let mut desk = Desk::new(language);
+        for (cell, value) in [("A1", "8"), ("A2", "2"), ("B2", "90"), ("C2", "3")] {
+            desk.click(cell);
+            desk.type_in(value);
+            desk.send(key(Key::Enter, NONE));
+        }
+        desk.click("F5");
+        desk.type_in(&format!("={name}()+1"));
+        for _ in 0..3 {
+            desk.send(key(Key::ArrowLeft, NONE));
+        }
+        desk.choose("A1", "A2", NONE);
+        desk.send(key(Key::F4, NONE));
+        desk.choose("C1", "C2", modifier);
+        let expected = format!("={name}($A$1:$A$2{sep}C1:C2)+1");
+        assert!(
+            desk.stage.text().contains(&expected),
+            "{}",
+            desk.stage.text()
+        );
+        desk.send(key(Key::Enter, NONE));
+        assert_eq!(desk.value("F5"), Value::Number(14.));
+    }
+}
+
+#[test]
+fn additive_click_then_shift_extends_only_last_area_and_escape_resets() {
+    let mut desk = Desk::new(Language::English);
+    desk.choose("A1", "A3", NONE);
+    let at = desk.center("C1");
+    desk.send(ro_stage::click_with(at.0, at.1, Modifiers::COMMAND));
+    desk.send(key(Key::ArrowDown, Modifiers::SHIFT));
+    assert_eq!(desk.session.selection().range().to_string(), "C1:C2");
+    let others = desk.view.additional_ranges(&desk.session);
+    assert_eq!(others.len(), 1);
+    assert_eq!(others[0].to_string(), "A1:A3");
+    desk.send(key(Key::Escape, NONE));
+    assert!(desk.view.additional_ranges(&desk.session).is_empty());
+    assert_eq!(desk.active(), "C1");
+    desk.choose("A1", "B2", Modifiers::CTRL);
+    desk.click("D5");
+    assert!(desk.view.additional_ranges(&desk.session).is_empty());
+    assert_eq!(desk.active(), "D5");
+}
+
+#[test]
+fn additive_click_does_not_repeat_the_separator_on_release_or_after_typing_it() {
+    let mut desk = Desk::new(Language::English);
+    desk.click("F6");
+    desk.type_in("=SUM(A1");
+    desk.choose("B1", "B1", Modifiers::COMMAND);
+    desk.type_in(",");
+    let at = desk.center("C1");
+    desk.send(ro_stage::click_with(at.0, at.1, Modifiers::CTRL));
+    assert!(
+        desk.stage.text().contains("=SUM(A1,B1,C1"),
+        "{}",
+        desk.stage.text()
+    );
+    desk.click("D1");
+    assert!(
+        desk.stage.text().contains("=SUM(A1,B1,D1"),
+        "{}",
+        desk.stage.text()
+    );
+}
+
+#[test]
+fn additive_selection_is_local_to_the_current_sheet_and_revision() {
+    let mut desk = Desk::new(Language::Russian);
+    desk.choose("A1", "B2", NONE);
+    desk.choose("C2", "D4", Modifiers::CTRL);
+    assert_eq!(desk.view.additional_ranges(&desk.session).len(), 1);
+    let key = desk.session.selection().key();
+    desk.session
+        .commit(desk.session.model().set_value(key, Value::Number(12.)))
+        .unwrap();
+    assert!(desk.view.additional_ranges(&desk.session).is_empty());
+    desk.send(Vec::new());
+    desk.choose("A1", "A2", Modifiers::COMMAND);
+    desk.session.select(Selection::cell(ro_calc::CellKey::new(
+        key.sheet,
+        Cell::new(9, 9),
+    )));
+    desk.send(Vec::new());
+    assert!(desk.view.additional_ranges(&desk.session).is_empty());
+}

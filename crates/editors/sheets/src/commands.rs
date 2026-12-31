@@ -113,11 +113,21 @@ impl Workbook {
 
     /// Удаляет содержимое, оставляя оформление.
     pub fn clear(&self, selection: &Selection) -> Result<SheetsTransaction, EditError> {
-        let mut keys = self.occupied(selection.sheet, selection.range());
-        // Часть разлива очищать нечего: значение принадлежит другой ячейке.
-        keys.retain(|key| self.book.view(*key).spilled_from.is_none());
-        let operations = keys
-            .into_iter()
+        self.clear_ranges(selection, &[])
+    }
+
+    /// Одним действием очищает объединение областей. Обходим только заполненные
+    /// ячейки листа, чтобы пересечения не попали в операцию дважды.
+    pub fn clear_ranges(
+        &self,
+        selection: &Selection,
+        extra: &[Range],
+    ) -> Result<SheetsTransaction, EditError> {
+        let operations = self
+            .selected_values(selection, extra)
+            .map(|(key, _)| key)
+            // Значение в области разлива принадлежит другой ячейке.
+            .filter(|key| self.book.view(*key).spilled_from.is_none())
             .map(|key| Operation::SetCell {
                 key,
                 content: Content::Value(Value::Blank),
@@ -246,6 +256,24 @@ impl Workbook {
             format: Box::new(wanted),
         });
         index
+    }
+
+    /// Ячейки объединения областей, каждую возвращаем один раз даже при пересечении.
+    pub fn selected_values<'a>(
+        &'a self,
+        selection: &Selection,
+        extra: &'a [Range],
+    ) -> impl Iterator<Item = (CellKey, &'a Value)> + 'a {
+        let sheet = selection.sheet;
+        let active = selection.range();
+        self.book
+            .sheet(sheet)
+            .into_iter()
+            .flat_map(|data| data.values())
+            .filter(move |(cell, _)| {
+                active.contains(*cell) || extra.iter().any(|r| r.contains(*cell))
+            })
+            .map(move |(cell, value)| (CellKey::new(sheet, cell), value))
     }
 
     /// Занятые ячейки диапазона.

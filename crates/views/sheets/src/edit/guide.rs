@@ -2,8 +2,13 @@
 use super::{Edit, changed};
 use crate::formula::{self, context, help};
 use egui::{Key, Modifiers, RichText, Ui};
+use ro_i18n::Language;
 use ro_sheets::SheetsSession;
 use ro_view_kit::Kit;
+
+fn has_next(args: &[String], n: usize) -> bool {
+    n + 1 < args.len() || args.last().is_some_and(|v| v == "...")
+}
 
 impl Edit {
     pub(crate) fn formula(&self) -> bool {
@@ -54,12 +59,36 @@ impl Edit {
             }
         }
     }
+
+    /// Вставляем разделитель один раз в начале жеста.
+    /// При редактировании в середине формулы следующие аргументы сохраняются.
+    pub(crate) fn prepare_reference(&mut self, add: bool, language: Language) -> bool {
+        if add && self.formula() && self.caret.is_empty() {
+            let at = self.caret.end;
+            let head = &self.text[..at];
+            let after = self.text[at..].trim_start();
+            if (self.pointed.is_some()
+                || context::cycle(&self.text, head.chars().count())
+                    .is_some_and(|(span, _)| span.end == at))
+                && (after.is_empty() || after.starts_with([')', ',', ';']))
+                && let Some((entry, n)) = context::call(head, language)
+            {
+                let args = help::arguments(entry, language);
+                if has_next(&args, n) {
+                    self.replace(at..at, language.pick(";", ","));
+                }
+            }
+        }
+        self.accepts_reference()
+    }
+
     pub(crate) fn guide(&mut self, ui: &mut Ui, kit: &Kit, session: &SheetsSession) {
         let l = kit.language;
         let head = &self.text[..self.caret.end];
         let call = context::call(head, l);
         let sep = l.pick(";", ",");
         let mut next = false;
+        let mut can_add = false;
         let mut absolute = false;
         ui.add_space(7.);
         if let Some((e, n)) = call {
@@ -83,10 +112,8 @@ impl Edit {
                         ui.monospace(s);
                     }
                 });
-            if !args.is_empty()
-                && !formula::expects_reference(head)
-                && (n + 1 < args.len() || args.last().is_some_and(|v| v == "..."))
-            {
+            if !args.is_empty() && !formula::expects_reference(head) && has_next(&args, n) {
+                can_add = true;
                 next = ui
                     .small_button(l.pick("; Следующий", ", Next"))
                     .on_hover_text(
@@ -120,6 +147,15 @@ impl Edit {
                 l.pick(
                     "Щёлкните ячейку или протяните мышью по диапазону",
                     "Click a cell or drag across a range",
+                )
+            }
+        } else if can_add && self.pointed.is_some() {
+            if ui.ctx().os().is_mac() {
+                l.pick("⌘ + мышь — добавить диапазон", "⌘ + drag to add a range")
+            } else {
+                l.pick(
+                    "Ctrl + мышь — добавить диапазон",
+                    "Ctrl + drag to add a range",
                 )
             }
         } else if self.pointed.is_some() {

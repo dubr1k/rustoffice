@@ -15,6 +15,7 @@ mod icons;
 mod keys;
 mod lane;
 mod link;
+mod multi;
 mod objects;
 mod pages;
 mod picture;

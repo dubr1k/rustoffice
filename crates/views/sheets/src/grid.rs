@@ -485,6 +485,29 @@ impl SheetsView {
             .cell_rect(sheet.book, selection.active)
             .translate(sheet.origin);
         let colors = &kit.colors;
+        for other in &self.multi.previous {
+            let other = self.whole(*other, sheet.layout);
+            let rect = self
+                .range_rect(other.start, other.end)
+                .translate(sheet.origin);
+            if pane.painter.clip_rect().intersects(rect) {
+                if rect.intersects(area) {
+                    for part in around(rect, area) {
+                        if part.is_positive() {
+                            pane.painter.rect_filled(part, 0.0, colors.selection);
+                        }
+                    }
+                } else {
+                    pane.painter.rect_filled(rect, 0.0, colors.selection);
+                }
+                pane.painter.rect_stroke(
+                    rect,
+                    0.0,
+                    Stroke::new(1.5, colors.focus),
+                    StrokeKind::Inside,
+                );
+            }
+        }
         if area != active {
             // Активная ячейка остаётся без заливки: ввод попадёт в неё.
             for part in around(area, active) {
@@ -579,7 +602,9 @@ impl SheetsView {
                 let size = self.columns.axis.size(column) as f32;
                 let left = areas.cells.left() + self.columns.place(column) as f32;
                 let rect = Rect::from_min_size(pos2(left, clip.top()), vec2(size, clip.height()));
-                let is_chosen = (range.start.column..=range.end.column).contains(&column);
+                let is_chosen = std::iter::once(&range)
+                    .chain(&self.multi.previous)
+                    .any(|r| (r.start.column..=r.end.column).contains(&column));
                 if size <= 0.0 {
                     let is_first = column == 0 || self.columns.axis.size(column - 1) > 0.0;
                     if is_first {
@@ -602,7 +627,9 @@ impl SheetsView {
                 let size = self.rows.axis.size(row) as f32;
                 let top = areas.cells.top() + self.rows.place(row) as f32;
                 let rect = Rect::from_min_size(pos2(clip.left(), top), vec2(clip.width(), size));
-                let is_chosen = (range.start.row..=range.end.row).contains(&row);
+                let is_chosen = std::iter::once(&range)
+                    .chain(&self.multi.previous)
+                    .any(|r| (r.start.row..=r.end.row).contains(&row));
                 if size <= 0.0 {
                     let is_first = row == 0 || self.rows.axis.size(row - 1) > 0.0;
                     if is_first {

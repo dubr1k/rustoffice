@@ -93,6 +93,11 @@ impl Edit {
         self.error.is_some()
     }
 
+    pub(super) fn refocus(&mut self) {
+        self.wants_focus = true;
+        self.cursor = Some(cursor_of(self));
+    }
+
     pub fn accepts_reference(&self) -> bool {
         self.reference_position().is_some()
     }
@@ -118,8 +123,7 @@ impl Edit {
         self.caret = place.start + address.len()..place.start + address.len();
         self.text.replace_range(place.clone(), &address);
         self.pointed = Some(place.start..place.start + address.len());
-        self.cursor = Some(self.text[..place.start + address.len()].chars().count());
-        self.wants_focus = true;
+        self.refocus();
     }
 
     pub fn references(&self, sheet: SheetId, book: &Workbook) -> Vec<Range> {
@@ -417,6 +421,32 @@ impl SheetsView {
             info.label = Some(language.pick("Адрес ячейки", "Cell address").to_owned());
             info
         });
+        if !self.multi.previous.is_empty() {
+            let addresses = self
+                .multi
+                .previous
+                .iter()
+                .map(range_name)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let width = (ui.available_width() * 0.30).clamp(0.0, 220.0);
+            let label = egui::Label::new(format!("+ {addresses}")).truncate();
+            ui.add_sized(
+                [
+                    width.min(22.0 + addresses.chars().count() as f32 * 8.0),
+                    22.0,
+                ],
+                label,
+            )
+            .on_hover_text(format!(
+                "{}\n{}",
+                addresses,
+                language.pick(
+                    "Delete — очистить все области. Esc — снять выделение.\nФорматирование и копирование относятся к активной области.",
+                    "Delete clears all selected ranges. Esc clears the selection.\nFormatting and copying apply to the active range."
+                )
+            ));
+        }
         if response.has_focus() {
             self.address = Some(text.clone());
         }

@@ -80,18 +80,23 @@ impl SheetsView {
         let Some(point) = ro_view_kit::pointer_pos(ui, response) else {
             return Ok(());
         };
-        let (pressed, shift) =
-            ui.input(|input| (input.pointer.primary_pressed(), input.modifiers.shift));
-        let pressed = response.clicked() || pressed && response.is_pointer_button_down_on();
+        let (pressed, modifiers) =
+            ui.input(|input| (input.pointer.primary_pressed(), input.modifiers));
+        // Отпускание после нажатия тоже даёт clicked(). Обрабатываем жест один раз.
+        let pressed = pressed && (response.clicked() || response.is_pointer_button_down_on());
         let place = self.place_at(point, areas, session);
-        if response.double_clicked() && editable {
+        if response.double_clicked()
+            && editable
+            && !modifiers.command
+            && !modifiers.ctrl
+            && self.edit.is_none()
+        {
             return self.double_click(session, place, language);
         }
         if let Some(Place::Button(id, button)) = place
             && response.clicked()
             && editable
         {
-            let modifiers = ui.input(|input| input.modifiers);
             let is_added = modifiers.command || modifiers.ctrl || modifiers.shift;
             self.drag = Drag::None;
             return self.press_slicer(session, (id, button), is_added);
@@ -103,7 +108,16 @@ impl SheetsView {
             return Ok(());
         }
         if pressed && let Some(place) = place {
-            self.press(session, response, place, shift, editable, language)?;
+            self.press(session, response, place, modifiers, editable, language)?;
+        }
+        // При отпускании egui передаёт фокус сетке. Вернуть его полю,
+        // не вставляя адрес второй раз.
+        if response.clicked()
+            && !pressed
+            && matches!(self.drag, Drag::Reference(_))
+            && let Some(edit) = &mut self.edit
+        {
+            edit.refocus();
         }
         if response.dragged_by(egui::PointerButton::Primary) {
             self.pull(ui, session, response, point, areas);
@@ -197,13 +211,15 @@ impl SheetsView {
         session: &mut SheetsSession,
         response: &Response,
         place: Place,
-        shift: bool,
+        modifiers: egui::Modifiers,
         editable: bool,
         language: Language,
     ) -> Result<(), EditError> {
+        let add = modifiers.command || modifiers.ctrl;
+        let shift = modifiers.shift && !add;
         // Щелчок по листу во время ввода формулы вставляет ссылку.
         if let (Some(edit), Place::Cell(cell)) = (&mut self.edit, &place)
-            && edit.accepts_reference()
+            && edit.prepare_reference(add, language)
         {
             edit.point(
                 Range::cell(*cell),
@@ -217,6 +233,11 @@ impl SheetsView {
         response.request_focus();
         let (last_row, last_column) = (self.rows.axis.count() - 1, self.columns.axis.count() - 1);
         let active = session.selection().active;
+        if matches!(place, Place::Cell(_) | Place::Column(_) | Place::Row(_)) {
+            self.multi.start(session, add, shift);
+        } else {
+            self.multi.reset();
+        }
         self.picked = match place {
             Place::Object(id, _) => Some(id),
             Place::Button(id, _) => Some(ObjectId::Slicer(id)),
@@ -251,6 +272,7 @@ impl SheetsView {
             Place::RowEdge(row) if editable => Drag::Height(row, self.rows.axis.size(row)),
             _ => Drag::None,
         };
+        self.multi.track(session);
         Ok(())
     }
 
@@ -317,6 +339,7 @@ impl SheetsView {
             }
             _ => {}
         }
+        self.multi.track(session);
     }
 
     fn drop_drag(
@@ -325,6 +348,7 @@ impl SheetsView {
         scale: f32,
         kind: SeriesKind,
     ) -> Result<(), EditError> {
+        self.multi.finish(session);
         let target = self.fill_target(session.selection(), session.model());
         let sheet = session.selection().sheet;
         if let Drag::Object(id, grip, by) = self.drag {
@@ -394,7 +418,7 @@ impl SheetsView {
         // Столбец или строку целиком продолжать некуда.
         let is_endless =
             range.rows() >= self.rows.axis.count() || range.columns() >= self.columns.axis.count();
-        if is_endless || self.edit.is_some() {
+        if is_endless || self.edit.is_some() || !self.multi.previous.is_empty() {
             return None;
         }
         let rect = self.range_rect(range.start, range.end);
