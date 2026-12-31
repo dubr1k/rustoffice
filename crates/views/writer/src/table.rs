@@ -10,13 +10,19 @@ use ro_pages::Block;
 use ro_writer::{Alignment, CellAlign, CellArea, Document, Fill, Place, Table};
 
 use crate::layout::{Cell, Flow, Owner, Piece, gaps, row_top};
+use crate::paper::Paper;
 use crate::shape::{Shaper, twips};
+
+#[cfg(test)]
+mod tests;
 
 /// Ячейки и тексты одной строки: номера в `cells` и `placed`. Их места
 /// отсчитаны от верха строки.
 #[derive(Default)]
 pub(crate) struct Line {
     height: f32,
+    /// Первая строка после всех вертикальных объединений с этой строки.
+    until: usize,
     pub cells: Vec<usize>,
     pub texts: Vec<usize>,
 }
@@ -48,33 +54,64 @@ impl Flow<'_> {
         shaper: &mut Shaper<'_>,
         number: u32,
         range: Range<usize>,
-        x: f32,
-        width: f32,
+        paper: Paper,
     ) {
+        let x = paper.sheet.left;
+        let width = paper.width(0);
         let Some(table) = shaper.document.tables.get(number as usize) else {
             for index in range {
                 self.body(shaper, index, x, width);
             }
             return;
         };
-        let lines = self.lines(shaper, table, number, range, Room { x, width });
-        // Word не повторяет заголовок, если из него состоит вся таблица.
+        let mut lines = self.lines(shaper, table, number, range, Room { x, width });
+        // Не повторяем всю таблицу или часть вертикального объединения.
         let count = table.heading_rows() as usize;
-        let count = if count < lines.len() { count } else { 0 };
+        let count = if count < lines.len() && lines[..count].iter().all(|l| l.until <= count) {
+            count
+        } else {
+            0
+        };
         let heading = (count > 0).then(|| Arc::new(self.heading(&lines[..count])));
-        for (row, line) in lines.into_iter().enumerate() {
-            let heading = heading.clone().filter(|_| row >= count);
+        let capacity = paper.sheet.body_height();
+        let mut row = 0;
+        let mut split_until = 0;
+        while row < lines.len() {
+            // Если всю группу нельзя уместить на листе, разрешаем перенос.
+            let mut end = row + 1;
+            if row >= split_until {
+                let group = group_end(&lines, row, count);
+                let height = lines[row..group]
+                    .iter()
+                    .map(|line| line.height)
+                    .sum::<f32>();
+                if height <= capacity {
+                    end = group;
+                } else {
+                    split_until = group;
+                }
+            }
+            let mut line = std::mem::take(&mut lines[row]);
+            for other in &mut lines[row + 1..end] {
+                self.lower(other, line.height);
+                line.height += other.height;
+                line.cells.append(&mut other.cells);
+                line.texts.append(&mut other.texts);
+            }
+            let heading = heading.as_ref().filter(|_| row >= count).cloned();
             let texts = line.texts.iter();
             let notes = texts.flat_map(|text| self.note_heights(*text, 0..usize::MAX));
             let notes = vec![notes.sum()];
             self.blocks.push(Block {
                 rows: vec![line.height],
                 is_solid: true,
+                keeps_with_next: row == 0 && end == count,
                 heading: heading.as_ref().map_or(0.0, |heading| heading.height),
                 notes,
                 ..Block::default()
             });
             self.owners.push(Owner::Row(line, heading));
+            row = end;
         }
     }
 
@@ -110,6 +147,7 @@ impl Flow<'_> {
         };
         let mut lines: Vec<Line> = (0..rows).map(line).collect();
         let mut frames = Vec::new();
+        let mut merged = Vec::new();
         for ((row, column), parts) in cells {
             let (rows, span) = table.spans.get(&(row, column)).copied().unwrap_or((1, 1));
             let area = CellArea {
@@ -138,15 +176,27 @@ impl Flow<'_> {
                 height: content.height,
                 cells: content.cells.clone(),
                 texts: content.texts.clone(),
+                ..Line::default()
             });
             let row = row as usize;
             let until = (row + area.rows as usize).min(lines.len());
-            let known: f32 = lines[row..until].iter().map(|line| line.height).sum();
-            lines[until - 1].height += (content.height - known).max(0.0);
+            if until > row + 1 {
+                merged.push((row, until, content.height));
+                lines[row].until = lines[row].until.max(until);
+            } else {
+                lines[row].height = lines[row].height.max(content.height);
+            }
             lines[row].cells.push(cell);
             lines[row].cells.append(&mut content.cells);
             lines[row].texts.append(&mut content.texts);
             frames.push((cell, row..until, align, own));
+        }
+        // Сначала учитываем высоту обычных ячеек во всех столбцах.
+        // Добавляем лишь недостающее место к последней строке объединения.
+        merged.sort_unstable_by_key(|&(_, end, _)| end);
+        for (start, end, height) in merged {
+            let known: f32 = lines[start..end].iter().map(|line| line.height).sum();
+            lines[end - 1].height += (height - known).max(0.0);
         }
         for (cell, rows, align, own) in frames {
             let full: f32 = lines[rows].iter().map(|line| line.height).sum();
@@ -254,6 +304,17 @@ impl Flow<'_> {
         }
         output
     }
+}
+
+/// Объединения в разных столбцах могут перекрываться по вертикали.
+fn group_end(lines: &[Line], start: usize, heading: usize) -> usize {
+    let mut end = (start + 1).max(heading);
+    let mut row = start;
+    while row < end {
+        end = end.max(lines[row].until);
+        row += 1;
+    }
+    end
 }
 
 /// Абзацы и вложенные таблицы каждой ячейки по порядку.

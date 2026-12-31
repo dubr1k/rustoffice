@@ -444,7 +444,7 @@ impl Flow<'_> {
                             if other == table || document.outer_table(other) == table)
                     };
                     let count = paragraphs[index..].iter().take_while(is_same).count();
-                    self.table(shaper, table, index..index + count, left, width);
+                    self.table(shaper, table, index..index + count, paper);
                     index += count;
                 }
             }
