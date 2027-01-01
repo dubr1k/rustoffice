@@ -20,6 +20,7 @@ use drawing::Drawing;
 
 /// Лист Numbers до разделения.
 struct Page {
+    id: u64,
     name: String,
     is_hidden: bool,
     /// Номер таблицы среди всех и её место.
@@ -43,7 +44,13 @@ fn is_beside(item: &Place, table: &Place, size: (f64, f64)) -> bool {
 }
 
 /// Книга, замечания и таблицы, из которых получились её листы.
-pub type Read = (Ledger, Vec<Phrase>, Vec<Option<u64>>);
+pub type Read = (Ledger, Vec<Phrase>, Vec<Source>);
+
+/// За несколькими вкладками редактора может стоять один лист Numbers.
+pub struct Source {
+    pub sheet: u64,
+    pub table: Option<u64>,
+}
 
 pub fn read(file: &File, language: Language) -> Result<Read, IworkError> {
     let root = file.get(Some(1), &[ids::DOCUMENT]);
@@ -54,7 +61,7 @@ pub fn read(file: &File, language: Language) -> Result<Read, IworkError> {
     let mut grids: Vec<Grid> = Vec::new();
     // Номера таблиц в файле и таблицы по листам книги.
     let mut numbers: Vec<u64> = Vec::new();
-    let mut places: Vec<Option<u64>> = Vec::new();
+    let mut places = Vec::new();
     let mut pages: Vec<Page> = Vec::new();
     for id in root.references(1) {
         let Some(own) = sheet(file, id) else {
@@ -62,6 +69,7 @@ pub fn read(file: &File, language: Language) -> Result<Read, IworkError> {
             continue;
         };
         let mut page = Page {
+            id,
             name: own.text(1).unwrap_or_default(),
             is_hidden: own.flag(25).unwrap_or(false),
             tables: Vec::new(),
@@ -133,7 +141,10 @@ pub fn read(file: &File, language: Language) -> Result<Read, IworkError> {
                 );
             }
             ledger.sheets.push(own);
-            places.push(Some(numbers[*index]));
+            places.push(Source {
+                sheet: page.id,
+                table: Some(numbers[*index]),
+            });
         }
         if items.is_empty() && !page.tables.is_empty() {
             continue;
@@ -156,7 +167,10 @@ pub fn read(file: &File, language: Language) -> Result<Read, IworkError> {
             &ledger,
         );
         ledger.sheets.push(own);
-        places.push(None);
+        places.push(Source {
+            sheet: page.id,
+            table: None,
+        });
     }
     if file.has_damage {
         lost.add(Loss::Damaged);

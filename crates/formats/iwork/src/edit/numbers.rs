@@ -1,15 +1,17 @@
 //! Правки таблиц Numbers.
 
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use ro_calc::Value;
+use ro_calc::{Cell, Value};
 use ro_i18n::{Language, Phrase};
 use ro_ledger::{Entry, Ledger, Sheet};
+use ro_sheets::SheetVisibility;
 
 use super::{Edits, Kept, text};
 use crate::file::File;
 use crate::table::{self, Cells};
-use crate::{IworkError, numbers};
+use crate::{IworkError, ids, numbers};
 
 fn formula(own: Option<&Entry>) -> Option<&str> {
     own?.formula.as_ref().map(|own| &*own.source)
@@ -26,15 +28,18 @@ fn value(own: &Value) -> Option<table::Entered> {
     })
 }
 
-/// Какой лист новой книги был этим: по имени, а переименованный — по месту.
-fn pair<'a>(before: &Ledger, after: &'a Ledger, index: usize) -> Option<&'a Sheet> {
-    let name = &before.sheets[index].name;
-    let known = after.sheets.iter().find(|own| own.name == *name);
-    known.or_else(|| {
-        let own = after.sheets.get(index)?;
-        let is_new = before.sheets.iter().all(|known| known.name != own.name);
-        (is_new && before.sheets.len() == after.sheets.len()).then_some(own)
-    })
+fn names(book: &Ledger) -> impl Iterator<Item = &str> {
+    book.sheets.iter().map(|own| own.name.as_str())
+}
+
+fn unchanged<'a>(
+    own: &'a Sheet,
+    changes: &'a HashSet<(u32, u32)>,
+) -> impl Iterator<Item = (Cell, &'a Value, Option<&'a str>)> {
+    own.cells
+        .iter()
+        .filter(|(cell, _)| !changes.contains(&(cell.row, cell.column)))
+        .map(|(cell, entry)| (*cell, &entry.value, formula(Some(entry))))
 }
 
 /// `before` и `after` — исходная и нынешняя книга, записанные в XLSX и
@@ -45,29 +50,64 @@ pub fn write(
     before: &Ledger,
     after: &Ledger,
 ) -> Result<(Vec<u8>, Vec<Phrase>), IworkError> {
-    let (own, _, tables) = numbers::read(file, language)?;
-    if own.sheets.len() != before.sheets.len() {
-        return Err(IworkError::Unverified);
+    let (own, _, sources) = numbers::read(file, language)?;
+    // После удаления и вставки нового листа индекс может остаться тем же.
+    // У переименованных листов XLSX нет надёжной привязки к таблицам Numbers.
+    if !names(&own).eq(names(before)) || !names(before).eq(names(after)) {
+        return Err(IworkError::Structure);
     }
     let mut edits = Edits::new(file);
-    let names =
-        |own: &Ledger| -> Vec<String> { own.sheets.iter().map(|own| own.name.clone()).collect() };
-    if names(before) != names(after) {
-        edits.keep(Kept::Order);
-    }
-    for (index, table) in tables.into_iter().enumerate() {
-        let Some(new) = pair(before, after, index) else {
-            continue;
-        };
-        let cells = sheet(&before.sheets[index], new, &mut edits);
-        match table {
-            _ if cells.is_empty() => {}
-            Some(id) => edits.table(id, cells),
-            // На листе с фигурами таблицы нет.
-            None => edits.keep(Kept::Size),
+    let mut tables = HashSet::new();
+    let mut visibility = HashMap::new();
+    let mut changed = Vec::new();
+    for ((old, new), source) in before.sheets.iter().zip(&after.sheets).zip(sources) {
+        if old.merged != new.merged || source.table.is_some_and(|id| !tables.insert(id)) {
+            return Err(IworkError::Structure);
+        }
+        // Видимость общая для всех таблиц одного листа Numbers.
+        let previous = visibility.insert(source.sheet, new.visibility);
+        if previous.is_some_and(|known| known != new.visibility) {
+            return Err(IworkError::UnsupportedEdit);
+        }
+        if previous.is_none() && old.visibility != new.visibility {
+            let hidden = match new.visibility {
+                SheetVisibility::Visible => false,
+                SheetVisibility::Hidden => true,
+                SheetVisibility::VeryHidden => return Err(IworkError::UnsupportedEdit),
+            };
+            edits.flag(source.sheet, ids::SHEET, 25, hidden)?;
+        }
+        let cells = sheet(old, new, &mut edits);
+        changed.push(cells.keys().copied().collect::<HashSet<_>>());
+        if !cells.is_empty() {
+            edits.table(source.table.ok_or(IworkError::CellRange)?, cells);
         }
     }
-    edits.save()
+    if !visibility
+        .values()
+        .any(|own| *own == SheetVisibility::Visible)
+    {
+        return Err(IworkError::UnsupportedEdit);
+    }
+    edits.checked(|file| {
+        // Разные таблицы могут ссылаться на общие строки или хранилища.
+        // Сверяем и те ячейки, которые пользователь не трогал.
+        let Ok((read, _, _)) = numbers::read(file, language) else {
+            return false;
+        };
+        names(&own).eq(names(&read))
+            && after
+                .sheets
+                .iter()
+                .zip(&read.sheets)
+                .all(|(expected, read)| expected.visibility == read.visibility)
+            && own
+                .sheets
+                .iter()
+                .zip(&read.sheets)
+                .zip(&changed)
+                .all(|((old, new), changes)| unchanged(old, changes).eq(unchanged(new, changes)))
+    })
 }
 
 fn sheet(before: &Sheet, after: &Sheet, edits: &mut Edits) -> Cells {

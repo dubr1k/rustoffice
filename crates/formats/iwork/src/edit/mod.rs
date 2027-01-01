@@ -1,5 +1,5 @@
 //! Правка файла iWork на месте. Новых объектов программа не создаёт: меняются
-//! только тексты и значения ячеек, а всё остальное копируется из исходника.
+//! тексты, значения ячеек и отдельные настройки, а всё остальное копируется из исходника.
 
 mod flow;
 mod keynote;
@@ -50,8 +50,8 @@ impl Kept {
     fn phrase(self) -> Phrase {
         match self {
             Self::Look => Phrase::new(
-                "Записаны только текст и значения ячеек, оформление и объекты остались как в исходном файле",
-                "Only text and cell values were written, formatting and objects stay as in the source file",
+                "Оформление и расположение объектов остались как в исходном файле",
+                "Formatting and object positions remain as in the source file",
             ),
             Self::Formula => Phrase::new(
                 "Новые и изменённые формулы записаны значениями",
@@ -83,6 +83,7 @@ pub struct Edits<'a> {
     changed: HashMap<u64, Vec<u8>>,
     kept: BTreeSet<Kept>,
     /// Что должно прочитаться из готового файла.
+    flags: Vec<(u64, u32, u64, bool)>,
     stories: Vec<(u64, Vec<String>)>,
     cells: Vec<(u64, Cells)>,
 }
@@ -93,6 +94,7 @@ impl<'a> Edits<'a> {
             file,
             changed: HashMap::new(),
             kept: BTreeSet::from([Kept::Look]),
+            flags: Vec::new(),
             stories: Vec::new(),
             cells: Vec::new(),
         }
@@ -110,6 +112,22 @@ impl<'a> Edits<'a> {
 
     pub fn put(&mut self, id: u64, message: Vec<u8>) {
         self.changed.insert(id, message);
+    }
+
+    /// Меняет одно логическое поле, не затрагивая незнакомые записи.
+    fn flag(&mut self, id: u64, kind: u32, field: u64, value: bool) -> Result<(), IworkError> {
+        let own = self
+            .message(id, &[kind])
+            .ok_or(IworkError::UnsupportedEdit)?;
+        if own.has(field) && own.flag(field).is_none() {
+            return Err(IworkError::UnsupportedEdit);
+        }
+        let fresh = own
+            .with_numbers(&[(field, u64::from(value))])
+            .ok_or(IworkError::Unverified)?;
+        self.put(id, fresh);
+        self.flags.push((id, kind, field, value));
+        Ok(())
     }
 
     pub fn story(&mut self, id: u64, changes: &story::Changes) {
@@ -138,7 +156,8 @@ impl<'a> Edits<'a> {
         };
         let mut plain = Cells::new();
         for (at, (value, keeps_formula)) in cells {
-            if at.0 >= own.rows || at.1 >= own.columns {
+            let area = own.area(at.0, at.1);
+            if at.0 >= own.rows || at.1 >= own.columns || at != (area.rows.0, area.columns.0) {
                 self.keep(Kept::Size);
                 continue;
             }
@@ -170,8 +189,32 @@ impl<'a> Edits<'a> {
         self.story(storage, &flow::lines(&before, &after));
     }
 
-    /// Собирает файл и читает его заново: правки должны быть на месте.
+    /// Не выдаём частичную копию Numbers или Keynote при потере текста,
+    /// ячеек и правок структуры. Предупреждение о замене формул остаётся.
+    fn checked(
+        self,
+        check: impl FnOnce(&File) -> bool,
+    ) -> Result<(Vec<u8>, Vec<Phrase>), IworkError> {
+        for kept in &self.kept {
+            match kept {
+                Kept::Look | Kept::Formula => {}
+                Kept::Order => return Err(IworkError::Structure),
+                Kept::Size => return Err(IworkError::CellRange),
+                Kept::Table | Kept::Text => return Err(IworkError::UnsupportedEdit),
+            }
+        }
+        self.save_with(check)
+    }
+
     pub fn save(self) -> Result<(Vec<u8>, Vec<Phrase>), IworkError> {
+        self.save_with(|_| true)
+    }
+
+    /// Собирает файл и читает его заново: правки должны быть на месте.
+    fn save_with(
+        self,
+        check: impl FnOnce(&File) -> bool,
+    ) -> Result<(Vec<u8>, Vec<Phrase>), IworkError> {
         let bytes: Arc<[u8]> = self.file.save(&self.changed)?.into();
         let limits = self.file.limits();
         let package = Package::open_archive(Arc::clone(&bytes), limits);
@@ -179,12 +222,16 @@ impl<'a> Edits<'a> {
         let file = File::open(package).map_err(|_| IworkError::Unverified)?;
         let is_same = file.has_damage == self.file.has_damage
             && file.family() == self.file.family()
+            && self.flags.iter().all(|(id, kind, field, value)| {
+                let own = file.get(Some(*id), &[*kind]);
+                own.and_then(|own| own.flag(*field)) == Some(*value)
+            })
             && self.stories.iter().all(|(id, lines)| {
                 let own = file.get(Some(*id), &ids::STORAGES);
                 own.is_some_and(|own| story::lines(own) == *lines)
             })
             && self.cells.iter().all(|(id, cells)| has(&file, *id, cells));
-        if !is_same {
+        if !is_same || !check(&file) {
             return Err(IworkError::Unverified);
         }
         let notices = self.kept.into_iter().map(Kept::phrase).collect();
@@ -212,7 +259,7 @@ fn has(file: &File, id: u64, cells: &Cells) -> bool {
             (table::Entered::Text(own), ro_calc::Value::Text(read)) => **own == *read,
             _ => false,
         };
-        is_same && (entry.formula.is_some() || !keeps_formula)
+        is_same && entry.formula.is_some() == *keeps_formula
     })
 }
 
