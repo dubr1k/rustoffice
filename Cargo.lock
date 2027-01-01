@@ -5037,6 +5037,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ro-relay"
+version = "0.1.4"
+dependencies = [
+ "snow",
+]
+
+[[package]]
 name = "ro-render-pdf"
 version = "0.1.4"
 dependencies = [
@@ -5465,6 +5472,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb"
 dependencies = [
  "zeroize",
+]
+
+[[package]]
+name = "rustoffice-relay"
+version = "0.1.4"
+dependencies = [
+ "getrandom 0.4.4",
+ "ro-relay",
 ]
 
 [[package]]

@@ -1,0 +1,23 @@
+[Unit]
+Description=RustOffice Relay
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+LoadCredential=relay.conf:/etc/rustoffice-relay/relay.conf
+ExecStart=/usr/local/bin/rustoffice-relay serve --config %d/relay.conf
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

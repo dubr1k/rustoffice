@@ -4,6 +4,7 @@ members = [
     "apps/cli",
     "apps/desktop",
     "apps/mcp",
+    "apps/relay",
     "crates/agent_access",
     "crates/ai/context",
     "crates/ai/local",
@@ -24,6 +25,7 @@ members = [
     "crates/services/coediting",
     "crates/services/latex",
     "crates/services/ocr",
+    "crates/services/relay",
     "crates/services/storage",
     "crates/session",
     "crates/shell",
@@ -157,6 +159,7 @@ ro-i18n = { path = "crates/i18n" }
 ro-session = { path = "crates/session" }
 ro-codecs = { path = "crates/codecs" }
 ro-coediting = { path = "crates/services/coediting" }
+ro-relay = { path = "crates/services/relay" }
 ro-xpath = { path = "crates/xpath" }
 ro-commands = { path = "crates/commands" }
 ro-desktop = { path = "apps/desktop" }
