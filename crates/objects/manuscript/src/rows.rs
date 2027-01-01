@@ -11,6 +11,7 @@ pub struct CellPlan {
     pub is_joined: bool,
     pub merge: Merge,
     pub edges: [Option<Edge>; 4],
+    pub margins: [Option<i32>; 4],
     pub fill: Option<[u8; 3]>,
     pub align: VerticalAlign,
 }
@@ -67,7 +68,8 @@ impl Grid {
             plan.complete(cells.len());
         }
         let first = &self.rows.first()?.0;
-        let (align, gap, margins) = (first.align, first.gap, first.margins);
+        let align = first.align;
+        let margins = first.padding();
         let sides = self.rows.iter().flat_map(|(plan, _)| {
             let own = plan.cells.iter().map(|cell| cell.right);
             own.chain([plan.left])
@@ -75,20 +77,25 @@ impl Grid {
         let grid = Table::grid(sides);
         let last = self.rows.len() - 1;
         let rows = self.rows.into_iter().enumerate();
-        let rows =
-            rows.map(|(index, (plan, cells))| plan.row(cells, &grid, index == 0, index == last));
-        let margin = |side: usize, default: i32| margins[side].unwrap_or(default);
+        let rows = rows.map(|(index, (plan, cells))| {
+            plan.row(cells, &grid, index == 0, index == last, margins)
+        });
         Some(Table {
             widths: grid.windows(2).map(|pair| pair[1] - pair[0]).collect(),
             rows: rows.collect(),
             align,
             indent: grid.first().copied().unwrap_or_default(),
-            margins: Some([margin(0, 0), margin(1, gap), margin(2, 0), margin(3, gap)]),
+            margins: Some(margins),
         })
     }
 }
 
 impl RowPlan {
+    fn padding(&self) -> [i32; 4] {
+        let defaults = [0, self.gap, 0, self.gap];
+        std::array::from_fn(|side| self.margins[side].unwrap_or(defaults[side]))
+    }
+
     /// Добавляет края ячейкам, которых нет в описании.
     fn complete(&mut self, count: usize) {
         while self.cells.len() < count {
@@ -100,7 +107,14 @@ impl RowPlan {
         }
     }
 
-    fn row(self, contents: Vec<Vec<Block>>, grid: &[i32], is_first: bool, is_last: bool) -> Row {
+    fn row(
+        self,
+        contents: Vec<Vec<Block>>,
+        grid: &[i32],
+        is_first: bool,
+        is_last: bool,
+        table_margins: [i32; 4],
+    ) -> Row {
         let mut row = Row {
             height: (self.height != 0).then_some((self.height.saturating_abs(), self.height < 0)),
             is_heading: self.is_heading,
@@ -114,15 +128,21 @@ impl RowPlan {
             });
         }
         let count = self.cells.len();
+        let row_margins = self.padding();
         let [top, right, bottom, left, inner, between] = self.edges;
         for (index, (plan, blocks)) in self.cells.into_iter().zip(contents).enumerate() {
             let end = Table::nearest(grid, plan.right);
             let columns = end.saturating_sub(start);
             start = end.max(start);
+            let margins = std::array::from_fn(|side| {
+                let row = row_margins[side];
+                plan.margins[side].or((row != table_margins[side]).then_some(row))
+            });
             // Объединённые по ширине ячейки читаются одной широкой.
             if let Some(last) = row.cells.last_mut().filter(|_| plan.is_joined) {
                 last.columns += columns;
                 last.edges[1] = plan.edges[1];
+                last.margins[1] = margins[1];
                 continue;
             }
             let base = [
@@ -135,6 +155,7 @@ impl RowPlan {
                 columns: columns.max(1),
                 merge: plan.merge,
                 edges: std::array::from_fn(|side| plan.edges[side].or(base[side])),
+                margins,
                 fill: plan.fill,
                 align: plan.align,
                 blocks: if plan.merge == Merge::Below {
@@ -145,5 +166,35 @@ impl RowPlan {
             });
         }
         row
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_and_cell_padding_inherit_each_side_separately() {
+        let mut grid = Grid::default();
+        for top in [100, 0] {
+            grid.end_cell();
+            grid.end_cell();
+            let mut plan = RowPlan {
+                gap: 30,
+                margins: [Some(top), None, Some(40), None],
+                ..RowPlan::default()
+            };
+            plan.complete(2);
+            plan.cells[1].margins[3] = Some(0);
+            grid.end_row(plan);
+        }
+        let table = grid.finish().unwrap();
+        assert_eq!(table.margins, Some([100, 30, 40, 30]));
+        assert_eq!(
+            table.cell_margins(&table.rows[0].cells[1]),
+            [100, 30, 40, 0]
+        );
+        assert_eq!(table.cell_margins(&table.rows[1].cells[0]), [0, 30, 40, 30]);
+        assert_eq!(table.cell_margins(&table.rows[1].cells[1]), [0, 30, 40, 0]);
     }
 }

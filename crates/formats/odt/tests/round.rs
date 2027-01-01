@@ -58,6 +58,79 @@ fn paragraphs(manuscript: &Manuscript) -> Vec<&Paragraph> {
     blocks.collect()
 }
 
+#[test]
+fn cell_padding_and_its_absence_survive_an_edit_in_another_cell() {
+    let text = format!(
+        r#"<office:document {NAMES} office:mimetype="application/vnd.oasis.opendocument.text">
+        <office:automatic-styles>
+        <style:style style:name="A" style:family="table-cell"><style:table-cell-properties fo:padding="5pt"/></style:style>
+        <style:style style:name="B" style:family="table-cell"><style:table-cell-properties fo:padding="2pt" fo:padding-top="0pt" fo:padding-left="9pt"/></style:style>
+        </office:automatic-styles><office:body><office:text>
+        <table:table><table:table-column table:number-columns-repeated="3"/>
+        <table:table-row>
+        <table:table-cell table:style-name="A"><t:p>Исходный</t:p></table:table-cell>
+        <table:table-cell table:style-name="B"><t:p>Контроль</t:p></table:table-cell>
+        <table:table-cell><t:p>Без полей</t:p></table:table-cell>
+        </table:table-row></table:table></office:text></office:body></office:document>"#
+    );
+    let file = OdfFile::open(text.into_bytes(), Limits::default()).unwrap();
+    let (mut document, _) = ro_odt::read(&file).unwrap();
+    let Block::Table(table) = &mut document.blocks[0] else {
+        panic!()
+    };
+    let mut changed = Paragraph::default();
+    changed.push("Правка", &TextLook::default());
+    table.rows[0].cells[0].blocks = vec![Block::Paragraph(changed)];
+    let (bytes, _) = ro_odt::write(&document, &Limits::default()).unwrap();
+    let file = OdfFile::open(bytes, Limits::default()).unwrap();
+    let (again, _) = ro_odt::read(&file).unwrap();
+    let Block::Table(table) = &again.blocks[0] else {
+        panic!()
+    };
+    let cells = &table.rows[0].cells;
+    assert_eq!(table.cell_margins(&cells[0]), [100; 4]);
+    assert_eq!(table.cell_margins(&cells[1]), [0, 40, 40, 180]);
+    assert_eq!(table.cell_margins(&cells[2]), [0; 4]);
+    assert_eq!(document.texts(), again.texts());
+}
+
+#[test]
+fn column_and_row_defaults_apply_only_to_cells_without_a_style() {
+    let text = format!(
+        r##"<office:document {NAMES} office:mimetype="application/vnd.oasis.opendocument.text">
+        <office:automatic-styles>
+        <style:style style:name="A" style:family="table-cell"><style:table-cell-properties fo:padding="5pt" fo:background-color="#113355"/></style:style>
+        <style:style style:name="B" style:family="table-cell"><style:table-cell-properties fo:padding="2pt" style:vertical-align="bottom"/></style:style>
+        </office:automatic-styles><office:body><office:text>
+        <table:table>
+        <table:table-column table:number-columns-repeated="2" table:default-cell-style-name="A"/>
+        <table:table-row><table:table-cell table:number-columns-repeated="2"/></table:table-row>
+        <table:table-row table:default-cell-style-name="B">
+        <table:table-cell/><table:table-cell table:style-name="A"/>
+        </table:table-row></table:table></office:text></office:body></office:document>"##
+    );
+    let file = OdfFile::open(text.into_bytes(), Limits::default()).unwrap();
+    let (document, _) = ro_odt::read(&file).unwrap();
+    let (bytes, _) = ro_odt::write(&document, &Limits::default()).unwrap();
+    let file = OdfFile::open(bytes, Limits::default()).unwrap();
+    let (again, _) = ro_odt::read(&file).unwrap();
+    let Block::Table(table) = &again.blocks[0] else {
+        panic!()
+    };
+    for cell in [
+        &table.rows[0].cells[0],
+        &table.rows[0].cells[1],
+        &table.rows[1].cells[1],
+    ] {
+        assert_eq!(table.cell_margins(cell), [100; 4]);
+        assert_eq!(cell.fill, Some([17, 51, 85]));
+    }
+    let other = &table.rows[1].cells[0];
+    assert_eq!(table.cell_margins(other), [40; 4]);
+    assert_eq!(other.fill, None);
+    assert_eq!(other.align, ro_manuscript::VerticalAlign::Bottom);
+}
+
 fn check(manuscript: &Manuscript) {
     let custom = ("Номер".to_owned(), "17".to_owned());
     assert_eq!(manuscript.properties.custom, [custom]);

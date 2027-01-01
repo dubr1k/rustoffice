@@ -75,6 +75,18 @@ fn describe(table: &Table, row: &Row, cells: &[Cell]) -> Prls {
         let [low, high] = size(margins[side]).to_le_bytes();
         output.data(0xD634, &[0, 1, 1 << bit, 3, low, high]);
     }
+    // После полей строки задаём исключения для смежных ячеек одним диапазоном.
+    for (bit, side) in SIDES.into_iter().enumerate() {
+        let mut first = 0;
+        for group in cells.chunk_by(|a, b| a.margins[side] == b.margins[side]) {
+            let end = first + group.len();
+            if let Some(width) = group[0].margins[side] {
+                let [low, high] = size(width).to_le_bytes();
+                output.data(0xD632, &[first as u8, end as u8, 1 << bit, 3, low, high]);
+            }
+            first = end;
+        }
+    }
     // Точные цвета линий по сторонам.
     for (id, side) in (0xD61A..).zip(SIDES) {
         if cells.iter().any(|cell| cell.edges[side].is_some()) {

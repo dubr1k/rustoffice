@@ -27,6 +27,8 @@ pub struct Cell {
     pub merge: Merge,
     /// Линии: сверху, справа, снизу, слева.
     pub edges: [Option<Edge>; 4],
+    /// Явные поля ячейки поверх полей таблицы. Нулевое поле отменяет отступ.
+    pub margins: [Option<i32>; 4],
     pub fill: Option<[u8; 3]>,
     pub align: VerticalAlign,
     pub blocks: Vec<Block>,
@@ -53,6 +55,12 @@ pub struct Table {
 }
 
 impl Table {
+    /// Поля ячейки в двадцатых долях пункта, начиная с верхнего по часовой стрелке.
+    pub fn cell_margins(&self, cell: &Cell) -> [i32; 4] {
+        let defaults = self.margins.unwrap_or([0, 108, 0, 108]);
+        std::array::from_fn(|side| cell.margins[side].unwrap_or(defaults[side]))
+    }
+
     /// Строит общую сетку по правым краям ячеек каждой строки и сообщает, где
     /// в ней проходят границы. Так описывают строки RTF и DOC.
     pub fn grid(edges: impl IntoIterator<Item = i32>) -> Vec<i32> {

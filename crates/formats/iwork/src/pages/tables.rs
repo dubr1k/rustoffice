@@ -74,6 +74,7 @@ impl Writer<'_> {
                     columns: across.max(1),
                     merge,
                     edges: [top, right, bottom, left],
+                    margins: [None; 4],
                     fill: look.fill.map(|own| own.flat()),
                     align: match look.anchor {
                         Anchor::Top => VerticalAlign::Top,

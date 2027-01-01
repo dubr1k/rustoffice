@@ -1,5 +1,7 @@
 //! Таблицы.
 
+use std::sync::Arc;
+
 use ro_codecs::xml::NodeId;
 use ro_manuscript::{Align, Block, Cell, MAX_DEPTH, Merge, Row, Table, VerticalAlign};
 use ro_odf::units::{color, percent, twips};
@@ -16,7 +18,8 @@ struct Grid {
     table: Table,
     /// Сколько ещё строк занимает ячейка сверху в каждом столбце.
     pending: Vec<usize>,
-    padding: Option<[i32; 4]>,
+    /// Ячейка без своего стиля наследует стиль строки, затем столбца.
+    column_styles: Vec<Option<Arc<str>>>,
 }
 
 impl Reader<'_> {
@@ -33,20 +36,20 @@ impl Reader<'_> {
             table: Table {
                 align: own.get("table", "table:align").and_then(look::align),
                 indent: length("fo:margin-left").unwrap_or_default(),
+                margins: Some([0; 4]),
                 ..Table::default()
             },
             pending: Vec::new(),
-            padding: None,
+            column_styles: Vec::new(),
         };
         // Отступ слева у таблицы по центру или по правому краю не действует.
         if matches!(grid.table.align, Some(Align::Center | Align::End)) {
             grid.table.indent = 0;
         }
         let whole = length("style:width").unwrap_or(USUAL_WIDTH);
-        self.widths(place, node, whole, &mut grid.table.widths);
+        self.table_columns(place, node, whole, &mut grid);
         self.rows(place, node, false, &mut grid);
         let mut table = grid.table;
-        table.margins = grid.padding;
         let columns = table
             .rows
             .iter()
@@ -60,7 +63,7 @@ impl Reader<'_> {
     }
 
     /// Столбцы могут лежать в группах и в заголовке.
-    fn widths(&self, place: Place<'_>, node: NodeId, whole: i32, widths: &mut Vec<i32>) {
+    fn table_columns(&self, place: Place<'_>, node: NodeId, whole: i32, grid: &mut Grid) {
         let part = place.part;
         let mut shares = Vec::new();
         for child in part.descendants(node) {
@@ -83,18 +86,24 @@ impl Reader<'_> {
                 .get("table-column", "style:rel-column-width")
                 .and_then(|text| text.trim_end_matches('*').parse::<f64>().ok());
             let count = part.number(child, "table:number-columns-repeated");
+            let style = part
+                .attribute(child, "table:default-cell-style-name")
+                .map(Arc::from);
             for _ in 0..count.unwrap_or(1).clamp(1, MAX_COLUMNS as i64) {
                 if shares.len() < MAX_COLUMNS {
                     shares.push((width, share));
+                    grid.column_styles.push(style.clone());
                 }
             }
         }
         let total: f64 = shares.iter().filter_map(|(_, share)| *share).sum();
         let count = shares.len().max(1) as i32;
-        widths.extend(shares.into_iter().map(|(width, share)| {
-            let part = share.map(|share| (f64::from(whole) * share / total.max(1.0)) as i32);
-            width.or(part).unwrap_or(whole / count).max(1)
-        }));
+        grid.table
+            .widths
+            .extend(shares.into_iter().map(|(width, share)| {
+                let part = share.map(|share| (f64::from(whole) * share / total.max(1.0)) as i32);
+                width.or(part).unwrap_or(whole / count).max(1)
+            }));
     }
 
     fn rows(&mut self, place: Place<'_>, node: NodeId, is_heading: bool, grid: &mut Grid) {
@@ -140,6 +149,7 @@ impl Reader<'_> {
         };
         let mut column = 0;
         let mut skip = 0;
+        let row_style = part.attribute(node, "table:default-cell-style-name");
         for child in part.elements(node) {
             let is_covered = part.is(child, "table:covered-table-cell");
             if !is_covered && !part.is(child, "table:table-cell") {
@@ -156,7 +166,7 @@ impl Reader<'_> {
                     column += 1;
                     continue;
                 }
-                let cell = self.cell(place, child, column, is_covered, grid);
+                let cell = self.cell(place, child, column, row_style.as_deref(), grid);
                 column += 1;
                 skip = cell.columns.saturating_sub(1);
                 row.cells.push(cell);
@@ -170,7 +180,7 @@ impl Reader<'_> {
         place: Place<'_>,
         node: NodeId,
         column: usize,
-        is_covered: bool,
+        row_style: Option<&str>,
         grid: &mut Grid,
     ) -> Cell {
         let part = place.part;
@@ -180,7 +190,7 @@ impl Reader<'_> {
             columns: 1,
             ..Cell::default()
         };
-        if is_covered {
+        if part.is(node, "table:covered-table-cell") {
             if grid.pending[column] > 0 {
                 grid.pending[column] -= 1;
                 cell.merge = Merge::Below;
@@ -195,10 +205,11 @@ impl Reader<'_> {
             cell.merge = Merge::Start;
         }
         let name = part.attribute(node, "table:style-name");
-        let look = self
-            .file
-            .styles
-            .look(place.scope, "table-cell", name.as_deref());
+        let style = name
+            .as_deref()
+            .or(row_style)
+            .or_else(|| grid.column_styles.get(column).and_then(Option::as_deref));
+        let look = self.file.styles.look(place.scope, "table-cell", style);
         if let Some(props) = look.group("table-cell") {
             cell.edges = look::edges(props);
             cell.fill = props
@@ -209,18 +220,14 @@ impl Reader<'_> {
                 Some("bottom") => VerticalAlign::Bottom,
                 _ => VerticalAlign::Top,
             };
-            let padding = ["top", "right", "bottom", "left"].map(|side| {
+            cell.margins = ["top", "right", "bottom", "left"].map(|side| {
                 let own = props.get(&format!("fo:padding-{side}"));
                 let own = own.or_else(|| props.get("fo:padding"));
                 own.and_then(|size| match percent(size) {
                     Some(_) => None,
-                    None => twips(size),
+                    None => twips(size).map(|width| width.max(0)),
                 })
             });
-            // Поля ячеек у таблицы общие, берутся из первой ячейки.
-            if grid.padding.is_none() && padding.iter().any(Option::is_some) {
-                grid.padding = Some(padding.map(Option::unwrap_or_default));
-            }
         }
         self.flow(place.inside(), node, &mut cell.blocks);
         cell

@@ -98,7 +98,7 @@ impl Writer<'_> {
 
     fn cell(&mut self, table: &Table, cell: &Cell, row: usize, column: usize) {
         let mut look = look::edges(&cell.edges, false);
-        let margins = table.margins.unwrap_or([0, 108, 0, 108]);
+        let margins = table.cell_margins(cell);
         for (margin, side) in margins.into_iter().zip(["top", "right", "bottom", "left"]) {
             look += &attribute(&format!("fo:padding-{side}"), &length(margin.max(0)));
         }

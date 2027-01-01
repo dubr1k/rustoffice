@@ -145,17 +145,33 @@ fn one(id: u16, mut value: Bytes, plan: &mut RowPlan) -> Option<()> {
             let align = vertical(value.u8()?);
             cells.iter_mut().for_each(|cell| cell.align = align);
         }
-        0xD634 | 0xD63E => {
-            value.skip(2)?;
-            let [sides, unit] = value.array()?;
-            let width = i32::from(value.u16()?);
-            for (bit, side) in SIDES.into_iter().enumerate() {
-                if sides >> bit & 1 != 0 && matches!(unit, 0 | 3) {
-                    plan.margins[side] = Some(width);
-                }
+        0xD632 => {
+            let cells = cells(&mut value, plan)?;
+            for cell in cells {
+                padding(value, &mut cell.margins)?;
             }
         }
+        0xD634 | 0xD63E => {
+            value.skip(2)?;
+            padding(value, &mut plan.margins)?;
+        }
         _ => {}
+    }
+    Some(())
+}
+
+fn padding(mut value: Bytes, margins: &mut [Option<i32>; 4]) -> Option<()> {
+    let [sides, unit] = value.array()?;
+    let raw = value.u16()?;
+    let width = match unit {
+        0 => 0,
+        3 => i32::from(raw),
+        _ => return None,
+    };
+    for (bit, side) in SIDES.into_iter().enumerate() {
+        if sides >> bit & 1 != 0 {
+            margins[side] = Some(width);
+        }
     }
     Some(())
 }
@@ -203,6 +219,30 @@ fn define(mut value: Bytes, plan: &mut RowPlan) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padding_applies_to_the_requested_sides_of_the_cell_range_only() {
+        let mut plan = RowPlan {
+            cells: vec![CellPlan::default(); 3],
+            ..RowPlan::default()
+        };
+        apply(
+            &[
+                0x34, 0xD6, 6, 0, 1, 15, 3, 72, 0, // все стороны строки
+                0x32, 0xD6, 6, 1, 3, 3, 3, 0xF8,
+                1, // сверху и слева, кроме первой ячейки
+                0x32, 0xD6, 6, 1, 2, 2, 3, 0, 0, // у второй слева ноль
+                0x32, 0xD6, 6, 3, 1, 15, 3, 5, 0, // обратный диапазон
+                0x32, 0xD6, 4, 0, 3, 15, 3, // нет размера
+            ],
+            &mut plan,
+            &[],
+        );
+        assert_eq!(plan.margins, [Some(72); 4]);
+        assert_eq!(plan.cells[0].margins, [None; 4]);
+        assert_eq!(plan.cells[1].margins, [Some(504), None, None, Some(0)]);
+        assert_eq!(plan.cells[2].margins, [Some(504), None, None, Some(504)]);
+    }
 
     #[test]
     fn a_row_with_two_cells_is_described() {

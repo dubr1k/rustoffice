@@ -54,6 +54,51 @@ fn paragraph(block: &Block) -> &Paragraph {
 }
 
 #[test]
+fn editing_text_in_a_wide_table_preserves_padding_in_neighbouring_cells() {
+    let cells = (0..32)
+        .map(|i| Cell {
+            columns: 1,
+            margins: [Some(30), Some(i), None, Some(0)],
+            blocks: vec![line("Расчёт")],
+            ..Cell::default()
+        })
+        .collect();
+    let mut document = Manuscript::standard();
+    document.blocks = vec![
+        Block::Table(Table {
+            widths: vec![300; 32],
+            rows: vec![Row {
+                cells,
+                ..Row::default()
+            }],
+            margins: Some([10, 108, 20, 108]),
+            ..Table::default()
+        }),
+        line("Конец"),
+    ];
+    let mut opened = read(&document);
+    let Block::Table(table) = &mut opened.blocks[0] else {
+        panic!()
+    };
+    table.rows[0].cells[12].blocks = vec![line("Готово")];
+    let again = read(&opened);
+    let Block::Table(table) = &again.blocks[0] else {
+        panic!()
+    };
+    for (index, cell) in table.rows[0].cells.iter().enumerate() {
+        assert_eq!(table.cell_margins(cell), [30, index as i32, 20, 0]);
+        assert_eq!(
+            paragraph(&cell.blocks[0]).text(),
+            if index == 12 {
+                "Готово"
+            } else {
+                "Расчёт"
+            }
+        );
+    }
+}
+
+#[test]
 fn styles_and_direct_looks_survive() {
     let look = TextLook {
         bold: Some(true),

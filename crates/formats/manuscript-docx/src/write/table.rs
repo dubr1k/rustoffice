@@ -32,18 +32,8 @@ impl Writer<'_> {
             self.raw(&format!("<w:tblInd w:w=\"{indent}\" w:type=\"dxa\"/>"));
         }
         self.raw("<w:tblLayout w:type=\"fixed\"/>");
-        if let Some([top, right, bottom, left]) = table.margins {
-            self.raw("<w:tblCellMar>");
-            for (name, value) in [
-                ("top", top),
-                ("left", left),
-                ("bottom", bottom),
-                ("right", right),
-            ] {
-                let value = look::length(value).max(0);
-                self.raw(&format!("<w:{name} w:w=\"{value}\" w:type=\"dxa\"/>"));
-            }
-            self.raw("</w:tblCellMar>");
+        if let Some(margins) = table.margins {
+            self.margins("tblCellMar", margins.map(Some));
         }
         self.raw("</w:tblPr><w:tblGrid>");
         for width in &widths {
@@ -100,6 +90,9 @@ impl Writer<'_> {
         if let Some(fill) = cell.fill {
             self.raw(&look::shade(fill));
         }
+        if cell.margins.iter().any(Option::is_some) {
+            self.margins("tcMar", cell.margins);
+        }
         match cell.align {
             VerticalAlign::Top => {}
             VerticalAlign::Center => self.raw("<w:vAlign w:val=\"center\"/>"),
@@ -108,6 +101,22 @@ impl Writer<'_> {
         self.raw("</w:tcPr>");
         self.inside(&cell.blocks);
         self.raw("</w:tc>");
+    }
+
+    fn margins(&mut self, tag: &str, [top, right, bottom, left]: [Option<i32>; 4]) {
+        self.raw(&format!("<w:{tag}>"));
+        for (name, value) in [
+            ("top", top),
+            ("left", left),
+            ("bottom", bottom),
+            ("right", right),
+        ] {
+            if let Some(value) = value {
+                let value = look::length(value).max(0);
+                self.raw(&format!("<w:{name} w:w=\"{value}\" w:type=\"dxa\"/>"));
+            }
+        }
+        self.raw(&format!("</w:{tag}>"));
     }
 }
 

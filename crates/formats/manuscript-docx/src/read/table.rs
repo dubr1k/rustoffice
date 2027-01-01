@@ -25,6 +25,7 @@ const PARTS: [&str; 8] = [
 #[derive(Debug, Clone, Default)]
 struct Area {
     edges: Edges,
+    margins: [Option<i32>; 4],
     fill: Option<[u8; 3]>,
     text: TextLook,
     paragraph: ParagraphLook,
@@ -34,6 +35,7 @@ impl Area {
     fn over(&self, base: &Self) -> Self {
         Self {
             edges: std::array::from_fn(|side| self.edges[side].or(base.edges[side])),
+            margins: std::array::from_fn(|side| self.margins[side].or(base.margins[side])),
             fill: self.fill.or(base.fill),
             text: self.text.over(&base.text),
             paragraph: self.paragraph.over(&base.paragraph),
@@ -183,13 +185,17 @@ fn edges(part: &Part, node: Option<NodeId>) -> Edges {
 fn margins(part: &Part, node: Option<NodeId>) -> [Option<i32>; 4] {
     [
         ["top", "top"],
-        ["right", "end"],
+        ["end", "right"],
         ["bottom", "bottom"],
-        ["left", "start"],
+        ["start", "left"],
     ]
     .map(|names| {
         let side = names.iter().find_map(|name| part.child(node?, name))?;
-        part.length(side, "w")
+        match part.attribute(side, "type").as_deref() {
+            Some("nil") => Some(0),
+            Some("dxa") | None => part.length(side, "w").map(|width| width.max(0)),
+            _ => None,
+        }
     })
 }
 
@@ -205,6 +211,7 @@ impl Reader<'_> {
             let (cells, table) = (borders(cell, "tcBorders"), borders(table, "tblBorders"));
             Area {
                 edges: std::array::from_fn(|side| cells[side].or(table[side])),
+                margins: margins(part, cell.and_then(|node| part.child(node, "tcMar"))),
                 fill: cell.and_then(|node| part.fill(node)),
                 text: part
                     .child(node, "rPr")
@@ -297,6 +304,11 @@ impl Reader<'_> {
         mut place: Place,
     ) -> Result<Row, OpcError> {
         let mut row = Row::default();
+        let exceptions = part.child(node, "tblPrEx");
+        let row_margins = margins(
+            part,
+            exceptions.and_then(|node| part.child(node, "tblCellMar")),
+        );
         let own = part.child(node, "trPr");
         if let Some(own) = own {
             row.is_heading = part.flag(own, "tblHeader").unwrap_or_default();
@@ -322,6 +334,7 @@ impl Reader<'_> {
             let own = part.child(*node, "tcPr");
             let value = |name: &str| part.value(own?, name);
             let direct = edges(part, own.and_then(|node| part.child(node, "tcBorders")));
+            let cell_margins = margins(part, own.and_then(|node| part.child(node, "tcMar")));
             let base = style.cell(&place);
             let mut cell = Cell {
                 columns: value("gridSpan")
@@ -336,6 +349,11 @@ impl Reader<'_> {
                     },
                 },
                 edges: std::array::from_fn(|side| direct[side].or(base.edges[side])),
+                margins: std::array::from_fn(|side| {
+                    cell_margins[side]
+                        .or(row_margins[side])
+                        .or(base.margins[side])
+                }),
                 fill: own.and_then(|own| part.fill(own)).or(base.fill),
                 align: match value("vAlign").as_deref() {
                     Some("center") => VerticalAlign::Center,

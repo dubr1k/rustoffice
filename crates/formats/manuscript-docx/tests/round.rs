@@ -129,6 +129,45 @@ fn dangerous_fields_leave_only_text() {
     assert_eq!(paragraph.pieces, result);
 }
 
+#[test]
+fn cell_margins_override_row_and_table_by_side_after_an_edit() {
+    let bytes = ro_manuscript_docx::write(&Manuscript::standard(), &Limits::default()).unwrap();
+    let mut package = Package::open(bytes, Limits::default()).unwrap();
+    let name = "word/document.xml";
+    let table = r#"<w:body><w:tbl>
+        <w:tblPr><w:tblCellMar><w:top w:w="40"/><w:left w:w="20"/></w:tblCellMar></w:tblPr>
+        <w:tr><w:tblPrEx><w:tblCellMar><w:top w:w="60"/><w:start w:w="80"/></w:tblCellMar></w:tblPrEx>
+        <w:tc><w:tcPr><w:tcMar><w:top w:type="nil"/><w:end w:w="35" w:type="dxa"/></w:tcMar></w:tcPr>
+        <w:p><w:r><w:t>Черновик</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>Итог</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>"#;
+    let xml = String::from_utf8(package.part(name).unwrap().to_vec()).unwrap();
+    package
+        .replace(name, xml.replacen("<w:body>", table, 1).into_bytes())
+        .unwrap();
+    let (mut document, _) = ro_manuscript_docx::read(&package).unwrap();
+    let Block::Table(first) = &mut document.blocks[0] else {
+        panic!()
+    };
+    first.rows[0].cells[0].blocks = vec![plain("Утверждено")];
+    let bytes = ro_manuscript_docx::write(&document, &Limits::default()).unwrap();
+    let package = Package::open(bytes, Limits::default()).unwrap();
+    let (again, _) = ro_manuscript_docx::read(&package).unwrap();
+    let Block::Table(table) = &again.blocks[0] else {
+        panic!()
+    };
+    assert_eq!(table.cell_margins(&table.rows[0].cells[0]), [0, 35, 0, 80]);
+    assert_eq!(
+        table.cell_margins(&table.rows[0].cells[1]),
+        [60, 108, 0, 80]
+    );
+    assert_eq!(
+        table.cell_margins(&table.rows[1].cells[0]),
+        [40, 108, 0, 20]
+    );
+    assert_eq!(again.texts(), document.texts());
+}
+
 /// Стиль таблицы в общем описании не хранится, его вид ложится на ячейки.
 #[test]
 fn a_table_style_reaches_the_cells() {
