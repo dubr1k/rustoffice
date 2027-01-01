@@ -35,6 +35,7 @@ record! {
         create: bool = "можно создать новый документ", "a new document can be created";
         templates: Vec<TemplateInfo> = "готовые шаблоны для нового документа", "ready templates for a new document";
         exports: Vec<String> = "форматы команды export", "formats of the export command";
+        same_format_copies: Vec<String> = "расширения импортированных файлов для отдельной копии в исходном формате через preview и apply", "imported formats supporting separate same-format copies via preview and apply";
         operations: Vec<OperationSummary> = "доступные правки", "available edits";
     }
 }

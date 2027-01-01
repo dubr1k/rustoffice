@@ -80,7 +80,7 @@ record! {
         new: Option<String> = "вместо path: writer, sheets, slides, markdown или шаблон из capabilities", "instead of path: writer, sheets, slides, markdown or a template from capabilities";
         revision: Option<String> = "ревизия исходника из inspect, обязательна вместе с path", "source revision from inspect, required with path";
         edits: Vec<Edit> = "операции по порядку, применяются вместе или никак", "operations in order, applied together or not at all";
-        output: Option<String> = "путь новой копии, нужен для apply", "path of the new copy, needed for apply";
+        output: Option<String> = "путь новой копии, нужен для apply. Для записи в исходном формате из same_format_copies укажите его и в preview", "new copy path, required for apply. For a same_format_copies extension use this path in preview too";
         key: Option<String> = "ключ операции: повтор с ним не создаёт вторую копию", "operation key: repeating it never creates a second copy";
         before: Option<Vec<String>> = "что должно быть в исходнике, вид адрес=значение", "what the source must contain, written as address=value";
         expect: Option<Vec<String>> = "ожидаемые значения в формате адрес=значение, проверяются и при повторе", "expected results as address=value, also checked on retry";

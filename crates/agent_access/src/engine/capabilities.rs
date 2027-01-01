@@ -113,6 +113,15 @@ fn format_info(kind: DocumentKind, is_detailed: bool, language: Language) -> For
             about: template.about.get(language).into(),
         });
     FormatInfo {
+        same_format_copies: match kind {
+            DocumentKind::Writer => &["doc", "odt", "pages"][..],
+            DocumentKind::Sheets => &["xls", "ods", "numbers"],
+            DocumentKind::Slides => &["ppt", "odp", "key"],
+            _ => &[],
+        }
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect(),
         templates: templates.collect(),
         kind: kind.id().into(),
         extension: kind.extension().into(),

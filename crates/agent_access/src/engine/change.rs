@@ -141,7 +141,7 @@ impl Engine {
         };
         let size = bytes.len() as u64;
         let extension = target.extension().unwrap_or_default().to_string_lossy();
-        let copy = OpenDocument::open_own(bytes, &extension, &self.options(scope))?;
+        let copy = self.reopen(bytes, &extension, scope)?;
         let checked = check(&copy, request.expect.as_deref(), scope)?;
         require(&checked)?;
         Ok(Some(ApplyResult {
@@ -155,6 +155,23 @@ impl Engine {
             warnings: warnings(&copy, scope.language),
             checked,
         }))
+    }
+
+    fn reopen(
+        &self,
+        bytes: impl Into<std::sync::Arc<[u8]>>,
+        extension: &str,
+        scope: Scope,
+    ) -> Result<OpenDocument, Failure> {
+        let options = self.options(scope);
+        // OpenDocument определяем по пакету. Исходный код и заметки нельзя
+        // повторно распознавать как RTF или таблицу по первым строкам.
+        match Foreign::of_extension(extension) {
+            Some(Foreign::Odt | Foreign::Ods | Foreign::Odp) => {
+                Ok(OpenDocument::open_named(bytes, extension, &options)?)
+            }
+            _ => Ok(OpenDocument::open_own(bytes, extension, &options)?),
+        }
     }
 
     /// Выполняет правку в памяти: сверяет ревизию, применяет операции,
@@ -226,11 +243,18 @@ impl Engine {
         let output = request.output.as_deref().map(Path::new);
         let extension = output.and_then(Path::extension).unwrap_or_default();
         let extension = extension.to_string_lossy();
-        let (written, kept) = write(&document, &extension)?;
+        let same = super::same_format::output(&document, &extension);
+        let (written, kept) = match same {
+            Some(format) => super::same_format::copy(&document, format, scope, call)?,
+            None => write(&document, &extension)?,
+        };
         call.cancel.check()?;
-        let copy = OpenDocument::open_own(written.clone(), &extension, &self.options(scope))?;
+        let copy = self.reopen(written.clone(), &extension, scope)?;
         for change in &mut changes {
             change.copy_at = address_in_copy(&document, &copy, &change.at);
+        }
+        if same.is_some() {
+            super::same_format::verify(&document, &copy, &changes, scope)?;
         }
         let is_truncated = shorten(&mut changes) | shorten(&mut consequences);
         let mut warnings = warnings(&copy, scope.language);
@@ -255,9 +279,8 @@ impl Engine {
     }
 }
 
-/// Правка записывается только в свой формат: под чужим именем файл Office никто
-/// бы не открыл. Документ iWork может вернуться и в копию исходного файла,
-/// рядом — что в ней осталось прежним.
+/// Основной формат редактора или правка исходного пакета iWork.
+/// Копии с обратным преобразованием готовит same_format.
 fn write(document: &OpenDocument, extension: &str) -> Result<(Vec<u8>, Vec<Phrase>), Failure> {
     let Some(format) = Foreign::of_extension(extension) else {
         return Ok((document.write_as(extension)?, Vec::new()));

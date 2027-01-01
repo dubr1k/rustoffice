@@ -14,6 +14,7 @@ mod pictures;
 mod portion;
 mod reading;
 mod recognition;
+mod same_format;
 mod snapshot;
 mod source;
 mod spelling;
