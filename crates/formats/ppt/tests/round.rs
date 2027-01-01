@@ -494,3 +494,42 @@ fn damaged_row_sizes_keep_text_and_warn_instead_of_collapsing_a_table() {
     let texts: Vec<_> = group.shapes.iter().map(Shape::plain_text).collect();
     assert_eq!(texts, ["один", "два"]);
 }
+
+#[test]
+fn circular_gradient_in_editable_table_reports_the_same_loss_as_a_shape() {
+    use ro_slides::shapes::{Gradient, GradientKind, Stop};
+    let mut deck = sample();
+    let focus = [25000, 75000, 75000, 25000];
+    let cell = &mut deck.slides[0].shapes[2].table.as_mut().unwrap().rows[0].cells[0];
+    let stops = vec![
+        Stop {
+            at: 0,
+            color: Color::rgb([21, 45, 87]),
+        },
+        Stop {
+            at: 100000,
+            color: Color::rgb([195, 98, 23]),
+        },
+    ];
+    cell.fill = Some(Fill::Gradient(Gradient {
+        kind: GradientKind::Circle { focus },
+        stops: stops.clone(),
+        turns: true,
+    }));
+    let limits = Limits::default();
+    let (bytes, notes) = write(&deck, &|_| None, &limits).unwrap();
+    let root = ro_compound::open(&bytes, &limits).unwrap();
+    let copy = read(&root, &[]).unwrap().deck;
+    let table = copy.slides[0].shapes[2].table.as_ref().unwrap();
+    assert_eq!(table.plain(), [["один", "два"]]);
+    let Some(Fill::Gradient(gradient)) = &table.rows[0].cells[0].fill else {
+        panic!()
+    };
+    assert_eq!(gradient.kind, GradientKind::Rectangle { focus });
+    assert_eq!(gradient.stops, stops);
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.get(ro_i18n::Language::Russian).contains("круговой"))
+    );
+}

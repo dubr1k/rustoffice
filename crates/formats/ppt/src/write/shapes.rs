@@ -276,6 +276,8 @@ impl Page<'_, '_> {
         words: Option<Words>,
         output: &mut Vec<u8>,
     ) {
+        self.book.losses.fill(&own.look.fill);
+        self.book.losses.fill(&own.look.line.fill);
         let size = (frame.width as f64, frame.height as f64);
         let drawn = self.paints(|paints| figure(own, size, paints));
         let mut extra = Extra::default();
