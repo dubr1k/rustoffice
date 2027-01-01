@@ -198,6 +198,13 @@ fn is_writable(object: &InlineObject) -> bool {
 }
 
 impl Objects {
+    pub(crate) fn editing(&self) -> bool {
+        self.writing.is_some()
+            || self.held.is_some()
+            || self.crop.is_some()
+            || self.resize.is_some()
+    }
+
     /// Насколько сейчас сдвинут объект, который тянут.
     pub fn shift_of(&self, address: Address) -> Vec2 {
         let held = self.held.as_ref();

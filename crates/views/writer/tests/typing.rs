@@ -599,3 +599,83 @@ fn pinch_in_ruler_does_not_scroll_the_sheet() {
             });
     }
 }
+
+/// Во время непрерывного щипка не перестраиваем заново все страницы.
+/// Когда жест окончен, проверяем точную вёрстку и возврат масштаба.
+#[test]
+fn pinch_on_large_document_reuses_typesetting_until_release() {
+    let source =
+        (0..1200).map(|i| format!("Абзац {i} — длинная строка для проверки набора на странице."));
+    let lines = source.collect::<Vec<_>>();
+    let doc = Document::from_lines(lines.iter().map(String::as_str));
+    let mut desk = Desk::new(doc);
+    let at = egui::pos2(500., 338.);
+    let original = desk.view.page_size(0).unwrap();
+    let revision = desk.session.revision();
+    assert!(desk.view.pages() > 10);
+    for zoom in [1.1, 1.2, 1.3, 1.4] {
+        desk.stage
+            .frame(vec![Event::PointerMoved(at), Event::Zoom(1.09)], |ui| {
+                let shown =
+                    desk.view
+                        .show(ui, &mut desk.kit, &mut desk.session, zoom, true, &|_| None);
+                assert!((shown.response.rect.top() + 38. + 300. * zoom - at.y).abs() < 2.);
+                assert!(ui.ctx().output(|o| o.ime.is_some()));
+            });
+        assert_eq!(
+            desk.view.page_size(0),
+            Some(original),
+            "повторная вёрстка всей книги"
+        );
+    }
+    desk.stage.frame(vec![Event::Text("Я".into())], |ui| {
+        desk.view
+            .show(ui, &mut desk.kit, &mut desk.session, 1.4, true, &|_| None);
+    });
+    let updated = desk.view.page_size(0).unwrap();
+    assert!((updated.x - original.x * 1.4).abs() < 0.1);
+    assert_ne!(desk.session.revision(), revision);
+    assert!(desk.session.undo());
+    desk.send(Vec::new());
+    assert_eq!(desk.view.page_size(0), Some(original));
+}
+
+#[test]
+fn thumbnails_share_the_gesture_and_quiet_frame_restores_exact_layout() {
+    let doc = Document::from_lines(std::iter::repeat_n("Строка на странице", 1000));
+    let mut desk = Desk::new(doc);
+    let initial = desk.view.page_size(0).unwrap();
+    let revision = desk.session.revision();
+    let events = || {
+        vec![
+            Event::PointerMoved(egui::pos2(480., 338.)),
+            Event::Zoom(1.5),
+        ]
+    };
+    for (index, input) in [events(), Vec::new(), events(), Vec::new()]
+        .into_iter()
+        .enumerate()
+    {
+        if index == 3 {
+            desk.view.fit_page(false);
+        }
+        desk.stage.frame(input, |ui| {
+            let zoom = if index < 2 { 1.5 } else { 2.25 };
+            desk.view
+                .prepare_thumbnails(ui, &mut desk.kit, &desk.session, zoom);
+            let result = desk
+                .view
+                .show(ui, &mut desk.kit, &mut desk.session, zoom, true, &|_| None);
+            if index == 3 {
+                assert!(result.response.rect.top().abs() < 1.);
+            }
+        });
+        let size = desk.view.page_size(0).unwrap();
+        match index {
+            0 => assert_eq!(size, initial),
+            1 | 2 => assert!((size.x - initial.x * 1.5).abs() < 0.1),
+            _ => assert!(size.y < 700.),
+        }
+        assert_eq!(revision, desk.session.revision());
+    }
+}

@@ -161,6 +161,9 @@ impl Scene<'_, '_> {
         let mut shown = Vec::new();
         for (index, placed) in self.view.layout.placed.iter().enumerate() {
             for (part, piece) in placed.pieces.iter().enumerate() {
+                if piece.page != page {
+                    continue;
+                }
                 let rect = Rect::from_min_size(
                     paper.min + vec2(placed.x + piece.shift, piece.y),
                     vec2(
@@ -174,7 +177,7 @@ impl Scene<'_, '_> {
                         },
                     ),
                 );
-                if piece.page == page && rect.expand(40.0).intersects(painter.clip_rect()) {
+                if rect.expand(40.0).intersects(painter.clip_rect()) {
                     shown.push((index, part));
                 }
             }

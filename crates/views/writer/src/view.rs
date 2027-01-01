@@ -14,6 +14,7 @@ use crate::shape::Shaper;
 use crate::paper::GAP;
 
 mod fit;
+mod gesture;
 
 /// Вид одного документа: вёрстка, картинки и состояние ввода.
 #[derive(Default)]
@@ -25,6 +26,7 @@ pub struct WriterView {
     pub(crate) layout: Layout,
     pub(crate) pictures: Pictures,
     stamp: Option<Stamp>,
+    gesture: Option<gesture::Gesture>,
     /// Горизонталь, которую каретка держит при движении вверх и вниз.
     pub(crate) goal: Option<f32>,
     /// Незавершённая композиция символов.
@@ -55,6 +57,18 @@ struct Stamp {
     scale: f32,
     fonts: u64,
     pixels: f32,
+}
+
+impl Stamp {
+    fn new(ctx: &Context, kit: &Kit, session: &WriterSession, scale: f32) -> Self {
+        Self {
+            document: session.id(),
+            revision: session.revision(),
+            scale,
+            fonts: kit.fonts.generation(),
+            pixels: ctx.pixels_per_point(),
+        }
+    }
 }
 
 pub struct WriterShown {
@@ -110,10 +124,14 @@ impl WriterView {
         if editable && let Err(reason) = self.band_bar(ui, kit, session, id) {
             error = Some(reason.localize(language));
         }
-        let pin = self.zoom_pin(ui);
         let scale = self.page_zoom(ui, session, zoom) * SCREEN_PER_POINT;
-        self.update(ui.ctx(), kit, session, scale);
-        if ui.memory(|memory| memory.has_focus(id)) {
+        let pin = self.gesture_pin(ui, kit, session, scale);
+        let map = self.projection();
+        let preview = self.gesture.is_some();
+        if !preview {
+            self.update(ui.ctx(), kit, session, scale);
+        }
+        if !preview && ui.memory(|memory| memory.has_focus(id)) {
             ro_view_kit::keep_keys(ui, id);
             for input in ro_view_kit::read_input(ui) {
                 let result = self.input(session, input, scale, editable);
@@ -127,13 +145,15 @@ impl WriterView {
         let zooming = pin.is_some();
         let area = self.align_page(area, ui.available_size(), pin);
         let shown = ro_view_kit::zoom_viewport(area, ui, zooming, |ui, viewport| {
-            self.track_page(viewport);
+            let display = self.display_canvas(viewport.size());
             self.height = viewport.height();
-            let canvas = self.canvas(viewport.size());
-            ui.set_min_size(canvas);
+            let viewport = map.inverse() * viewport;
+            self.track_page(viewport);
+            let canvas = display / map.scaling;
+            ui.set_min_size(display);
             let origin = ui.min_rect().min;
             let response = ui.interact(
-                Rect::from_min_size(origin, canvas),
+                Rect::from_min_size(origin, display),
                 id,
                 Sense::click_and_drag(),
             );
@@ -142,16 +162,19 @@ impl WriterView {
                 && ro_view_kit::ruler_drag(ui).is_some_and(|(from, _, _)| {
                     from.y < ui.clip_rect().top() + crate::paper::RULER_HEIGHT
                 });
-            let link = if on_ruler {
+            let link = if on_ruler || preview {
                 None
             } else {
                 self.pointer(ui, session, &response, origin, canvas, (scale, editable))
             };
-            self.greet_shape(session);
-            // Щелчок мог открыть колонтитул: рисовать нужно уже его.
-            self.update(ui.ctx(), kit, session, scale);
+            if !preview {
+                self.greet_shape(session);
+                // Щелчок мог открыть колонтитул: рисовать нужно уже его.
+                self.update(ui.ctx(), kit, session, scale);
+            }
             describe(&response, session, language, editable);
             self.others = kit.people.known(session.guests());
+            let layout_scale = self.layout_scale();
             let scene = paint::Scene {
                 discussions: session.model().comment_ranges(),
                 view: self,
@@ -159,29 +182,47 @@ impl WriterView {
                 selection: *session.selection(),
                 origin,
                 canvas,
-                scale,
+                scale: layout_scale,
                 resource,
                 has_focus: response.has_focus(),
                 editable,
                 is_proofed: true,
                 edge: None,
             };
-            scene.paint(ui, kit);
-            let written = self.shape_field(ui, kit, session, scale, &response);
-            self.refuse(written);
-            self.reveal(ui, session, &response, origin, canvas);
+            let mut transform = map;
+            transform.translation += origin.to_vec2() * (1. - map.scaling);
+            if preview {
+                let clip = transform.inverse() * ui.clip_rect();
+                ui.with_visual_transform(transform, |ui| {
+                    ui.set_clip_rect(clip);
+                    scene.paint(ui, kit);
+                });
+                for mark in &mut self.objects.marks {
+                    mark.rect = transform * mark.rect;
+                    if let Some((point, _)) = &mut mark.anchor {
+                        *point = transform * *point;
+                    }
+                }
+            } else {
+                scene.paint(ui, kit);
+                let written = self.shape_field(ui, kit, session, scale, &response);
+                self.refuse(written);
+            }
+            self.reveal(ui, session, &response, origin, canvas, transform);
             if editable && !self.focus_mode && !self.layout.pages.is_empty() {
                 let page = self
                     .layout
-                    .page_at(viewport.top() + crate::paper::RULER_HEIGHT);
+                    .page_at(viewport.top() + crate::paper::RULER_HEIGHT / map.scaling);
                 let y = self
                     .spot(session.model(), session.selection().head)
                     .filter(|spot| spot.page == page)
                     .map_or(viewport.top() - self.layout.pages[page].top, |spot| {
                         spot.rect.center().y
                     });
-                let paper = self.layout.bands[self.layout.band(page, y)].paper;
-                let corner = origin + self.page_corner(page, canvas);
+                let paper = self.layout.bands[self.layout.band(page, y)]
+                    .paper
+                    .scaled(map.scaling);
+                let corner = transform * (origin + self.page_corner(page, canvas));
                 let left = corner.x;
                 let vertical = crate::ruler::vertical(ui, session, paper, corner, scale, language);
                 if let Some(edit) =
@@ -223,13 +264,7 @@ impl WriterView {
         session: &WriterSession,
         scale: f32,
     ) {
-        let stamp = Stamp {
-            document: session.id(),
-            revision: session.revision(),
-            scale,
-            fonts: kit.fonts.generation(),
-            pixels: ctx.pixels_per_point(),
-        };
+        let stamp = Stamp::new(ctx, kit, session, scale);
         if self.stamp == Some(stamp) {
             return;
         }
@@ -385,6 +420,7 @@ impl WriterView {
         response: &Response,
         origin: Pos2,
         canvas: Vec2,
+        transform: egui::emath::TSTransform,
     ) {
         let selection = *session.selection();
         let Some(spot) = self.spot(session.model(), selection.head) else {
@@ -393,9 +429,9 @@ impl WriterView {
         let corner = origin + self.page_corner(spot.page, canvas);
         let rect = spot.rect.translate(corner.to_vec2());
         if response.has_focus() {
-            ro_view_kit::anchor_ime(ui, response.rect, rect);
+            ro_view_kit::anchor_ime(ui, response.rect, transform * rect);
         }
-        if self.seen != Some(selection) {
+        if self.gesture.is_none() && self.seen != Some(selection) {
             self.seen = Some(selection);
             ui.scroll_to_rect(rect.expand2(vec2(24.0, 40.0)), None);
         }

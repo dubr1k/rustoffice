@@ -13,7 +13,9 @@ impl WriterView {
         zoom: f32,
     ) -> usize {
         let zoom = self.fitted_zoom().unwrap_or(zoom);
-        self.update(ui.ctx(), kit, session, zoom * SCREEN_PER_POINT);
+        if !self.keep_layout(ui, kit, session) {
+            self.update(ui.ctx(), kit, session, zoom * SCREEN_PER_POINT);
+        }
         self.spot(session.model(), session.selection().head)
             .map_or(0, |spot| spot.page)
     }

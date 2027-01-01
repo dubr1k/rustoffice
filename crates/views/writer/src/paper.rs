@@ -57,6 +57,24 @@ impl Paper {
         }
     }
 
+    /// Геометрия линейки поверх временно увеличенной страницы.
+    pub fn scaled(mut self, factor: f32) -> Self {
+        if factor != 1. {
+            self.sheet.width *= factor;
+            self.sheet.height *= factor;
+            self.sheet.top *= factor;
+            self.sheet.bottom *= factor;
+            self.sheet.left *= factor;
+            self.sheet.right *= factor;
+            self.sheet.note_gap *= factor;
+            for (shift, width) in &mut self.places[..self.columns] {
+                *shift *= factor;
+                *width *= factor;
+            }
+        }
+        self
+    }
+
     pub fn shift(&self, column: usize) -> f32 {
         self.places[column % self.columns].0
     }

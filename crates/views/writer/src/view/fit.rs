@@ -14,6 +14,7 @@ pub(crate) struct Fit {
     viewport: Option<Rect>,
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Pin {
     page: usize,
     local: Vec2,
@@ -25,7 +26,8 @@ impl WriterView {
     pub(super) fn zoom_pin(&self, ui: &Ui) -> Option<Pin> {
         let viewport = self.fit.viewport?;
         let screen = ro_view_kit::zoom_focus(ui, ui.available_rect_before_wrap())?;
-        let at = viewport.min.to_vec2() + screen;
+        let factor = self.projection().scaling;
+        let at = viewport.min.to_vec2() + screen / factor;
         let page = self.layout.page_at(at.y);
         let sheet = self.layout.pages.get(page)?.sheet;
         let corner = self.page_corner(page, self.canvas(viewport.size()));
@@ -34,7 +36,7 @@ impl WriterView {
         Some(Pin {
             page,
             local: local / self.layout_scale(),
-            screen: corner + local - viewport.min.to_vec2(),
+            screen: (corner + local - viewport.min.to_vec2()) * factor,
         })
     }
 
@@ -102,9 +104,11 @@ impl WriterView {
     ) -> ScrollArea {
         if let Some(pin) = pin.filter(|p| p.page < self.layout.pages.len()) {
             self.fit.align = false;
-            let canvas = self.canvas(size);
-            let corner = self.page_corner(pin.page, canvas);
-            let offset = corner + pin.local * self.layout_scale() - pin.screen;
+            let map = self.projection();
+            let canvas = self.display_canvas(size);
+            let corner = self.page_corner(pin.page, canvas / map.scaling);
+            let at = corner + pin.local * self.layout_scale();
+            let offset = (map * at.to_pos2()).to_vec2() - pin.screen;
             return area.scroll_offset(offset.clamp(Vec2::ZERO, canvas - size));
         }
         if !std::mem::take(&mut self.fit.align) {
