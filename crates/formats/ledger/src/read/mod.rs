@@ -84,6 +84,7 @@ pub fn read(
             }
         }
         sheet.extras = Extras {
+            scenarios: layout.scenarios.clone(),
             rules: layout.rules.clone(),
             validations: layout.validations.clone(),
             links: layout.links.clone(),

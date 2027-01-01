@@ -44,7 +44,7 @@ fn known(tree: &XmlTree) -> Vec<(NodeId, Scenario)> {
 }
 
 /// Excel хранит значения текстом без указания типа.
-fn value(text: &str) -> Value {
+pub fn value(text: &str) -> Value {
     match text {
         "" => Value::Blank,
         "TRUE" => Value::Bool(true),
@@ -56,7 +56,8 @@ fn value(text: &str) -> Value {
     }
 }
 
-fn written(value: &Value) -> String {
+/// Значение изменяемой ячейки в сценарии Excel.
+pub fn written(value: &Value) -> String {
     match value {
         Value::Blank => String::new(),
         Value::Number(number) => number.to_string(),

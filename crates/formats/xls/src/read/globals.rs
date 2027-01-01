@@ -70,6 +70,8 @@ pub struct Globals {
     /// Области печати, заголовки и фильтры по номеру листа.
     pub services: Vec<(Service, usize, Vec<Range>)>,
     pub active: usize,
+    /// Страна, по которой в сценариях записан десятичный разделитель.
+    pub country: u16,
     codes: HashMap<u16, String>,
     raws: Vec<Raw>,
     names: Vec<Raws>,
@@ -139,6 +141,10 @@ impl Globals {
         let mut input = record.input();
         match record.id {
             ids::DATE_MODE => ledger.is_1904 = input.u16()? == 1,
+            ids::COUNTRY => {
+                input.skip(2)?;
+                self.country = input.u16()?;
+            }
             ids::FONT => self.fonts.push(look::font(input, &self.palette)?),
             ids::FORMAT => {
                 let id = input.u16()?;

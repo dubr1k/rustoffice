@@ -76,7 +76,10 @@ fn phrase(loss: Loss) -> Phrase {
             "Подключения и запросы к внешним данным не перенесены",
             "External data connections and queries were not carried over",
         ),
-        Loss::Scenario => Phrase::new("Сценарии не перенесены", "Scenarios were not carried over"),
+        Loss::Scenario => Phrase::new(
+            "Часть сценариев повреждена или выходит за пределы редактора и не перенесена",
+            "Some scenarios are damaged or exceed editor limits and were not carried over",
+        ),
         Loss::MacroSheet => Phrase::new(
             "Листы макросов и диалогов не перенесены",
             "Macro and dialog sheets were not carried over",

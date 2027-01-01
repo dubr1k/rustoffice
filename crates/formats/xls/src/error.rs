@@ -13,6 +13,8 @@ pub enum XlsError {
     TooLarge,
     /// На листе с этим именем есть данные за краем старого листа.
     TooWide(String),
+    /// Сценарий не укладывается в одну запись BIFF8.
+    Scenario,
     /// Записанная книга прочиталась иначе.
     Unverified,
     /// Проект VBA не записался.
@@ -48,6 +50,10 @@ impl Localize for XlsError {
             Self::Macros => language.pick(
                 "проект VBA не записался, файл не сохранён",
                 "the VBA project was not written, the file was not saved",
+            ),
+            Self::Scenario => language.pick(
+                "сценарий с такими значениями или адресами не помещается в XLS. Сохраните книгу в XLSX",
+                "the scenario values or addresses cannot be saved in XLS. Save the workbook as XLSX",
             ),
             Self::Unverified => language.pick(
                 "записанная книга прочиталась не так, как исходная",

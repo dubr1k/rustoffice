@@ -7,8 +7,8 @@ use ro_calc::{Cell, Formula, Range, Value};
 use ro_properties::Properties;
 use ro_shapes::Theme;
 use ro_sheets::{
-    ChartObject, ConditionalRule, Hyperlink, PrintSetup, RowFilter, SheetComment, SheetFigure,
-    SheetPicture, SheetVisibility, Validation,
+    ChartObject, ConditionalRule, Hyperlink, PrintSetup, RowFilter, Scenario, SheetComment,
+    SheetFigure, SheetPicture, SheetVisibility, Validation,
 };
 
 use crate::{Font, Look};
@@ -102,6 +102,7 @@ pub struct Row {
 /// То, что редактор уже умеет записывать в XLSX сам.
 #[derive(Debug, Clone, Default)]
 pub struct Extras {
+    pub scenarios: Vec<Scenario>,
     pub rules: Vec<ConditionalRule>,
     pub validations: Vec<Validation>,
     pub links: Vec<Hyperlink>,

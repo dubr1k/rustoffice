@@ -16,6 +16,7 @@ mod page;
 mod prepare;
 mod ranges;
 mod rules;
+mod scenarios;
 mod sheet;
 mod stream;
 mod strings;
@@ -89,7 +90,13 @@ pub fn write(
         if !ro_macros::says_same(macros, again.macros.as_ref()) {
             return Err(XlsError::Macros);
         }
-        if ledger.has_same_content(&again.ledger) {
+        if ledger.has_same_content(&again.ledger)
+            && ledger
+                .sheets
+                .iter()
+                .zip(&again.ledger.sheets)
+                .all(|(a, b)| a.extras.scenarios == b.extras.scenarios)
+        {
             return Ok((bytes, losses.phrases()));
         }
         let different = prepare::different(&ledger, &again.ledger);
@@ -128,7 +135,7 @@ fn attempt(
     let sheets = prepared.ledger.sheets.iter().enumerate();
     let sheets: Vec<Stream> = sheets
         .map(|(index, own)| sheet::write(index, own, &mut book))
-        .collect();
+        .collect::<Result<_, _>>()?;
     let stream = book.whole(&sheets, macros, addin_language)?;
     let losses = book.losses;
     let mut root = Storage::new(CLASS);

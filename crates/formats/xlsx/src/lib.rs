@@ -23,3 +23,4 @@ pub use file::XlsxFile;
 pub use read::cells::iso_date;
 pub use read::digit;
 pub use read::styles::{BUILTIN as BUILTIN_FORMATS, LINES as BORDER_LINES};
+pub use scenarios::{value as scenario_value, written as scenario_text};

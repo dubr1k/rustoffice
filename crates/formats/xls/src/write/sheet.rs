@@ -24,7 +24,7 @@ const LINK_CLASS: [u8; 16] = [
     0xD0, 0xC9, 0xEA, 0x79, 0xF9, 0xBA, 0xCE, 0x11, 0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B,
 ];
 
-pub fn write(index: usize, sheet: &Sheet, book: &mut Book) -> Stream {
+pub fn write(index: usize, sheet: &Sheet, book: &mut Book) -> Result<Stream, crate::XlsError> {
     let mut output = Stream::default();
     let extras = &sheet.extras;
     book.links.sheet = Some(index);
@@ -45,6 +45,7 @@ pub fn write(index: usize, sheet: &Sheet, book: &mut Book) -> Stream {
     output.word(ids::WSBOOL, 0x04C1 | fitted);
     page::breaks(setup, &mut output);
     page::put(setup, &mut output);
+    super::scenarios::put(&extras.scenarios, &mut output)?;
     output.word(ids::DEFAULT_WIDTH, 8);
     let digit = book.prepared.ledger.digit();
     columns(sheet, digit, &mut output);
@@ -90,7 +91,7 @@ pub fn write(index: usize, sheet: &Sheet, book: &mut Book) -> Stream {
     }
     output.put(ids::EOF, &[]);
     book.links.sheet = None;
-    output
+    Ok(output)
 }
 
 /// Пересчёт: сам, до ста повторов, перед сохранением.

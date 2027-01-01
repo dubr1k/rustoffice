@@ -9,6 +9,7 @@ mod format;
 mod globals;
 mod page;
 mod rules;
+mod scenarios;
 mod sheet;
 mod tree;
 

@@ -67,6 +67,16 @@ pub(super) fn prepare(source: &Ledger) -> (Ledger, Formulas, Vec<Phrase>) {
             "Excel tables became plain ranges",
         ));
     }
+    if source
+        .sheets
+        .iter()
+        .any(|sheet| !sheet.extras.scenarios.is_empty())
+    {
+        notices.push(Phrase::new(
+            "Сценарии Excel не перенесены в ODS, в ячейках остались текущие значения",
+            "Excel scenarios were not exported to ODS, the cells retain their current values",
+        ));
+    }
     (ledger, formulas, notices)
 }
 

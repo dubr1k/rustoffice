@@ -34,6 +34,7 @@ pub fn open(
     let (mut picture, mut chart, mut figure) = (0, 0, 0);
     for (sheet, layout) in ledger.sheets.iter().zip(&mut workbook.layouts) {
         let extras = &sheet.extras;
+        layout.scenarios.clone_from(&extras.scenarios);
         layout.rules.clone_from(&extras.rules);
         layout.validations.clone_from(&extras.validations);
         layout.links.clone_from(&extras.links);
