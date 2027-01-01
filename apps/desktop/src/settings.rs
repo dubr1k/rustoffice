@@ -2,7 +2,7 @@
 //! попадают.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ro_i18n::{Language, Localize};
 use ro_shell::{Panels, Theme};
@@ -121,16 +121,6 @@ impl Settings {
         self.code_guides = style.guides;
     }
 
-    /// Повреждённые настройки не мешают запуску: берутся обычные.
-    pub fn load(folder: &Path) -> Self {
-        let bytes = read(&path(folder), MAX_BYTES).unwrap_or_default();
-        serde_json::from_slice(&bytes).unwrap_or_default()
-    }
-
-    pub fn save(&self, folder: &Path, language: Language) -> Result<(), String> {
-        store(&path(folder), self, language)
-    }
-
     pub fn language(&self) -> Option<Language> {
         self.language.as_deref().and_then(Language::from_tag)
     }
@@ -156,6 +146,7 @@ pub fn store<T: Serialize>(path: &Path, value: &T, language: Language) -> Result
     }
 }
 
-fn path(folder: &Path) -> PathBuf {
-    folder.join("settings.json")
-}
+mod profile;
+
+#[cfg(test)]
+mod tests;
