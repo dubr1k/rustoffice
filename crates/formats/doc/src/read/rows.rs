@@ -86,10 +86,11 @@ fn one(id: u16, mut value: Bytes, plan: &mut RowPlan) -> Option<()> {
                 cell.fill = look::old_shade(&mut value)?;
             }
         }
-        0xD612 | 0xD616 | 0xD60C => {
+        // Старые записи и три более новых по 22 ячейки (как при записи DOC).
+        0xD612 | 0xD616 | 0xD60C | 0xD670..=0xD672 => {
             let first = match id {
-                0xD612 => 0,
-                0xD616 => 22,
+                0xD612 | 0xD670 => 0,
+                0xD616 | 0xD671 => 22,
                 _ => 44,
             };
             for cell in plan.cells.iter_mut().skip(first) {
@@ -219,6 +220,24 @@ fn define(mut value: Bytes, plan: &mut RowPlan) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn current_shading_records_override_the_older_palette_in_all_three_groups() {
+        let mut plan = RowPlan {
+            cells: vec![CellPlan::default(); 63],
+            ..RowPlan::default()
+        };
+        for (code, index) in [(0x70, 0), (0x71, 22), (0x72, 44)] {
+            plan.cells[index].fill = Some([255, 0, 0]);
+            apply(
+                &[code, 0xD6, 10, 0, 0, 0, 255, 31, 52, 75, 0, 0, 0],
+                &mut plan,
+                &[],
+            );
+            assert_eq!(plan.cells[index].fill, Some([31, 52, 75]));
+            assert_eq!(plan.cells[index + 1].fill, None);
+        }
+    }
 
     #[test]
     fn padding_applies_to_the_requested_sides_of_the_cell_range_only() {

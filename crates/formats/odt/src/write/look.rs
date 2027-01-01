@@ -150,7 +150,10 @@ pub(super) fn paragraph(look: &ParagraphLook, more: &str) -> String {
     }
     match look.leading {
         Some(Leading::Lines(lines)) => {
-            let share = (f64::from(lines) / 2.4).round().max(1.0);
+            // Единица в модели равна 1/240 строки. Двух десятичных
+            // знаков процента достаточно для точного возврата к ней.
+            let share = format!("{:.2}", f64::from(lines.max(1)) / 2.4);
+            let share = share.trim_end_matches('0').trim_end_matches('.');
             add("fo:line-height", &format!("{share}%"));
         }
         Some(Leading::AtLeast(size)) => add("style:line-height-at-least", &length(size)),

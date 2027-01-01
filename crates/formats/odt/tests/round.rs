@@ -278,3 +278,30 @@ fn a_page_break_splits_the_paragraph() {
     );
     assert_eq!(all[1].look.page_break, Some(true));
 }
+
+#[test]
+fn fractional_line_spacing_survives_an_edit_in_another_paragraph() {
+    use ro_manuscript::Leading;
+    let mut document = Manuscript::standard();
+    let spaces = [1, 239, 259, 277, 278, 360];
+    for space in spaces {
+        let mut own = Paragraph::default();
+        own.look.leading = Some(Leading::Lines(space));
+        own.push("Текст", &TextLook::default());
+        document.blocks.push(Block::Paragraph(own));
+    }
+    for _ in 0..2 {
+        let (bytes, _) = ro_odt::write(&document, &Limits::default()).unwrap();
+        let file = OdfFile::open(bytes, Limits::default()).unwrap();
+        document = ro_odt::read(&file).unwrap().0;
+        let got: Vec<_> = paragraphs(&document)
+            .iter()
+            .map(|p| p.look.leading)
+            .collect();
+        assert_eq!(got, spaces.map(|space| Some(Leading::Lines(space))));
+        let Block::Paragraph(first) = &mut document.blocks[0] else {
+            panic!()
+        };
+        first.push(" и правка", &TextLook::default());
+    }
+}
