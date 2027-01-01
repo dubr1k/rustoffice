@@ -1,12 +1,34 @@
 //! Общий бюджет текстур страницы, навигации и увеличенного фрагмента.
 
-use super::{Job, Picture, Raster};
+use super::{ImageKey, Job, Picture, Raster};
 
 /// Дополнительные масштабы двух страниц разворота. Удаляем их раньше
 /// основных изображений, чтобы они не мешали прокрутке длинных документов.
 const RECENT_SCALES: usize = 4;
 
 impl Raster {
+    /// При отдалении подходит уже готовый растр большей плотности.
+    /// При приближении учитываем и запас в ещё не завершённой отрисовке.
+    pub(crate) fn pinch_scale(&self, page: ImageKey, scale: f32, reserve: f32) -> f32 {
+        let fits = |job: &Job| job.page == page && job.region.is_none() && job.scale >= scale;
+        if let Some(picture) = self
+            .pages
+            .get(&page)
+            .into_iter()
+            .chain(&self.recent)
+            .find(|p| p.epoch == self.epoch && fits(&p.job))
+        {
+            return picture.job.scale;
+        }
+        let state = self.shared.lock();
+        state
+            .pending
+            .iter()
+            .chain(&state.jobs)
+            .find(|j| fits(j))
+            .map_or(reserve, |j| j.scale)
+    }
+
     /// Пока шла отрисовка, повторный запрос мог уже получить текстуру.
     pub(super) fn loaded(&self, job: Job) -> bool {
         let matches = |picture: &Picture| picture.epoch == self.epoch && picture.job == job;

@@ -66,11 +66,21 @@ pub(crate) struct Job {
 #[derive(Default)]
 struct State {
     jobs: Vec<Job>,
+    /// В работе или уже в канале выдачи. Кадр не ставит их в очередь повторно.
+    pending: Vec<Job>,
     /// Документ, пометки которого видны на страницах.
     base: Option<Arc<Document>>,
     imports: Vec<Arc<Import>>,
     epoch: u64,
     is_closed: bool,
+}
+
+impl State {
+    fn take_job(&mut self) -> Job {
+        let job = self.jobs.remove(0);
+        self.pending.push(job);
+        job
+    }
 }
 
 #[derive(Default)]
@@ -159,6 +169,8 @@ impl Raster {
         let mut state = self.shared.lock();
         state.base = Some(Arc::new(document));
         state.epoch = self.epoch;
+        state.pending.clear();
+        state.jobs.clear();
         self.failed.clear();
     }
 
@@ -190,10 +202,11 @@ impl Raster {
     pub fn receive(&mut self, ctx: &Context) {
         self.frame += 1;
         while let Ok(done) = self.done.try_recv() {
-            if done.epoch != self.epoch
-                || done.job.page.night != self.night
-                || self.loaded(done.job)
-            {
+            if done.epoch != self.epoch {
+                continue;
+            }
+            self.shared.lock().pending.retain(|job| *job != done.job);
+            if done.job.page.night != self.night || self.loaded(done.job) {
                 continue;
             }
             let page = done.job.page;
@@ -306,8 +319,9 @@ impl Raster {
         let is_missing = |job: &Job| {
             (job.region.is_some() || !self.failed.contains_key(&job.page)) && !self.loaded(*job)
         };
-        let jobs: Vec<Job> = wanted.into_iter().filter(is_missing).collect();
+        let mut jobs: Vec<Job> = wanted.into_iter().filter(is_missing).collect();
         let mut state = self.shared.lock();
+        jobs.retain(|job| !state.pending.contains(job));
         let is_new = state.jobs != jobs;
         state.jobs = jobs;
         drop(state);
@@ -352,7 +366,7 @@ fn work(shared: &Shared, sender: &Sender<Done>, ctx: &Context, source: &PdfSourc
                 return;
             }
             if !state.jobs.is_empty() {
-                let job = state.jobs.remove(0);
+                let job = state.take_job();
                 let import = job.page.import.and_then(|at| state.imports.get(at));
                 let (base, import) = (state.base.clone(), import.cloned());
                 break (state.epoch, base, import, job);

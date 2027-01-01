@@ -1,6 +1,7 @@
 mod blank;
 mod book;
 mod fit;
+mod gesture;
 mod panes;
 pub use blank::BlankTool;
 pub use fit::FitMode;
@@ -85,6 +86,7 @@ pub struct PdfView {
     seen: Option<Selection>,
     current: usize,
     fit: fit::Fit,
+    gesture: gesture::Pinch,
     pub magnifier: bool,
     companion: Option<Box<panes::Companion>>,
     displayed: std::ops::Range<usize>,
@@ -568,17 +570,29 @@ impl PdfView {
         let max_side = ui.input(|input| input.max_texture_side.min(8192)) as f32;
         let mut jobs = Vec::new();
         let mut details = Vec::new();
+        let moving = self.gesture.active(ui, place.scale);
         let mut drawn = 0;
         let near = visible.end..(visible.end + 1).min(model.pages.len());
         let before = visible.start.saturating_sub(1)..visible.start;
         for page in visible.clone().chain(near).chain(before) {
+            if moving && !visible.contains(&page) {
+                break;
+            }
             let sheet = &model.pages[page];
             let page_scale = place.scale_for(sheet);
             let dense = page_scale * pixels;
             let scale = Raster::page_scale(sheet.width, sheet.height, dense, max_side);
-            let raster = self.raster.as_mut();
-            let Some(key) = raster.and_then(|raster| raster.key(sheet)) else {
+            let Some(raster) = self.raster.as_mut() else {
+                return;
+            };
+            let Some(key) = raster.key(sheet) else {
                 continue;
+            };
+            let scale = if moving {
+                let reserve = Raster::page_scale(sheet.width, sheet.height, dense * 1.12, max_side);
+                raster.pinch_scale(key, scale, reserve)
+            } else {
+                scale
             };
             drawn += usize::from(visible.contains(&page));
             jobs.push(Job {
@@ -586,7 +600,7 @@ impl PdfView {
                 scale,
                 region: None,
             });
-            if dense <= scale * 1.05 || !visible.contains(&page) || !details.is_empty() {
+            if moving || dense <= scale * 1.05 || !visible.contains(&page) || !details.is_empty() {
                 continue;
             }
             let area = self.area(model, place, page);
@@ -1391,3 +1405,6 @@ fn dashed(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
         4.0,
     ));
 }
+
+#[cfg(test)]
+mod pinch;

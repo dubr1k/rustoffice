@@ -113,3 +113,43 @@ fn late_completion_does_not_replace_an_identical_texture_or_keep_a_duplicate() {
     raster.forget(16 * 16);
     assert_eq!(bytes(&ctx), 4 * 16 * 16);
 }
+
+impl Raster {
+    pub(crate) fn idle() -> Self {
+        Self::with_queue(Arc::default(), channel().1)
+    }
+
+    pub(crate) fn finish_frame(&mut self, ctx: &Context) -> Vec<Job> {
+        let jobs = std::mem::take(&mut self.shared.lock().jobs);
+        let (sender, queue) = channel();
+        self.done = queue;
+        for job in &jobs {
+            let image = ColorImage::filled([8; 2], egui::Color32::WHITE);
+            deliver(ctx, self, &sender, *job, image);
+        }
+        jobs
+    }
+}
+
+#[test]
+fn active_work_is_not_requested_again_and_does_not_mask_a_revision_change() {
+    let (ctx, mut raster, sender) = setup();
+    let job = page(0, 1.2);
+    raster.request(vec![job]);
+    assert_eq!(raster.shared.lock().take_job(), job);
+    raster.request(vec![job]);
+    assert!(raster.shared.lock().jobs.is_empty());
+    raster.rebase(Document::default());
+    raster.request(vec![job]);
+    assert_eq!(raster.shared.lock().jobs, [job]);
+    sender
+        .send(Done {
+            epoch: 0,
+            job,
+            image: Ok(ColorImage::filled([8; 2], egui::Color32::WHITE)),
+            ink: None,
+        })
+        .unwrap();
+    raster.receive(&ctx);
+    assert!(raster.page(job.page).is_none());
+}
