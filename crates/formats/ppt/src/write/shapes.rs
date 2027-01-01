@@ -83,7 +83,6 @@ impl Page<'_, '_> {
             }
             ShapeKind::Picture => self.picture(own, depth, output),
             ShapeKind::Table => {
-                self.book.losses.add(Loss::Table);
                 let cells = self.table(own, depth);
                 self.group(own, &cells, depth, output);
             }
@@ -129,6 +128,12 @@ impl Page<'_, '_> {
         let mut head = Vec::new();
         if !names.table.is_empty() {
             names.table.put(&mut head);
+        }
+        if own.kind == ShapeKind::Table {
+            match super::table::marker(own) {
+                Some(marker) => head.put(&marker),
+                None => self.book.losses.add(Loss::Table),
+            }
         }
         let shown = turned(&whole, is_sideways(&own.frame));
         head.put(&place(&shown, depth > 0));

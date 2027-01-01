@@ -147,9 +147,8 @@ fn a_presentation_returns_the_same() {
     assert_eq!(turned.frame.rotation, 5_400_000);
     assert_eq!(turned.frame.width, 1_828_800);
     assert_eq!(turned.link, Some(Link::Slide(SlideId(257))));
-    let cells = &table.group.as_ref().unwrap().shapes;
-    let texts: Vec<String> = cells.iter().map(Shape::plain_text).collect();
-    assert_eq!(texts, ["один", "два"]);
+    assert_eq!(table.kind, ShapeKind::Table);
+    assert_eq!(table.table.as_ref().unwrap().plain(), [["один", "два"]]);
 }
 
 #[test]
@@ -361,4 +360,137 @@ fn broken_persistent_id_drops_a_whole_show_only_with_notice() {
             .iter()
             .any(|message| message.english.contains("shows"))
     );
+}
+
+#[test]
+fn edit_a_binary_table_and_keep_merged_header_and_borders() {
+    use ro_slides::{SlidesSession, TextPlace, shapes::Line};
+    let mut deck = sample();
+    let object = &mut deck.slides[0].shapes[2];
+    object.frame.height *= 2;
+    let table = object.table.as_mut().unwrap();
+    let mut header = Cell::new("Счёт");
+    header.span = (2, 1);
+    header.fill = Some(Fill::Solid(Color::rgb([0x11, 0x33, 0x77])));
+    let line = Line {
+        fill: Fill::Solid(Color::rgb([0, 0, 0])),
+        width: 12700,
+        ..Line::default()
+    };
+    header.borders[3] = Some(line.clone());
+    let mut covered = Cell::new("");
+    covered.is_covered = true;
+    covered.span = (0, 1);
+    table.rows.insert(
+        0,
+        Row {
+            height: 914_400,
+            cells: vec![header, covered],
+            ..Row::default()
+        },
+    );
+    table.rows[1].cells[0].borders[2] = Some(line);
+    table.rows[1].cells[1] = Cell::new("");
+    let loaded = again(&deck);
+    let shape = &loaded.slides[0].shapes[2];
+    assert_eq!(shape.kind, ShapeKind::Table);
+    let cell = TextPlace {
+        slide: loaded.slides[0].id,
+        shape: shape.id,
+        cell: Some((1, 1)),
+    };
+    let edit = loaded.set_text(cell, "обновлено").unwrap();
+    let mut session = SlidesSession::new(loaded.clone());
+    session.commit(edit).unwrap();
+    let saved = again(session.model());
+    let table = saved.slides[0].shapes[2].table.as_ref().unwrap();
+    assert_eq!(table.plain(), [["Счёт", ""], ["один", "обновлено"]]);
+    let first = table.cell((0, 0)).unwrap();
+    assert_eq!(first.span, (2, 1));
+    assert!(table.cell((0, 1)).unwrap().is_covered);
+    assert_eq!(
+        first.fill,
+        Some(Fill::Solid(Color::rgb([0x11, 0x33, 0x77])))
+    );
+    assert!(!first.borders[3].as_ref().unwrap().is_none());
+    assert!(
+        !table.cell((1, 0)).unwrap().borders[2]
+            .as_ref()
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(saved.slides[0].notes, loaded.slides[0].notes);
+    assert_eq!(
+        saved.slides[0].shapes[1].link,
+        loaded.slides[0].shapes[1].link
+    );
+    assert!(session.undo());
+    assert_eq!(session.model().slides[0].shapes[2], *shape);
+    assert!(session.redo());
+    assert_eq!(
+        again(session.model()).slides[0].shapes[2]
+            .table
+            .as_ref()
+            .unwrap()
+            .plain(),
+        table.plain()
+    );
+}
+
+#[test]
+fn ambiguous_grid_warns_and_preserves_a_group_instead_of_guessing_cells() {
+    let limits = Limits::default();
+    let mut deck = sample();
+    let table = deck.slides[0].shapes[2].table.as_mut().unwrap();
+    let cells = &mut table.rows[0].cells;
+    cells[0].span = (2, 1);
+    cells[1].span = (0, 1);
+    cells[1].is_covered = true;
+    let (bytes, notices) = write(&deck, &|_| None, &limits).unwrap();
+    assert!(
+        notices
+            .iter()
+            .any(|message| message.english.contains("groups of shapes"))
+    );
+    assert!(
+        notices
+            .iter()
+            .any(|message| message.english.contains("covered by a merge"))
+    );
+    let root = ro_compound::open(&bytes, &limits).unwrap();
+    let loaded = read(&root, &[]).unwrap();
+    let group = loaded.deck.slides[0].shapes[2].group.as_ref().unwrap();
+    assert_eq!(group.shapes[0].plain_text(), "один");
+}
+
+#[test]
+fn damaged_row_sizes_keep_text_and_warn_instead_of_collapsing_a_table() {
+    let limits = Limits::default();
+    let (bytes, notices) = write(&sample(), &|_| None, &limits).unwrap();
+    assert!(
+        !notices
+            .iter()
+            .any(|message| message.english.contains("groups of shapes"))
+    );
+    let mut root = ro_compound::open(&bytes, &limits).unwrap();
+    let mut stream = root.stream("PowerPoint Document").unwrap().to_vec();
+    // Массив высот строк OfficeArt. Подменяем высоту единственной строки.
+    let pattern = [0xA0, 0xC3, 10, 0, 0, 0, 1, 0, 1, 0, 4, 0];
+    let start = stream
+        .windows(pattern.len())
+        .position(|candidate| candidate == pattern)
+        .unwrap()
+        + pattern.len();
+    stream[start..start + 4].copy_from_slice(&0_i32.to_le_bytes());
+    root.set_stream("PowerPoint Document", stream);
+    let loaded = read(&root, &[]).unwrap();
+    assert!(
+        loaded
+            .notices
+            .iter()
+            .any(|message| message.english.contains("groups of shapes"))
+    );
+    let group = loaded.deck.slides[0].shapes[2].group.as_ref().unwrap();
+    let texts: Vec<_> = group.shapes.iter().map(Shape::plain_text).collect();
+    assert_eq!(texts, ["один", "два"]);
 }

@@ -253,6 +253,7 @@ fn is_same(deck: &Presentation, said: &[String], again: &Presentation) -> bool {
             slide.hidden == again.hidden
                 && bare(&slide.notes) == bare(&again.notes)
                 && bare(said) == bare(&text)
+                && table::same_tables(&slide.shapes, &again.shapes)
         })
 }
 
@@ -264,17 +265,28 @@ fn date_mark(output: &mut String, index: u8) {
 
 fn gather(shapes: &[Shape], output: &mut String) {
     for shape in shapes {
-        for line in shape.text.iter().flatten() {
-            for run in &line.runs {
-                if let Some(index) = run.date_format {
-                    date_mark(output, index);
-                } else {
-                    *output += &run.text;
-                }
-            }
+        let cells = shape
+            .table
+            .iter()
+            .flat_map(|table| &table.rows)
+            .flat_map(|row| &row.cells)
+            .filter(|cell| !cell.is_covered)
+            .map(|cell| &cell.text);
+        for paragraphs in shape.text.iter().chain(cells) {
+            gather_text(paragraphs, output);
         }
         if let Some(group) = &shape.group {
             gather(&group.shapes, output);
+        }
+    }
+}
+
+fn gather_text(paragraphs: &[ro_slides::TextParagraph], output: &mut String) {
+    for run in paragraphs.iter().flat_map(|line| &line.runs) {
+        if let Some(index) = run.date_format {
+            date_mark(output, index);
+        } else {
+            *output += &run.text;
         }
     }
 }

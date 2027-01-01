@@ -7,6 +7,7 @@ use ro_i18n::Phrase;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Loss {
     Table,
+    CellText,
     Picture,
     Drawn,
     Look,
@@ -47,8 +48,12 @@ impl Loss {
     fn phrase(self) -> Phrase {
         match self {
             Self::Table => Phrase::new(
-                "Таблицы стали группами фигур с текстом",
-                "Tables became groups of shapes with text",
+                "Таблицы без однозначной сетки или за пределами размера стали группами фигур с текстом",
+                "Tables with ambiguous or oversized grids became groups of shapes with text",
+            ),
+            Self::CellText => Phrase::new(
+                "Текст скрытых объединением ячеек в PPT не записан",
+                "Text in cells covered by a merge was not saved in PPT",
             ),
             Self::Picture => Phrase::new(
                 "Рисунки неизвестного вида пропущены",

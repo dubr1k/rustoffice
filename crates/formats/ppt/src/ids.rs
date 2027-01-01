@@ -70,3 +70,7 @@ pub const COMMENT_ATOM: u16 = 0x2EE1;
 pub const CIPHER: u16 = 0x2F14;
 /// Шкала времени PowerPoint 2002.
 pub const TIMELINE: u16 = 0xF144;
+
+/// Свойства группы OfficeArt, представляющей таблицу.
+pub const TABLE: u16 = 0x039F;
+pub const ROW_HEIGHTS: u16 = 0x03A0;

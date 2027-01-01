@@ -52,8 +52,8 @@ impl Loss {
                 "Some pictures were not carried over: their data is damaged or unknown",
             ),
             Self::Table => Phrase::new(
-                "Таблицы стали группами фигур",
-                "Tables became groups of shapes",
+                "Таблицы со сложной или повреждённой сеткой перенесены как группы фигур",
+                "Tables with complex or damaged grids were imported as groups of shapes",
             ),
             Self::Relief => Phrase::new(
                 "Тень и рельеф текста не перенесены",

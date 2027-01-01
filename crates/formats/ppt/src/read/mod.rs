@@ -14,6 +14,7 @@ mod shapes;
 mod sheets;
 mod shows;
 mod slides;
+mod table;
 mod transition;
 mod words;
 

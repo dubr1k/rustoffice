@@ -16,3 +16,7 @@ mod write;
 pub use error::PptError;
 pub use read::{Reading, is_ppt, read, read_at};
 pub use write::write;
+
+/// Предел сетки, восстанавливаемой по прямоугольникам. Группа с немногими
+/// фигурами может описывать огромную разреженную таблицу.
+const MAX_TABLE_CELLS: usize = 8192;

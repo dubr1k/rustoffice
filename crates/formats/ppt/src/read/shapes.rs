@@ -24,8 +24,6 @@ const MAX_DEPTH: usize = 16;
 const PICTURE_FRAME: u16 = 75;
 /// Дальше единицы слайда не заходят: слайд не шире 56 дюймов.
 const WIDEST: u32 = 100_000;
-/// Свойство группы, которая рисует таблицу.
-const TABLE: u16 = 0x039F;
 /// Полный оборот модели.
 const TURN: f64 = 21_600_000.0;
 
@@ -147,7 +145,7 @@ impl<'a> Reader<'a> {
         }
         if own.is_group() {
             let group = self.group(&own, canvas, depth)?;
-            return Some(Shape {
+            let mut shape = Shape {
                 id,
                 name: name(&own, "Group", id),
                 description: own.properties.text(id::DESCRIPTION).unwrap_or_default(),
@@ -155,9 +153,35 @@ impl<'a> Reader<'a> {
                 own: framed(),
                 frame: frame.limited(),
                 link,
-                group: Some(group),
                 ..Shape::default()
-            });
+            };
+            if own
+                .properties
+                .number(ids::TABLE)
+                .is_some_and(|bits| bits & 1 != 0)
+            {
+                if group.shapes.len() == own.children.len()
+                    && own
+                        .children
+                        .iter()
+                        .zip(&group.shapes)
+                        .all(|(source, child)| {
+                            !source.is_hidden()
+                                && !source.is_deleted()
+                                && !source.is_object()
+                                && (child.kind != ShapeKind::Line || source.text.is_none())
+                        })
+                    && let Some(data) = own.properties.data(ids::ROW_HEIGHTS)
+                    && let Some(table) = super::table::restore(&group, shape.frame, data)
+                {
+                    shape.kind = ShapeKind::Table;
+                    shape.table = Some(table);
+                    return Some(shape);
+                }
+                self.lost.add(Loss::Table);
+            }
+            shape.group = Some(group);
+            return Some(shape);
         }
         let mut shape = Shape {
             id,
@@ -289,9 +313,6 @@ impl<'a> Reader<'a> {
         canvas: &mut Canvas<'a, '_>,
         depth: usize,
     ) -> Option<Group> {
-        if own.properties.number(TABLE).is_some_and(|own| own & 1 != 0) {
-            self.lost.add(Loss::Table);
-        }
         let space = own.space.unwrap_or_default();
         // Новые версии PowerPoint пишут пространство группы сразу в EMU.
         // Умноженные ещё раз, такие числа вышли бы за пределы файла.

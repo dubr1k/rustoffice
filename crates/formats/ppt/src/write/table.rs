@@ -59,6 +59,9 @@ impl Page<'_, '_> {
         for (row, line) in table.rows.iter().enumerate() {
             for (column, cell) in line.cells.iter().enumerate().take(columns) {
                 if cell.is_covered {
+                    if !cell.text.iter().all(TextParagraph::is_empty) {
+                        self.book.losses.add(super::Loss::CellText);
+                    }
                     continue;
                 }
                 let look = table.look(style, row, column);
@@ -147,6 +150,107 @@ impl Page<'_, '_> {
         };
         self.part(&figure, frame, None, output);
     }
+}
+
+/// Таблица хранит в OfficeArtTertiaryFOPT признак таблицы и массив высот
+/// строк. Размеры в системе координат группы, включая округление границ.
+pub(super) fn marker(own: &Shape) -> Option<Vec<u8>> {
+    use super::steps::units;
+    use ro_codecs::bytes::Put;
+    let table = own.table.as_ref()?;
+    let count = u16::try_from(table.rows.len()).ok()?;
+    let columns = table.widths.len();
+    if !(1..=1000).contains(&count)
+        || !(1..=256).contains(&columns)
+        || columns * table.rows.len() > crate::MAX_TABLE_CELLS
+    {
+        return None;
+    }
+    // Если целая полоса скрыта соседним объединением, в группе нет
+    // прямоугольника, по которому можно однозначно восстановить её границы.
+    let mut starts = vec![false; columns];
+    for row in &table.rows {
+        if row.cells.len() != columns || row.cells.iter().all(|cell| cell.is_covered) {
+            return None;
+        }
+        for (start, cell) in starts.iter_mut().zip(&row.cells) {
+            *start |= !cell.is_covered;
+        }
+    }
+    if starts.contains(&false) {
+        return None;
+    }
+    let mut x = own.frame.x;
+    for width in &table.widths {
+        let next = x.checked_add(*width)?;
+        if units(next) <= units(x) {
+            return None;
+        }
+        x = next;
+    }
+    if units(x) != units(own.frame.x.checked_add(own.frame.width)?) {
+        return None;
+    }
+    let mut data = Vec::new();
+    data.put_u16(ids::TABLE);
+    data.put_u32(1);
+    data.put_u16(ids::ROW_HEIGHTS | 0xC000);
+    data.put_u32(u32::from(count) * 4 + 6);
+    data.put_u16(count);
+    data.put_u16(count);
+    data.put_u16(4);
+    let mut y = own.frame.y;
+    for row in &table.rows {
+        let next = y.checked_add(row.height)?;
+        let height = units(next) - units(y);
+        if height <= 0 {
+            return None;
+        }
+        data.put_i32(height);
+        y = next;
+    }
+    if units(y) != units(own.frame.y.checked_add(own.frame.height)?) {
+        return None;
+    }
+    Some(super::records::versioned(3, 0xF122, 2, &data))
+}
+
+/// Текст сверяется вместе со слайдом. Дополнительно проверяем, что он не
+/// переехал в другую ячейку и что объединения остались на тех же местах.
+pub(super) fn same_tables(before: &[Shape], after: &[Shape]) -> bool {
+    let expected = before
+        .iter()
+        .filter(|shape| marker(shape).is_some())
+        .filter_map(|s| s.table.as_ref());
+    let mut loaded = after.iter().filter_map(|s| s.table.as_ref());
+    for table in expected {
+        let Some(copy) = loaded.next() else {
+            return false;
+        };
+        if table.widths.len() != copy.widths.len() || table.rows.len() != copy.rows.len() {
+            return false;
+        }
+        for (row, other) in table.rows.iter().zip(&copy.rows) {
+            if !row
+                .cells
+                .iter()
+                .map(visible)
+                .eq(other.cells.iter().map(visible))
+            {
+                return false;
+            }
+        }
+    }
+    loaded.next().is_none()
+}
+
+fn visible(cell: &ro_slides::Cell) -> Option<((u32, u32), String)> {
+    if cell.is_covered {
+        return None;
+    }
+    let mut text = String::new();
+    super::gather_text(&cell.text, &mut text);
+    Some((cell.span, super::bare(&text)))
 }
 
 #[cfg(test)]
