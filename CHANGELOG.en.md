@@ -3,6 +3,12 @@
 
 This version is in development.
 
+### Application updates
+
+- For releases starting with 0.1.3, RustOffice checks the size and SHA-256 digest of the checksum list and package against GitHub Releases. The list needs no separate signature.
+- If you have the published version 0.1.3 or earlier, install a release with the new updater manually once. Subsequent updates can run in the app.
+- Archive downloads can take up to ten minutes. The previous 45-second limit could interrupt transfers even while data was arriving.
+
 ### File exchange and collaboration
 
 - Writer preserves individual cell margins in DOC and ODT. It reads stored results for DOC fields with external links.

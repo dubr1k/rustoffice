@@ -6,7 +6,7 @@ Each download includes all five editors, the `rustoffice` command line tool and 
 
 ## Get the right download
 
-> **Manual upgrade only.** The in-app updater cannot install 0.1.3. To upgrade from an earlier version, follow the [manual installation and rollback instructions](#manual-installation-and-rollback).
+> **Installing 0.1.3 or upgrading from it.** Published versions through 0.1.3 require a [one-time manual upgrade](#manual-installation-and-rollback) to a build with the new updater.
 
 1. Check the [release list](https://github.com/dubr1k/rustoffice/releases). The package links below will only become public once 0.1.3 is published.
 2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe). On Linux, download the [Ink archive](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz). On Mac, [choose the archive for your processor](#macos). The **Source code** links contain the source tree.
@@ -108,9 +108,11 @@ Restart RustOffice. Replace `--version` in the CLI check with `capabilities --js
 
 ## Updates and rollback
 
-To upgrade to 0.1.3, follow the [manual installation steps](#manual-installation-and-rollback). The in-app update modes below apply only to releases with signed checksums.
+Starting with release 0.1.3, `SHA256SUMS` ships without a separate signature. The new updater in the 0.1.4 source retrieves sizes and SHA-256 digests from GitHub Releases over HTTPS. It checks the checksum list, the entries in it and the downloaded archive. Future updates require no `.sig` file.
 
-From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. In the window, choose **⋯ → RustOffice Updates**. On Mac you can also use the application menu. To upgrade from 0.1.0, install the new version manually once.
+The published 0.1.3 app still uses the previous verifier. If you have this or an older version, [manually install](#manual-installation-and-rollback) a release with the new updater once it becomes available. You can go directly to the latest compatible release. Keep your documents and profile.
+
+In a build with the new updater, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. In the window, choose **⋯ → RustOffice Updates**. On Mac you can also use the application menu.
 
 **What’s new** shows notes for one release. The installed version’s notes are available offline. When a check finds an update, its GitHub release notes appear here. Choose **Release history** for a short [summary of each release](../CHANGELOG.en.md). Select a version number to open its release page on GitHub. Choose **What’s new** to return to the details.
 
@@ -118,7 +120,7 @@ From 0.1.1, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open 
 - **Download only** checks GitHub at startup and daily while running. Select **Show in folder** to install manually or **Install on exit** for a one-time installation.
 - **Download and install on exit** uses the same schedule. Wait for the ready message, stop CLI and MCP and quit normally. You can cancel installation before quitting. RustOffice will not close documents automatically.
 
-The verified archive stays in the `updates` subfolder of your profile. If the signature or checksum fails, installation is blocked. Move a corrupted cached archive out of this folder and check again. Built-in installation supports `/Applications/RustOffice.app`, `~/Applications/RustOffice.app`, Windows installations made with the EXE installer or `install.ps1` and the standard Linux prefix `~/.local`. Install manually for portable copies and other locations.
+The verified archive stays in the `updates` subfolder of your profile. If the version, size or SHA-256 digest differs, installation is blocked. Move a corrupted cached archive out of this folder and check again. Built-in installation supports `/Applications/RustOffice.app`, `~/Applications/RustOffice.app`, Windows installations made with the EXE installer or `install.ps1` and the standard Linux prefix `~/.local`. Install manually for portable copies and other locations.
 
 A backup called `RustOffice-<version>-<number>.backup` is kept beside the app or the `bin` directory. On Mac move the new app aside and rename the backup to `RustOffice.app` to restore it. On Windows and Linux the backup contains the replaced files. Linux updates the three executables. Reinstall from the archive to refresh icons and menu entries. GitHub archives do not include optional OCR data from local builds.
 
