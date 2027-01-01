@@ -128,3 +128,27 @@ fn read_only_file_rejects_edits() {
         Err(EditError::InvalidRegion)
     );
 }
+
+#[test]
+fn undo_does_not_replace_a_guests_newer_ocr_correction() {
+    let mut doc = document();
+    doc.pages[0]
+        .ocr
+        .push(layer(Rect::new(50.0, 100.0, 400.0, 60.0)));
+    let mut host = PdfSession::new(doc);
+    host.host();
+    let mut guest = host.fork(ro_session::Lane::new(1).unwrap()).unwrap();
+    host.commit(host.model().correct_word(0, 0, 1, "3").unwrap())
+        .unwrap();
+    guest
+        .commit(guest.model().correct_word(0, 0, 1, "8").unwrap())
+        .unwrap();
+    host.accept(guest.lane(), guest.next_batch().unwrap())
+        .unwrap();
+    for record in host.records_after(guest.seen()).unwrap() {
+        guest.receive(record).unwrap();
+    }
+    host.undo();
+    assert_eq!(host.model().pages[0].ocr[0].text(), "Количество 8");
+    assert_eq!(guest.model().pages[0].ocr[0].text(), "Количество 8");
+}

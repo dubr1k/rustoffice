@@ -103,3 +103,26 @@ fn two_people_split_one_paragraph() {
         assert_eq!(lines(&host).len(), 3);
     }
 }
+
+#[test]
+fn undo_does_not_replace_a_guests_newer_alignment() {
+    use ro_writer::Alignment;
+    let mut host = WriterSession::new(Document::from_lines(["Проверка"]));
+    host.host();
+    let mut guest = host.fork(Lane::new(1).unwrap()).unwrap();
+    let at = Selection::caret(Position::new(host.model().paragraphs()[0].id, 0));
+    let first = host.model().set_alignment(&at, Alignment::Center).unwrap();
+    let second = guest.model().set_alignment(&at, Alignment::End).unwrap();
+    host.commit(first).unwrap();
+    guest.commit(second).unwrap();
+    meet(&mut host, &mut guest);
+    host.undo();
+    assert_eq!(
+        host.model().paragraphs()[0].format.alignment,
+        Some(Alignment::End)
+    );
+    assert_eq!(
+        guest.model().paragraphs()[0].format.alignment,
+        Some(Alignment::End)
+    );
+}

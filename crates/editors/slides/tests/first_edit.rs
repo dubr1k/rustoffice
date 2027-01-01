@@ -182,3 +182,31 @@ fn field_text_is_read_only() {
         assert_eq!(shape.plain_text(), expected);
     }
 }
+
+#[test]
+fn undo_does_not_replace_a_guests_newer_show_options() {
+    let mut host = SlidesSession::new(presentation());
+    host.host();
+    let mut guest = host.fork(ro_session::Lane::new(1).unwrap()).unwrap();
+    let first = ro_slides::ShowOptions {
+        loops: true,
+        ..Default::default()
+    };
+    let second = ro_slides::ShowOptions {
+        plays_voice: false,
+        ..Default::default()
+    };
+    host.commit(host.model().set_show_options(first).unwrap())
+        .unwrap();
+    guest
+        .commit(guest.model().set_show_options(second).unwrap())
+        .unwrap();
+    host.accept(guest.lane(), guest.next_batch().unwrap())
+        .unwrap();
+    for record in host.records_after(guest.seen()).unwrap() {
+        guest.receive(record).unwrap();
+    }
+    host.undo();
+    assert_eq!(host.model().show_options, second);
+    assert_eq!(guest.model().show_options, second);
+}
