@@ -25,13 +25,13 @@ Use absolute paths. Report `access_denied` and never bypass it. Set `language` t
 4. `apply` the same edits with `expect`, `key` and a new `output` path. Never overwrite.
 5. `verify` against `source`. Report path, changes and warnings.
 
-For an imported file (DOC, ODT, Pages), check `same_format_copies` in `capabilities`. To keep the source format, give `preview` and `apply` the same new `output` path. Review `warnings`, verify values with `expect` and check formatting in the original app.
-
 Restart on `conflict`. For uncertain writes retry with the same `key` and check `repeated: true`. Query `capabilities` by `kind`.
 
 Use `export` for a new PDF or PNG, `snapshot` for a `page` image, `folder` for batches, `tabs` and `propose` for open documents.
 
 ## Addresses and operations
+
+For an imported file (DOC, ODT, Pages), check `same_format_copies` in `capabilities`. To keep the source format, give `preview` and `apply` the same new `output` path. Review `warnings`, verify values with `expect` and check formatting in the original app.
 
 - Paragraphs `p5`, `p5:p9` include cells (`cell` in `read`). Recheck addresses after `insert_after` or `delete`.
 - `replace_text` keeps the formatting around it, `set_text` replaces it all. Several matches need `occurrence`.

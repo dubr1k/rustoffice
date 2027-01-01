@@ -25,13 +25,13 @@ Use absolute paths. Report `access_denied` and never bypass it. Set `language` t
 4. `apply` the same edits with `expect`, `key` and a new `output` path. Never overwrite.
 5. `verify` against `source`. Report path, changes and warnings.
 
-For an imported file (PPT, ODP, Keynote), check `same_format_copies` in `capabilities`. To keep the source format, give `preview` and `apply` the same new `output` path. Review `warnings`, verify values with `expect` and check formatting in the original app.
-
 Restart on `conflict`. For uncertain writes retry with the same `key` and check `repeated: true`. Query `capabilities` by `kind`.
 
 Use `export` for a new PDF or PNG, `snapshot` for a `page` image, `folder` for batches, `tabs` and `propose` for open documents.
 
 ## Addresses and operations
+
+For an imported file (PPT, ODP, Keynote), check `same_format_copies` in `capabilities`. To keep the source format, give `preview` and `apply` the same new `output` path. Review `warnings`, verify values with `expect` and check formatting in the original app.
 
 - Crop a picture with `{"op":"format","at":"s256/o222","layout":"image_crop","layout_value":"12 5 10 5"}`. Use original left/top/right/bottom percentages or `none`. For `replace_picture`, see reference.
 
