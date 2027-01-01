@@ -50,8 +50,8 @@ impl Kept {
     fn phrase(self) -> Phrase {
         match self {
             Self::Look => Phrase::new(
-                "Оформление и расположение объектов остались как в исходном файле",
-                "Formatting and object positions remain as in the source file",
+                "В копии сохранены исходное оформление, рисунки, диаграммы и комментарии",
+                "The copy retains the original formatting, images, charts and comments",
             ),
             Self::Formula => Phrase::new(
                 "Новые и изменённые формулы записаны значениями",

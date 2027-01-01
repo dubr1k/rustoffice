@@ -1,5 +1,8 @@
 //! Правки презентации Keynote.
 
+mod check;
+mod position;
+
 use ro_i18n::Phrase;
 use ro_slides::{LINE_BREAK, Presentation, Shape, Slide, Table, TextParagraph};
 
@@ -38,31 +41,40 @@ pub fn write(
     after: &Presentation,
 ) -> Result<(Vec<u8>, Vec<Phrase>), IworkError> {
     let (own, _, places) = keynote::read(file)?;
-    if own.slides.len() != before.slides.len() {
-        return Err(IworkError::Unverified);
+    if own.slides.len() != before.slides.len() || before.slides.len() != after.slides.len() {
+        return Err(IworkError::Structure);
     }
     let mut edits = Edits::new(file);
-    let order = |own: &Presentation| own.slides.iter().map(|own| own.id).collect::<Vec<_>>();
-    if order(before) != order(after) {
-        edits.keep(Kept::Order);
+    let mut show = before.show_options;
+    show.loops = after.show_options.loops;
+    if show != after.show_options || before.custom_shows != after.custom_shows {
+        return Err(IworkError::UnsupportedEdit);
+    }
+    if before.show_options.loops != after.show_options.loops {
+        let id = file
+            .get(Some(1), &[ids::DOCUMENT])
+            .and_then(|own| own.reference(2))
+            .ok_or(IworkError::Unverified)?;
+        edits.flag(id, ids::SHOW, 8, after.show_options.loops)?;
     }
     let mut writer = Writer {
         edits: &mut edits,
         places: &places,
         slide: 0,
     };
-    for (index, old) in before.slides.iter().enumerate() {
-        let Some(new) = after.slides.iter().find(|own| own.id == old.id) else {
-            continue;
-        };
+    for (index, (old, new)) in before.slides.iter().zip(&after.slides).enumerate() {
+        let source = &own.slides[index];
+        if source.id != old.id || old.id != new.id || old.source != new.source {
+            return Err(IworkError::Structure);
+        }
         writer.slide = index;
-        writer.shapes(&old.shapes, &new.shapes, 0);
+        writer.shapes(&source.shapes, &old.shapes, &new.shapes, 0)?;
         writer.notes(old, new);
         if old != new {
-            writer.node(new.hidden);
+            writer.node(old.hidden, new.hidden)?;
         }
     }
-    edits.save()
+    edits.checked(|file| check::saved(file, &own, before, after))
 }
 
 struct Writer<'e, 'a> {
@@ -72,55 +84,105 @@ struct Writer<'e, 'a> {
 }
 
 impl Writer<'_, '_> {
-    fn shapes(&mut self, before: &[Shape], after: &[Shape], depth: usize) {
-        if depth > MAX_DEPTH {
-            return;
+    fn shapes(
+        &mut self,
+        source: &[Shape],
+        before: &[Shape],
+        after: &[Shape],
+        depth: usize,
+    ) -> Result<(), IworkError> {
+        if depth > MAX_DEPTH || source.len() != before.len() || before.len() != after.len() {
+            return Err(IworkError::Structure);
         }
-        let ids = |own: &[Shape]| own.iter().map(|own| own.id).collect::<Vec<_>>();
-        if ids(before) != ids(after) {
-            self.edits.keep(Kept::Order);
-        }
-        for old in before {
-            let Some(new) = after.iter().find(|own| own.id == old.id) else {
-                continue;
-            };
-            if let (Some(old), Some(new)) = (&old.group, &new.group) {
-                self.shapes(&old.shapes, &new.shapes, depth + 1);
+        for ((source, old), new) in source.iter().zip(before).zip(after) {
+            if source.id != old.id
+                || old.id != new.id
+                || old.source != new.source
+                || old.kind != new.kind
+                || old.table.is_some() != new.table.is_some()
+            {
+                return Err(IworkError::Structure);
+            }
+            match (&source.group, &old.group, &new.group) {
+                (Some(source), Some(old), Some(new)) => {
+                    self.shapes(&source.shapes, &old.shapes, &new.shapes, depth + 1)?
+                }
+                (None, None, None) => {}
+                _ => return Err(IworkError::Structure),
             }
             let place = self.places.shapes.get(&(self.slide, old.id)).copied();
+            if old.frame != new.frame {
+                let Some(Holder::Story { shape, .. }) = place else {
+                    return Err(IworkError::UnsupportedEdit);
+                };
+                let mut expected = old.frame;
+                expected.x = new.frame.x;
+                expected.y = new.frame.y;
+                if new.frame != expected
+                    || old.frame.x != source.frame.x
+                    || old.frame.y != source.frame.y
+                {
+                    return Err(IworkError::UnsupportedEdit);
+                }
+                position::translate(self.edits, shape, old.frame, new.frame)?;
+            }
             if let (Some(own), Some(new)) = (&old.table, &new.table) {
-                match place {
-                    Some(Holder::Table(id)) => self.table(id, own, new),
-                    _ => self.edits.keep(Kept::Table),
+                if own != new {
+                    let Some(Holder::Table(id)) = place else {
+                        return Err(IworkError::UnsupportedEdit);
+                    };
+                    self.table(id, own, new)?;
                 }
                 continue;
             }
-            let own = |own: &Shape| own.text.as_deref().map(lines);
-            let (old, new) = (own(old).unwrap_or_default(), own(new).unwrap_or_default());
+            let own = |own: &Shape| own.text.as_deref().map(lines).unwrap_or_default();
+            let (old, new) = (own(old), own(new));
             if old == new {
                 continue;
             }
-            match place {
-                Some(Holder::Story(id)) => self.edits.story(id, &flow::lines(&old, &new)),
-                _ => self.edits.keep(Kept::Text),
+            let Some(Holder::Story { storage, .. }) = place else {
+                return Err(IworkError::UnsupportedEdit);
+            };
+            let source = self
+                .edits
+                .message(storage, &ids::STORAGES)
+                .map(story::lines);
+            if source.as_ref() != Some(&old) {
+                return Err(IworkError::UnsupportedEdit);
             }
+            self.edits.story(storage, &flow::lines(&old, &new));
         }
+        Ok(())
     }
 
-    fn table(&mut self, id: u64, before: &Table, after: &Table) {
+    fn table(&mut self, id: u64, before: &Table, after: &Table) -> Result<(), IworkError> {
         let size = |own: &Table| (own.rows.len(), own.widths.len());
         if size(before) != size(after) {
-            self.edits.keep(Kept::Order);
-            return;
+            return Err(IworkError::Structure);
         }
         let Some(own) = Source::read(self.edits.file, id, &mut Lost::default()) else {
-            self.edits.keep(Kept::Table);
-            return;
+            return Err(IworkError::UnsupportedEdit);
         };
         let (rows, columns) = own.shown_bands(keynote::MAX_ROWS, keynote::MAX_COLUMNS);
+        if (rows.len(), columns.len()) != size(before) {
+            return Err(IworkError::Structure);
+        }
         let mut cells = Cells::new();
         for (row, (old, new)) in rows.iter().zip(before.rows.iter().zip(&after.rows)) {
+            if old.source != new.source
+                || old.cells.len() != columns.len()
+                || new.cells.len() != columns.len()
+            {
+                return Err(IworkError::Structure);
+            }
             for (column, (old, new)) in columns.iter().zip(old.cells.iter().zip(&new.cells)) {
+                if old.source != new.source
+                    || old.span != new.span
+                    || old.is_covered != new.is_covered
+                {
+                    return Err(IworkError::Structure);
+                }
+                let covered = old.is_covered;
                 let (old, new) = (lines(&old.text).join("\n"), lines(&new.text).join("\n"));
                 if old == new {
                     continue;
@@ -128,6 +190,9 @@ impl Writer<'_, '_> {
                 // Значение объединения лежит в его первой ячейке.
                 let area = own.area(*row, *column);
                 let at = (area.rows.0, area.columns.0);
+                if covered || cells.contains_key(&at) {
+                    return Err(IworkError::CellRange);
+                }
                 let entry = own.cells.get(&at).copied().unwrap_or_default();
                 if entry.formula.is_some() {
                     self.edits.keep(Kept::Formula);
@@ -138,6 +203,7 @@ impl Writer<'_, '_> {
         if !cells.is_empty() {
             self.edits.table(id, cells);
         }
+        Ok(())
     }
 
     fn notes(&mut self, before: &Slide, after: &Slide) {
@@ -161,15 +227,16 @@ impl Writer<'_, '_> {
     }
 
     /// Отмечает скрытый слайд и устаревшую миниатюру.
-    fn node(&mut self, is_hidden: bool) {
-        const HIDDEN: u64 = 4;
-        const STALE: u64 = 14;
-        let id = self.places.nodes.get(self.slide).copied();
-        let own = id.and_then(|id| self.edits.message(id, &[ids::SLIDE_NODE]));
-        let own =
-            own.and_then(|own| own.with_numbers(&[(HIDDEN, u64::from(is_hidden)), (STALE, 1)]));
-        if let Some((id, own)) = id.zip(own) {
-            self.edits.put(id, own);
+    fn node(&mut self, before: bool, after: bool) -> Result<(), IworkError> {
+        let id = self
+            .places
+            .nodes
+            .get(self.slide)
+            .copied()
+            .ok_or(IworkError::Unverified)?;
+        if before != after {
+            self.edits.flag(id, ids::SLIDE_NODE, 4, after)?;
         }
+        self.edits.flag(id, ids::SLIDE_NODE, 14, true)
     }
 }

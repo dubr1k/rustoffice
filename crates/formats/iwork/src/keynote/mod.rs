@@ -6,7 +6,7 @@ mod table;
 mod transition;
 mod words;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ro_i18n::Phrase;
@@ -55,35 +55,54 @@ fn link(own: &str, keeper: &mut dyn Keeper) -> Option<Link> {
 }
 
 /// Узлы слайдов по порядку показа.
-fn nodes(file: &File, tree: Message) -> Vec<u64> {
-    let mut output: Vec<u64> = tree.references(2).take(MAX_SLIDES).collect();
+fn nodes(file: &File, tree: Message) -> Result<Vec<u64>, IworkError> {
+    let mut output = Vec::new();
+    let mut seen = HashSet::new();
+    for id in tree.references(2) {
+        if output.len() >= MAX_SLIDES || !seen.insert(id) {
+            return Err(IworkError::Damaged);
+        }
+        output.push(id);
+    }
     if output.is_empty()
         && let Some(root) = tree.reference(1)
     {
-        descend(file, root, 0, &mut output);
+        descend(file, root, 0, &mut seen, &mut output)?;
     }
-    output
+    Ok(output)
 }
 
-fn descend(file: &File, id: u64, depth: usize, output: &mut Vec<u64>) {
-    let Some(own) = file.get(Some(id), &[ids::SLIDE_NODE]) else {
-        return;
-    };
-    // У корня своего слайда нет.
+fn descend(
+    file: &File,
+    id: u64,
+    depth: usize,
+    seen: &mut HashSet<u64>,
+    output: &mut Vec<u64>,
+) -> Result<(), IworkError> {
+    // Один узел нельзя править как два независимых слайда. Циклы из узлов
+    // без слайдов тоже ограничиваем, даже когда список показа ещё пуст.
+    if depth > MAX_DEPTH || seen.len() > MAX_SLIDES || !seen.insert(id) {
+        return Err(IworkError::Damaged);
+    }
+    let own = file
+        .get(Some(id), &[ids::SLIDE_NODE])
+        .ok_or(IworkError::Damaged)?;
     if own.reference(2).is_some() {
+        if output.len() >= MAX_SLIDES {
+            return Err(IworkError::Damaged);
+        }
         output.push(id);
     }
     for child in own.references(1) {
-        if depth < MAX_DEPTH && output.len() < MAX_SLIDES {
-            descend(file, child, depth + 1, output);
-        }
+        descend(file, child, depth + 1, seen, output)?;
     }
+    Ok(())
 }
 
 /// Что в файле стоит за фигурой.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Holder {
-    Story(u64),
+    Story { storage: u64, shape: u64 },
     Table(u64),
 }
 
@@ -119,7 +138,7 @@ pub fn read(file: &File) -> Result<Read, IworkError> {
         deck.height = emu(height).clamp(914_400, 51_206_400);
     }
     deck.show_options.loops = show.flag(8).unwrap_or(false);
-    for id in nodes(file, show.message(3).unwrap_or_default()) {
+    for id in nodes(file, show.message(3).unwrap_or_default())? {
         let number = deck.slides.len() as u32;
         let node = file.get(Some(id), &[ids::SLIDE_NODE]).unwrap_or_default();
         reader.places.nodes.push(id);

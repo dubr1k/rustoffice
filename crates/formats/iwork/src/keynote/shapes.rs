@@ -113,7 +113,10 @@ impl Reader<'_, '_> {
             ..Shape::default()
         };
         let place = match &item.kind {
-            Kind::Figure(own) => own.body.as_ref().map(|own| Holder::Story(own.storage)),
+            Kind::Figure(own) => own.body.as_ref().map(|own| Holder::Story {
+                storage: own.storage,
+                shape: item.id,
+            }),
             Kind::Table(own) => Some(Holder::Table(*own)),
             _ => None,
         };
