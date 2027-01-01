@@ -10,16 +10,8 @@ use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ro_documents::{OpenDocument, OpenOptions};
-use ro_i18n::Language;
-use ro_shell::{Recovery, Window, actions, load};
-use ro_storage::Versions;
-
-use crate::settings::Settings;
+use crate::recovery::profile::{check_profile, prepare_profile};
 use crate::updates::{Package, VERSION, install, release};
-
-const RU: Language = Language::Russian;
-const MARK: &str = "Update014";
 
 struct Sandbox(PathBuf);
 
@@ -34,90 +26,6 @@ impl Sandbox {
 impl Drop for Sandbox {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-fn settings() -> Settings {
-    Settings {
-        language: Some("ru".into()),
-        author: "Тест".into(),
-        ocr: "rus".into(),
-        ..Settings::default()
-    }
-}
-
-fn prepare_profile(profile: &Path, docs: &Path) {
-    fs::create_dir(docs).unwrap();
-    settings().save(profile, RU).unwrap();
-    let versions = Versions::open(&profile.join("versions")).unwrap();
-    let recovery = Recovery::open(&profile.join("drafts")).unwrap();
-    let mut window = Window::new(RU);
-    for (name, original) in ro_fixtures::report(RU) {
-        let path = docs.join(name);
-        fs::write(&path, &original).unwrap();
-        assert!(
-            versions
-                .add(&path, &original, Some("До обновления"))
-                .unwrap()
-        );
-        let file = load(&path, &OpenOptions::default(), RU).unwrap();
-        let id = window.open(file.name, Some(file.source), file.document);
-        let tab = window.tab_mut(id).unwrap();
-        if let OpenDocument::Pdf(opened) = &mut tab.document {
-            use ro_pdf::{AnnotationKind, Rect};
-            let note = opened
-                .session
-                .model()
-                .annotate(
-                    0,
-                    AnnotationKind::Note,
-                    Rect::new(10., 10., 20., 20.),
-                    MARK,
-                    "Тест",
-                )
-                .unwrap();
-            opened.session.commit(note).unwrap();
-        } else {
-            actions::paste(&mut tab.document, MARK, RU).unwrap();
-        }
-        recovery.write(recovery.plan(tab).unwrap(), RU).unwrap();
-    }
-}
-
-fn check_profile(profile: &Path, docs: &Path) {
-    assert_eq!(Settings::load(profile), settings());
-    let versions = Versions::open(&profile.join("versions")).unwrap();
-    let recovery = Recovery::open(&profile.join("drafts")).unwrap();
-    let drafts = recovery.found();
-    assert_eq!(drafts.len(), 5);
-    for (name, original) in ro_fixtures::report(RU) {
-        let path = docs.join(name);
-        assert_eq!(fs::read(&path).unwrap(), original);
-        let history = versions.list(&path);
-        assert_eq!(history.len(), 1);
-        assert_eq!(history[0].name.as_deref(), Some("До обновления"));
-        assert_eq!(versions.load(&path, &history[0]).unwrap(), original);
-        let draft = drafts
-            .iter()
-            .find(|d| d.source.as_ref() == Some(&path))
-            .unwrap();
-        let (_, document) = recovery
-            .restore(draft, &OpenOptions::default(), RU)
-            .unwrap();
-        assert!(document.is_dirty());
-        if let OpenDocument::Pdf(opened) = document {
-            assert!(
-                opened.session.model().pages[0]
-                    .annotations
-                    .iter()
-                    .any(|a| a.contents == MARK)
-            );
-        } else {
-            assert!(
-                !ro_shell::find::find(&document, MARK, RU).is_empty(),
-                "{name}"
-            );
-        }
     }
 }
 

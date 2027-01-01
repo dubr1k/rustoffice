@@ -83,3 +83,6 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod profile;
