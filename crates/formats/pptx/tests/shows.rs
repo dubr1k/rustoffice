@@ -392,3 +392,30 @@ fn compose_keeps_custom_shows_and_rebinds_stops_to_new_slides() {
     deck.slides.pop();
     assert!(matches!(compose(deck), Err(ro_pptx::PptxError::Shows)));
 }
+
+#[test]
+fn nested_interactive_sequence_does_not_repeat_the_action_in_the_main_sequence() {
+    // Щелчок по заголовку запускает запись внутри вложенной последовательности.
+    let bytes = with_part(&recording_slide(false), SLIDE, |body| {
+        body.replace(r#"nodeType="mainSeq"><p:childTnLst>"#,r#"nodeType="mainSeq"><p:childTnLst><p:seq><p:cTn id="91" nodeType="interactiveSeq"><p:stCondLst><p:cond evt="onClick" delay="0"><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cond></p:stCondLst><p:childTnLst>"#)
+            .replace("<p:prevCondLst>","</p:seq></p:childTnLst></p:cTn><p:prevCondLst>")
+    });
+    let mut desk = Desk::new(&bytes);
+    let read = |desk: &Desk| {
+        let slide = &desk.deck().slides[0];
+        assert_eq!(slide.effects.len(), 1);
+        assert_eq!(slide.effects[0].trigger, Some(ro_slides::ShapeId(2)));
+        assert_eq!(slide.effects[0].shape, slide.shapes.last().unwrap().id);
+        slide.id
+    };
+    let id = read(&desk);
+    desk.run(|deck| deck.change_effect(id, 0, |effect| effect.delay = 360));
+    let saved = desk.save();
+    check_links(&saved);
+    let copy = Desk::new(&saved);
+    read(&copy);
+    assert_eq!(copy.deck().slides[0].effects[0].delay, 360);
+    assert_eq!(parts(&saved)[SLIDE].matches("playFrom(").count(), 1);
+    assert!(desk.session.undo());
+    assert_eq!(desk.save(), bytes);
+}

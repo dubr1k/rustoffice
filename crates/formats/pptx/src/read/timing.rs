@@ -19,23 +19,35 @@ pub(crate) fn effect_nodes(tree: &XmlTree) -> Vec<(NodeId, Option<ShapeId>)> {
     let Some(timing) = tree.child(tree.root(), ns::SLIDE, "timing") else {
         return Vec::new();
     };
+    // Вложенная последовательность с собственным условием запуска не
+    // дублирует свои эффекты у родителя. Проходим XML в порядке записи,
+    // сохраняя конец диапазона и кнопку каждой активной последовательности.
+    let mut sequences: Vec<(usize, Option<ShapeId>)> = Vec::new();
     let mut output = Vec::new();
-    for sequence in tree.descendants_named(timing, ns::SLIDE, "seq") {
-        let Some(own) = tree.child(sequence, ns::SLIDE, "cTn") else {
-            continue;
-        };
-        let is_main = tree.attribute(own, "nodeType").as_deref() == Some("mainSeq");
-        let trigger = trigger(tree, own);
-        if !is_main && trigger.is_none() {
-            continue;
+    for node in tree.descendants_named(timing, ns::SLIDE, "cTn") {
+        let span = tree.span(node);
+        while sequences.last().is_some_and(|(end, _)| *end <= span.start) {
+            sequences.pop();
         }
-        let nodes = tree.descendants_named(own, ns::SLIDE, "cTn");
-        let effects = nodes.filter(|node| {
-            tree.attribute(*node, "presetClass").is_some() && start(tree, *node).is_some()
-        });
-        output.extend(effects.map(|node| (node, trigger.filter(|_| !is_main))));
+        if tree
+            .parent(node)
+            .is_some_and(|owner| tree.is(owner, ns::SLIDE, "seq"))
+        {
+            if tree.attribute(node, "nodeType").as_deref() == Some("mainSeq") {
+                sequences.push((span.end, None));
+            } else if let Some(button) = trigger(tree, node) {
+                sequences.push((span.end, Some(button)));
+            }
+        } else if let Some(&(_, button)) = sequences.last()
+            && tree.attribute(node, "presetClass").is_some()
+            && start(tree, node).is_some()
+        {
+            output.push((node, button));
+            if output.len() == LIMIT {
+                break;
+            }
+        }
     }
-    output.truncate(LIMIT);
     output
 }
 
