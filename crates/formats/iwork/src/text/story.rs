@@ -53,6 +53,34 @@ impl Row {
     }
 }
 
+/// Удаление целого абзаца не должно заодно стереть невидимые данные:
+/// вложения, знаки сносок или скрытый при рецензировании текст.
+fn can_apply(changes: &Changes, rows: &[Row]) -> bool {
+    let present = |index: &usize| *index < rows.len() && !changes.removed.contains(index);
+    let valid = |text: &str| {
+        text.chars().all(|symbol| {
+            symbol != OBJECT && (!symbol.is_control() || matches!(symbol, '\n' | '\t'))
+        })
+    };
+    changes.removed.iter().all(|index| {
+        rows.get(*index).is_some_and(|row| {
+            let width: usize = row
+                .letters
+                .iter()
+                .map(|(letter, _)| letter.len_utf16())
+                .sum();
+            width == row.end - row.start
+        })
+    }) && changes
+        .texts
+        .iter()
+        .all(|(index, (_, text))| present(index) && valid(text))
+        && changes
+            .added
+            .iter()
+            .all(|(index, text)| index.as_ref().is_none_or(present) && valid(text))
+}
+
 /// Замена участка общей строки.
 #[derive(Debug)]
 struct Splice {
@@ -172,8 +200,7 @@ fn plan(rows: &[Row], changes: &Changes) -> (Vec<Splice>, Vec<String>, bool) {
     let mut has_refused = false;
     let mut added: BTreeMap<Option<usize>, Vec<String>> = BTreeMap::new();
     for (after, text) in &changes.added {
-        let after = after.map(|own| own.min(rows.len() - 1));
-        added.entry(after).or_default().push(clean(text));
+        added.entry(*after).or_default().push(clean(text));
     }
     let seen = |own: &String| own.replace('\u{2028}', "\n");
     if let Some(head) = added.remove(&None) {
@@ -265,9 +292,12 @@ fn tie(field: u64) -> Option<Tie> {
 
 struct Shift<'a> {
     splices: &'a [Splice],
+    /// Первая вставка добавляет целые абзацы перед исходным текстом.
+    has_head: bool,
     /// Начала абзацев в прежнем и в новом тексте.
     starts: BTreeSet<usize>,
     fresh: BTreeSet<usize>,
+    original_length: usize,
     length: usize,
 }
 
@@ -276,14 +306,17 @@ impl Shift<'_> {
     fn place(&self, at: usize, tie: Tie) -> Option<usize> {
         let mut added = 0;
         let mut dropped = 0;
-        for own in self.splices {
+        for (index, own) in self.splices.iter().enumerate() {
             if own.at > at {
                 break;
             }
             let fresh = width(&own.text);
             if own.at == own.end && own.at == at {
                 let stays = match tie {
+                    // Абзацы наследуют начальный стиль. Ссылки и пометки
+                    // знаков остаются у исходного текста.
                     Tie::Paragraph => true,
+                    _ if self.has_head && index == 0 => false,
                     Tie::Object => false,
                     // Новые знаки продолжают оформление тех, что слева.
                     Tie::Letters | Tie::Range => self.starts.contains(&at),
@@ -317,8 +350,12 @@ impl Shift<'_> {
             if tie == Tie::Range {
                 let range = entry.message(1)?;
                 let (at, length) = (range.size(1)?, range.size(2)?);
+                let end = at.checked_add(length)?;
+                if end > self.original_length {
+                    return None;
+                }
                 let start = self.place(at, tie)?;
-                let end = self.place(at.checked_add(length)?, tie)?;
+                let end = self.place(end, tie)?;
                 if end <= start {
                     continue;
                 }
@@ -334,7 +371,11 @@ impl Shift<'_> {
                 entries.push((start, fresh.finish()));
                 continue;
             }
-            let Some(at) = self.place(entry.size(1).unwrap_or(0), tie) else {
+            let original = entry.size(1).unwrap_or(0);
+            if original > self.original_length {
+                return None;
+            }
+            let Some(at) = self.place(original, tie) else {
                 continue;
             };
             let is_lost = match tie {
@@ -363,11 +404,14 @@ fn starts(rows: &[Row]) -> BTreeSet<usize> {
     rows.iter().map(|own| own.start).collect()
 }
 
-/// Применяет правки. `None` — в тексте есть таблицы, которых программа не
-/// знает: сдвинуть их нельзя, поэтому такой текст не меняется.
+/// Применяет правки. `None` — нельзя однозначно определить место правки
+/// либо сдвинуть все вложения и записи оформления без потерь.
 pub fn write(own: Message, changes: &Changes) -> Option<Written> {
     let text = own.texts(3).concat();
     let old = rows(own, &text);
+    if !can_apply(changes, &old) {
+        return None;
+    }
     let (splices, lines, has_refused) = plan(&old, changes);
     let units: Vec<u16> = text.encode_utf16().collect();
     let mut fresh: Vec<u16> = Vec::with_capacity(units.len());
@@ -381,8 +425,10 @@ pub fn write(own: Message, changes: &Changes) -> Option<Written> {
     let fresh = String::from_utf16(&fresh).ok()?;
     let shift = Shift {
         splices: &splices,
+        has_head: changes.added.iter().any(|(after, _)| after.is_none()),
         starts: starts(&old),
         fresh: starts(&rows(Message::default(), &fresh)),
+        original_length: units.len(),
         length: width(&fresh),
     };
     let mut output = Draft::default();
@@ -528,5 +574,61 @@ mod tests {
         };
         let written = write(Message::new(&own), &changes).unwrap();
         assert!(written.has_refused && written.lines == ["а"]);
+    }
+
+    #[test]
+    fn removing_an_invisible_object_or_a_review_deletion_is_refused() {
+        let changes = Changes {
+            removed: BTreeSet::from([0]),
+            ..Changes::default()
+        };
+        let attached = story("Сноска\u{E}\nвторая", &[(16, &[(6, 42)])]);
+        let object = story("а\u{FFFC}\nвторая", &[(9, &[(1, 42)])]);
+        let reviewed = story("скрыто\nвторая", &[(22, &[(0, 7), (6, 0)])]);
+        for bytes in [attached, object, reviewed] {
+            assert!(write(Message::new(&bytes), &changes).is_none());
+        }
+    }
+
+    #[test]
+    fn invalid_paragraph_numbers_cannot_redirect_an_edit() {
+        let own = story("один", &[]);
+        let own = Message::new(&own);
+        let mut changes = Changes::default();
+        changes.added.push((Some(1), "лишний".to_owned()));
+        assert!(write(own, &changes).is_none());
+        changes.added.clear();
+        changes.removed.insert(7);
+        assert!(write(own, &changes).is_none());
+        changes.removed.clear();
+        changes.texts.insert(1, changed("старый", "новый"));
+        assert!(write(own, &changes).is_none());
+    }
+
+    #[test]
+    fn new_paragraph_does_not_inherit_the_first_link_or_object() {
+        let own = story(
+            "Заголовок\u{FFFC}",
+            &[(5, &[(0, 10)]), (11, &[(0, 12)]), (9, &[(9, 15)])],
+        );
+        let changes = Changes {
+            added: vec![(None, "📌".to_owned())],
+            ..Changes::default()
+        };
+        let result = write(Message::new(&own), &changes).unwrap();
+        let own = Message::new(&result.message);
+        assert_eq!(places(own, 5), [(0, 10)]);
+        assert_eq!(places(own, 11), [(3, 12)]);
+        assert_eq!(places(own, 9), [(12, 15)]);
+    }
+
+    #[test]
+    fn invalid_utf16_offsets_cannot_overflow_on_insertion() {
+        let own = story("📌", &[(8, &[(usize::MAX, 12)])]);
+        let changes = Changes {
+            added: vec![(None, "Перед".to_owned())],
+            ..Changes::default()
+        };
+        assert!(write(Message::new(&own), &changes).is_none());
     }
 }
