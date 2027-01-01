@@ -486,6 +486,17 @@ fn narrow_toolbar_reaches_commands_and_restores_the_first_page() {
     let mut desk = Desk::sized(560., 520., &root.join("state"), vec![file]);
     desk.stage.ctx.enable_accesskit();
     desk.send(vec![]);
+    // На Mac подмена встроенного шрифта системным меняет ширину ленты.
+    // Дожидаемся её до замера и прокрутки, пока меню ещё закрыто.
+    #[cfg(target_os = "macos")]
+    desk.wait(
+        "системный шрифт интерфейса",
+        |desk| {
+            desk.stage
+                .ctx
+                .fonts(|fonts| fonts.definitions().font_data.contains_key("interface"))
+        },
+    );
     let left = |desk: &Desk| {
         tree(desk)
             .nodes
@@ -507,10 +518,33 @@ fn narrow_toolbar_reaches_commands_and_restores_the_first_page() {
     desk.choose("Следующие команды");
     desk.choose("Предыдущие команды");
     desk.choose("Следующие команды");
-    desk.choose("Интервалы между строками и абзацами");
-    desk.choose("Другие варианты междустрочных интервалов");
+    // У инспектора ниже края окна есть одноимённая кнопка. Порядок
+    // узлов AccessKit не определяет, какая из них находится на экране.
+    let click_visible = |desk: &mut Desk, label: &str| {
+        let tree = tree(desk);
+        let mut buttons = tree.nodes.iter().filter(|(_, node)| {
+            node.role() == Role::Button
+                && node.label() == Some(label)
+                && node.supports_action(Action::Click)
+                && node
+                    .bounds()
+                    .is_some_and(|r| r.x0 >= 0. && r.x1 <= 560. && r.y0 >= 0. && r.y1 <= 520.)
+        });
+        let (id, _) = buttons
+            .next()
+            .unwrap_or_else(|| panic!("не видно «{label}»"));
+        assert!(buttons.next().is_none(), "две видимые кнопки «{label}»");
+        desk.send(vec![Event::AccessKitActionRequest(ActionRequest {
+            action: Action::Click,
+            target_tree: tree.tree_id,
+            target_node: *id,
+            data: None,
+        })]);
+    };
+    click_visible(&mut desk, "Интервалы между строками и абзацами");
+    click_visible(&mut desk, "Другие варианты междустрочных интервалов…");
     assert!(desk.sees("Межстрочный"));
-    desk.choose("Варианты · Значение");
+    click_visible(&mut desk, "Варианты · Значение");
     assert!(desk.sees("1,5 ×"));
     assert!(!desk.document().is_dirty());
 }
