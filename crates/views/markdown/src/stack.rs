@@ -23,8 +23,37 @@ pub(crate) struct Pin {
 }
 
 impl Stack {
+    pub fn at_end(&self, room: f32) -> bool {
+        self.scroll + room >= self.total() - 1.
+    }
+
     pub fn zoom_pin(&self, ui: &egui::Ui, padding: f32) -> Option<Pin> {
         let screen = ro_view_kit::zoom_focus(ui, ui.max_rect())?.y - padding;
+        self.pin(screen, ui.available_height() - 2. * padding)
+    }
+
+    /// При смене масштаба с клавиатуры нет точки жеста. На краях
+    /// сохраняем край документа, в середине — центральную строку.
+    pub fn resize_pin(&self, room: f32) -> Option<Pin> {
+        let screen = if self.scroll <= 0. {
+            0.
+        } else if self.at_end(room) {
+            self.total() - self.scroll
+        } else {
+            room / 2.
+        };
+        self.pin(screen, room)
+    }
+
+    /// Переход к концу должен пережить уточнение высоты длинных строк
+    /// непосредственно перед последней строкой.
+    pub fn end_pin(&self, room: f32) -> Option<Pin> {
+        let mut pin = self.pin(self.total() - self.scroll, room)?;
+        pin.screen = room;
+        Some(pin)
+    }
+
+    fn pin(&self, screen: f32, room: f32) -> Option<Pin> {
         // Отступы не входят в высоту строки и не растут вместе со шрифтом.
         let y = (self.scroll + screen).clamp(0., self.total());
         let screen = y - self.scroll;
@@ -34,7 +63,6 @@ impl Stack {
             return None;
         }
         let fraction = ((y - self.top(index)) / height).clamp(0., 1.);
-        let room = ui.available_height() - 2. * padding;
         Some(Pin {
             index,
             fraction,

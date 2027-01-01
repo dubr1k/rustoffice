@@ -18,6 +18,43 @@ pub enum State {
     Plain,
     Block(usize),
     String(&'static str),
+    /// Литерал Rust без экранирования. Конец — кавычка и до 255 решёток.
+    Raw(&'static str),
+}
+
+fn raw_start(text: &str, pos: usize) -> Option<(usize, &'static str)> {
+    let rest = &text[pos..];
+    let prefix = if rest.starts_with('r') {
+        1
+    } else if rest.starts_with("br") || rest.starts_with("cr") {
+        2
+    } else {
+        return None;
+    };
+    let tail = &rest[prefix..];
+    let hashes = tail.bytes().take(256).take_while(|b| *b == b'#').count();
+    if hashes > 255
+        || !tail[hashes..].starts_with('"')
+        || text[..pos].ends_with(|c: char| c == '_' || c.is_alphanumeric())
+    {
+        return None;
+    }
+    const END: [u8; 256] = {
+        let mut bytes = [b'#'; 256];
+        bytes[0] = b'"';
+        bytes
+    };
+    Some((prefix + hashes + 1, str::from_utf8(&END[..=hashes]).ok()?))
+}
+
+fn raw(rest: &str, from: usize, end: &'static str, state: &mut State) -> usize {
+    if let Some(i) = rest[from..].find(end) {
+        *state = State::Plain;
+        from + i + end.len()
+    } else {
+        *state = State::Raw(end);
+        rest.len()
+    }
 }
 
 fn quoted(rest: &str, skip: usize, delimiter: &'static str, state: &mut State) -> usize {
@@ -93,6 +130,13 @@ pub fn scan(
             (comment(rest, 0, depth, nested, state), Kind::Comment)
         } else if let State::String(delimiter) = *state {
             (quoted(rest, 0, delimiter, state), Kind::String)
+        } else if let State::Raw(end) = *state {
+            (raw(rest, 0, end, state), Kind::String)
+        } else if language == Lang::Rust
+            && matches!(c, 'r' | 'b' | 'c')
+            && let Some((from, end)) = raw_start(text, pos)
+        {
+            (raw(rest, from, end, state), Kind::String)
         } else if (hash
             && c == '#'
             && (language != Lang::Shell

@@ -107,3 +107,32 @@ fn jumps_across_old_checkpoints_after_several_changes() {
         compare_full(&lines, &text);
     }
 }
+
+#[test]
+fn raw_string_hides_brackets_and_comments_across_checkpoints() {
+    let mut lines = indexed(Some(Lang::Rust));
+    let mut text = format!(
+        "fn main() {{\nlet s = br##\"\n{}\"# /* }}\n\"##;\n}}",
+        "строка\n".repeat(150)
+    );
+    for hashes in ["##", "#", "##"] {
+        let start = text.find("br").unwrap() + 2;
+        text.replace_range(start..text.find('"').unwrap(), hashes);
+        lines.update(&text, 80, 18., false);
+        let last = lines.len() - 1;
+        let _ = lines.colors(last);
+        let brace = text.find('{').unwrap();
+        let wanted = (hashes == "##").then_some([brace, text.len() - 1]);
+        assert_eq!(lines.pair(brace), wanted);
+        compare_full(&lines, &text);
+    }
+}
+
+#[test]
+fn plain_text_jump_needs_no_previous_lexical_state() {
+    let mut lines = indexed(Some(Lang::Plain));
+    let text = "/* \"\r\n".repeat(8192);
+    lines.update(&text, 90, 18., false);
+    assert_eq!(lines.colors(8100), vec![(0..4, None)]);
+    assert_eq!(lines.code_state(8100), code::State::Plain);
+}

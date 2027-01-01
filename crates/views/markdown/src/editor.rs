@@ -106,9 +106,18 @@ impl Editor {
         let metrics = Metrics { font, width, zoom };
         let stamp = Some((width, font, ui.ctx().pixels_per_point(), is_visual));
         let is_restyled = self.metrics != stamp;
+        let zoomed = self.metrics.is_some_and(|(_, old, _, _)| old != font);
         self.metrics = stamp;
         let columns = (width / symbol.max(1.0)) as usize;
-        let pin = self.lines.stack.zoom_pin(ui, PADDING);
+        let room = (ui.available_height() - 2. * PADDING).max(0.);
+        let mut pin = self.lines.stack.zoom_pin(ui, PADDING);
+        let resize_end = pin.is_none()
+            && zoomed
+            && self.lines.stack.at_end(room)
+            && self.lines.stack.total() > room;
+        if pin.is_none() && zoomed {
+            pin = self.lines.stack.resize_pin(room);
+        }
         self.lines
             .update(session.model().text(), columns, row, is_restyled);
         self.lines.reveal(*session.selection());
@@ -139,6 +148,26 @@ impl Editor {
                 }
             }
             self.dress(ui, kit, session, width, sheet.as_mut());
+        }
+        let jump_end = pin.is_none()
+            && self
+                .seen
+                .is_some_and(|old| old.head != session.selection().head)
+            && session.selection().head == session.model().text().len()
+            && !self.lines.stack.at_end(room);
+        if (jump_end || resize_end) && self.visual.is_none() {
+            // Переносы по словам не совпадают с оценкой по числу символов.
+            // Измеряем последний экран до вычисления границ ScrollArea.
+            let mut height = 0.;
+            let mut end = self.lines.len();
+            while end > 0 && height < room {
+                let i = self.lines.visible_line(end - 1);
+                let row = self.row(ui, session.model().text(), i, metrics, kit);
+                self.lines.stack.measure(i, row.galley.size().y);
+                height += row.galley.size().y;
+                end = i;
+            }
+            pin = self.lines.stack.end_pin(room);
         }
         let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
         let area = self.lines.stack.align(area, pin);
@@ -210,13 +239,26 @@ impl Editor {
     }
 
     /// Вёрстка строки. Повторную за кадр egui отдаёт из запаса.
-    pub fn row(&self, ui: &Ui, text: &str, line: usize, metrics: Metrics, kit: &mut Kit) -> Row {
+    pub fn row(
+        &self,
+        ui: &Ui,
+        text: &str,
+        line: usize,
+        metrics: Metrics,
+        kit: &mut Kit,
+    ) -> Arc<Row> {
         let range = self.lines.range(line);
         if let Some(visual) = &self.visual {
             let is_open = self.is_open(&range);
-            return visual.row(ui, kit, text, &range, metrics, is_open);
+            return Arc::new(visual.row(ui, kit, text, &range, metrics, is_open));
         }
         let content = &text[range.clone()];
+        self.lines.layout(line, kit.colors, || {
+            self.source_row(ui, content, line, metrics, kit)
+        })
+    }
+
+    fn source_row(&self, ui: &Ui, content: &str, line: usize, metrics: Metrics, kit: &Kit) -> Row {
         if self.lines.grammar.is_some() {
             let font = FontId::monospace(metrics.font);
             let mut builder = Builder::default();

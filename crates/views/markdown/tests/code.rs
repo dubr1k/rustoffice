@@ -235,3 +235,75 @@ fn enter_tab_backspace_and_closing_brace_share_the_chosen_step() {
         assert_eq!(d.source(), once);
     }
 }
+
+#[test]
+#[ignore = "сравнение ввода, переходов и длинных строк в release"]
+fn large_source_input_and_navigation() {
+    for mib in [1, 4, 20] {
+        for (language, unit) in [
+            (Lang::Plain, "Строка текста с цифрами 42\r\n"),
+            (Lang::Rust, "fn test() { let x = 12; } // тест\n"),
+            (
+                Lang::Rust,
+                "let data = [123, 456, 789]; ".repeat(512).as_str(),
+            ),
+        ] {
+            let size = mib << 20;
+            let unit = format!("{}\n", unit.trim_end_matches('\n'));
+            let tail = "\nfn target() {}";
+            let mut source = unit.repeat((size - tail.len()) / unit.len());
+            source.push_str(&" ".repeat(size - source.len() - tail.len()));
+            source.push_str(tail);
+            let start = std::time::Instant::now();
+            let mut d = Desk::new(&source, language);
+            let opened = start.elapsed();
+            d.send(key(Key::Home, Modifiers::CTRL));
+            assert_eq!(d.session.selection().head, 0);
+            let mut times = Vec::new();
+            for _ in 0..60 {
+                let start = std::time::Instant::now();
+                d.send(text("я"));
+                times.push(start.elapsed());
+            }
+            times.sort();
+            assert_eq!(
+                d.source().strip_prefix(&"я".repeat(60)),
+                Some(source.as_str())
+            );
+            let start = std::time::Instant::now();
+            d.send(key(Key::End, Modifiers::CTRL));
+            let jump = start.elapsed();
+            assert_eq!(d.session.selection().head, d.source().len());
+            for zoom in [1., 1.6, 1.] {
+                d.zoom = zoom;
+                (0..10).for_each(|_| d.send(Vec::new()));
+                assert!(
+                    d.stage.text().contains("target"),
+                    "{mib} MiB {language:?} zoom={zoom}"
+                );
+            }
+            eprintln!(
+                "{mib} MiB {language:?} line={} open={opened:?} p95={:?} jump={jump:?}",
+                unit.len(),
+                times[56]
+            );
+            assert!(d.session.undo());
+            assert_eq!(d.source(), source);
+        }
+    }
+}
+
+#[test]
+fn keyboard_zoom_keeps_last_line_in_view() {
+    for lang in [Lang::Plain, Lang::Rust] {
+        let source = format!("{}fn target() {{}}", "строка 42\r\n".repeat(4096));
+        let mut d = Desk::new(&source, lang);
+        d.send(key(Key::End, Modifiers::CTRL));
+        for zoom in [1., 1.6, 1., 0.75] {
+            d.zoom = zoom;
+            (0..10).for_each(|_| d.send(Vec::new()));
+            assert!(d.stage.text().contains("target"), "{lang:?} zoom={zoom}");
+            assert_eq!(d.session.selection().head, source.len());
+        }
+    }
+}

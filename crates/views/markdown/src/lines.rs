@@ -3,7 +3,10 @@
 mod blocks;
 mod cache;
 
+use crate::row::Row;
+use ro_view_kit::Colors;
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::grammar::{Grammar, Ink};
 use crate::stack::Stack;
@@ -18,6 +21,8 @@ pub(crate) struct Lines {
     /// Прежний текст: по нему видно, какие строки изменились.
     text: String,
     cache: std::cell::RefCell<cache::Cache>,
+    /// Каретка, попадание мыши и рисование используют одну вёрстку.
+    long_row: std::cell::RefCell<Option<(usize, Colors, Arc<Row>)>>,
     pub language: Option<ro_markdown::CodeLanguage>,
     previous_language: Option<ro_markdown::CodeLanguage>,
     /// Язык исходника. `None` — Markdown.
@@ -31,6 +36,22 @@ pub(crate) struct Lines {
 }
 
 impl Lines {
+    pub fn layout(&self, index: usize, colors: Colors, build: impl FnOnce() -> Row) -> Arc<Row> {
+        if self.range(index).len() < 1024 {
+            return Arc::new(build());
+        }
+        if let Some((line, theme, row)) = self.long_row.borrow().as_ref()
+            && *line == index
+            && *theme == colors
+        {
+            return Arc::clone(row);
+        }
+        let row = Arc::new(build());
+        self.long_row
+            .replace(Some((index, colors, Arc::clone(&row))));
+        row
+    }
+
     /// `columns` — сколько знаков помещается в ширину, `row` — высота строки.
     pub fn update(&mut self, text: &str, columns: usize, row: f32, is_restyled: bool) {
         let first = self.starts.is_empty();
@@ -52,6 +73,7 @@ impl Lines {
         let estimate =
             |line: &str| line.chars().count().div_ceil(columns.max(1)).max(1) as f32 * row;
         if first || is_restyled {
+            self.long_row.get_mut().take();
             self.stack
                 .splice(0..self.stack.len(), text.split('\n').map(estimate));
         }
@@ -92,6 +114,7 @@ impl Lines {
             return;
         }
         self.pair = None;
+        self.long_row.get_mut().take();
         if self.language.is_none()
             && let Some(grammar) = self.grammar
         {

@@ -85,7 +85,7 @@ pub fn first_issue(source: &Source) -> Option<Issue> {
             _ if open.is_none() || last.is_some_and(|at| at > 0) => {
                 let delimiter = match state {
                     State::Block(_) => "*/",
-                    State::String(delimiter) => delimiter,
+                    State::String(delimiter) | State::Raw(delimiter) => delimiter,
                     State::Plain => unreachable!(),
                 };
                 open = Some(issue(last.unwrap_or_default(), Some(delimiter)));

@@ -116,6 +116,9 @@ impl Lines {
     }
 
     pub fn code_state(&self, row: usize) -> code::State {
+        if !self.is_code() {
+            return code::State::Plain;
+        }
         let mut cache = self.cache.borrow_mut();
         if let Some((index, state)) = cache.current
             && row == index
@@ -130,6 +133,11 @@ impl Lines {
         let Some(lang) = self.language else {
             return crate::grammar::within(&self.inks, range);
         };
+        // У TXT нет многострочных конструкций. Переход на последнюю
+        // строку не должен проходить все предыдущие ради пустого состояния.
+        if lang == ro_markdown::CodeLanguage::Plain {
+            return crate::grammar::within(&[], 0..range.len());
+        }
         let mut cache = self.cache.borrow_mut();
         let mut state = cache.before(self, row);
         cache.current = Some((row, state.code));
