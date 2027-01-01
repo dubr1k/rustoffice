@@ -33,7 +33,7 @@ fn filtered_ranges_do_not_generate_a_line_for_every_hidden_index() {
     let mut kit = Kit::new(Language::English);
     let ctx = Context::default();
     for zoom in [1.0, 1.5, 0.75] {
-        let frame = ctx.run_ui(
+        let mut frame = ctx.run_ui(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 600.))),
                 ..Default::default()
@@ -43,6 +43,7 @@ fn filtered_ranges_do_not_generate_a_line_for_every_hidden_index() {
                 assert!(shown.error.is_none());
             },
         );
+        frame.textures_delta.clear();
         let lines = frame
             .shapes
             .iter()
@@ -78,7 +79,7 @@ fn merged_fill_survives_when_its_anchor_is_filtered_out() {
     session.select(Selection::cell(CellKey::new(sheet, Cell::default())));
     let mut view = SheetsView::default();
     let mut kit = Kit::new(Language::English);
-    let frame = Context::default().run_ui(
+    let mut frame = Context::default().run_ui(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 600.))),
             ..Default::default()
@@ -87,6 +88,7 @@ fn merged_fill_survives_when_its_anchor_is_filtered_out() {
             view.show(ui, &mut kit, &mut session, 1.0, true, &|_| None);
         },
     );
+    frame.textures_delta.clear();
     let color = egui::Color32::from_rgb(10, 42, 99);
     let count = frame.shapes.iter().filter(|item| {
         matches!(&item.shape, Shape::Rect(shape) if shape.fill == color && shape.rect.is_positive())
