@@ -38,6 +38,10 @@ impl Lost {
         self.kinds.insert(loss);
     }
 
+    pub fn contains(&self, loss: Loss) -> bool {
+        self.kinds.contains(&loss)
+    }
+
     pub fn phrases(&self) -> Vec<Phrase> {
         self.kinds.iter().copied().map(phrase).collect()
     }

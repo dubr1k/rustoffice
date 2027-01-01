@@ -92,3 +92,27 @@ fn same_format_requires_a_matching_source_and_verified_result() {
     request["expect"] = json!(["A1=8"]);
     assert_eq!(kit.run("apply", request).unwrap()["checked"][0]["ok"], true);
 }
+
+#[test]
+fn imported_inline_scripts_are_detected_before_copying_the_converted_model() {
+    let kit = Kit::new("inline-script");
+    let source = kit.path("in/active.fodt");
+    let output = kit.path("out/copy.odt");
+    let bytes = r#"<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+      xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+      office:mimetype="application/vnd.oasis.opendocument.text">
+      <office:scripts><office:script office:language="Basic"/></office:scripts>
+      <office:body><office:text><text:p>Before</text:p></office:text></office:body>
+    </office:document>"#;
+    fs::write(&source, bytes).unwrap();
+    let info = kit.run("inspect", json!({"path":source})).unwrap();
+    let request = json!({"path":source,"output":output,"revision":info["revision"],
+        "edits":[{"op":"replace_text","find":"Before","with":"After"}]});
+    for op in ["preview", "apply"] {
+        let failure = kit.run(op, request.clone()).unwrap_err();
+        assert_eq!(failure.code, ro_commands::ErrorCode::Unsupported);
+    }
+    assert_eq!(info["has_macros"], true);
+    assert!(!std::path::Path::new(&output).exists());
+    assert_eq!(fs::read_to_string(source).unwrap(), bytes);
+}

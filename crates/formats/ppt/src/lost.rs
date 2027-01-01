@@ -27,6 +27,10 @@ impl Lost {
         self.0.insert(loss);
     }
 
+    pub fn contains(&self, loss: Loss) -> bool {
+        self.0.contains(&loss)
+    }
+
     pub fn phrases(&self) -> Vec<Phrase> {
         self.0.iter().map(|loss| loss.phrase()).collect()
     }

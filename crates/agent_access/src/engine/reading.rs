@@ -30,7 +30,7 @@ impl Engine {
         let (outline, is_cut) = fitting(overview.outline, OUTLINE_BYTES);
         let (macros, is_macros_cut) = fitting(macros(document), MACROS_BYTES);
         let signatures = signatures(document, scope.language);
-        let traits = document.traits();
+        let traits = document.source_traits();
         let mut warnings = warnings(document, scope.language);
         if let Some(reason) = document.read_only() {
             warnings.insert(0, reason.get(scope.language).to_owned());

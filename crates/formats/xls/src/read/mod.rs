@@ -44,10 +44,15 @@ pub struct Reading {
     pub ledger: Ledger,
     /// Что не перенесено.
     pub notices: Vec<Phrase>,
+    /// Обнаружены объекты, которые не переносятся в рабочую модель.
+    pub has_active_content: bool,
+    pub lost_protection: bool,
     /// Пароль, которым книга была защищена.
     pub password: Option<Password>,
     /// Проект VBA, если он есть.
     pub macros: Option<Arc<ro_macros::Project>>,
+    /// Отдельный лист макросов Excel 4.0 не входит в проект VBA.
+    pub has_macro_sheet: bool,
 }
 
 /// Читает книгу. Для защищённой пробует пароли по очереди.
@@ -100,7 +105,10 @@ pub fn read(root: &Storage, passwords: &[Password]) -> Result<Reading, XlsError>
     ledger.fit_names();
     Ok(Reading {
         ledger,
+        has_active_content: lost.contains(Loss::Control),
+        lost_protection: lost.contains(Loss::Protection),
         notices: lost.phrases(),
+        has_macro_sheet: places.iter().any(Option::is_none),
         password,
         macros,
     })

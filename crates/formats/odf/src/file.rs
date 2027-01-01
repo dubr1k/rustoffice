@@ -160,8 +160,30 @@ impl OdfFile {
     }
 
     pub fn has_macros(&self) -> bool {
-        let names = self.package.iter().flat_map(Package::part_names);
-        let mut names = names.map(|name| name.split('/').next().unwrap_or_default());
-        names.any(|folder| folder == "Basic" || folder == "Scripts")
+        let mut names = self.package.iter().flat_map(Package::part_names);
+        names.any(|name| {
+            name.split('/').any(|part| {
+                part.eq_ignore_ascii_case("Basic") || part.eq_ignore_ascii_case("Scripts")
+            })
+        }) || self.content.descendants(self.content.root()).any(|node| {
+            matches!(
+                self.content.name(node),
+                ("office", "script") | ("script", "event-listener")
+            )
+        })
+    }
+
+    /// Наличие части подписи не доказывает её подлинность. При записи
+    /// через OOXML эти части исчезнут, поэтому важен сам факт их наличия.
+    pub fn has_signature(&self) -> bool {
+        self.package
+            .iter()
+            .flat_map(Package::part_names)
+            .any(|name| {
+                name.split_once('/').is_some_and(|(directory, file)| {
+                    directory.eq_ignore_ascii_case("META-INF")
+                        && file.to_ascii_lowercase().ends_with("signatures.xml")
+                })
+            })
     }
 }

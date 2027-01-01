@@ -45,6 +45,9 @@ pub struct Reading {
     pub manuscript: Manuscript,
     /// Что не перенесено.
     pub notices: Vec<Phrase>,
+    /// Обнаружены объекты, которые не переносятся в рабочую модель.
+    pub has_active_content: bool,
+    pub lost_protection: bool,
     /// Пароль, которым документ был защищён.
     pub password: Option<Password>,
     /// Проект VBA, если он есть.
@@ -107,6 +110,8 @@ pub fn read(root: &Storage, passwords: &[Password]) -> Result<Reading, DocError>
     manuscript.properties = ro_compound::properties(root);
     Ok(Reading {
         manuscript,
+        has_active_content: reader.lost.contains(Loss::Object),
+        lost_protection: reader.lost.contains(Loss::Protection),
         notices: reader.lost.phrases(),
         password,
         macros,

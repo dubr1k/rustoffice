@@ -104,6 +104,7 @@ pub struct Traits {
     pub has_macros: bool,
     pub is_signed: bool,
     pub has_active_content: bool,
+    pub lost_protection: bool,
     /// Адреса внешних источников. Программа к ним не обращается.
     pub external_targets: Vec<String>,
 }
@@ -114,6 +115,7 @@ impl From<&PackageTraits> for Traits {
             has_macros: traits.has_macros,
             is_signed: traits.has_signature,
             has_active_content: traits.has_active_content,
+            lost_protection: false,
             external_targets: traits.external_targets.clone(),
         }
     }
@@ -217,6 +219,27 @@ impl OpenDocument {
 
     pub(crate) fn set_origin(&mut self, origin: Origin) {
         each!(self, opened => opened.origin = Some(Arc::new(origin)));
+    }
+
+    pub(crate) fn remember_source_traits(&mut self, traits: Traits) {
+        each!(self, opened => {
+            if let Some(origin) = &mut opened.origin {
+                Arc::make_mut(origin).original = traits;
+            }
+        });
+    }
+
+    /// При проверке потерь учитываем и входной файл. Промежуточный
+    /// документ редактора уже может не содержать макросов и подписи.
+    pub fn source_traits(&self) -> Traits {
+        let mut traits = self.traits();
+        if let Some(origin) = self.origin() {
+            traits.has_macros |= origin.original.has_macros;
+            traits.is_signed |= origin.original.is_signed;
+            traits.lost_protection |= origin.original.lost_protection;
+            traits.has_active_content |= origin.original.has_active_content;
+        }
+        traits
     }
 
     /// Запоминает исходный файл: правки запишутся в его копию.

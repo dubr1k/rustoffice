@@ -55,6 +55,8 @@ pub struct Origin {
     pub notices: Vec<Phrase>,
     /// Исходный файл, если правки записываются в его копию.
     pub(crate) source: Option<Arc<[u8]>>,
+    /// Признаки исходника до преобразования в рабочий OOXML.
+    pub(crate) original: crate::Traits,
 }
 
 impl Foreign {
@@ -171,6 +173,7 @@ impl Origin {
             dialect: None,
             notices,
             source: None,
+            original: crate::Traits::default(),
         }
     }
 
@@ -231,35 +234,26 @@ pub(crate) fn read(
             text(format, read, None, options)
         }
         Foreign::Html => text(format, ro_html::read_page(bytes), None, options),
-        Foreign::Odt => {
-            let file = OdfFile::open(bytes, options.limits);
-            let read = file.and_then(|file| ro_odt::read(&file));
-            text(
-                format,
-                read.map_err(|error| DocumentError::of(&error))?,
-                None,
-                options,
-            )
-        }
-        Foreign::Ods => {
-            let file = OdfFile::open(bytes, options.limits);
-            let read = file.and_then(|file| ro_ods::read(&file));
-            workbook(
-                format,
-                read.map_err(|error| DocumentError::of(&error))?,
-                None,
-                options,
-            )
-        }
-        Foreign::Odp => {
-            let file = OdfFile::open(bytes, options.limits);
-            let read = file.and_then(|file| ro_odp::read(&file));
-            slides(
-                format,
-                read.map_err(|error| DocumentError::of(&error))?,
-                None,
-                options,
-            )
+        Foreign::Odt | Foreign::Ods | Foreign::Odp => {
+            let failed = |error: ro_odf::OdfError| DocumentError::of(&error);
+            let file = OdfFile::open(bytes, options.limits).map_err(failed)?;
+            let mut document = match file.family {
+                ro_odf::Family::Text => {
+                    text(format, ro_odt::read(&file).map_err(failed)?, None, options)
+                }
+                ro_odf::Family::Table => {
+                    workbook(format, ro_ods::read(&file).map_err(failed)?, None, options)
+                }
+                ro_odf::Family::Slides => {
+                    slides(format, ro_odp::read(&file).map_err(failed)?, None, options)
+                }
+            }?;
+            document.remember_source_traits(crate::Traits {
+                has_macros: file.has_macros(),
+                is_signed: file.has_signature(),
+                ..Default::default()
+            });
+            Ok(document)
         }
         Foreign::Pages | Foreign::Numbers | Foreign::Keynote => iwork::read(bytes, options),
         // Старый файл узнаётся по содержимому составного файла.

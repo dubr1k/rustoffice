@@ -29,7 +29,7 @@ use ro_odraw::{Properties, Record, Store};
 use ro_slides::{Media, Presentation, SlideId};
 
 use crate::file::File;
-use crate::lost::Lost;
+use crate::lost::{Loss, Lost};
 use crate::{PptError, ids};
 use actions::Target;
 use footers::Footer;
@@ -61,6 +61,8 @@ pub struct Reading {
     pub deck: Presentation,
     /// Что не перенесено.
     pub notices: Vec<Phrase>,
+    /// Обнаружены объекты, которые не переносятся в рабочую модель.
+    pub has_active_content: bool,
     /// Пароль, которым презентация была защищена.
     pub password: Option<Password>,
     /// Проект VBA, если он есть.
@@ -128,6 +130,7 @@ pub fn read_at(
     deck.properties = ro_compound::properties(root);
     Ok(Reading {
         deck,
+        has_active_content: reader.lost.contains(Loss::Object),
         notices: reader.lost.phrases(),
         password,
         macros,
@@ -179,7 +182,12 @@ impl<'a> Reader<'a> {
                     continue;
                 };
                 let own = self.file.object(place);
-                project = own.map(|own| Arc::new(macros::read(&own)));
+                // Ссылка на проект без самого объекта означает повреждение,
+                // а не отсутствие макросов.
+                project = Some(Arc::new(own.map_or_else(
+                    || ro_macros::Project::damaged(Arc::from([])),
+                    |record| macros::read(&record),
+                )));
             }
         }
         project

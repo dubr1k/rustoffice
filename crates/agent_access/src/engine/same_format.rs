@@ -32,8 +32,9 @@ pub(super) fn copy(
     scope: Scope,
     call: &Call<'_>,
 ) -> Result<(Vec<u8>, Vec<Phrase>), Failure> {
-    let traits = document.traits();
+    let traits = document.source_traits();
     if document.password().is_some()
+        || traits.lost_protection
         || traits.is_signed
         || traits.has_macros
         || traits.has_active_content
