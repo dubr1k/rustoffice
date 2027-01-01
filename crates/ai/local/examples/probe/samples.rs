@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::RU;
 
-fn change(document: &mut OpenDocument, edits: Value) {
+pub(super) fn change(document: &mut OpenDocument, edits: Value) {
     let edits: Vec<Edit> = serde_json::from_value(edits).expect("правки");
     let label = Phrase::new("Подготовка", "Setup");
     let plan = plan(document, &edits, label, RU).expect("план");
@@ -81,7 +81,18 @@ pub(super) fn samples() -> Vec<(&'static str, OpenDocument, Vec<String>, &'stati
         tasks(DocumentKind::Markdown)[2].instruction.get(RU),
     ));
 
-    let mut pdf = OpenDocument::open(page(), &options()).expect("PDF");
+    let pdf = scanned(page());
+    output.push((
+        "PDF",
+        pdf,
+        vec!["1".into()],
+        tasks(DocumentKind::Pdf)[2].instruction.get(RU),
+    ));
+    output
+}
+
+pub(super) fn scanned(bytes: Vec<u8>) -> OpenDocument {
+    let mut pdf = OpenDocument::open(bytes, &options()).expect("PDF");
     change(
         &mut pdf,
         json!([{"op": "add_text_layer", "page": 1, "rect": [10, 10, 250, 30], "words": [
@@ -91,13 +102,7 @@ pub(super) fn samples() -> Vec<(&'static str, OpenDocument, Vec<String>, &'stati
             {"text": "отправлена", "rect": [145, 10, 90, 12], "confidence": 93.0},
         ]}]),
     );
-    output.push((
-        "PDF",
-        pdf,
-        vec!["1".into()],
-        tasks(DocumentKind::Pdf)[2].instruction.get(RU),
-    ));
-    output
+    pdf
 }
 
 fn sheet(document: &OpenDocument) -> String {
@@ -111,20 +116,24 @@ fn sheet(document: &OpenDocument) -> String {
 
 /// Пустая страница PDF.
 fn page() -> Vec<u8> {
-    let objects = [
+    assemble(&[
         "<</Type/Catalog/Pages 2 0 R>>",
         "<</Type/Pages/Count 1/Kids[3 0 R]>>",
         "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Resources<<>>>>",
-    ];
+    ])
+}
+
+pub(super) fn assemble(objects: &[&str]) -> Vec<u8> {
+    let count = objects.len() + 1;
     let mut output = b"%PDF-1.5\n".to_vec();
-    let mut table = String::from("xref\n0 4\n0000000000 65535 f \n");
+    let mut table = format!("xref\n0 {count}\n0000000000 65535 f \n");
     for (index, body) in objects.iter().enumerate() {
         table.push_str(&format!("{:010} 00000 n \n", output.len()));
         output.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
     }
     let start = output.len();
     table.push_str(&format!(
-        "trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n{start}\n%%EOF"
+        "trailer\n<</Size {count}/Root 1 0 R>>\nstartxref\n{start}\n%%EOF"
     ));
     output.extend_from_slice(table.as_bytes());
     output

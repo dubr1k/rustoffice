@@ -18,7 +18,14 @@ pub(super) fn cycle(
     if document.write().map_err(|e| e.to_string())? != original {
         return Err("предварительный просмотр изменил документ".into());
     }
-    let count = proposal.apply(document, RU).map_err(|e| e.to_string())?;
+    // В образце OCR исправление с предупреждением необходимо выбрать
+    // явно. Сначала сверяем каждую замену с заданием синтетического теста.
+    checks::answer(proposal)?;
+    let mut reviewed = proposal.clone();
+    for suggestion in &mut reviewed.suggestions {
+        suggestion.is_accepted = true;
+    }
+    let count = reviewed.apply(document, RU).map_err(|e| e.to_string())?;
     let after = content(document)?;
     if document.kind() == DocumentKind::Sheets {
         checks::sums(&after)?;
@@ -83,6 +90,7 @@ mod tests {
         for (_, mut document, scope, _) in samples::samples() {
             let original = document.write().unwrap();
             let edit = match document.kind() {
+                DocumentKind::Latex => unreachable!("выборка охватывает пять редакторов"),
                 DocumentKind::Sheets => {
                     json!({"op":"set_cells","at":"D2","values":[["=B2*C2"],["=B3*C3"]]})
                 }

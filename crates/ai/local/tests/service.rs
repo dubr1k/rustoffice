@@ -56,6 +56,56 @@ fn service_without_schema_support_is_asked_again() {
 }
 
 #[test]
+fn empty_local_completion_retries_once_without_schema() {
+    let service = FakeService::start(|request| {
+        if request.body.get("response_format").is_none() {
+            return completion(r#"{"answer":"готово"}"#);
+        }
+        Answer::Json(
+            200,
+            json!({"choices":[{"finish_reason":"stop",
+            "message":{"content":"","reasoning_content":"not an answer","tool_calls":[]}}]}),
+        )
+    });
+    assert_eq!(ask(&service).unwrap(), r#"{"answer":"готово"}"#);
+    let requests = service.received();
+    assert_eq!(requests.len(), 2);
+    let mut expected = requests[0].body.clone();
+    expected.as_object_mut().unwrap().remove("response_format");
+    assert_eq!(requests[1].body, expected);
+
+    let blank = FakeService::start(|_| completion(" "));
+    assert_eq!(ask(&blank), Err(ProviderError::Unexpected));
+    assert_eq!(blank.received().len(), 2);
+}
+
+#[test]
+fn never_retry_refusal_truncation_or_tool_call() {
+    for (finish, message, error) in [
+        (
+            "stop",
+            json!({"content":"","refusal":"no"}),
+            ProviderError::Refused,
+        ),
+        ("length", json!({"content":""}), ProviderError::Truncated),
+        (
+            "tool_calls",
+            json!({"content":"","tool_calls":[{}]}),
+            ProviderError::Unexpected,
+        ),
+    ] {
+        let service = FakeService::start(move |_| {
+            Answer::Json(
+                200,
+                json!({"choices":[{"finish_reason":finish, "message":message}]}),
+            )
+        });
+        assert_eq!(ask(&service), Err(error));
+        assert_eq!(service.received().len(), 1);
+    }
+}
+
+#[test]
 fn waiting_stops_at_once() {
     let service = FakeService::start(|_| Answer::Silent);
     let local = LocalService::new(service.address(), "m").unwrap();

@@ -2,8 +2,10 @@
 //! Запуск через `cargo run --release -p ro-ai-local --example probe -- АДРЕС МОДЕЛЬ`.
 //! Дополнительный флаг `--verify` проверяет отказ и применение повторного
 //! предложения на одноразовых моделях в памяти. Пользовательские файлы не читаются.
+//! Режим `--large` выполняет ту же проверку с большим объёмом данных вне выделения.
 
 mod checks;
+mod large;
 mod samples;
 mod verify;
 
@@ -71,11 +73,12 @@ fn run(
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
-    let (address, model, verify) = match arguments.as_slice() {
-        [address, model] => (address, model, false),
-        [address, model, flag] if flag == "--verify" => (address, model, true),
+    let (address, model, verify, large) = match arguments.as_slice() {
+        [address, model] => (address, model, false, false),
+        [address, model, flag] if flag == "--verify" => (address, model, true, false),
+        [address, model, flag] if flag == "--large" => (address, model, true, true),
         _ => {
-            eprintln!("probe АДРЕС МОДЕЛЬ [--verify]");
+            eprintln!("probe АДРЕС МОДЕЛЬ [--verify|--large]");
             return ExitCode::from(2);
         }
     };
@@ -87,8 +90,11 @@ fn main() -> ExitCode {
         }
     };
     let mut result = ExitCode::SUCCESS;
-    for (name, document, scope, instruction) in samples::samples() {
+    for (name, mut document, scope, instruction) in samples::samples() {
         println!("== {name}");
+        if large {
+            large::extend(&mut document, &scope, instruction);
+        }
         if let Err(message) = run(&service, document, scope, instruction, verify) {
             eprintln!("{name}: {message}");
             result = ExitCode::FAILURE;

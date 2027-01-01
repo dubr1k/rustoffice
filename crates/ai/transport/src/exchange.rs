@@ -48,6 +48,10 @@ impl Service {
         self.address.host()
     }
 
+    pub(crate) fn is_local(&self) -> bool {
+        self.address.is_local()
+    }
+
     pub fn get(&self, path: &str, cancel: &Cancel) -> Result<Value, ProviderError> {
         self.exchange(cancel, |agent| {
             let mut request = agent.get(self.address.with(path));

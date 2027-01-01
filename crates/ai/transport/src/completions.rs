@@ -39,18 +39,33 @@ pub fn ask(
     if let Some(temperature) = temperature {
         body["temperature"] = temperature.into();
     }
-    let answer = match service.post("/chat/completions", &body, cancel) {
+    match service.post("/chat/completions", &body, cancel) {
+        // LM Studio с некоторыми локальными моделями завершает генерацию
+        // по схеме без финального текста. Внутренние поля не читаем.
+        Ok(answer) if service.is_local() && empty_completion(&answer) => {}
+        Ok(answer) => return read(&answer),
         Err(ProviderError::Rejected {
             status: 400 | 422, ..
-        }) => {
-            if let Some(body) = body.as_object_mut() {
-                body.remove("response_format");
-            }
-            service.post("/chat/completions", &body, cancel)?
-        }
-        answer => answer?,
-    };
-    read(&answer)
+        }) => {}
+        Err(error) => return Err(error),
+    }
+    if let Some(body) = body.as_object_mut() {
+        body.remove("response_format");
+    }
+    read(&service.post("/chat/completions", &body, cancel)?)
+}
+
+fn empty_completion(answer: &Value) -> bool {
+    let choice = &answer["choices"][0];
+    let message = &choice["message"];
+    choice["finish_reason"] == "stop"
+        && message["refusal"].is_null()
+        && message["function_call"].is_null()
+        && (message["tool_calls"].is_null()
+            || message["tool_calls"].as_array().is_some_and(Vec::is_empty))
+        && message["content"]
+            .as_str()
+            .is_some_and(|s| s.trim().is_empty())
 }
 
 fn read(answer: &Value) -> Result<String, ProviderError> {
@@ -64,5 +79,7 @@ fn read(answer: &Value) -> Result<String, ProviderError> {
         _ => {}
     }
     let text = choice["message"]["content"].as_str();
-    text.map(str::to_owned).ok_or(ProviderError::Unexpected)
+    text.filter(|s| !s.trim().is_empty())
+        .map(str::to_owned)
+        .ok_or(ProviderError::Unexpected)
 }
