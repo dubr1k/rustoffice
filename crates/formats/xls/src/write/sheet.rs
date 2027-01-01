@@ -45,6 +45,9 @@ pub fn write(index: usize, sheet: &Sheet, book: &mut Book) -> Result<Stream, cra
     output.word(ids::WSBOOL, 0x04C1 | fitted);
     page::breaks(setup, &mut output);
     page::put(setup, &mut output);
+    if let Some(own) = &extras.protection {
+        crate::protection::sheet(own, &mut output)?;
+    }
     super::scenarios::put(&extras.scenarios, &mut output)?;
     output.word(ids::DEFAULT_WIDTH, 8);
     let digit = book.prepared.ledger.digit();
@@ -88,6 +91,9 @@ pub fn write(index: usize, sheet: &Sheet, book: &mut Book) -> Result<Stream, cra
         data.put_u32(color);
         precise(tab, &mut data);
         output.put(ids::SHEET_EXT, &data);
+    }
+    if let Some(own) = &extras.protection {
+        crate::protection::rights(own, &mut output);
     }
     output.put(ids::EOF, &[]);
     book.links.sheet = None;

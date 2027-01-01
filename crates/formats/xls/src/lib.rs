@@ -12,6 +12,7 @@ mod lock;
 mod look;
 mod lost;
 mod palette;
+mod protection;
 mod read;
 mod record;
 mod text;

@@ -120,18 +120,20 @@ impl Globals {
             }
         }
         let mut is_whole = false;
+        let mut protection = crate::protection::Reader::default();
         for record in Records::new(stream, 0) {
             if record.id == ids::EOF {
                 is_whole = true;
                 break;
             }
-            if globals.record(&record, ledger, lost).is_none() {
+            if !protection.record(&record)? && globals.record(&record, ledger, lost).is_none() {
                 lost.add(Loss::Damaged);
             }
         }
         if !is_whole || globals.sheets.is_empty() {
             return Err(XlsError::NotXls);
         }
+        ledger.protection = protection.book();
         globals.free_addresses();
         globals.styles(ledger);
         Ok(globals)
@@ -199,7 +201,9 @@ impl Globals {
                 }
             }
             ids::DRAWING_GROUP => self.store = Store::read(&record.data, &[]),
-            ids::PROTECT if input.u16()? != 0 => lost.add(Loss::Protection),
+            ids::WINDOW_PROTECT | ids::SHARED_PROTECT if input.u16()? != 0 => {
+                lost.add(Loss::Protection)
+            }
             _ => {}
         }
         Some(())

@@ -40,6 +40,7 @@ pub fn read(
         }
     };
     let mut ledger = Ledger {
+        protection: workbook.protection.clone(),
         is_1904: workbook.book.settings.date_1904,
         iteration: Some(workbook.book.settings)
             .filter(|own| own.iterate)
@@ -84,6 +85,7 @@ pub fn read(
             }
         }
         sheet.extras = Extras {
+            protection: layout.protection.clone(),
             scenarios: layout.scenarios.clone(),
             rules: layout.rules.clone(),
             validations: layout.validations.clone(),

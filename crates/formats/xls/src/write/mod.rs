@@ -9,7 +9,7 @@ mod draw;
 mod filter;
 mod fonts;
 mod format;
-mod looks;
+pub(crate) mod looks;
 mod loss;
 mod names;
 mod page;
@@ -18,7 +18,7 @@ mod ranges;
 mod rules;
 mod scenarios;
 mod sheet;
-mod stream;
+pub(crate) mod stream;
 mod strings;
 mod text;
 
@@ -87,6 +87,9 @@ pub fn write(
         let (bytes, ledger, losses) = attempt((source, macros), &skipped, addin_language, limits)?;
         let root = ro_compound::open(&bytes, limits).map_err(|_| XlsError::Unverified)?;
         let again = read(&root, &[]).map_err(|_| XlsError::Unverified)?;
+        if !ledger.has_same_protection(&again.ledger) {
+            return Err(XlsError::Protection);
+        }
         if !ro_macros::says_same(macros, again.macros.as_ref()) {
             return Err(XlsError::Macros);
         }
@@ -193,7 +196,7 @@ impl Book<'_> {
         );
         let mut output = Stream::default();
         start(0x05, &mut output);
-        self.settings(macros, &mut output);
+        self.settings(macros, &mut output)?;
         self.fonts.put(&mut self.colors, &mut output);
         codes.put(&mut output);
         output.bytes.put(&looks.bytes);
@@ -237,7 +240,7 @@ impl Book<'_> {
     }
 
     /// Сведения до шрифтов: кодировка, окно и способ пересчёта.
-    fn settings(&self, macros: Option<&Arc<Project>>, output: &mut Stream) {
+    fn settings(&self, macros: Option<&Arc<Project>>, output: &mut Stream) -> Result<(), XlsError> {
         let ledger = &self.prepared.ledger;
         output.word(ids::INTERFACE, UNICODE);
         output.word(ids::MENUS, 0);
@@ -262,15 +265,10 @@ impl Book<'_> {
                 code_name(name, output);
             }
         }
-        for id in [
-            ids::WINDOW_PROTECT,
-            ids::PROTECT,
-            ids::PASSWORD,
-            ids::SHARED_PROTECT,
-            ids::SHARED_PASSWORD,
-        ] {
-            output.word(id, 0);
-        }
+        output.word(ids::WINDOW_PROTECT, 0);
+        crate::protection::book(ledger.protection.as_ref(), output)?;
+        output.word(ids::SHARED_PROTECT, 0);
+        output.word(ids::SHARED_PASSWORD, 0);
         let active = ledger.active.min(ledger.sheets.len() - 1) as u16;
         let mut window = Vec::new();
         // Место и размер окна, полосы прокрутки и вкладки листов.
@@ -284,5 +282,6 @@ impl Book<'_> {
         output.word(ids::PRECISION, 1);
         output.word(ids::REFRESH_ALL, 0);
         output.word(ids::BOOK_FLAGS, 0);
+        Ok(())
     }
 }

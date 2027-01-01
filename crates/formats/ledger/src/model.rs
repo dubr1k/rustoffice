@@ -7,8 +7,8 @@ use ro_calc::{Cell, Formula, Range, Value};
 use ro_properties::Properties;
 use ro_shapes::Theme;
 use ro_sheets::{
-    ChartObject, ConditionalRule, Hyperlink, PrintSetup, RowFilter, Scenario, SheetComment,
-    SheetFigure, SheetPicture, SheetVisibility, Validation,
+    BookProtection, ChartObject, ConditionalRule, Hyperlink, PrintSetup, RowFilter, Scenario,
+    SheetComment, SheetFigure, SheetPicture, SheetProtection, SheetVisibility, Validation,
 };
 
 use crate::{Font, Look};
@@ -26,6 +26,7 @@ pub struct Ledger {
     pub active: usize,
     /// Были ли в книге таблицы Excel. Здесь они уже обычные диапазоны.
     pub has_tables: bool,
+    pub protection: Option<BookProtection>,
     pub properties: Properties,
     /// Тема, по которой читаются цвета фигур.
     pub scheme: Arc<Theme>,
@@ -41,6 +42,7 @@ impl Default for Ledger {
             iteration: None,
             active: 0,
             has_tables: false,
+            protection: None,
             properties: Properties::default(),
             scheme: Arc::default(),
         }
@@ -102,6 +104,7 @@ pub struct Row {
 /// То, что редактор уже умеет записывать в XLSX сам.
 #[derive(Debug, Clone, Default)]
 pub struct Extras {
+    pub protection: Option<SheetProtection>,
     pub scenarios: Vec<Scenario>,
     pub rules: Vec<ConditionalRule>,
     pub validations: Vec<Validation>,

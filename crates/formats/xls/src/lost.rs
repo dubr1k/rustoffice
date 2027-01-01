@@ -109,8 +109,8 @@ fn phrase(loss: Loss) -> Phrase {
             "Picture fills of shapes were replaced with a color",
         ),
         Loss::Protection => Phrase::new(
-            "Защита листов и книги не перенесена",
-            "Sheet and workbook protection was not carried over",
+            "Защита окна или общей книги и особые разрешения для диапазонов не переносятся",
+            "Window and shared workbook protection and range permissions are not carried over",
         ),
         Loss::Damaged => Phrase::new(
             "Часть данных повреждена и пропущена",

@@ -15,6 +15,7 @@ pub enum XlsError {
     TooWide(String),
     /// Сценарий не укладывается в одну запись BIFF8.
     Scenario,
+    Protection,
     /// Записанная книга прочиталась иначе.
     Unverified,
     /// Проект VBA не записался.
@@ -54,6 +55,10 @@ impl Localize for XlsError {
             Self::Scenario => language.pick(
                 "сценарий с такими значениями или адресами не помещается в XLS. Сохраните книгу в XLSX",
                 "the scenario values or addresses cannot be saved in XLS. Save the workbook as XLSX",
+            ),
+            Self::Protection => language.pick(
+                "не удалось сохранить ограничения на правку книги или листа в XLS. Сохраните книгу в XLSX",
+                "workbook or sheet editing restrictions cannot be preserved in XLS. Save the workbook as XLSX",
             ),
             Self::Unverified => language.pick(
                 "записанная книга прочиталась не так, как исходная",

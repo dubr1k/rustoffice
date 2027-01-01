@@ -55,6 +55,10 @@ pub const TEXT_OBJECT: u16 = 0x1B6;
 pub const HYPERLINK: u16 = 0x1B8;
 /// В файле есть проект VBA.
 pub const PROJECT: u16 = 0xD3;
+pub const PROTECT_OBJECTS: u16 = 0x63;
+pub const PROTECT_SCENARIOS: u16 = 0xDD;
+pub const FEATURE_HEADER: u16 = 0x867;
+pub const FEATURE: u16 = 0x868;
 pub const CODE_NAME: u16 = 0x1BA;
 pub const VALIDATION: u16 = 0x1BE;
 pub const SUPBOOK: u16 = 0x1AE;

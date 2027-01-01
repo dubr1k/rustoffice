@@ -32,6 +32,7 @@ pub(super) fn read(
     let mut rules = Rules::new(globals);
     let mut filters = Filters::default();
     let mut scenarios = super::scenarios::Scenarios::default();
+    let mut protection = crate::protection::Reader::default();
     let mut objects = Objects::new(globals, index);
     let mut is_frozen = false;
     let mut depth = 0_u32;
@@ -60,7 +61,8 @@ pub(super) fn read(
         if is_view || objects.record(&record, depth, lost) || depth > 1 {
             continue;
         }
-        if scenarios.record(&record, globals.country, lost)
+        if protection.record(&record)?
+            || scenarios.record(&record, globals.country, lost)
             || cells.record(&record, lost)?
             || rules.record(&record, lost)
         {
@@ -76,6 +78,7 @@ pub(super) fn read(
     *count = cells.count();
     sheet.cells = cells.finish(lost);
     sheet.extras.scenarios = scenarios.finish(lost);
+    sheet.extras.protection = protection.sheet();
     sheet.extras.rules = rules.finish();
     sheet.extras.filter = filters.finish(globals, index);
     page::names(globals, index, &mut sheet.extras.print);
@@ -192,8 +195,13 @@ fn common(
             Some(rule) => sheet.extras.validations.push(rule),
             None => lost.add(Loss::Validation),
         },
-        ids::PROTECT if input.u16()? != 0 => lost.add(Loss::Protection),
         ids::PIVOT_VIEW => lost.add(Loss::Pivot),
+        ids::FEATURE => {
+            input.skip(12)?;
+            if input.u16()? == crate::protection::PROTECTION {
+                lost.add(Loss::Protection);
+            }
+        }
         ids::QUERY => lost.add(Loss::Query),
         _ => {}
     }

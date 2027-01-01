@@ -31,9 +31,11 @@ pub fn open(
     let mut package = Package::from_parts(parts(ledger), *limits)?;
     ro_properties_format::write(&mut package, &ledger.properties)?;
     let (file, mut workbook) = XlsxFile::open(package.to_bytes()?, *limits, environment)?;
+    workbook.protection.clone_from(&ledger.protection);
     let (mut picture, mut chart, mut figure) = (0, 0, 0);
     for (sheet, layout) in ledger.sheets.iter().zip(&mut workbook.layouts) {
         let extras = &sheet.extras;
+        layout.protection.clone_from(&extras.protection);
         layout.scenarios.clone_from(&extras.scenarios);
         layout.rules.clone_from(&extras.rules);
         layout.validations.clone_from(&extras.validations);
