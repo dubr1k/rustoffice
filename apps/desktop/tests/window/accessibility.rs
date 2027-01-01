@@ -1574,3 +1574,102 @@ fn zoom_slider_exposes_and_accepts_percentages() {
     assert_eq!(desk.app.window().active().unwrap().zoom(), 1.5);
     assert!(!desk.document().is_dirty());
 }
+
+#[test]
+fn chart_data_fields_keep_addresses_during_keyboard_edits() {
+    use ro_documents::DocumentKind;
+    use ro_i18n::Language;
+
+    for (editor, name) in [
+        (DocumentKind::Writer, "chart.docx"),
+        (DocumentKind::Slides, "chart.pptx"),
+    ] {
+        for language in Language::ALL {
+            let root = folder(&format!("accessible-{name}-{}", language.tag()));
+            let file = super::desk::file(&root, editor, name);
+            let settings = serde_json::json!({"language": language.tag(), "interface": "ribbon"});
+            fs::write(root.join("settings.json"), settings.to_string()).unwrap();
+            let mut desk = Desk::tall(&root, vec![file]);
+            desk.click_on(language.pick("Вставка", "Insert"));
+            desk.choose(language.pick("Диаграмма ▾", "Chart ▾"));
+            desk.click_on(language.pick("Столбцы", "Columns"));
+            desk.click_on(language.pick("Конструктор диаграмм", "Chart Design"));
+            desk.choose(language.pick("Изменить данные ▾", "Edit Data ▾"));
+
+            let first = language.pick(
+                "Данные диаграммы. Строка 2, столбец 2",
+                "Chart data. Row 2, column 2",
+            );
+            let second = language.pick(
+                "Данные диаграммы. Строка 2, столбец 3",
+                "Chart data. Row 2, column 3",
+            );
+            let inspector = format!("{} {first}", language.pick("Инспектор.", "Inspector."));
+            for label in [first, &inspector, second] {
+                let mut fields = tree(&desk)
+                    .nodes
+                    .iter()
+                    .filter(|(_, n)| n.role() == Role::TextInput && n.label() == Some(label));
+                let (_, field) = fields.next().unwrap_or_else(|| panic!("{name} · {label}"));
+                assert!(field.supports_action(Action::Focus));
+                assert!(field.placeholder().is_none_or(str::is_empty));
+                assert!(fields.next().is_none(), "{name} · {label}");
+            }
+            act(&mut desk, Role::TextInput, first, Action::Focus);
+            assert_eq!(focus(&desk).label(), Some(first));
+            assert_eq!(focus(&desk).value(), Some(language.pick("4,3", "4.3")));
+            desk.press(Key::A, COMMAND);
+            desk.send(text("7"));
+            assert_eq!(focus(&desk).label(), Some(first));
+            assert_eq!(focus(&desk).value(), Some("7"));
+            desk.press(Key::Tab, Modifiers::NONE);
+            assert_eq!(focus(&desk).label(), Some(second));
+            assert_eq!(focus(&desk).value(), Some(language.pick("2,4", "2.4")));
+            desk.press(Key::Tab, Modifiers::SHIFT);
+            assert_eq!(focus(&desk).label(), Some(first));
+            assert_eq!(focus(&desk).value(), Some("7"));
+
+            // Программа чтения с экрана может изменить соседнее поле без перехода в него.
+            let third = language.pick(
+                "Данные диаграммы. Строка 2, столбец 4",
+                "Chart data. Row 2, column 4",
+            );
+            let change = |label: &str, value: &str| {
+                let (id, field) = tree(&desk)
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.label() == Some(label))
+                    .unwrap();
+                assert!(field.supports_action(Action::SetValue));
+                Event::AccessKitActionRequest(ActionRequest {
+                    action: Action::SetValue,
+                    target_tree: tree(&desk).tree_id,
+                    target_node: *id,
+                    data: Some(egui::accesskit::ActionData::Value(value.into())),
+                })
+            };
+            let value = language.pick("8,5", "8.5");
+            desk.send(vec![change(second, value), change(third, "9")]);
+            assert_eq!(focus(&desk).label(), Some(first));
+            desk.press(Key::Tab, Modifiers::NONE);
+            assert_eq!(focus(&desk).label(), Some(second));
+            assert_eq!(focus(&desk).value(), Some(value));
+            desk.press(Key::Escape, Modifiers::NONE);
+            act(&mut desk, Role::TextInput, &inspector, Action::Focus);
+            assert_eq!(focus(&desk).value(), Some("7"));
+            desk.press(Key::Tab, Modifiers::NONE);
+            assert_eq!(focus(&desk).value(), Some(value));
+            desk.press(Key::Tab, Modifiers::NONE);
+            assert_eq!(focus(&desk).value(), Some("9"));
+            desk.press(Key::Tab, Modifiers::NONE);
+            let extra = language.pick(
+                "Инспектор. Данные диаграммы. Строка 2, столбец 5",
+                "Inspector. Chart data. Row 2, column 5",
+            );
+            assert_eq!(focus(&desk).label(), Some(extra));
+            assert_eq!(focus(&desk).value(), Some(""));
+            let area = focus(&desk).bounds().unwrap();
+            assert!(area.x0 >= 0. && area.x1 <= 1280., "{name} · {area:?}");
+        }
+    }
+}
