@@ -78,9 +78,35 @@ fn localized_groups_recalculate_and_reopen() {
         "text",
         "spread",
         "regression",
+        "nested",
     ] {
         for case in ["blank", "type", "bounds", "change"] {
             assert!(seen.contains(&(group, case)), "{group}/{case}");
         }
     }
+}
+
+#[test]
+fn explicit_web_input_is_not_a_live_source_after_reopening() {
+    use ro_calc::CalculationState;
+    let (file, mut model) = XlsxFile::blank(Default::default()).unwrap();
+    let sheet = model.first_sheet().unwrap();
+    let key = |col| CellKey::new(sheet, Cell::new(0, col));
+    let url = "https://example.invalid/rates";
+    model.book.set_value(key(0), Value::text(url)).unwrap();
+    model.book.enter_formula(key(1), "=WEBSERVICE(A1)").unwrap();
+    model.book.set_web_response(url, Some("Курс 42")).unwrap();
+    assert_eq!(model.book.view(key(1)).source, ValueSource::Computed);
+    let bytes = file.write(&model).unwrap();
+    let (_, mut reopened) = XlsxFile::open(bytes, Limits::default(), Default::default()).unwrap();
+    let key = CellKey::new(reopened.first_sheet().unwrap(), Cell::new(0, 1));
+    reopened.book.calculate_all();
+    let cell = reopened.book.view(key);
+    assert_eq!(cell.formula.unwrap().for_file(), "_xlfn.WEBSERVICE(A1)");
+    assert_eq!(
+        cell.state,
+        CalculationState::Unsupported("WEBSERVICE".into())
+    );
+    assert_eq!(cell.source, ValueSource::Cached);
+    assert_eq!(cell.value, Value::text("Курс 42"));
 }

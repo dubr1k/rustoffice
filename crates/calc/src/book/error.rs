@@ -5,6 +5,7 @@ use crate::syntax::ParseError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BookError {
+    WebResponse,
     UnknownSheet,
     DuplicateSheet(String),
     InvalidSheetName(String),
@@ -28,6 +29,11 @@ pub enum BookError {
 impl Localize for BookError {
     fn localize(&self, language: Language) -> String {
         match self {
+            Self::WebResponse => tr!(
+                language,
+                "для ВЕБСЛУЖБА нужен адрес HTTP(S) до 2048 знаков и ответ до 32767 знаков",
+                "WEBSERVICE needs an HTTP(S) URL of up to 2048 characters and a response of up to 32767 characters"
+            ),
             Self::UnknownSheet => tr!(language, "нет такого листа", "no such sheet"),
             Self::DuplicateSheet(name) => tr!(
                 language,

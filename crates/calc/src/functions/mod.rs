@@ -188,7 +188,21 @@ static REGISTRY: LazyLock<HashMap<&'static str, Spec>> = LazyLock::new(|| {
 });
 
 pub(crate) fn find(name: &str) -> Option<&'static Spec> {
-    REGISTRY.get(name)
+    // Доступна только с явно предоставленным ответом. Не включаем её
+    // в число функций, вычисляемых при обычном открытии книги.
+    static WEB: LazyLock<Spec> = LazyLock::new(|| {
+        Spec::parse("s", |call| {
+            let url = call.text(0)?;
+            Ok(match call.evaluator.book.web_response(&url) {
+                Some(text) => Value::Text(text),
+                None => call.evaluator.unsupported("WEBSERVICE"),
+            })
+        })
+    });
+    match name {
+        "WEBSERVICE" => Some(&WEB),
+        _ => REGISTRY.get(name),
+    }
 }
 
 /// Функции, которые передают значения дальше, а не считают по ним. Формат и
@@ -233,6 +247,19 @@ pub fn is_implemented(name: &str) -> bool {
 /// Допустимо ли число аргументов. Проверяется при вводе формулы, как в Excel.
 pub(crate) fn accepts(name: &str, count: usize) -> bool {
     let special = match name {
+        // Даже без сервиса проверяем сигнатуры при вводе. При чтении
+        // незнакомых вариантов из файла сохраняется исходное выражение.
+        "CALL" | "CUBEVALUE" => 1..=255,
+        "REGISTER.ID" => 2..=3,
+        "RTD" => 3..=255,
+        "CUBEKPIMEMBER" | "CUBERANKEDMEMBER" => 3..=4,
+        "CUBEMEMBER" => 2..=3,
+        "CUBEMEMBERPROPERTY" => 3..=3,
+        "CUBESET" => 2..=5,
+        "CUBESETCOUNT" | "DETECTLANGUAGE" => 1..=1,
+        "IMAGE" => 1..=5,
+        "STOCKHISTORY" => 2..=255,
+        "TRANSLATE" => 1..=3,
         "IF" => 2..=3,
         "IFERROR" | "IFNA" => 2..=2,
         "IFS" => return count >= 2 && count.is_multiple_of(2),
@@ -240,7 +267,7 @@ pub(crate) fn accepts(name: &str, count: usize) -> bool {
         "CHOOSE" => 2..=255,
         "LET" => return count >= 3 && !count.is_multiple_of(2),
         "LAMBDA" => 1..=254,
-        _ => return REGISTRY.get(name).is_none_or(|spec| spec.accepts(count)),
+        _ => return find(name).is_none_or(|spec| spec.accepts(count)),
     };
     special.contains(&count)
 }

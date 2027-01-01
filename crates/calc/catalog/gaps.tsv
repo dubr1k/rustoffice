@@ -1,16 +1,16 @@
 name	russian	english
-CALL	запускает стороннюю библиотеку, запрещено	runs a third-party library, not allowed
-CUBEKPIMEMBER	нужно подключение к кубу данных	needs a data cube connection
-CUBEMEMBER	нужно подключение к кубу данных	needs a data cube connection
-CUBEMEMBERPROPERTY	нужно подключение к кубу данных	needs a data cube connection
-CUBERANKEDMEMBER	нужно подключение к кубу данных	needs a data cube connection
-CUBESET	нужно подключение к кубу данных	needs a data cube connection
-CUBESETCOUNT	нужно подключение к кубу данных	needs a data cube connection
-CUBEVALUE	нужно подключение к кубу данных	needs a data cube connection
-DETECTLANGUAGE	нужна служба Microsoft	needs a Microsoft service
-IMAGE	обращается к сети	accesses the network
-REGISTER.ID	запускает стороннюю библиотеку, запрещено	runs a third-party library, not allowed
-RTD	нужен сервер данных COM	needs a COM data server
-STOCKHISTORY	нужна служба Microsoft	needs a Microsoft service
-TRANSLATE	нужна служба Microsoft	needs a Microsoft service
-WEBSERVICE	обращается к сети	accesses the network
+CALL	нужен вызов процедуры внешней библиотеки, исполнение кода из книги запрещено	requires a native library call, workbook code execution is disabled
+CUBEKPIMEMBER	нужны подключение OLAP и описание свойств ключевого показателя	requires an OLAP connection and KPI property metadata
+CUBEMEMBER	нужна проверка элемента или кортежа по измерениям куба	requires member or tuple resolution against cube dimensions
+CUBEMEMBERPROPERTY	нужны схема свойств измерения и доступ к элементу куба	requires a dimension property schema and access to a cube member
+CUBERANKEDMEMBER	нужен упорядоченный результат запроса MDX для выбора элемента по номеру	requires an ordered MDX result to select a member by rank
+CUBESET	нужен поставщик OLAP для выполнения выражения множества и сортировки	requires an OLAP provider to evaluate and sort a set
+CUBESETCOUNT	нужен результат CUBESET с составом множества, в подписи ячейки его нет	requires resolved CUBESET membership unavailable from a cell caption
+CUBEVALUE	нужны меры, координаты и правила агрегации куба	requires cube measures, coordinates and aggregation rules
+DETECTLANGUAGE	нет подключения к службе определения языка Microsoft	Microsoft language detection service is not connected
+IMAGE	загрузка рисунка по URL отключена, требуется поддержка изображения как значения ячейки	URL fetching is disabled and the cell needs an image value type
+REGISTER.ID	нужна регистрация внешней процедуры, загрузка библиотек из книги запрещена	requires external procedure registration, workbook library loading is disabled
+RTD	нет подписки на темы сервера реального времени COM	no COM real-time data server topic subscription
+STOCKHISTORY	нет источника биржевых котировок с календарём торгов для выбранного инструмента	no provider for historical quotes and the instrument trading calendar
+TRANSLATE	нет подключения к службе перевода Microsoft для выбранной пары языков	Microsoft translation service is not connected for the selected language pair
+WEBSERVICE	сетевые запросы отключены, ядру нужен явно переданный ответ для точного URL	network requests are disabled, the engine needs an explicit response for the exact URL

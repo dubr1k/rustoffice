@@ -181,15 +181,14 @@ fn every_function_has_both_names() {
 /// Функция без проверенного результата не должна считаться готовой.
 #[test]
 fn every_implemented_function_has_a_case() {
-    let all = formulas().join("\n");
     let mut names = BTreeSet::new();
-    let mut name = String::new();
-    for symbol in all.chars().chain(['\n']) {
-        if symbol.is_ascii_alphanumeric() || symbol == '.' || symbol == '_' {
-            name.push(symbol);
-        } else {
-            names.insert(std::mem::take(&mut name));
-        }
+    for text in formulas() {
+        let formula = parse(&text, Language::English);
+        formula.expr.visit(&mut |node| {
+            if let ro_calc::syntax::Expr::Call(name, _) = node {
+                names.insert(name.clone());
+            }
+        });
     }
     let missing: Vec<&str> = catalog::entries()
         .iter()

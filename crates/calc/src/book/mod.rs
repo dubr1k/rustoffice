@@ -13,6 +13,7 @@ mod reorder;
 mod sheets;
 mod structure;
 mod tables;
+mod web;
 mod wire;
 
 pub use cells::{
@@ -78,6 +79,7 @@ pub struct Book {
     tables: Vec<Table>,
     links: Vec<std::sync::Arc<BookLink>>,
     pivots: Vec<PivotData>,
+    web: HashMap<String, std::sync::Arc<str>>,
     graph: Graph,
     /// Изменённые ячейки, последствия которых ещё не посчитаны.
     changed: BTreeSet<CellKey>,
