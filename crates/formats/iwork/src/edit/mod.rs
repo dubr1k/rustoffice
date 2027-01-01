@@ -189,7 +189,7 @@ impl<'a> Edits<'a> {
         self.story(storage, &flow::lines(&before, &after));
     }
 
-    /// Не выдаём частичную копию Numbers или Keynote при потере текста,
+    /// Не выдаём частичную копию Pages, Numbers или Keynote при потере текста,
     /// ячеек и правок структуры. Предупреждение о замене формул остаётся.
     fn checked(
         self,
@@ -203,18 +203,7 @@ impl<'a> Edits<'a> {
                 Kept::Table | Kept::Text => return Err(IworkError::UnsupportedEdit),
             }
         }
-        self.save_with(check)
-    }
-
-    pub fn save(self) -> Result<(Vec<u8>, Vec<Phrase>), IworkError> {
-        self.save_with(|_| true)
-    }
-
-    /// Собирает файл и читает его заново: правки должны быть на месте.
-    fn save_with(
-        self,
-        check: impl FnOnce(&File) -> bool,
-    ) -> Result<(Vec<u8>, Vec<Phrase>), IworkError> {
+        // Собираем файл и читаем заново. Правки должны быть на месте.
         let bytes: Arc<[u8]> = self.file.save(&self.changed)?.into();
         let limits = self.file.limits();
         let package = Package::open_archive(Arc::clone(&bytes), limits);

@@ -95,13 +95,11 @@ fn mark(from: &[Block], to: &mut [Block], depth: usize) {
 
 /// Одинаково ли таблицы разбиты на ячейки.
 fn is_alike(one: &Table, other: &Table) -> bool {
-    let counts = |own: &Table| {
-        own.rows
-            .iter()
-            .map(|own| own.cells.len())
-            .collect::<Vec<_>>()
-    };
-    counts(one) == counts(other)
+    one.rows.len() == other.rows.len()
+        && one.rows.iter().zip(&other.rows).all(|(a, b)| {
+            let span = |cell: &ro_manuscript::Cell| (cell.columns.max(1), cell.merge);
+            a.cells.iter().map(span).eq(b.cells.iter().map(span))
+        })
 }
 
 struct Reader<'e, 'a> {
@@ -156,7 +154,7 @@ pub fn write(
     for (id, cells) in cells {
         edits.table(id, cells);
     }
-    edits.save()
+    edits.checked(|_| true)
 }
 
 fn bands(own: &Bands) -> [Option<&Vec<Block>>; 3] {
@@ -170,6 +168,9 @@ impl Reader<'_, '_> {
 
     fn blocks(&mut self, before: &[Block], after: &[Block], depth: usize) {
         if depth > MAX_DEPTH {
+            if before != after {
+                self.edits.keep(Kept::Order);
+            }
             return;
         }
         // Абзац, после которого встанут новые.
@@ -288,5 +289,32 @@ impl Reader<'_, '_> {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ro_manuscript::{Cell, Merge, Row};
+
+    #[test]
+    fn same_number_of_cells_does_not_guarantee_same_merge_boundaries() {
+        let table = |columns: [usize; 2], merge| Table {
+            rows: vec![Row {
+                cells: columns
+                    .map(|columns| Cell {
+                        columns,
+                        merge,
+                        ..Default::default()
+                    })
+                    .to_vec(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let old = table([1, 2], Merge::None);
+        assert!(is_alike(&old, &old));
+        assert!(!is_alike(&old, &table([2, 1], Merge::None)));
+        assert!(!is_alike(&old, &table([1, 2], Merge::Start)));
     }
 }

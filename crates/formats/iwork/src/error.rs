@@ -41,20 +41,20 @@ impl Localize for IworkError {
                 "the iWork document is protected with a password: remove it in Pages, Numbers or Keynote",
             ),
             Self::Structure => language.pick(
-                "состав, порядок или имена элементов изменились. Сохраните книгу в XLSX или презентацию в PPTX",
-                "the items, their order or names have changed. Save the workbook as XLSX or the presentation as PPTX",
+                "состав, порядок или имена элементов изменились. Сохраните документ в DOCX, книгу в XLSX или презентацию в PPTX",
+                "the items, their order or names have changed. Save the document as DOCX, the workbook as XLSX or the presentation as PPTX",
             ),
             Self::CellRange => language.pick(
-                "ячейка находится вне исходной таблицы или закрыта объединением. Сохраните изменения в XLSX или PPTX",
-                "a cell is outside the original table or covered by a merged cell. Save the changes as XLSX or PPTX",
+                "ячейка находится вне исходной таблицы или закрыта объединением. Сохраните изменения в DOCX, XLSX или PPTX",
+                "a cell is outside the original table or covered by a merged cell. Save the changes as DOCX, XLSX or PPTX",
             ),
             Self::KeynotePlayback => language.pick(
                 "изменения переходов, времени показа или анимации нельзя записать в копию Keynote. Сохраните презентацию в PPTX",
                 "changes to transitions, slide timings or animations cannot be written to a Keynote copy. Save the presentation as PPTX",
             ),
             Self::UnsupportedEdit => language.pick(
-                "не все правки можно записать в исходные объекты iWork. Сохраните книгу в XLSX или презентацию в PPTX",
-                "some edits cannot be written to the original iWork objects. Save the workbook as XLSX or the presentation as PPTX",
+                "не все правки можно записать в исходные объекты iWork. Сохраните документ в DOCX, книгу в XLSX или презентацию в PPTX",
+                "some edits cannot be written to the original iWork objects. Save the document as DOCX, the workbook as XLSX or the presentation as PPTX",
             ),
             Self::Unverified => language.pick(
                 "проверка готового файла iWork не прошла, поэтому он не создан",

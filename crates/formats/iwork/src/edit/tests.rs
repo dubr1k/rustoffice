@@ -268,3 +268,43 @@ fn numbers_refuses_loss_of_protection_in_a_mixed_edit() {
         Err(crate::IworkError::UnsupportedEdit)
     ));
 }
+
+#[test]
+fn a_pages_copy_cannot_drop_a_table_while_saving_the_text_edit() {
+    let document = message(|own| own.bytes(4, &link(11)));
+    let body = message(|own| own.bytes(3, "Первый абзац".as_bytes()));
+    let (_, original, content) = open(&[
+        (10, ids::PAGES_DOCUMENT, document),
+        (11, ids::STORAGES[0], body),
+    ]);
+    let Content::Text(before) = content else {
+        panic!()
+    };
+    let mut after = (*before).clone();
+    let Block::Paragraph(own) = &mut after.blocks[0] else {
+        panic!()
+    };
+    own.push(" с правкой", &TextLook::default());
+    after.blocks.push(Block::Table(ro_manuscript::Table {
+        widths: vec![1800],
+        rows: vec![ro_manuscript::Row {
+            cells: vec![ro_manuscript::Cell {
+                columns: 1,
+                blocks: after.blocks.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }));
+    assert!(matches!(
+        original.write_text(*before.clone(), &after),
+        Err(crate::IworkError::Structure)
+    ));
+    after.blocks.pop();
+    let (bytes, _) = original.write_text(*before, &after).unwrap();
+    let Content::Text(read) = contents(&bytes) else {
+        panic!()
+    };
+    assert_eq!(texts(&read.blocks), ["Первый абзац с правкой"]);
+}
