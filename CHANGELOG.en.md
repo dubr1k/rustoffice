@@ -3,6 +3,16 @@
 
 This version is in development.
 
+### File exchange and collaboration
+
+- Writer preserves individual cell margins in DOC and ODT. It reads stored results for DOC fields with external links.
+- Sheets preserves XLS scenarios and editing restrictions in XLS and ODS. In Calc, charts linked to a sheet update when their source cells change.
+- Slides recognizes tables in PPT and preserves custom shows in PPT, PPTX and ODP.
+- Copies of Numbers files support hiding and showing sheets. Keynote copies support moving text boxes and looping the presentation. CLI and MCP can save edits to separate DOC, XLS, PPT, ODT, ODS and ODP copies.
+- When two people change the same cell, undoing your edit takes the other person's value into account. For a single conflicting replacement, the host can keep the current value or restore the previous one.
+- Writer and Slides now distinguish chart data fields in the ribbon and inspector for screen readers. Editing several fields at once keeps all changes.
+- When a local model completes a structured request with an empty answer, RustOffice retries once without the schema using the same selection.
+
 ### Working with documents
 
 - When editing a PDF paragraph, you can include the adjacent column on the right if its lines align. Preview both columns, including lines that will be cleared, and undo the changes in one step.
