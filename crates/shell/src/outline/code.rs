@@ -1,6 +1,6 @@
 //! Быстрые переходы по строкам объявлений. Полный разбор проекта не нужен.
 use crate::outline::{Jump, OutlineItem};
-use ro_markdown::CodeLanguage as Lang;
+use ro_markdown::{CodeLanguage as Lang, code};
 
 pub(super) fn declarations(text: &str, language: Lang) -> Vec<OutlineItem> {
     if matches!(language, Lang::Plain | Lang::Json | Lang::Yaml | Lang::Toml) {
@@ -8,17 +8,22 @@ pub(super) fn declarations(text: &str, language: Lang) -> Vec<OutlineItem> {
     }
     let mut at = 0;
     let mut items = Vec::new();
+    let mut state = code::State::default();
     for line in text.split_inclusive('\n') {
         let start = at;
         at += line.len();
-        let body = line.trim();
-        if body.is_empty()
-            || ["//", "/*", "#", "*"]
-                .iter()
-                .any(|prefix| body.starts_with(prefix))
-        {
+        let line = line.trim_end_matches(['\r', '\n']);
+        let mut first = None;
+        code::scan(line, language, &mut state, |part, kind| {
+            if first.is_none() && kind == code::Kind::Code && !line[part.clone()].trim().is_empty()
+            {
+                first = Some(part.start);
+            }
+        });
+        let Some(from) = first else {
             continue;
-        }
+        };
+        let body = line[from..].trim();
         let mut words = body.split_whitespace();
         let kind = words.find(|word| {
             !matches!(
@@ -88,6 +93,25 @@ pub(super) fn declarations(text: &str, language: Lang) -> Vec<OutlineItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn declarations_in_literals_and_comments_are_not_jumps() {
+        for (lang, text) in [
+            (
+                Lang::Rust,
+                "/*\nfn ghost() {}\n*/\nlet s = r##\"\nfn hidden() {}\n\"##;\nfn actual() {}",
+            ),
+            (Lang::Python, "\"\"\"\ndef ghost():\n\"\"\"\ndef actual():"),
+            (
+                Lang::JavaScript,
+                "const s = `\nfunction ghost() {}\n`;\nfunction actual() {}",
+            ),
+        ] {
+            let items = declarations(text, lang);
+            assert_eq!(items.len(), 1, "{lang:?}");
+            assert_eq!(items[0].jump, Jump::Offset(text.rfind('\n').unwrap() + 1));
+        }
+    }
+
     #[test]
     fn jumps_use_original_byte_offsets() {
         let text = "# имя\r\nclass Demo:\r\n    async def run(self):\r\n        pass";
