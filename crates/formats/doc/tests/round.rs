@@ -54,6 +54,72 @@ fn paragraph(block: &Block) -> &Paragraph {
 }
 
 #[test]
+fn import_notifies_when_a_field_is_replaced_with_its_result() {
+    let mut document = Manuscript::standard();
+    document.blocks = vec![block(vec![Piece::Field(
+        "PLACEHOLDER".to_owned(),
+        vec![plain("Видимый текст")],
+    )])];
+    let limits = Limits::default();
+    let (bytes, _) = ro_doc::write(&document, None, &limits).unwrap();
+    let mut root = ro_compound::open(&bytes, &limits).unwrap();
+    // У синтетического поля нет ни адреса, ни аргументов. Длины совпадают.
+    let mut stream = root.stream("WordDocument").unwrap().to_vec();
+    let units = |text: &str| {
+        text.encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>()
+    };
+    let keyword = units("PLACEHOLDER");
+    let start = stream
+        .windows(keyword.len())
+        .position(|window| window == keyword)
+        .unwrap();
+    stream[start..start + keyword.len()].copy_from_slice(&units("INCLUDETEXT"));
+    root.set_stream("WordDocument", stream);
+    let opened = ro_doc::read(&root, &[]).unwrap();
+    assert_eq!(opened.notices.len(), 1);
+    assert_eq!(
+        paragraph(&opened.manuscript.blocks[0]).pieces,
+        [plain("Видимый текст")]
+    );
+    let saved = read(&opened.manuscript);
+    assert_eq!(saved.texts(), document.texts());
+}
+
+#[test]
+fn inactive_external_fields_keep_the_shown_text_and_local_fields_keep_their_code() {
+    let mut document = Manuscript::standard();
+    let result = Piece::Text(
+        "Итог".to_owned(),
+        TextLook {
+            bold: Some(true),
+            ..TextLook::default()
+        },
+    );
+    document.blocks = vec![block(vec![
+        Piece::Field("INCLUDETEXT".to_owned(), vec![result.clone()]),
+        plain(" • "),
+        Piece::Field("PAGE\t\\* ARABIC".to_owned(), vec![plain("1")]),
+    ])];
+    let limits = Limits::default();
+    let (bytes, notices) = ro_doc::write(&document, None, &limits).unwrap();
+    assert_eq!(notices.len(), 1);
+    let root = ro_compound::open(&bytes, &limits).unwrap();
+    let again = ro_doc::read(&root, &[]).unwrap();
+    assert!(again.notices.is_empty());
+    let pieces = &paragraph(&again.manuscript.blocks[0]).pieces;
+    assert_eq!(
+        pieces,
+        &[
+            result,
+            plain(" • "),
+            Piece::Field("PAGE \\* ARABIC".to_owned(), vec![plain("1")])
+        ]
+    );
+}
+
+#[test]
 fn editing_text_in_a_wide_table_preserves_padding_in_neighbouring_cells() {
     let cells = (0..32)
         .map(|i| Cell {

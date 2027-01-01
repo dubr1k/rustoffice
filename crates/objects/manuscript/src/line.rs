@@ -82,6 +82,20 @@ impl Line {
         }
     }
 
+    /// Убирает команду поля, которая обращается к внешним данным или запускает
+    /// программу. При закрытии такого поля в строке останется только результат.
+    pub fn discard_unsafe_code(&mut self) -> bool {
+        if self.deep == 0
+            && let Some(frame) = self.frames.last_mut()
+            && !frame.code.trim().is_empty()
+            && !field::is_safe(&frame.code)
+        {
+            frame.code.clear();
+            return true;
+        }
+        false
+    }
+
     pub fn end(&mut self) {
         if self.deep > 0 {
             self.deep -= 1;
@@ -145,6 +159,30 @@ impl Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discarded_code_preserves_nested_results() {
+        let mut line = Line::default();
+        line.begin();
+        line.code("INCLUDETEXT");
+        line.separate();
+        line.begin();
+        line.code("PAGE");
+        line.separate();
+        line.text("3", &TextLook::default());
+        assert!(!line.discard_unsafe_code());
+        line.end();
+        assert!(line.discard_unsafe_code());
+        line.end();
+        let (pieces, _) = line.finish();
+        assert_eq!(
+            pieces,
+            [Piece::Field(
+                "PAGE".into(),
+                vec![Piece::Text("3".into(), TextLook::default())]
+            )]
+        );
+    }
 
     #[test]
     fn a_field_over_two_paragraphs_keeps_its_result() {

@@ -10,6 +10,7 @@ pub enum Loss {
     Placement,
     Reference,
     Cells,
+    Field,
 }
 
 /// Замечания без повторов.
@@ -45,6 +46,7 @@ impl Loss {
                 "В строке таблицы больше 63 ячеек: содержимое лишних собрано в последней",
                 "A table row has more than 63 cells: the extra content was gathered in the last one",
             ),
+            Self::Field => crate::lost::FIELD,
         }
     }
 }

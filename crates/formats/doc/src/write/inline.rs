@@ -110,9 +110,17 @@ impl Writer<'_> {
     }
 
     fn field(&mut self, code: &str, inner: &[Piece]) {
-        let code: String = code.chars().filter(|own| !own.is_control()).collect();
+        // Табуляция отделяет ключи поля. Склеивать её соседей нельзя.
+        let code: String = code
+            .chars()
+            .map(|own| if own.is_control() { ' ' } else { own })
+            .collect();
         let code = code.trim();
         if code.is_empty() || self.depth >= MAX_DEPTH {
+            return self.pieces(inner);
+        }
+        if !field::is_safe(code) {
+            self.losses.add(Loss::Field);
             return self.pieces(inner);
         }
         let look = TextLook {

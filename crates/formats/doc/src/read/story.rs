@@ -193,7 +193,12 @@ impl Reader<'_> {
             0x0E => flow.line.piece(Piece::Break(Break::Column)),
             0x13 => flow.line.begin(),
             0x14 => flow.line.separate(),
-            0x15 => flow.line.end(),
+            0x15 => {
+                if flow.line.discard_unsafe_code() {
+                    self.lost.add(crate::lost::Loss::Field);
+                }
+                flow.line.end();
+            }
             0x28 => {
                 let (font, code) = marks.symbol.unwrap_or_default();
                 // Знаки символьных шрифтов живут в частной области Unicode.

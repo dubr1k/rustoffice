@@ -4,6 +4,11 @@ use std::collections::BTreeSet;
 
 use ro_i18n::Phrase;
 
+pub(crate) const FIELD: Phrase = Phrase::new(
+    "У полей с внешними данными или командами сохранены только показанные результаты",
+    "Only the displayed results of fields with external data or commands were kept",
+);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Loss {
     /// Фигуры без текста и рисунка.
@@ -12,6 +17,7 @@ pub enum Loss {
     Picture,
     Object,
     Protection,
+    Field,
     Damaged,
 }
 
@@ -52,6 +58,7 @@ impl Loss {
                 "Ограничение правки не перенесено",
                 "The editing restriction was not carried over",
             ),
+            Self::Field => FIELD,
             Self::Damaged => Phrase::new(
                 "Часть данных повреждена и пропущена",
                 "Some data is damaged and was skipped",
