@@ -98,7 +98,7 @@ pub(super) fn rebase<M: Concurrent>(
                 Order::Second
             };
             let own = &mut action.edit;
-            shown = replay(model, own, shown, lane, clashes, order);
+            shown = replay(model, own, shown, lane, clashes, order, None);
             if let Some(entry) = entry {
                 follow(model, &mut entry.after, &shown);
                 entry.forward = own.steps.iter().map(|step| step.forward.clone()).collect();
@@ -130,7 +130,15 @@ fn rebase_cancelled<M: Concurrent>(
 ) -> Result<(), JointError> {
     let (sent, undone) = pairs.split_at_mut(pairs.len() / 2);
     for own in &mut *sent {
-        shown = replay(model, &mut own.edit, shown, lane, clashes, Order::Second);
+        shown = replay(
+            model,
+            &mut own.edit,
+            shown,
+            lane,
+            clashes,
+            Order::Second,
+            None,
+        );
     }
     for (forward, inverse) in sent.iter().rev().zip(undone) {
         let steps = forward

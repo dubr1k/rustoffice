@@ -210,3 +210,32 @@ fn undo_does_not_replace_a_guests_newer_show_options() {
     assert_eq!(host.model().show_options, second);
     assert_eq!(guest.model().show_options, second);
 }
+
+#[test]
+fn removing_two_shapes_and_moving_one_restores_only_the_touched_shape() {
+    let mut host = SlidesSession::new(presentation());
+    host.host();
+    let mut guest = host.fork(ro_session::Lane::new(1).unwrap()).unwrap();
+    host.commit(host.model().move_shape(SLIDE, BOX, 150, 500).unwrap())
+        .unwrap();
+    let moved = host.model().shape(SLIDE, BOX).unwrap().frame;
+    guest
+        .commit(guest.model().remove_shapes(SLIDE, &[TITLE, BOX]).unwrap())
+        .unwrap();
+    let arrival = host
+        .accept(guest.lane(), guest.next_batch().unwrap())
+        .unwrap();
+    assert_eq!(arrival.clashes.len(), 1);
+    let id = arrival.clashes[0].replacement.unwrap();
+    assert!(host.restore_replacement(id));
+    for record in host.records_after(guest.seen()).unwrap() {
+        guest.receive(record).unwrap();
+    }
+    for copy in [&host, &guest] {
+        assert_eq!(copy.model().shape(SLIDE, BOX).unwrap().frame, moved);
+        assert!(copy.model().shape(SLIDE, TITLE).is_err());
+        assert_eq!(copy.model().slides[0].shapes[0].id, BOX);
+    }
+    assert!(host.undo());
+    assert!(host.model().shape(SLIDE, BOX).is_err());
+}

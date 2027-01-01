@@ -470,8 +470,10 @@ impl Lead {
         let reason = match outcome.unwrap_or(Err(JointError::Diverged)) {
             Ok(arrival) => {
                 for clash in &arrival.clashes {
-                    self.conflicts
-                        .add(clash, Some(name.clone()), arrival.replaced_at);
+                    let address = clash
+                        .replacement
+                        .and_then(|id| document.replacement_address(id));
+                    self.conflicts.add(clash, Some(name.clone()), address);
                 }
                 return;
             }

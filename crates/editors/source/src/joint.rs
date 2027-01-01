@@ -87,4 +87,41 @@ mod tests {
         assert!(guest.undo());
         assert_eq!(guest.model().text(), "ноль один три");
     }
+
+    #[test]
+    fn resolving_a_split_replacement_restores_both_parts_without_touching_the_next_word() {
+        let mut host = SourceSession::new(Source::new("abcde xyz"));
+        host.host();
+        let mut guest = host.fork(Lane::new(1).unwrap()).unwrap();
+        let change = |range, text: &str| Operation {
+            range,
+            with: text.into(),
+        };
+        let label = Phrase::new("Замена", "Replace");
+        host.commit(SourceTransaction::new(
+            label,
+            vec![change(1..2, "B"), change(6..7, "X")],
+        ))
+        .unwrap();
+        guest
+            .commit(SourceTransaction::new(
+                label,
+                vec![change(6..7, "Y"), change(0..3, "Q")],
+            ))
+            .unwrap();
+        let arrival = host
+            .accept(guest.lane(), guest.next_batch().unwrap())
+            .unwrap();
+        assert_eq!(host.model().text(), "QBde XYyz");
+        assert_eq!(arrival.clashes.len(), 2);
+        let id = arrival.clashes[1].replacement.unwrap();
+        assert!(host.restore_replacement(id));
+        for record in host.records_after(guest.seen()).unwrap() {
+            guest.receive(record).unwrap();
+        }
+        assert_eq!(host.model().text(), "aBcde XYyz");
+        assert_eq!(guest.model().text(), host.model().text());
+        assert!(host.undo());
+        assert_eq!(host.model().text(), "QBde XYyz");
+    }
 }

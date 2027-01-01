@@ -318,17 +318,17 @@ impl App {
                 };
                 match choice {
                     Choice::Clear => conflicts.clear(),
-                    Choice::Keep(place) => {
-                        conflicts.resolve(place);
+                    Choice::Keep(replacement) => {
+                        conflicts.resolve(replacement);
                     }
-                    Choice::Restore(place) => {
-                        if conflicts.can_restore(place) {
+                    Choice::Restore(replacement) => {
+                        if conflicts.can_restore(replacement) {
                             let restored = self
                                 .window
                                 .tab_mut(id)
-                                .is_some_and(|tab| tab.document.restore_replaced(place));
+                                .is_some_and(|tab| tab.document.restore_replacement(replacement));
                             let result = if restored {
-                                conflicts.resolve(place);
+                                conflicts.resolve(replacement);
                                 self.macros.overlook(id);
                                 language.pick(
                                     "Прежнее значение возвращено для всех участников. Решение можно отменить.",

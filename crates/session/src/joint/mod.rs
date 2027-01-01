@@ -62,12 +62,36 @@ pub struct Record<O> {
     pub steps: Vec<Step<O>>,
 }
 
+/// Адрес одного принятого шага, который заменил чужую правку.
+/// Его назначает ведущий при применении. По сети адрес не передаётся.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Replacement {
+    scope: crate::DocumentId,
+    place: u64,
+    step: usize,
+    count: usize,
+}
+
+impl Replacement {
+    /// Номер записи у ведущего, начиная с единицы.
+    pub fn place(self) -> u64 {
+        self.place
+    }
+
+    /// Индекс первого фрагмента внутри уже применённой записи, начиная с нуля.
+    pub fn step(self) -> usize {
+        self.step
+    }
+}
+
 /// Правка, которая не сошлась с чужой.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clash {
     pub loss: Loss,
     /// Что делал автор.
     pub label: Phrase,
+    /// Участник и шаг без однозначной обратной операции адреса не получают.
+    pub replacement: Option<Replacement>,
     /// Чья правка не применилась или заменила чужую.
     pub author: Lane,
 }

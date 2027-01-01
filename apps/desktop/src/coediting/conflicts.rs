@@ -1,9 +1,11 @@
 //! Правки, которые не сошлись: список для человека и его версия документа.
 
+use std::collections::VecDeque;
+
 use egui::{RichText, ScrollArea, Ui};
 use ro_documents::OpenDocument;
 use ro_i18n::{Language, Phrase, tr};
-use ro_session::{Clash, Loss};
+use ro_session::{Clash, Loss, Replacement};
 use ro_view_kit::Kit;
 
 /// Старые случаи уходят: разбирают обычно последние.
@@ -14,12 +16,14 @@ pub struct Conflict {
     loss: Loss,
     /// Чья правка. `None` — своя.
     author: Option<String>,
-    replaced_at: Option<u64>,
+    replacement: Option<Replacement>,
+    address: Option<String>,
 }
 
 #[derive(Default)]
 pub struct Conflicts {
-    all: Vec<Conflict>,
+    all: VecDeque<Conflict>,
+    truncated: bool,
     /// Документ с моими правками до слияния с чужими.
     pub own_version: Option<Box<OpenDocument>>,
 }
@@ -29,36 +33,37 @@ pub struct Conflicts {
 pub enum Choice {
     /// Открыть мою версию отдельной вкладкой.
     Open,
-    Keep(u64),
-    Restore(u64),
+    Keep(Replacement),
+    Restore(Replacement),
     Clear,
 }
 
 impl Conflicts {
-    pub fn add(&mut self, clash: &Clash, author: Option<String>, replaced_at: Option<u64>) {
+    pub fn add(&mut self, clash: &Clash, author: Option<String>, address: Option<String>) {
         if self.all.len() == MAX_CONFLICTS {
-            self.all.remove(0);
+            self.all.pop_front();
+            self.truncated = true;
         }
-        self.all.push(Conflict {
+        self.all.push_back(Conflict {
             label: clash.label,
             loss: clash.loss,
             author,
-            replaced_at,
+            replacement: clash.replacement,
+            address,
         });
     }
 
     pub fn clear(&mut self) {
         self.all.clear();
+        self.truncated = false;
     }
 
-    pub fn can_restore(&self, place: u64) -> bool {
-        self.all
-            .iter()
-            .any(|entry| entry.replaced_at == Some(place))
+    pub fn can_restore(&self, id: Replacement) -> bool {
+        self.all.iter().any(|entry| entry.replacement == Some(id))
     }
 
-    pub fn resolve(&mut self, place: u64) {
-        self.all.retain(|entry| entry.replaced_at != Some(place));
+    pub fn resolve(&mut self, id: Replacement) {
+        self.all.retain(|entry| entry.replacement != Some(id));
     }
 }
 
@@ -84,37 +89,66 @@ pub fn sentence(label: Phrase, loss: Loss, language: Language) -> String {
     }
 }
 
+impl Conflict {
+    fn message(&self, language: Language) -> String {
+        let text = sentence(self.label, self.loss, language);
+        let text = match self.replacement {
+            Some(id) => {
+                let step = id.step() + 1;
+                let place = id.place();
+                let location = match &self.address {
+                    Some(cell) => tr!(language, "Исходный адрес {cell}", "Original address {cell}"),
+                    None => tr!(
+                        language,
+                        "Запись {place}, шаг {step}",
+                        "Record {place}, step {step}"
+                    ),
+                };
+                format!("{location} · {text}")
+            }
+            None => text,
+        };
+        match &self.author {
+            Some(name) => format!("{name}: {text}"),
+            None => text,
+        }
+    }
+}
+
 pub fn show(ui: &mut Ui, kit: &Kit, own: &Conflicts) -> Option<Choice> {
-    if own.all.is_empty() && own.own_version.is_none() {
+    if own.all.is_empty() && !own.truncated && own.own_version.is_none() {
         return None;
     }
     let language = kit.language;
     ui.separator();
     let title = language.pick("Правки, которые не сошлись", "Edits that did not agree");
     ui.label(RichText::new(title).strong());
+    if own.truncated {
+        ui.label(tr!(
+            language,
+            "Список хранит последние {MAX_CONFLICTS} конфликтов. Более ранние пропущены.",
+            "Only the last {MAX_CONFLICTS} conflicts are kept. Earlier ones have been omitted."
+        ));
+    }
     let area = ScrollArea::vertical()
         .id_salt("conflicts")
         .max_height(140.0);
     let mut choice = None;
     area.auto_shrink([false, true]).show(ui, |ui| {
         for item in own.all.iter().rev() {
-            let text = sentence(item.label, item.loss, language);
-            ui.label(match &item.author {
-                Some(name) => format!("{name}: {text}"),
-                None => text,
-            });
-            if let Some(place) = item.replaced_at {
-                ui.push_id(place, |ui| {
+            ui.label(item.message(language));
+            if let Some(id) = item.replacement {
+                ui.push_id(id, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button(language.pick("Оставить текущее", "Keep current")).clicked() {
-                            choice = Some(Choice::Keep(place));
+                            choice = Some(Choice::Keep(id));
                         }
                         if ui.button(language.pick("Вернуть прежнее", "Restore previous"))
                             .on_hover_text(language.pick(
                                 "Вернуть значение до этой правки для всех участников. Решение можно отменить.",
                                 "Restore the value before this edit for everyone. You can undo this decision.",
                             )).clicked() {
-                            choice = Some(Choice::Restore(place));
+                            choice = Some(Choice::Restore(id));
                         }
                     });
                 });
@@ -133,7 +167,7 @@ pub fn show(ui: &mut Ui, kit: &Kit, own: &Conflicts) -> Option<Choice> {
             }
         }
         let title = language.pick("Очистить список", "Clear the list");
-        if !own.all.is_empty() && ui.button(title).clicked() {
+        if (!own.all.is_empty() || own.truncated) && ui.button(title).clicked() {
             choice = Some(Choice::Clear);
         }
     });
@@ -141,63 +175,4 @@ pub fn show(ui: &mut Ui, kit: &Kit, own: &Conflicts) -> Option<Choice> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ro_documents::DocumentKind;
-    use ro_session::Lane;
-
-    #[test]
-    fn only_a_single_dispute_is_resolved_and_the_offline_copy_survives() {
-        let mut conflicts = Conflicts {
-            own_version: Some(Box::new(
-                OpenDocument::blank(DocumentKind::Sheets, &Default::default()).unwrap(),
-            )),
-            ..Default::default()
-        };
-        let clash = Clash {
-            author: Lane::HOST,
-            label: Phrase::new("Ячейка", "Cell"),
-            loss: Loss::Replaced,
-        };
-        conflicts.add(&clash, None, Some(12));
-        conflicts.add(&clash, None, Some(13));
-        conflicts.resolve(12);
-        assert!(conflicts.can_restore(13));
-        assert!(!conflicts.can_restore(12));
-        for (language, keep, restore, open) in [
-            (
-                Language::Russian,
-                "Оставить текущее",
-                "Вернуть прежнее",
-                "Открыть мою версию",
-            ),
-            (
-                Language::English,
-                "Keep current",
-                "Restore previous",
-                "Open my version",
-            ),
-        ] {
-            let kit = Kit::without_fonts(language);
-            let ctx = egui::Context::default();
-            ctx.enable_accesskit();
-            let mut output = ctx.run_ui(Default::default(), |ui| {
-                show(ui, &kit, &conflicts);
-            });
-            output.textures_delta.clear();
-            let tree = output.platform_output.accesskit_update.unwrap();
-            for label in [keep, restore, open] {
-                assert!(
-                    tree.nodes
-                        .iter()
-                        .any(|(_, node)| node.role() == egui::accesskit::Role::Button
-                            && node.label() == Some(label)),
-                    "{label}"
-                );
-            }
-        }
-        conflicts.clear();
-        assert!(!conflicts.can_restore(13));
-        assert!(conflicts.own_version.is_some());
-    }
-}
+mod tests;

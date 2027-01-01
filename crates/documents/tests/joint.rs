@@ -171,3 +171,116 @@ fn a_place_is_told_again_when_own_edit_moves_it_for_others() {
     assert!(host.is_place_known());
     assert_eq!(guest.guest_place(lane), own.place);
 }
+
+#[test]
+fn each_contested_cell_in_one_action_gets_its_own_decision() {
+    let (mut host, mut guest) = pair(DocumentKind::Sheets);
+    put(&mut host, (0, 0), "10");
+    put(&mut host, (0, 2), "30");
+    let OpenDocument::Sheets(opened) = &mut guest else {
+        unreachable!()
+    };
+    let model = opened.session.model();
+    let sheet = model.first_sheet().unwrap();
+    let operations = ["11", "22", "33"]
+        .into_iter()
+        .enumerate()
+        .flat_map(|(column, text)| {
+            let key = CellKey::new(sheet, ro_calc::Cell::new(0, column as u32));
+            model
+                .enter(key, text, ro_i18n::Language::English)
+                .unwrap()
+                .operations
+        })
+        .collect();
+    opened
+        .session
+        .commit(ro_session::Transaction::new(
+            ro_i18n::Phrase::new("Вставка", "Paste"),
+            operations,
+        ))
+        .unwrap();
+    let parcel = BatchParcel::read(guest.kind(), &guest.next_batch().unwrap()).unwrap();
+    let arrival = host.accept(Lane::new(1).unwrap(), parcel).unwrap();
+    assert_eq!(arrival.clashes.len(), 2);
+    let a = arrival.clashes[0].replacement.unwrap();
+    let c = arrival.clashes[1].replacement.unwrap();
+    assert_eq!((a.place(), a.step(), c.place(), c.step()), (3, 0, 3, 2));
+    assert!(host.replacement_address(a).unwrap().ends_with("!A1"));
+    assert!(host.replacement_address(c).unwrap().ends_with("!C1"));
+    assert!(!guest.restore_replacement(a));
+    exchange(&mut host, &mut guest);
+    assert!(host.restore_replacement(c));
+    exchange(&mut host, &mut guest);
+    for copy in [&host, &guest] {
+        assert_eq!(shown(copy, (0, 0)), Value::Number(11.));
+        assert_eq!(shown(copy, (0, 1)), Value::Number(22.));
+        assert_eq!(shown(copy, (0, 2)), Value::Number(30.));
+    }
+    assert!(host.restore_replacement(a));
+    assert!(!host.restore_replacement(a));
+    assert!(host.undo());
+    exchange(&mut host, &mut guest);
+    assert_eq!(shown(&guest, (0, 0)), Value::Number(11.));
+    assert_eq!(shown(&guest, (0, 2)), Value::Number(30.));
+    assert!(host.redo());
+    exchange(&mut host, &mut guest);
+    assert_eq!(shown(&guest, (0, 0)), Value::Number(10.));
+    assert_eq!(shown(&guest, (0, 1)), Value::Number(22.));
+}
+
+#[test]
+fn a_replacement_follows_row_insertions_in_the_same_batch_and_later() {
+    let (mut host, mut guest) = pair(DocumentKind::Sheets);
+    put(&mut host, (0, 0), "10");
+    put(&mut guest, (1, 0), "50");
+    put(&mut guest, (0, 0), "20");
+    let insert = |doc: &mut OpenDocument| {
+        let OpenDocument::Sheets(opened) = doc else {
+            unreachable!()
+        };
+        let sheet = opened.session.model().first_sheet().unwrap();
+        let change = ro_calc::syntax::StructureEdit::InsertRows { at: 0, count: 1 };
+        let edit = opened
+            .session
+            .model()
+            .edit_structure(sheet, change)
+            .unwrap();
+        opened.session.commit(edit).unwrap();
+    };
+    insert(&mut guest);
+    let parcel = BatchParcel::read(guest.kind(), &guest.next_batch().unwrap()).unwrap();
+    let arrival = host.accept(Lane::new(1).unwrap(), parcel).unwrap();
+    let dispute = arrival.clashes[0].replacement.unwrap();
+    assert_eq!(dispute.step(), 1);
+    insert(&mut host);
+    assert!(host.restore_replacement(dispute));
+    exchange(&mut host, &mut guest);
+    for copy in [&host, &guest] {
+        assert_eq!(shown(copy, (2, 0)), Value::Number(10.));
+        assert_eq!(shown(copy, (3, 0)), Value::Number(50.));
+    }
+}
+
+#[test]
+fn a_later_value_in_the_same_batch_or_another_session_blocks_a_stale_choice() {
+    let collision = |later: bool| {
+        let (mut host, mut guest) = pair(DocumentKind::Sheets);
+        put(&mut host, (0, 0), "10");
+        put(&mut guest, (0, 0), "20");
+        if later {
+            put(&mut guest, (0, 0), "30");
+        }
+        let parcel = BatchParcel::read(guest.kind(), &guest.next_batch().unwrap()).unwrap();
+        let arrival = host.accept(Lane::new(1).unwrap(), parcel).unwrap();
+        (host, arrival.clashes[0].replacement.unwrap())
+    };
+    let (mut host, id) = collision(true);
+    let seen = host.seen();
+    assert!(!host.restore_replacement(id));
+    assert_eq!(host.seen(), seen);
+    assert_eq!(shown(&host, (0, 0)), Value::Number(30.));
+    let (mut other, own) = collision(false);
+    assert!(!other.restore_replacement(id));
+    assert!(other.restore_replacement(own));
+}

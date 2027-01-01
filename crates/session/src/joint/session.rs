@@ -7,7 +7,9 @@ use ro_i18n::Phrase;
 use super::carry::cross;
 use super::sight::Sight;
 use super::trail::Trail;
-use super::{Action, Batch, Clash, Concurrent, JointError, Lane, Loss, Order, Record, Step};
+use super::{
+    Action, Batch, Clash, Concurrent, JointError, Lane, Loss, Order, Record, Replacement, Step,
+};
 use crate::history::{Entry, run};
 use crate::journal::{Author, Deed};
 use crate::{Model, Session};
@@ -21,10 +23,13 @@ const NOTHING: Phrase = Phrase::new("Правка", "Edit");
 type Steps<M> = Vec<Step<<M as Model>::Operation>>;
 
 mod pending;
+mod resolution;
 use pending::{Pending, Queued};
 
 #[derive(Debug, Clone)]
 pub(crate) struct Joint<O> {
+    /// У новой совместной сессии номера записей снова начинаются с единицы.
+    scope: crate::DocumentId,
     lane: Lane,
     /// Сколько общих записей уже в документе.
     seen: u64,
@@ -44,6 +49,7 @@ pub(crate) struct Joint<O> {
 impl<O: Clone> Joint<O> {
     fn new(lane: Lane, seen: u64, records: Option<Vec<Arc<Record<O>>>>) -> Self {
         Self {
+            scope: crate::DocumentId::next(),
             lane,
             seen,
             records,
@@ -291,8 +297,23 @@ impl<M: Concurrent> Session<M> {
         let actions = self.model.aside(|model| {
             let mut missed = missed;
             let mut done = batch.actions;
+            let mut first = Replacement {
+                scope: joint.scope,
+                place: joint.seen + 1,
+                step: 0,
+                count: 1,
+            };
             for own in &mut done {
-                missed = replay(model, own, missed, author, &mut clashes, Order::Second);
+                missed = replay(
+                    model,
+                    own,
+                    missed,
+                    author,
+                    &mut clashes,
+                    Order::Second,
+                    Some(first),
+                );
+                first.step += own.steps.len();
             }
             model.settle();
             done
@@ -397,6 +418,7 @@ impl<M: Concurrent> Session<M> {
                     loss: Loss::Rejected,
                     label: record.label,
                     author: lane,
+                    replacement: None,
                 });
             }
         }
@@ -496,6 +518,7 @@ fn replay<M: Concurrent>(
     author: Lane,
     clashes: &mut Vec<Clash>,
     order: Order,
+    first: Option<Replacement>,
 ) -> Steps<M> {
     let steps = std::mem::take(&mut own.steps);
     let before = other.clone();
@@ -503,7 +526,23 @@ fn replay<M: Concurrent>(
     let operations: Vec<_> = met.own.into_iter().map(|own| own.forward).collect();
     match run(model, &operations) {
         Ok(back) => {
-            clashes.extend(self::clashes(&met.losses, own.label, author));
+            let mut summary = self::clashes(&met.losses, own.label, author);
+            if let Some(first) = first
+                && !met.replacements.is_empty()
+            {
+                summary.retain(|clash| clash.loss != Loss::Replaced);
+                summary.extend(met.replacements.into_iter().map(|range| Clash {
+                    label: own.label,
+                    author,
+                    loss: Loss::Replaced,
+                    replacement: range.map(|span| Replacement {
+                        step: first.step + span.start,
+                        count: span.len(),
+                        ..first
+                    }),
+                }));
+            }
+            clashes.extend(summary);
             own.steps = paired(operations, back);
             met.other
         }
@@ -519,6 +558,7 @@ fn clashes(losses: &[Loss], label: Phrase, author: Lane) -> Vec<Clash> {
     for loss in losses {
         let own = Clash {
             loss: *loss,
+            replacement: None,
             label,
             author,
         };

@@ -14,7 +14,7 @@ pub use history::{Mark, MergeKey, Played, Session, Snapshot, Tape, Transaction};
 pub use ids::{DocumentId, Revision};
 pub use joint::{
     Action, Batch, Carried, Clash, Concurrent, Held, JointError, Lane, Loss, Order, Places,
-    Received, Record, Step, merged, merged_value, splice,
+    Received, Record, Replacement, Step, merged, merged_value, splice,
 };
 pub use journal::{Author, Deed, Event};
 pub use model::Model;

@@ -355,3 +355,43 @@ fn deleting_a_sheet_reports_a_simultaneous_cell_edit_in_both_orders() {
         }
     }
 }
+
+#[test]
+fn a_dropped_step_does_not_shift_a_decision_or_overwrite_a_third_edit() {
+    let (mut host, mut guest, sheet) = pair();
+    let mut third = host.fork(Lane::new(2).unwrap()).unwrap();
+    let delete = StructureEdit::DeleteRows { at: 4, count: 1 };
+    host.commit(host.model().edit_structure(sheet, delete).unwrap())
+        .unwrap();
+    enter(&mut host, sheet, "A5", "20");
+    enter(&mut host, sheet, "B5", "30");
+    enter(&mut guest, sheet, "A5", "999");
+    enter(&mut guest, sheet, "A6", "21");
+    enter(&mut guest, sheet, "B6", "31");
+    enter(&mut third, sheet, "B6", "32");
+    let arrival = host
+        .accept(guest.lane(), guest.next_batch().unwrap())
+        .unwrap();
+    assert_eq!(arrival.clashes.len(), 3);
+    assert_eq!(arrival.clashes[0].loss, ro_session::Loss::Removed);
+    assert!(arrival.clashes[0].replacement.is_none());
+    let a = arrival.clashes[1].replacement.unwrap();
+    let b = arrival.clashes[2].replacement.unwrap();
+    assert_eq!((a.step(), b.step()), (0, 1));
+    sync(&mut host, &mut third);
+    assert!(!host.restore_replacement(b));
+    assert!(host.restore_replacement(a));
+    sync(&mut host, &mut guest);
+    sync(&mut host, &mut third);
+    for copy in [&host, &guest, &third] {
+        assert_eq!(
+            copy.model().book.value(key(sheet, "A5")),
+            Value::Number(20.)
+        );
+        assert_eq!(
+            copy.model().book.value(key(sheet, "B5")),
+            Value::Number(32.)
+        );
+        assert_eq!(copy.model().book.value(key(sheet, "A6")), Value::Blank);
+    }
+}

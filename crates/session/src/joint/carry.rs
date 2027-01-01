@@ -131,6 +131,9 @@ pub(super) struct Crossed<M: Model> {
     pub other: Steps<M>,
     /// Что не сошлось у своей стороны.
     pub losses: Vec<Loss>,
+    /// Диапазоны в результате, а не в исходном списке. Разделившуюся
+    /// замену можно отменить только целиком. У частичной потери адреса нет.
+    pub replacements: Vec<Option<std::ops::Range<usize>>>,
 }
 
 /// Переносит свои шаги через чужие, а чужие через свои.
@@ -144,10 +147,20 @@ pub(super) fn cross<M: Concurrent>(
         own: Vec::with_capacity(own.len()),
         other,
         losses: Vec::new(),
+        replacements: Vec::new(),
     };
     for step in own {
         let other = std::mem::take(&mut output.other);
+        let before = output.losses.len();
         let met = cross_one(model, step, other, order, &mut output.losses);
+        let losses = &output.losses[before..];
+        if losses.contains(&Loss::Replaced) {
+            let at = output.own.len();
+            let complete = !met.0.is_empty() && losses.iter().all(|l| *l == Loss::Replaced);
+            output
+                .replacements
+                .push(complete.then_some(at..at + met.0.len()));
+        }
         output.own.extend(met.0);
         output.other = met.1;
     }
