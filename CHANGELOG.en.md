@@ -5,8 +5,9 @@ This version is in development.
 
 ### Application updates
 
-- For releases starting with 0.1.3, RustOffice checks the size and SHA-256 digest of the checksum list and package against GitHub Releases. The list needs no separate signature.
-- If you have the published version 0.1.3 or earlier, install a release with the new updater manually once. Subsequent updates can run in the app.
+- If you have the published version 0.1.3 or earlier, install 0.1.4 manually once it is released. You can also go straight to a later release. Save your documents and back up your profile first.
+- The 0.1.3 app requires `SHA256SUMS.sig` in every update mode. For future updates, the 0.1.4 app checks the sizes and SHA-256 digests of the checksum list and archive against GitHub Releases. The list no longer needs a separate signature.
+- If you installed the app in its standard location, you can install future updates on exit. Update portable copies manually.
 - Archive downloads can take up to ten minutes. The previous 45-second limit could interrupt transfers even while data was arriving.
 
 ### File exchange and collaboration
