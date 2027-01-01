@@ -100,6 +100,11 @@ impl Service {
         cancel: &Cancel,
         send: impl FnOnce(&Agent) -> Result<Response<Body>, Error>,
     ) -> Result<Value, ProviderError> {
+        // Пользователь мог отменить ещё не начавшееся задание или
+        // повторный запрос без схемы. В таком случае не открываем соединение.
+        if cancel.is_cancelled() {
+            return Err(ProviderError::Cancelled);
+        }
         let agent = self.agent();
         let watched = agent.clone();
         let result = thread::scope(|scope| {

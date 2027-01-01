@@ -201,3 +201,17 @@ fn models_are_listed() {
     assert_eq!(found, ["a", "b"]);
     assert_eq!(service.received()[0].path, "/v1/models");
 }
+
+#[test]
+fn cancelled_before_sending_does_not_contact_the_service() {
+    let service = FakeService::start(|_| completion("{}"));
+    let local = LocalService::new(service.address(), "m").unwrap();
+    let cancel = Cancel::new();
+    cancel.cancel();
+    assert_eq!(local.ask(&prompt(), &cancel), Err(ProviderError::Cancelled));
+    assert_eq!(
+        models(service.address(), &cancel),
+        Err(ProviderError::Cancelled)
+    );
+    assert!(service.received().is_empty());
+}
