@@ -22,6 +22,11 @@ This version is in development.
 
 ### Working with documents
 
+- Writer splits long table rows across pages, respects merged cell formatting and preserves text when exporting multi-page tables to PDF.
+- Sheets detects when an ODS file cannot preserve a very hidden sheet and blocks unsupported protection changes in Numbers. Messages for external formulas identify missing inputs.
+- Slides keeps embedded recordings and playback settings when saving ODP copies. It checks whether an object can retain its position in Keynote.
+- PDF editing accounts for hyphenation and nonbreaking spaces. It checks whether the replacement would cover nearby text or form fields before saving.
+- In long source files, jumping to the last line and keeping it visible when zooming is more reliable. Rust declaration search skips strings and comments.
 - When editing a PDF paragraph, you can include the adjacent column on the right if its lines align. Preview both columns, including lines that will be cleared, and undo the changes in one step.
 - Editing a PDF preserves available word fonts and the hover and pressed states of form fields. Copying images respects cropping, mirroring and masks.
 - Writer accounts for individual cell margins and improves page breaks in Word tables with repeated headers and merged cells.
