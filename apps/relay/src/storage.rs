@@ -9,8 +9,25 @@ use crate::config::Config;
 
 const MAX_SIZE: u64 = 4096;
 
+#[cfg(unix)]
+fn private_mode(mode: u32, uid: u32, gid: u32, credential: bool) -> bool {
+    // В Ubuntu 24.04 ACL разрешает чтение динамическому пользователю.
+    // Маска ACL отражается в групповых битах файла root:root как 0440.
+    mode & 0o077 == 0 || (credential && uid == 0 && gid == 0 && mode & 0o7777 == 0o440)
+}
+
 impl Config {
     pub fn load(path: &Path) -> io::Result<Self> {
+        Self::read_file(path, false)
+    }
+
+    pub fn load_listener(path: &Path) -> io::Result<Self> {
+        Self::read_file(path, crate::daemon::credential(path))
+    }
+
+    fn read_file(path: &Path, credential: bool) -> io::Result<Self> {
+        #[cfg(not(unix))]
+        let _ = credential;
         let before = fs::symlink_metadata(path)?;
         if !before.is_file() {
             return Err(io::Error::new(
@@ -32,7 +49,7 @@ impl Config {
             if before.dev() != metadata.dev() || before.ino() != metadata.ino() {
                 return Err(changed());
             }
-            if metadata.mode() & 0o077 != 0 {
+            if !private_mode(metadata.mode(), metadata.uid(), metadata.gid(), credential) {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
                     "configuration is not private, run chmod 600 on the file",
@@ -151,6 +168,18 @@ impl Drop for Pending {
 mod tests {
     use super::*;
     use std::sync::Barrier;
+
+    #[cfg(unix)]
+    #[test]
+    fn acl_mask_is_allowed_only_for_the_system_owned_credential() {
+        assert!(private_mode(0o100440, 0, 0, true));
+        assert!(!private_mode(0o100440, 0, 0, false));
+        assert!(!private_mode(0o100440, 1, 0, true));
+        assert!(!private_mode(0o100440, 0, 1, true));
+        for mode in [0o640, 0o444, 0o460, 0o450, 0o2440] {
+            assert!(!private_mode(mode, 0, 0, true));
+        }
+    }
 
     struct Directory(PathBuf);
 

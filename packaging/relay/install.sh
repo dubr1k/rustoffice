@@ -120,7 +120,12 @@ if [ "$mode" = update ]; then
     systemctl try-restart rustoffice-relay.service
     message "RustOffice Relay обновлён. Профиль сохранён." "RustOffice Relay updated. The profile was preserved."
 else
-    systemctl enable --now rustoffice-relay.service
+    if ! systemctl start rustoffice-relay.service; then
+        systemctl stop rustoffice-relay.service || true
+        fail "Служба не запустилась. Настройки сохранены. Проверьте порт и журнал. После исправления выполните systemctl enable --now rustoffice-relay.service" \
+            "Service failed to start. Settings were saved. Check the port and logs. After fixing the issue run systemctl enable --now rustoffice-relay.service"
+    fi
+    systemctl enable rustoffice-relay.service
     message "RustOffice Relay установлен. Автозапуск включён." "RustOffice Relay installed. Autostart is enabled."
 fi
 message "Проверка службы и управление профилем" "Check the service and manage the profile"

@@ -2,6 +2,7 @@
 
 mod command;
 mod config;
+mod daemon;
 mod language;
 mod probe;
 mod service;

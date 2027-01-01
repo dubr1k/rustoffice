@@ -42,5 +42,5 @@ cargo tree --offline --locked -p rustoffice-relay > /dev/null
     sed -e '/^rustoffice-relay /d' -e '/^ro-relay /d' -e 's/ (\*)$//' "$tmp/deps" | LC_ALL=C sort -u
 } > THIRD-PARTY-NOTICES.txt
 cd "$tmp"
-COPYFILE_DISABLE=1 tar -czf "$out/$name-source.tar.gz" "$name"
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$out/$name-source.tar.gz" "$name"
 echo "$out/$name-source.tar.gz"

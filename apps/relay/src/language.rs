@@ -50,6 +50,9 @@ impl Language {
 
     pub fn state(self, state: State) -> &'static str {
         match state {
+            State::Starting => self.pick("Запуск", "Starting"),
+            State::Restarting => self.pick("Автоперезапуск после сбоя", "Restarting after failure"),
+            State::Stopping => self.pick("Остановка", "Stopping"),
             State::Running => self.pick("Запущена", "Running"),
             State::Stopped => self.pick("Остановлена", "Stopped"),
             State::Failed => self.pick("Сбой службы", "Service failed"),

@@ -129,6 +129,9 @@ fn service_actions_are_scoped_and_translated_in_small_and_large_windows() {
     d.press(KeyCode::Char('7'));
     assert!(matches!(d.page, Page::Home));
     assert!(!d.screen(80, 24).contains("Остановить службу"));
+    d.service = State::Restarting;
+    assert!(d.screen(80, 24).contains("Автоперезапуск"));
+    assert!(d.screen(80, 24).contains("Остановить службу"));
     d.service = State::Running;
     d.needs_restart = true;
     d.press(KeyCode::Up);

@@ -104,7 +104,12 @@ impl<'a> Dashboard<'a> {
 
     fn items(&self) -> &'static [Item] {
         match self.service {
-            State::Running | State::Stopped | State::Failed => &MENU,
+            State::Running
+            | State::Stopped
+            | State::Failed
+            | State::Starting
+            | State::Restarting
+            | State::Stopping => &MENU,
             _ => &MENU[..4],
         }
     }

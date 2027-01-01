@@ -251,7 +251,12 @@ fn execute(action: &str, options: &Options, path: &Path, lang: Language) -> io::
         "check" | "status" | "probe" | "profile" | "serve" | "set" | "rotate-key" => (),
         _ => return Err(usage(lang)),
     }
-    let config = Config::load(path).map_err(file_error)?;
+    let config = if action == "serve" {
+        Config::load_listener(path)
+    } else {
+        Config::load(path)
+    }
+    .map_err(file_error)?;
     match action {
         "set" | "rotate-key" => {
             let next = if action == "rotate-key" {
@@ -332,6 +337,17 @@ fn execute(action: &str, options: &Options, path: &Path, lang: Language) -> io::
                 server.local_addr()
             )
             .map_err(output_error)?;
+            if crate::daemon::credential(path) {
+                crate::daemon::ready().map_err(|e| {
+                    io::Error::new(
+                        e.kind(),
+                        lang.pick(
+                            "Не удалось сообщить systemd о готовности службы.",
+                            "Could not notify systemd that Relay is ready.",
+                        ),
+                    )
+                })?;
+            }
             server.run().map_err(|e| {
                 io::Error::new(
                     e.kind(),

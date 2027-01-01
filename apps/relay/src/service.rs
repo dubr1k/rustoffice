@@ -14,6 +14,9 @@ const UNIT: &str = "rustoffice-relay.service";
 pub enum State {
     Running,
     Stopped,
+    Starting,
+    Restarting,
+    Stopping,
     Failed,
     Missing,
     Unavailable,
@@ -71,6 +74,11 @@ fn parse_state(fields: &str) -> State {
         (Some("loaded"), Some("active")) => State::Running,
         (Some("loaded"), Some("inactive")) => State::Stopped,
         (Some("loaded"), Some("failed")) => State::Failed,
+        (Some("loaded"), Some("activating")) => match field("SubState=") {
+            Some("auto-restart" | "auto-restart-queued") => State::Restarting,
+            _ => State::Starting,
+        },
+        (Some("loaded"), Some("deactivating")) => State::Stopping,
         (Some("not-found"), _) => State::Missing,
         _ => State::Unavailable,
     }
@@ -78,7 +86,7 @@ fn parse_state(fields: &str) -> State {
 
 fn query() -> io::Result<State> {
     let mut child = systemctl()?
-        .args(["show", "--property=LoadState,ActiveState", UNIT])
+        .args(["show", "--property=LoadState,ActiveState,SubState", UNIT])
         .stdout(Stdio::piped())
         .spawn()?;
     let status = wait(&mut child, Duration::from_secs(2))?;
@@ -121,7 +129,12 @@ pub fn apply(path: &Path, action: Action) -> io::Result<()> {
                 "cannot query rustoffice-relay.service with systemd",
             ));
         }
-        State::Running | State::Stopped | State::Failed => {}
+        State::Running
+        | State::Stopped
+        | State::Failed
+        | State::Starting
+        | State::Restarting
+        | State::Stopping => {}
     }
     let verb = match action {
         Action::Start => "start",
@@ -188,7 +201,15 @@ mod tests {
             ),
             (
                 "LoadState=loaded\nActiveState=activating\n",
-                State::Unavailable,
+                State::Starting,
+            ),
+            (
+                "LoadState=loaded\nActiveState=activating\nSubState=auto-restart\n",
+                State::Restarting,
+            ),
+            (
+                "LoadState=loaded\nActiveState=deactivating\n",
+                State::Stopping,
             ),
             ("ActiveState=active\n", State::Unavailable),
             ("", State::Unavailable),

@@ -91,7 +91,7 @@ impl Panel {
         let offset = u16::from(h >= 19);
         let state_color = match d.service {
             State::Running => Color::Green,
-            State::Failed => Color::Red,
+            State::Failed | State::Restarting => Color::Red,
             State::Stopped => WARNING,
             _ => ACCENT,
         };
