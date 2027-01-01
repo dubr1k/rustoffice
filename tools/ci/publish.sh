@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Выпускаем только заранее подготовленный и подписанный комплект.
+# Порядок для выпусков от 0.1.3. Сверяем семь файлов с GitHub и сборкой.
 set -euo pipefail
 for id in "$DRAFT" "$BUILD" "$SETUP"; do [[ $id =~ ^[0-9]+$ ]]; done
 [[ $METADATA =~ ^[0-9a-f]{64}$ ]]
@@ -7,15 +7,14 @@ repo="repos/$GITHUB_REPOSITORY"
 release="$repo/releases/$DRAFT"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# Заголовок SubjectPublicKeyInfo для открытого ключа P-256 в формате SEC1.
-{ printf '3059301306072a8648ce3d020106082a8648ce3d030107034200' | xxd -r -p
-  cat apps/desktop/src/updates/public.sec1
-} | openssl pkey -pubin -inform DER -out "$work/key.pem"
 cd "$work"
 gh api "$release" > draft.json
 tag=$(jq -er 'select(.draft and (.prerelease | not) and .name == .tag_name) | .tag_name' draft.json)
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 version=${tag#v}
+jq -en --arg version "$version" '
+  ($version | split(".") | map(tonumber)) as $v |
+  $v >= [0,1,3] and all($v[]; . <= 4294967295)' >/dev/null
 sha=$(jq -er .target_commitish draft.json)
 [[ $sha =~ ^[0-9a-f]{40}$ ]]
 check_tag() {
@@ -41,7 +40,7 @@ artifacts "$SETUP" windows-setup 1 >> artifacts.tsv
 packages=("RustOffice-$version-macos-arm64.zip" "RustOffice-$version-macos-x86_64.zip"
           "RustOffice-$version-windows-x64.zip" "rustoffice-$version-linux-x86_64.tar.gz"
           "RustOffice-$version-windows-x64-Setup.exe")
-assets=("${packages[@]}" SHA256SUMS SHA256SUMS.sig THIRD-PARTY-NOTICES.txt)
+assets=("${packages[@]}" SHA256SUMS THIRD-PARTY-NOTICES.txt)
 test "$(jq '.assets | length' draft.json)" = "${#assets[@]}"
 mkdir clean
 for name in "${assets[@]}"; do
@@ -49,15 +48,13 @@ for name in "${assets[@]}"; do
   [[ $id =~ ^[0-9]+$ ]]
   gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$id" > "clean/$name"
   digest="sha256:$(sha256sum "clean/$name" | cut -d' ' -f1)"
-  jq -e --arg n "$name" --arg d "$digest" 'any(.assets[]; .name == $n and .digest == $d)' draft.json >/dev/null
+  size=$(wc -c < "clean/$name" | tr -d '[:space:]')
+  jq -e --arg n "$name" --arg d "$digest" --argjson size "$size" '
+    $size > 0 and any(.assets[]; .name == $n and .digest == $d and .size == $size)' draft.json >/dev/null
 done
 test "$( { jq -j .body draft.json; cat clean/THIRD-PARTY-NOTICES.txt; } | sha256sum | cut -d' ' -f1)" = "$METADATA"
-verify() {
-  openssl dgst -sha256 -verify ../key.pem -signature SHA256SUMS.sig SHA256SUMS
-}
 (
   cd clean
-  verify
   sha256sum "${packages[@]}" > ../expected
   cmp ../expected SHA256SUMS
   sha256sum -c SHA256SUMS
@@ -67,14 +64,14 @@ verify() {
 )
 sort artifacts.tsv | cmp - actual.tsv
 gh run view "$SETUP" --repo "$GITHUB_REPOSITORY" --log > setup.log
-grep -Fq "RUN_ID: $BUILD" setup.log
+grep -Eq "RUN_ID: $BUILD[[:space:]]*$" setup.log
 grep -Fq "Source $sha / sha256:$(cut -d' ' -f1 expected | sed -n '3p')" setup.log
-grep -Fq "$(tail -1 expected | cut -d' ' -f1)" setup.log
+grep -Fq "DIGEST: $(tail -1 expected | cut -d' ' -f1)" setup.log
 
 # Повторно проверяем идентичность черновика непосредственно перед публикацией.
 snapshot() {
   jq -Sc '[.draft,.prerelease,.tag_name,.name,.target_commitish,.body,
-           (.assets | map([.id,.name,.digest,.state]) | sort)]'
+           (.assets | map([.id,.name,.digest,.size,.state]) | sort)]'
 }
 snapshot < draft.json > before
 gh api "$release" | snapshot | cmp before -
@@ -85,12 +82,15 @@ gh api -X PATCH "$release" -f tag_name="$tag" -f name="$tag" -F draft=false \
 mkdir public
 cd public
 check_public() {
-  curl -fsSL "https://api.github.com/$repo/releases/latest" | jq -e --arg t "$tag" '.tag_name == $t' >/dev/null || return 1
-  for f in SHA256SUMS SHA256SUMS.sig; do
-    curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$f" -o "$f" || return 1
-    cmp "../clean/$f" "$f" || return 1
-  done
-  verify
+  curl -fsS --proto '=https' "https://api.github.com/$repo/releases/latest" -o latest.json || return 1
+  jq -e --slurpfile before ../draft.json '
+    def assets: .assets | map([.id,.name,.digest,.size,.state]) | sort;
+    .draft == false and .prerelease == false and .id == $before[0].id and
+    .tag_name == $before[0].tag_name and .name == .tag_name and
+    assets == ($before[0] | assets)' latest.json >/dev/null || return 1
+  curl -fsSL --proto '=https' --proto-redir '=https' \
+    "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/SHA256SUMS" -o SHA256SUMS || return 1
+  cmp ../clean/SHA256SUMS SHA256SUMS
 }
 for attempt in {1..15}; do
   if check_public; then exit 0; fi
