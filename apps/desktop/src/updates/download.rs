@@ -81,15 +81,12 @@ fn small(url: &str, limit: u64) -> Result<Vec<u8>, Failure> {
 
 pub(super) fn check(current: &str, progress: &Progress) -> Result<Option<Package>, Failure> {
     let json = small(LATEST, 1024 * 1024)?;
-    let package = release::latest(&json, current)?;
-    if let Some(pkg) = &package {
+    release::latest(&json, current, |url, limit| {
         progress.check()?;
-        let sums = small(&pkg.url("SHA256SUMS"), 65536)?;
+        let data = small(url, limit)?;
         progress.check()?;
-        let signature = small(&pkg.url("SHA256SUMS.sig"), 128)?;
-        pkg.authenticate(&sums, &signature)?;
-    }
-    Ok(package)
+        Ok(data)
+    })
 }
 
 pub(super) fn verified_copy(
@@ -115,14 +112,7 @@ pub(super) fn verified_copy(
         output.write_all(&buf[..n]).map_err(|_| Disk)?;
         progress.bytes.store(count, Relaxed);
     }
-    if count != pkg.size
-        || digest
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-            != pkg.hash
-    {
+    if count != pkg.size || release::hex_digest(&digest.finalize()) != pkg.hash {
         return Err(Invalid);
     }
     Ok(())

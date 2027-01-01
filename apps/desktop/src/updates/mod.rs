@@ -43,7 +43,7 @@ impl Failure {
     fn message(self, l: Language) -> &'static str {
         match self {
             Self::Network => l.pick("Не удалось получить файлы с GitHub. Повторите позже.", "Could not retrieve files from GitHub. Try again later."),
-            Self::Invalid => l.pick("Не удалось подтвердить версию, подпись или целостность архива. Установка заблокирована.", "Could not verify the version, signature or archive. Installation blocked."),
+            Self::Invalid => l.pick("Не удалось проверить версию, контрольные суммы или целостность пакета. Установка заблокирована.", "Could not verify the version, checksums or package integrity. Installation blocked."),
             Self::Unsupported => l.pick("Для этой системы нет пакета.", "No package for this system."),
             Self::Cancelled => l.pick("Обновление отменено.", "Update cancelled."),
             Self::Disk => l.pick("Проверьте свободное место и доступ к папке обновлений.", "Check free space and access to the updates folder."),

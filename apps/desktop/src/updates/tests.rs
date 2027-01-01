@@ -3,6 +3,9 @@ use serde_json::json;
 use std::env::consts::{ARCH, OS};
 use std::fs;
 
+#[path = "checksums.rs"]
+mod checksums;
+
 fn package() -> Package {
     Package {
         name: release::archive("0.10.0", OS, ARCH).unwrap(),
@@ -16,10 +19,10 @@ fn package() -> Package {
 #[test]
 fn stable_numeric_versions_and_exact_assets_only() {
     let pkg = package();
-    let mut data = json!({"tag_name":"v0.10.0","draft":false,"prerelease":false,
-       "assets":[{"name":pkg.name,"digest":format!("sha256:{}", pkg.hash),"size":3}]});
+    let sums = format!("{}  {}\n", pkg.hash, pkg.name);
+    let mut data = checksums::fixture(&pkg, sums.as_bytes());
     let parse =
-        |v: &serde_json::Value, current: &str| release::latest(v.to_string().as_bytes(), current);
+        |v: &serde_json::Value, current: &str| checksums::resolve(v, current, sums.as_bytes());
     let found = parse(&data, "0.9.9").unwrap().unwrap();
     assert_eq!(found.name, pkg.name);
     assert_eq!(found.authenticate(b"abc", b"bad"), Err(Failure::Invalid));
@@ -138,7 +141,7 @@ fn live_check() {
 
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "GitHub Releases с подписанным SHA256SUMS"]
+#[ignore = "Установка последнего выпуска GitHub в отдельный каталог"]
 fn live_update_in_temporary_folder() {
     let progress = Progress::default();
     let pkg = download::check("0.1.0", &progress).unwrap().unwrap();

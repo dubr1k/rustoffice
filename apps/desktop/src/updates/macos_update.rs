@@ -1,7 +1,7 @@
 //! Локальная приёмка этапа установки после получения пакета.
 //! RO_PREVIOUS_APP и RO_CURRENT_APP — пути к двум разным сборкам RustOffice.
 //! На Mac выполните `cargo test --offline -p ro-desktop --lib macos_update -- --ignored`.
-//! Сеть, выбор выпуска на GitHub, подпись списка и запуск приложений здесь не участвуют.
+//! Ответ GitHub и список сумм моделируем для реального архива. Сетевых запросов нет.
 
 use std::env::{self, consts::ARCH};
 use std::fs;
@@ -200,7 +200,7 @@ fn install_and_rollback_preserve_drafts() {
             .arg(path))
     };
     archive(&zip);
-    let pkg = package(&zip);
+    let pkg = super::checksums::from_previous(&package(&zip), "0.1.3");
     let intact = || {
         assert_eq!(fs::read_dir(&apps).unwrap().count(), 1);
         check_bundle(&app, &previous);
