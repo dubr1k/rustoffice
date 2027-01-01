@@ -1,6 +1,6 @@
 # Сборка RustOffice by dubr1k для Windows
 
-Для установки готовой версии 0.1.3 скачайте [мастер EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe) и следуйте [инструкции](../../docs/install.ru.md#windows). Ниже описана сборка пакетов.
+Для установки готовой версии 0.1.3 скачайте [мастер EXE](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe) и следуйте [инструкции](../../docs/install.ru.md#windows). При [переходе с 0.1.3](../../docs/install.ru.md#переход-с-013) один раз запустите новый мастер вручную. Встроенная установка последующих обновлений рассчитана на штатный каталог `%LOCALAPPDATA%\Programs\RustOffice` с отметкой установщика. Для переносной копии распакуйте новый ZIP в отдельную папку.
 
 В [GitHub Actions](../../.github/workflows/build.yml) архив собирается на Windows x64. Для повторения на Windows нужны Git Bash, Rust с целью `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, LLVM с `llvm-objdump` и `llvm-rc` и Python 3 под именем `python`. Запустите из корня проекта в Git Bash
 
@@ -20,13 +20,14 @@ sh packaging/windows/build.sh
 
 ## Установщик EXE
 
-Старые ZIP с голубой буквой R не подходят для нового мастера. После сборки ZIP добавьте [NSIS 3.13](https://nsis.sourceforge.io/Download/) в PATH и выполните из корня проекта в Git Bash
+Старые ZIP с голубой буквой R не подходят для нового мастера. Версию берите из [Cargo.toml](../../Cargo.toml) той же сборки, что и ZIP. После сборки добавьте [NSIS 3.13](https://nsis.sourceforge.io/Download/) в PATH и выполните из корня проекта в Git Bash
 
 ```sh
-bash tools/ci/windows-setup/build.sh artifacts/windows/RustOffice-0.1.3-windows-x64.zip artifacts/setup
+version=$(sed -n 's/^version = "\([^"]*\)"[[:space:]]*$/\1/p' Cargo.toml | head -n 1)
+bash tools/ci/windows-setup/build.sh "artifacts/windows/RustOffice-$version-windows-x64.zip" artifacts/setup
 ```
 
-В новом каталоге появятся `RustOffice-0.1.3-windows-x64-Setup.exe` и файл `.exe.sha256`. Для установки достаточно одного EXE. Запустите мастер, нажмите **Установить**, оставьте флажок запуска приложения и нажмите **Готово**. Для установки без окна и запуска приложения предусмотрен параметр `/S`.
+В новом каталоге появятся `RustOffice-<версия>-windows-x64-Setup.exe` и файл `.exe.sha256`. Для установки достаточно одного EXE. Запустите мастер, нажмите **Установить**, оставьте флажок запуска приложения и нажмите **Готово**. Для установки без окна и запуска приложения предусмотрен параметр `/S`.
 
 [Сборщик](../../tools/ci/windows-setup/build.sh) берёт из проверенного ZIP три программы с точными именами. Значки, сценарий установки и уведомления, включая LICENSE и NOTICE, добавляет из исходников. Используйте архив того же выпуска и сверяйте SHA-256 до сборки. [Проверка на Windows](../../tools/ci/README.md#установщик-windows) проводится отдельно от сборки ZIP.
 

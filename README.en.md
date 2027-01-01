@@ -11,6 +11,10 @@ RustOffice is a desktop office suite written in Rust for macOS, Windows and Linu
 
 The interface is available in English and Russian. Choose a light or dark theme and a compact toolbar or ribbon. To tell editors apart as you switch tabs, turn on **View → Theme → Tint window by editor**.
 
+**[Download 0.1.3](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.3)** · [Installation and OCR](docs/install.md) · [What’s new](CHANGELOG.en.md) · [Roadmap in Russian](PLAN.md)
+
+**Upgrading from 0.1.3.** This app requires a signature for the checksum list before it downloads an update. Releases ship without that signature starting with 0.1.3. Once 0.1.4 is available, [install it manually once](docs/install.md#upgrading-from-013). You can then install future updates on exit if the app is in its standard location.
+
 [Writer](#writer) · [Sheets](#sheets) · [Slides](#slides) · [Markdown](#markdown) · [PDF](#pdf) · [Code editor](#code-editor) · [LaTeX](#latex)
 
 ## Screenshots
@@ -26,6 +30,8 @@ These five documents from the City Gardens project are open in RustOffice on mac
 | [![Markdown with the plan and its preview side by side](docs/screenshots/macos/en/markdown.png)](docs/screenshots/macos/en/markdown.png) | [![PDF showing a tour schedule and the OCR button on the ribbon](docs/screenshots/macos/en/pdf.png)](docs/screenshots/macos/en/pdf.png) |
 
 ## Editor features
+
+This section describes **0.1.4 in development**. It has been [tested locally on Mac](docs/compatibility-results/2027-01-01-macos-014-suite.md) and has yet to be published. See the [0.1.3 release notes](CHANGELOG.en.md#013) for changes in the public release.
 
 On the start screen, find recent files by name or folder path, pin favorites and recover multiple drafts at once. Open **File → Version history** to compare saved versions, open a copy or restore an earlier version.
 
@@ -72,3 +78,9 @@ Syntax highlighting, symbol navigation, code folding and automatic indentation a
 ### LaTeX
 
 Edit a `.tex` project and its included files, manage a bibliography and preview pages beside the source. **F12** jumps to a label, citation source or included file. Writer handles page layout for PDF and DOCX export, so page breaks can differ from TeX. TikZ and EPS are unsupported.
+
+### File exchange and AI
+
+Writer, Sheets and Slides save supported changes in separate copies of DOC, XLS, PPT, OpenDocument and iWork files. For example, you can change table cell margins in DOC, hide a Numbers sheet or move a Keynote text box. [Limitations](docs/compatibility.md) depend on the file structure. Keep the original and check the copy in the source application.
+
+To review text with a local model, select a passage and review the suggestion before applying it. Tests on Mac used Qwen 4 in LM Studio with selections from large documents. They did not evaluate processing an entire document in one request.

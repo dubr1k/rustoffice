@@ -1,14 +1,14 @@
 # Install RustOffice by dubr1k 0.1.3
 
-[Русский](install.ru.md) · [Home](../README.en.md) · [macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Updates and rollback](#updates-and-rollback)
+[Русский](install.ru.md) · **English** · [Home](../README.en.md) · [macOS](#macos) · [Windows](#windows) · [Linux](#linux) · [Updates and rollback](#updates-and-rollback)
 
 Each download includes all five editors, the `rustoffice` command line tool and the `rustoffice-mcp` server. A prebuilt package runs without Rust, Docker, Microsoft Office or an AI provider. Spelling dictionaries are included. Scan recognition is optional.
 
 ## Get the right download
 
-> **Installing 0.1.3 or upgrading from it.** Published versions through 0.1.3 require a [one-time manual upgrade](#manual-installation-and-rollback) to a build with the new updater.
+> **Already running 0.1.3?** No action is needed today. Version 0.1.4 has yet to be published. Once it is available, you will need [one manual installation](#upgrading-from-013).
 
-1. Check the [release list](https://github.com/dubr1k/rustoffice/releases). The package links below will only become public once 0.1.3 is published.
+1. These links and commands refer to [release 0.1.3, published on December 31, 2026](https://github.com/dubr1k/rustoffice/releases/tag/v0.1.3). For a different version, get the package and checksum list from the same release page. Substitute that version in the commands, including the extracted folder name.
 2. On Windows, download the [EXE installer](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/RustOffice-0.1.3-windows-x64-Setup.exe). On Linux, download the [Ink archive](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz). On Mac, [choose the archive for your processor](#macos). The **Source code** links contain the source tree.
 3. Save [SHA256SUMS](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/SHA256SUMS). Open it in a text editor and locate the line with your download’s filename. The checksum list for 0.1.3 is unsigned. Comparing checksums can detect file corruption but cannot confirm the source of a download.
 4. Before running or extracting the file, check its hash using the instructions for your system. All 64 characters should match, ignoring case. If they differ, do not run the downloaded software.
@@ -108,15 +108,21 @@ Restart RustOffice. Replace `--version` in the CLI check with `capabilities --js
 
 ## Updates and rollback
 
-Starting with release 0.1.3, `SHA256SUMS` ships without a separate signature. The new updater in the 0.1.4 source retrieves sizes and SHA-256 digests from GitHub Releases over HTTPS. It checks the checksum list, the entries in it and the downloaded archive. Future updates require no `.sig` file.
+### Upgrading from 0.1.3
 
-The published 0.1.3 app still uses the previous verifier. If you have this or an older version, [manually install](#manual-installation-and-rollback) a release with the new updater once it becomes available. You can go directly to the latest compatible release. Keep your documents and profile.
+**Why won’t Check for updates work?** The published 0.1.3 app requests `SHA256SUMS.sig` before downloading an archive. Releases have shipped without that file since 0.1.3. When a new release is available, the old app may say “Could not retrieve files from GitHub.” Retrying or switching modes cannot change [what the installed app requires](decisions/0125-updates.md#переход-с-013).
 
-In a build with the new updater, press **Ctrl+Shift+P** (**⇧⌘P** on Mac), type `GitHub` and open **RustOffice Updates**. In the window, choose **⋯ → RustOffice Updates**. On Mac you can also use the application menu.
+**What should I do when 0.1.4 ships?** If you use 0.1.3 or earlier, download 0.1.4 or go straight to a later compatible version from [GitHub Releases](https://github.com/dubr1k/rustoffice/releases). Check its SHA-256 digest against the list from that release and [install it manually once](#manual-installation-and-rollback). There is no need to download 0.1.3 again. Keep your documents and profile.
 
-**What’s new** shows notes for one release. The installed version’s notes are available offline. When a check finds an update, its GitHub release notes appear here. Choose **Release history** for a short [summary of each release](../CHANGELOG.en.md). Select a version number to open its release page on GitHub. Choose **What’s new** to return to the details.
+### Subsequent updates
 
-- **Manual** is the default. Select **Check for updates**, then **Download** if a newer version is available.
+The new updater in 0.1.4 retrieves sizes and SHA-256 digests from GitHub Releases over HTTPS. It verifies `SHA256SUMS`, its entries and the downloaded archive. No separate signature is required for the list. On Mac the updater still checks the app signature.
+
+Choose **⋯ → RustOffice Updates** or press **Ctrl+Shift+P** (**⇧⌘P** on Mac) and search for `GitHub`. On Mac you can also use the application menu.
+
+**What’s new** shows notes for one release. The installed version’s notes are available offline. When a check finds an update, its GitHub release notes appear here. Choose **Release history** for a short [summary of each release](../CHANGELOG.en.md). Select a published version number to open its release page on GitHub. The local 0.1.4 build has no public release page yet. Choose **What’s new** to return to the details.
+
+- **Manual** is the default. You decide when to check. Select **Check for updates**, then **Download** and, once the download finishes, **Install on exit** if available.
 - **Download only** checks GitHub at startup and daily while running. Select **Show in folder** to install manually or **Install on exit** for a one-time installation.
 - **Download and install on exit** uses the same schedule. Wait for the ready message, stop CLI and MCP and quit normally. You can cancel installation before quitting. RustOffice will not close documents automatically.
 
@@ -126,7 +132,7 @@ A backup called `RustOffice-<version>-<number>.backup` is kept beside the app or
 
 ### Manual installation and rollback
 
-1. Save your documents and stop the app, CLI and MCP server. Keep the previous installer or archive, separate copies of your documents and a backup of your profile folder if it exists.
+1. Save your documents. To check version history after upgrading, save a version of a test document and note its path. Stop the app, CLI and MCP server. Keep the previous installer or archive, separate copies of your documents and a backup of your profile folder if it exists.
 
 | System | Settings, drafts and version history |
 |---|---|
@@ -134,6 +140,6 @@ A backup called `RustOffice-<version>-<number>.backup` is kept beside the app or
 | Windows | `%LOCALAPPDATA%\RustOffice` |
 | Linux | `~/.local/state/rustoffice` or `$XDG_STATE_HOME/rustoffice` if XDG_STATE_HOME is an absolute path |
 
-2. On Windows, run the new EXE installer. On Mac and Linux, verify and extract the archive into its own folder. Replace the entire app on Mac. On Linux repeat installation with the same prefix.
-3. Verify the version, open a test copy and check your settings and history. Version history is associated with each document’s path.
-4. To roll back, quit the app and reinstall from the previous installer or archive. If you also need the old profile, copy the current profile to a separate location before restoring the backup. Removing the application leaves the profile on disk. Profile migration across different versions has not been tested.
+2. On Windows, run the verified EXE installer. For a portable copy, extract the ZIP to a new folder. On Mac, replace the entire `RustOffice.app` bundle in Applications. On Linux, extract the archive to an empty folder and repeat installation with the same prefix.
+3. Open the updated copy. Check that the version in **RustOffice Updates** matches the release you downloaded. Check your settings and drafts. To verify version history, open the same test document at its original path and choose **File → Version history**.
+4. To roll back, quit the app and reinstall from the previous installer or archive. If you also need the old profile, copy the current profile to a separate location before restoring the backup. Removing the application leaves the profile on disk. [Installation and rollback on Mac](compatibility-results/2027-01-01-macos-014-suite.md) used a test profile. Migration between incompatible profile schemas remains untested.

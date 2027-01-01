@@ -2,6 +2,8 @@
 
 Скачайте [архив Ink для Linux x86-64](https://github.com/dubr1k/rustoffice/releases/download/v0.1.3/rustoffice-0.1.3-linux-x86_64.tar.gz) и следуйте [инструкции для Linux](../../docs/install.ru.md#linux).
 
+Для [перехода с 0.1.3](../../docs/install.ru.md#переход-с-013) один раз запустите `install.sh` из нового архива с прежним префиксом. Последующая установка при выходе рассчитана на `~/.local/bin` и требует файла `~/.local/share/rustoffice/installed.txt`. При другом префиксе продолжайте использовать `install.sh`.
+
 В корне проекта выполните
 
 ```sh
