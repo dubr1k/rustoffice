@@ -187,3 +187,54 @@ impl WriterView {
         scene.page(ui, kit, page, paper);
     }
 }
+
+#[test]
+fn print_sends_only_the_rows_of_that_page_to_the_pdf_text_layer() {
+    use ro_writer::{LineSpacing, PageSetup, Paragraph, ParagraphId, Place, Table};
+    let mut value = Paragraph::new(ParagraphId(0), "A1\nA2\nA3\nБ4\nБ5\nБ6\nЯ7");
+    value.place = Place::Cell {
+        table: 0,
+        row: 0,
+        column: 0,
+    };
+    value.format.line = Some(LineSpacing::Exact(360));
+    let mut document = Document::from_paragraphs(vec![value]);
+    document.tables.push(Table {
+        rows: 1,
+        columns: 1,
+        ..Table::default()
+    });
+    document.last_section.page = PageSetup {
+        width: 9000,
+        height: 1880,
+        margin_top: 400,
+        margin_bottom: 400,
+        margin_left: 400,
+        margin_right: 400,
+        ..PageSetup::default()
+    };
+    let context = egui::Context::default();
+    let mut kit = ro_view_kit::Kit::new(ro_i18n::Language::Russian);
+    let mut pages = crate::WriterPages::new(&document);
+    for (page, expected) in ["A1\nA2\nA3\n", "Б4\nБ5\nБ6\n", "Я7"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut frame = context.run_ui(egui::RawInput::default(), |ui| {
+            pages.draw(ui, &mut kit, page, &|_| None)
+        });
+        frame.textures_delta.clear();
+        let texts = frame.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => {
+                Some((text.galley.job.text.as_str(), text.galley.rows.len()))
+            }
+            _ => None,
+        });
+        assert_eq!(
+            texts.collect::<Vec<_>>(),
+            [(expected, expected.lines().count())],
+            "страница {}",
+            page + 1
+        );
+    }
+}

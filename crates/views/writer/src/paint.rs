@@ -286,6 +286,13 @@ impl Scene<'_, '_> {
             true => crate::wrapping::shape(ui.ctx(), (*placed.galley.job).clone()),
             false => crate::cuts::compose(ui.ctx(), &placed.galley.job, &placed.cuts),
         };
+        // Область обрезки скрывает соседние строки на экране, но при
+        // копировании из PDF они доступны. Для печати отделяем и сам текст.
+        let galley = if !self.editable && !is_whole {
+            crate::cuts::printed_rows(galley, piece.rows.clone())
+        } else {
+            galley
+        };
         painter.galley(at, galley, Color32::BLACK);
         if self.view.formatting_marks && paragraph.is_some() {
             crate::marks::paint(&painter, &placed.galley, piece.rows.clone(), at);

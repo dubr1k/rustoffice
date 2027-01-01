@@ -71,3 +71,22 @@ pub(crate) fn compose(ctx: &Context, job: &Arc<LayoutJob>, cuts: &[Cut]) -> Arc<
     enclose(own, (**job).clone());
     galley
 }
+
+/// Координаты и глифы уже готовы. В PDF оформление выбирается по позиции
+/// в исходной строке, поэтому текст и секции обрезаются вместе с рядами.
+pub(crate) fn printed_rows(mut galley: Arc<Galley>, rows: Range<usize>) -> Arc<Galley> {
+    let Some(lines) = galley.rows.get(rows.clone()) else {
+        return galley;
+    };
+    let skip = galley.rows[..rows.start].iter().map(count).sum::<usize>();
+    let take = lines.iter().map(count).sum::<usize>();
+    let text = &galley.job.text;
+    let first = ro_text::byte_at(text, skip);
+    let end = first + ro_text::byte_at(&text[first..], take);
+    let job = slice(&galley.job, first..end);
+    let own = Arc::make_mut(&mut galley);
+    own.rows.truncate(rows.end);
+    own.rows.drain(..rows.start);
+    enclose(own, job);
+    galley
+}
