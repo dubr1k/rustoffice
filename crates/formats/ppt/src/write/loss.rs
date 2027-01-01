@@ -53,8 +53,8 @@ impl Loss {
                 "Tables with ambiguous or oversized grids became groups of shapes with text",
             ),
             Self::CoveredRow => Phrase::new(
-                "В других редакторах строки PPT, целиком закрытые объединёнными ячейками, могут слиться с соседними",
-                "Other editors may collapse PPT rows fully covered by merged cells into adjacent rows",
+                "При переносе PPT в другие редакторы строки, целиком закрытые объединением, могут слиться с соседними, а таблицы стать группами фигур",
+                "Other editors may collapse PPT rows fully covered by merged cells or convert these tables to groups of shapes",
             ),
             Self::CellText => Phrase::new(
                 "Текст скрытых объединением ячеек в PPT не записан",

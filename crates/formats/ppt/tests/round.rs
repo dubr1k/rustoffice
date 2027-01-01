@@ -640,9 +640,9 @@ fn a_hidden_row_needs_correct_total_and_visible_boundaries_in_one_unit() {
 fn warn_that_other_editors_can_collapse_a_fully_covered_row() {
     let notices = |deck: &Presentation| write(deck, &|_| None, &Limits::default()).unwrap().1;
     let warns = |deck: &Presentation| {
-        notices(deck)
-            .iter()
-            .any(|message| message.english.contains("fully covered"))
+        notices(deck).iter().any(|message| {
+            message.english.contains("fully covered") && message.english.contains("groups")
+        })
     };
     assert!(warns(&vertical_merge()));
     assert!(!warns(&sample()));
