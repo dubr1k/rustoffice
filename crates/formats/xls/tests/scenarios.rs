@@ -74,6 +74,16 @@ fn edit_move_show_and_undo_scenarios_in_xls() {
         )
         .unwrap();
     session.commit(edit).unwrap();
+    let edit = session
+        .model()
+        .set_scenario(
+            (sheet, Range::parse("C5:C5").unwrap()),
+            "Рост",
+            Some(vec![Value::text("Февраль")]),
+            Some("Обновлён"),
+        )
+        .unwrap();
+    session.commit(edit).unwrap();
     let result = export(&file, session.model()).unwrap();
     let (_, mut again) = open(&result);
     assert_eq!(again.model().book.value(key("C5")), Value::text("Январь"));
@@ -91,6 +101,7 @@ fn edit_move_show_and_undo_scenarios_in_xls() {
     let show = again.model().show_scenario(sheet, "Рост").unwrap();
     again.commit(show).unwrap();
     assert_eq!(again.model().book.value(key("C3")), Value::Number(73.5));
+    assert_eq!(again.model().book.value(key("C5")), Value::text("Февраль"));
     assert_eq!(
         open(&initial).1.model().book.value(key("C2")),
         Value::Number(6.)

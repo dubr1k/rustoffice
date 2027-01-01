@@ -23,8 +23,17 @@ impl Scenarios {
         let mut input = record.input();
         match record.id {
             ids::SCENARIO_LIST if self.expected.is_none() => {
-                self.expected = match input.u16() {
-                    Some(count) if input.len() >= 6 => Some(usize::from(count)),
+                let count = input.u16();
+                // За номерами текущего и показанного сценария идёт список
+                // диапазонов, выбранных в Excel для сводного отчёта.
+                let ranges = input.skip(4).and_then(|_| input.u16());
+                self.expected = match (count, ranges) {
+                    (Some(count), Some(ranges)) => {
+                        if ranges > 0 {
+                            lost.add(Loss::ScenarioLayout);
+                        }
+                        Some(usize::from(count))
+                    }
                     _ => {
                         lost.add(Loss::Scenario);
                         Some(0)
@@ -35,7 +44,7 @@ impl Scenarios {
                 if self.items.len() < self.expected.unwrap_or(0).min(250)
                     && record.breaks.is_empty() =>
             {
-                if let Some(item) = scenario(input, country)
+                if let Some(item) = scenario(input, country, lost)
                     && self.names.insert(item.name.to_lowercase())
                 {
                     self.items.push(item);
@@ -57,7 +66,7 @@ impl Scenarios {
     }
 }
 
-fn scenario(mut input: Bytes, country: u16) -> Option<Scenario> {
+fn scenario(mut input: Bytes, country: u16, lost: &mut Lost) -> Option<Scenario> {
     let count = usize::from(input.u16()?);
     if !(1..=32).contains(&count) {
         return None;
@@ -97,7 +106,10 @@ fn scenario(mut input: Bytes, country: u16) -> Option<Scenario> {
             *value = Value::Number(number);
         }
     }
-    input.skip(count * 2)?;
+    let formats = input.take(count * 2)?;
+    if formats.iter().any(|byte| *byte != 0) {
+        lost.add(Loss::ScenarioLayout);
+    }
     input.is_empty().then_some(Scenario {
         name,
         comment,
@@ -114,20 +126,48 @@ mod tests {
     use ro_calc::Cell;
 
     #[test]
+    fn custom_input_format_and_report_range_are_not_silently_discarded() {
+        let record = |id, data: Vec<u8>| Record {
+            id,
+            data: data.into(),
+            breaks: Vec::new(),
+        };
+        for (report, format) in [(0, 0), (0, 14), (1, 0)] {
+            let mut list = vec![1, 0, 0, 0, 0, 0, report, 0];
+            if report > 0 {
+                list.extend([1, 0, 1, 0, 2, 0, 2, 0]);
+            }
+            let item = vec![
+                1, 0, 1, 0, 1, 0, 0, 0, b'X', 1, 0, 1, 0, 1, 0, 0, b'7', format, 0,
+            ];
+            let mut reader = Scenarios::default();
+            let mut lost = Lost::default();
+            reader.record(&record(ids::SCENARIO_LIST, list), 1, &mut lost);
+            reader.record(&record(ids::SCENARIO, item), 1, &mut lost);
+            let items = reader.finish(&mut lost);
+            assert_eq!(items[0].cells, [(Cell::new(1, 1), Value::Number(7.))]);
+            assert_eq!(lost.phrases().is_empty(), report == 0 && format == 0);
+        }
+    }
+
+    #[test]
     fn russian_calc_decimals_and_no_comment() {
         // Один ввод B2, автор Calc, без примечания.
         let data = [
             1, 0, 1, 0, 1, 0, 4, 0, b'X', 4, 0, 0, b'C', b'a', b'l', b'c', 1, 0, 1, 0, 4, 0, 0,
             b'1', b'0', b',', b'5', 0, 0,
         ];
-        let own = scenario(Bytes::new(&data), 7).unwrap();
+        let own = scenario(Bytes::new(&data), 7, &mut Lost::default()).unwrap();
         assert_eq!(own.cells, [(Cell::new(1, 1), Value::Number(10.5))]);
         assert_eq!(
-            scenario(Bytes::new(&data), 1).unwrap().cells[0].1,
+            scenario(Bytes::new(&data), 1, &mut Lost::default())
+                .unwrap()
+                .cells[0]
+                .1,
             Value::text("10,5")
         );
         for size in 0..data.len() {
-            assert!(scenario(Bytes::new(&data[..size]), 7).is_none());
+            assert!(scenario(Bytes::new(&data[..size]), 7, &mut Lost::default()).is_none());
         }
     }
 }

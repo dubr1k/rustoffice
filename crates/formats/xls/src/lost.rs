@@ -16,6 +16,7 @@ pub enum Loss {
     Pivot,
     Query,
     Scenario,
+    ScenarioLayout,
     MacroSheet,
     ChartSheet,
     Chart,
@@ -79,6 +80,10 @@ fn phrase(loss: Loss) -> Phrase {
         Loss::Scenario => Phrase::new(
             "Часть сценариев повреждена или выходит за пределы редактора и не перенесена",
             "Some scenarios are damaged or exceed editor limits and were not carried over",
+        ),
+        Loss::ScenarioLayout => Phrase::new(
+            "Отдельные числовые форматы и диапазоны результатов для отчёта по сценариям не переносятся",
+            "Custom scenario number formats and result ranges for scenario reports are not carried over",
         ),
         Loss::MacroSheet => Phrase::new(
             "Листы макросов и диалогов не перенесены",
