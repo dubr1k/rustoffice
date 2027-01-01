@@ -126,3 +126,44 @@ fn undo_does_not_replace_a_guests_newer_alignment() {
         Some(Alignment::End)
     );
 }
+
+#[test]
+fn deleting_a_table_reports_a_simultaneous_cell_edit_and_undo_preserves_it() {
+    use ro_session::Loss;
+    let mut host = WriterSession::new(Document::from_lines([""]));
+    let caret = Selection::caret(Position::new(host.model().paragraphs()[0].id, 0));
+    host.commit(host.model().insert_table(&caret, 1, 1, &[]).unwrap())
+        .unwrap();
+    host.host();
+    let mut guest = host.fork(Lane::new(1).unwrap()).unwrap();
+    typed(&mut host, 0, 0, "в ячейке");
+    guest
+        .commit(guest.model().remove_table(0).unwrap())
+        .unwrap();
+    let arrival = host
+        .accept(guest.lane(), guest.next_batch().unwrap())
+        .unwrap();
+    assert_eq!(arrival.clashes.len(), 1);
+    assert_eq!(arrival.clashes[0].loss, Loss::Replaced);
+    meet(&mut host, &mut guest);
+    assert_eq!(lines(&host), [""]);
+    assert!(guest.undo());
+    meet(&mut host, &mut guest);
+    assert_eq!(lines(&guest), ["в ячейке", ""]);
+    assert_eq!(lines(&host), lines(&guest));
+}
+
+#[test]
+fn undoing_the_insertion_does_not_remove_a_table_after_a_guests_edit() {
+    let mut host = WriterSession::new(Document::from_lines([""]));
+    host.host();
+    let caret = Selection::caret(Position::new(host.model().paragraphs()[0].id, 0));
+    host.commit(host.model().insert_table(&caret, 1, 1, &[]).unwrap())
+        .unwrap();
+    let mut guest = host.fork(Lane::new(1).unwrap()).unwrap();
+    typed(&mut guest, 0, 0, "новое значение");
+    meet(&mut host, &mut guest);
+    assert!(!host.undo());
+    assert_eq!(lines(&host), ["новое значение", ""]);
+    assert_eq!(lines(&host), lines(&guest));
+}

@@ -171,13 +171,23 @@ fn cross_one<M: Concurrent>(
                 let part = parts.remove(0);
                 let before = losses.len();
                 let mine = carry_step(model, &part, &step, order, losses);
+                let mut reverse = Vec::new();
+                let theirs = carry_step(model, &step, &part, order.other(), &mut reverse);
+                // Если после нашего удаления чужая правка потеряла адрес,
+                // замена затрагивает и автора удаления. При обратном порядке
+                // отмена вставки не должна удалять уже отредактированный объект.
+                if reverse.contains(&Loss::Removed)
+                    && mine.as_ref().is_none_or(|steps| !steps.is_empty())
+                    && before == losses.len()
+                {
+                    losses.push(Loss::Replaced);
+                }
                 // В истории отмены более ранняя операция не вправе заменять
                 // позднюю чужую. Остальные шаги той же транзакции независимы.
                 if order == Order::First && losses[before..].contains(&Loss::Replaced) {
                     output.push(step);
                     continue;
                 }
-                let theirs = carry_step(model, &step, &part, order.other(), &mut Vec::new());
                 parts = mine.unwrap_or_else(|| vec![part]);
                 output.extend(theirs.unwrap_or_else(|| vec![step]));
             }

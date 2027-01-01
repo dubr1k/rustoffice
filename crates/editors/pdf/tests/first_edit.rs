@@ -194,3 +194,37 @@ fn reject_ocr_layers_with_irrecoverable_geometry_or_confidence() {
     assert!(session.undo());
     assert_eq!(session.model(), &document());
 }
+
+#[test]
+fn deleting_a_layer_reports_a_simultaneous_word_correction() {
+    use ro_pdf::{Operation, PdfTransaction};
+    use ro_session::{Lane, Loss};
+    let mut doc = document();
+    doc.pages[0]
+        .ocr
+        .push(layer(Rect::new(50.0, 100.0, 400.0, 60.0)));
+    let mut host = PdfSession::new(doc);
+    host.host();
+    let mut guest = host.fork(Lane::new(1).unwrap()).unwrap();
+    host.commit(host.model().correct_word(0, 0, 1, "7").unwrap())
+        .unwrap();
+    guest
+        .commit(PdfTransaction::single(
+            ro_i18n::Phrase::new("Удаление слоя", "Remove layer"),
+            Operation::RemoveOcr { page: 0, index: 0 },
+        ))
+        .unwrap();
+    let arrival = host
+        .accept(guest.lane(), guest.next_batch().unwrap())
+        .unwrap();
+    assert_eq!(arrival.clashes.len(), 1);
+    assert_eq!(arrival.clashes[0].loss, Loss::Replaced);
+    for record in host.records_after(guest.seen()).unwrap() {
+        guest.receive(record).unwrap();
+    }
+    assert!(host.model().pages[0].ocr.is_empty());
+    assert!(guest.undo());
+    host.accept(guest.lane(), guest.next_batch().unwrap())
+        .unwrap();
+    assert_eq!(host.model().pages[0].ocr[0].text(), "Количество 7");
+}

@@ -312,3 +312,46 @@ fn one_refused_action_keeps_the_rest_of_offline_work() {
     assert_eq!(value("B1"), Value::Number(1.0));
     assert_eq!(value("C9"), Value::Number(3.0));
 }
+
+#[test]
+fn deleting_a_sheet_reports_a_simultaneous_cell_edit_in_both_orders() {
+    use ro_session::Loss;
+    for delete_last in [true, false] {
+        let (mut host, _, sheet) = pair();
+        host.commit(host.model().add_sheet(Some("Другое"), None).unwrap())
+            .unwrap();
+        let mut guest = host.fork(Lane::new(1).unwrap()).unwrap();
+        let (writer, deleter) = if delete_last {
+            (&mut host, &mut guest)
+        } else {
+            (&mut guest, &mut host)
+        };
+        enter(writer, sheet, "A5", "123");
+        deleter
+            .commit(deleter.model().remove_sheet(sheet).unwrap())
+            .unwrap();
+        let arrival = host
+            .accept(guest.lane(), guest.next_batch().unwrap())
+            .unwrap();
+        assert_eq!(arrival.clashes.len(), 1);
+        assert_eq!(
+            arrival.clashes[0].loss,
+            if delete_last {
+                Loss::Replaced
+            } else {
+                Loss::Removed
+            }
+        );
+        sync(&mut host, &mut guest);
+        assert!(host.model().layout(sheet).is_none());
+        assert!(guest.model().layout(sheet).is_none());
+        if delete_last {
+            assert!(guest.undo());
+            sync(&mut host, &mut guest);
+            assert_eq!(
+                host.model().book.value(key(sheet, "A5")),
+                Value::Number(123.0)
+            );
+        }
+    }
+}
