@@ -36,23 +36,40 @@ fn network(_error: ureq::Error) -> Failure {
     Network
 }
 
-fn get(url: &str) -> Result<Body, Failure> {
+#[derive(Clone, Copy)]
+enum Transfer {
+    Metadata,
+    Archive,
+}
+
+fn client(transfer: Transfer) -> Agent {
+    // В ureq recv_body ограничивает весь ответ, даже когда данные поступают.
+    // Архиву оставляем весь бюджет запроса. Для описания и списка он короче.
+    let total = Duration::from_secs(600);
+    let body = match transfer {
+        Transfer::Metadata => Duration::from_secs(45),
+        Transfer::Archive => total,
+    };
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
         .build();
-    let agent: Agent = Agent::config_builder()
+    Agent::config_builder()
         .tls_config(tls)
         .https_only(true)
         .user_agent("RustOffice-Updater")
         .max_redirects(0)
         .timeout_resolve(Some(Duration::from_secs(20)))
         .timeout_connect(Some(Duration::from_secs(30)))
-        .timeout_global(Some(Duration::from_secs(600)))
+        .timeout_global(Some(total))
         .timeout_recv_response(Some(Duration::from_secs(45)))
-        .timeout_recv_body(Some(Duration::from_secs(45)))
+        .timeout_recv_body(Some(body))
         .build()
-        .into();
+        .into()
+}
+
+fn get(url: &str, transfer: Transfer) -> Result<Body, Failure> {
+    let agent = client(transfer);
     let mut response = agent.get(url).call().map_err(network)?;
     if response.status().is_redirection() {
         let target = response
@@ -72,7 +89,7 @@ fn get(url: &str) -> Result<Body, Failure> {
 }
 
 fn small(url: &str, limit: u64) -> Result<Vec<u8>, Failure> {
-    get(url)?
+    get(url, Transfer::Metadata)?
         .into_with_config()
         .limit(limit)
         .read_to_vec()
@@ -134,7 +151,7 @@ pub(super) fn fetch(pkg: &Package, dir: &Path, progress: &Progress) -> Result<Pa
         return Ok(path);
     }
     progress.check()?;
-    let mut body = get(&pkg.url(&pkg.name))?;
+    let mut body = get(&pkg.url(&pkg.name), Transfer::Archive)?;
     let mut nonce = [0; 8];
     getrandom::fill(&mut nonce).map_err(|_| Disk)?;
     let partial = dir.join(format!(
@@ -151,4 +168,14 @@ pub(super) fn fetch(pkg: &Package, dir: &Path, progress: &Progress) -> Result<Pa
         .and_then(|_| fs::hard_link(&partial, &path).map_err(|_| Disk));
     let _ = fs::remove_file(partial);
     result.map(|_| path)
+}
+
+#[test]
+fn large_archive_can_take_longer_than_metadata() {
+    let meta = client(Transfer::Metadata).config().timeouts();
+    let zip = client(Transfer::Archive).config().timeouts();
+    assert_eq!(meta.recv_body, Some(Duration::from_secs(45)));
+    assert_eq!(zip.recv_response, meta.recv_response);
+    assert_eq!(zip.global, Some(Duration::from_secs(600)));
+    assert_eq!(zip.recv_body, zip.global);
 }
