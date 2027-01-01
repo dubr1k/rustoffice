@@ -103,6 +103,33 @@ impl Lane {
         spans
     }
 
+    /// Номера с размерами для заголовков. У всех строк или столбцов
+    /// подряд с нулевым размером одна граница. Оставляем первый номер
+    /// для её отметки и сразу переходим на следующий видимый.
+    pub fn boundaries(&self, mut indices: Range<u32>) -> impl Iterator<Item = (u32, f64)> + '_ {
+        std::iter::from_fn(move || {
+            let index = indices.next()?;
+            let size = self.axis.size(index);
+            if size <= 0.0 {
+                let after = self.axis.at(self.axis.start(index));
+                // За последним видимым номером at() возвращает конец оси.
+                // Не зацикливаемся и не рисуем вторую черту у скрытого хвоста.
+                if after >= self.axis.count().saturating_sub(1) && self.axis.size(after) <= 0.0 {
+                    indices.start = indices.end;
+                } else {
+                    indices.start = indices.start.max(after);
+                }
+            }
+            Some((index, size))
+        })
+    }
+
+    /// Обход ячеек исключает и сами отметки скрытых участков.
+    pub fn visible(&self, indices: Range<u32>) -> impl Iterator<Item = u32> + '_ {
+        self.boundaries(indices)
+            .filter_map(|(index, size)| (size > 0.0).then_some(index))
+    }
+
     /// Прокручивает, чтобы строка или столбец были видны целиком.
     pub fn reveal(&mut self, index: u32) {
         if index < self.frozen {
@@ -188,5 +215,22 @@ mod tests {
             (lane.visible_from(3, true), lane.visible_from(3, false)),
             (4, 2)
         );
+    }
+
+    #[test]
+    fn only_the_first_hidden_index_marks_each_gap() {
+        let lane = Lane {
+            axis: Axis::new(
+                100_000,
+                20.0,
+                (1..99_997).chain(99_998..100_000).map(|row| (row, 0.0)),
+            ),
+            ..Lane::default()
+        };
+        let marks: Vec<_> = lane.boundaries(0..100_000).collect();
+        assert_eq!(marks, [(0, 20.), (1, 0.), (99_997, 20.), (99_998, 0.)]);
+        assert_eq!(lane.visible(0..100_000).collect::<Vec<_>>(), [0, 99_997]);
+        assert_eq!(lane.visible(20..50_000).count(), 0);
+        assert_eq!(lane.visible(99_970..99_998).next(), Some(99_997));
     }
 }

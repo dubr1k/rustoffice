@@ -1,5 +1,6 @@
 //! Отрисовка видимых ячеек, заголовков, выделения и диаграмм.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
@@ -57,14 +58,28 @@ impl SheetsView {
             .flat_map(|rows| columns.iter().map(move |columns| (rows, columns)))
         {
             let first = columns.indices.start.saturating_sub(OVERFLOW);
-            for row in rows.indices.clone() {
-                cells.extend((first..columns.indices.end).map(|column| Cell::new(row, column)));
+            let visible: Vec<_> = self.columns.visible(first..columns.indices.end).collect();
+            for row in self.rows.visible(rows.indices.clone()) {
+                cells.extend(visible.iter().map(|&column| Cell::new(row, column)));
             }
         }
         // Объединённую область красит её первая ячейка, даже невидимая.
+        // Учитываем только области, пересекающие один из участков окна.
         let sheet = self.seen_sheet().and_then(|sheet| book.layout(sheet));
         let merged = sheet.into_iter().flat_map(|layout| &layout.merged);
-        cells.extend(merged.map(|range| range.start));
+        let intersects = |spans: &[Span], start: u32, end: u32| {
+            spans
+                .iter()
+                .any(|span| span.indices.start <= end && start < span.indices.end)
+        };
+        cells.extend(
+            merged
+                .filter(|range| {
+                    intersects(&rows, range.start.row, range.end.row)
+                        && intersects(&columns, range.start.column, range.end.column)
+                })
+                .map(|range| range.start),
+        );
         self.highlighter.prepare(book, cells.into_iter());
     }
 
@@ -157,11 +172,11 @@ impl SheetsView {
 
     fn grid_lines(&self, pane: &Pane<'_>, sheet: &Sheet<'_>, line: Stroke) {
         let clip = pane.painter.clip_rect();
-        for row in pane.rows.indices.clone() {
+        for row in self.rows.visible(pane.rows.indices.clone()) {
             let y = (self.rows.place(row) + self.rows.axis.size(row)) as f32 + sheet.origin.y;
             pane.painter.hline(clip.x_range(), y - 0.5, line);
         }
-        for column in pane.columns.indices.clone() {
+        for column in self.columns.visible(pane.columns.indices.clone()) {
             let end = self.columns.place(column) + self.columns.axis.size(column);
             let x = end as f32 + sheet.origin.x;
             pane.painter.vline(x - 0.5, clip.y_range(), line);
@@ -175,18 +190,24 @@ impl SheetsView {
         }
         // Линии поверх всех заливок: толстая заходит на соседнюю ячейку.
         let mut framed = Vec::new();
-        for row in pane.rows.indices.clone() {
-            for column in pane.columns.indices.clone() {
+        let mut painted = HashSet::new();
+        let columns: Vec<_> = self.columns.visible(pane.columns.indices.clone()).collect();
+        for row in self.rows.visible(pane.rows.indices.clone()) {
+            for &column in &columns {
                 let cell = Cell::new(row, column);
+                // Если начало объединения скрыто фильтром, берём его
+                // оформление при первом видимом фрагменте каждого окна.
+                let merged = sheet.layout.merged_at(cell);
+                let cell = match merged {
+                    Some(range) if painted.insert(range.start) => range.start,
+                    Some(_) => continue,
+                    None => cell,
+                };
                 let key = CellKey::new(sheet.layout.id, cell);
                 let format = self.highlighter.format(sheet.book, key);
                 let bar = self.highlighter.look(cell).and_then(|look| look.bar);
-                let merged = sheet.layout.merged_at(cell);
                 let is_plain = format.fill.is_none() && bar.is_none();
                 if is_plain && merged.is_none() && format.borders == [None; 4] {
-                    continue;
-                }
-                if merged.is_some_and(|range| range.start != cell && self.sees(pane, range.start)) {
                     continue;
                 }
                 let rect = self.cell_rect(sheet.book, cell).translate(sheet.origin);
@@ -228,10 +249,6 @@ impl SheetsView {
         [left, right, top, bottom]
     }
 
-    fn sees(&self, pane: &Pane<'_>, cell: Cell) -> bool {
-        pane.rows.indices.contains(&cell.row) && pane.columns.indices.contains(&cell.column)
-    }
-
     fn texts(&self, ui: &Ui, pane: &Pane<'_>, sheet: &Sheet<'_>, kit: &mut Kit) {
         let first = pane.columns.indices.start;
         // Длинный текст из невидимых столбцов слева тоже выступает сюда.
@@ -239,20 +256,19 @@ impl SheetsView {
             true => first.saturating_sub(OVERFLOW).max(self.columns.frozen),
             false => first,
         };
-        for row in pane.rows.indices.clone() {
-            if self.rows.axis.size(row) <= 0.0 {
-                continue;
-            }
-            for column in from..pane.columns.indices.end {
+        let columns: Vec<_> = self
+            .columns
+            .visible(from..pane.columns.indices.end)
+            .collect();
+        for row in self.rows.visible(pane.rows.indices.clone()) {
+            for &column in &columns {
                 let cell = Cell::new(row, column);
                 let key = CellKey::new(sheet.layout.id, cell);
                 if self.edit.as_ref().is_some_and(|edit| edit.key == key) {
                     continue;
                 }
                 let anchor = sheet.layout.merged_at(cell).map(|range| range.start);
-                if anchor.is_some_and(|start| start != cell)
-                    || self.columns.axis.size(column) <= 0.0
-                {
+                if anchor.is_some_and(|start| start != cell) {
                     continue;
                 }
                 let format = self.highlighter.format(sheet.book, key);
@@ -598,8 +614,8 @@ impl SheetsView {
                 areas.columns.y_range(),
             );
             let painter = ui.painter_at(clip);
-            for column in span.indices.clone() {
-                let size = self.columns.axis.size(column) as f32;
+            for (column, size) in self.columns.boundaries(span.indices.clone()) {
+                let size = size as f32;
                 let left = areas.cells.left() + self.columns.place(column) as f32;
                 let rect = Rect::from_min_size(pos2(left, clip.top()), vec2(size, clip.height()));
                 let is_chosen = std::iter::once(&range)
@@ -623,8 +639,8 @@ impl SheetsView {
                 areas.cells.top() + span.from as f32..=areas.cells.top() + span.to as f32,
             );
             let painter = ui.painter_at(clip);
-            for row in span.indices.clone() {
-                let size = self.rows.axis.size(row) as f32;
+            for (row, size) in self.rows.boundaries(span.indices.clone()) {
+                let size = size as f32;
                 let top = areas.cells.top() + self.rows.place(row) as f32;
                 let rect = Rect::from_min_size(pos2(clip.left(), top), vec2(clip.width(), size));
                 let is_chosen = std::iter::once(&range)
