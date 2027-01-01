@@ -69,6 +69,8 @@ pub struct CellLook {
     #[serde(default)]
     pub auto_after: Option<bool>,
     pub line: Option<LineSpacing>,
+    #[serde(default)]
+    pub contextual: Option<bool>,
 }
 
 impl CellLook {
@@ -90,6 +92,7 @@ impl CellLook {
                 .or(self.space_after.map(|_| false))
                 .or(base.auto_after),
             line: self.line.or(base.line),
+            contextual: self.contextual.or(base.contextual),
         }
     }
 }

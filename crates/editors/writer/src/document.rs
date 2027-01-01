@@ -334,6 +334,12 @@ impl Document {
                 (look.space_after, look.auto_after),
             );
             format.line = pick([direct.line, format.line, base.line, look.line]);
+            format.contextual = pick([
+                direct.contextual,
+                format.contextual,
+                base.contextual,
+                look.contextual,
+            ]);
         }
         format
     }

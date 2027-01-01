@@ -223,3 +223,44 @@ fn spacing_of_the_table_style_reaches_the_cells() {
     let single = Some(ro_writer::LineSpacing::Multiple(240));
     assert!(formats[..4].iter().all(|own| own.line == single));
 }
+
+#[test]
+fn contextual_spacing_in_the_table_style_survives_an_edit_and_explicit_override() {
+    let table = body("").replacen("</w:p>",r#"</w:p><w:p><w:pPr><w:contextualSpacing w:val="0"/></w:pPr><w:r><w:t>Два</w:t></w:r></w:p>"#,1);
+    let mut package = Package::open(sample(&table), Limits::default()).unwrap();
+    let styles = String::from_utf8(package.part("word/styles.xml").unwrap().to_vec()).unwrap();
+    let styles = styles.replace(
+        r#"<w:spacing w:after="0""#,
+        r#"<w:contextualSpacing/><w:spacing w:after="120""#,
+    );
+    package
+        .replace("word/styles.xml", styles.into_bytes())
+        .unwrap();
+    let bytes = package.to_bytes().unwrap();
+    let (file, mut session) = open(&bytes);
+    let doc = session.model();
+    let caret = Selection::caret(Position::new(doc.paragraphs()[0].id, 0));
+    session
+        .commit(doc.insert_text(&caret, "Новый ").unwrap())
+        .unwrap();
+    let (_, copy) = saved(&file, &session);
+    assert_eq!(
+        copy.paragraph_format(&copy.paragraphs()[0]).contextual,
+        Some(true)
+    );
+    assert_eq!(
+        copy.paragraph_format(&copy.paragraphs()[1]).contextual,
+        Some(false)
+    );
+    assert_eq!(
+        copy.paragraph_format(&copy.paragraphs()[2]).space_after,
+        Some(120)
+    );
+    assert_eq!(
+        copy.paragraph_format(copy.paragraphs().last().unwrap())
+            .contextual,
+        None
+    );
+    assert!(session.undo());
+    assert_eq!(saved(&file, &session).0, xml(&bytes));
+}

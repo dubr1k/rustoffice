@@ -147,6 +147,7 @@ fn letters(tree: &XmlTree, node: NodeId) -> CellLook {
         auto_before: paragraph.auto_before,
         auto_after: paragraph.auto_after,
         line: paragraph.line,
+        contextual: paragraph.contextual,
     }
 }
 

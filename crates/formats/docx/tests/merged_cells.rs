@@ -512,3 +512,43 @@ fn random_merges_survive_saving() {
     }
     assert!(applied.iter().all(|count| *count > 40), "{applied:?}");
 }
+
+#[test]
+fn broken_vertical_merge_does_not_hide_the_text_below_a_gap_or_different_width() {
+    let first = row(&[
+        cell("a1", 1000, ""),
+        cell("b1", 2000, START),
+        cell("c1", 3000, ""),
+    ]);
+    let wide = r#"<w:gridSpan w:val="2"/>"#;
+    let gap = row(&[cell("a2", 3000, wide), cell("c2", 3000, "")]);
+    let next = row(&[
+        cell("a3", 1000, ""),
+        cell("b3", 2000, NEXT),
+        cell("c3", 3000, ""),
+    ]);
+    let mismatch = row(&[
+        cell("a2", 1000, ""),
+        cell("b3", 5000, &format!("{wide}{NEXT}")),
+    ]);
+    for source in [
+        table(&[first.clone(), gap, next]),
+        table(&[first, mismatch]),
+    ] {
+        let (file, mut session, bytes) = open(&source);
+        let doc = session.model();
+        assert!(doc.tables[0].protected_structure);
+        assert!(doc.paragraphs().iter().any(|p| p.visible_text() == "b3"));
+        assert!(!doc.tables[0].spans.contains_key(&(0, 1)));
+        let caret = Selection::caret(Position::new(doc.paragraphs()[0].id, 0));
+        session
+            .commit(doc.insert_text(&caret, "Новый ").unwrap())
+            .unwrap();
+        let data = file.write(session.model()).unwrap();
+        assert!(xml(&data).contains(&source));
+        let (_, read) = DocxFile::open(data, Limits::default()).unwrap();
+        assert!(read.paragraphs().iter().any(|p| p.visible_text() == "b3"));
+        assert!(session.undo());
+        assert_eq!(file.write(session.model()).unwrap(), bytes);
+    }
+}

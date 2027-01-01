@@ -231,8 +231,8 @@ impl Reader<'_> {
         let first = self.sources.len();
         let mut row = 0;
         let mut columns = 0;
-        // Начало вертикального объединения в каждом столбце.
-        let mut merges: HashMap<u32, u32> = HashMap::new();
+        // Начало и ширина вертикальных объединений предыдущей строки.
+        let mut merges: HashMap<u32, (u32, u32)> = HashMap::new();
         let mut rows = Vec::new();
         collect(tree, node, "tr", &mut rows);
         let mut lines = Vec::new();
@@ -263,6 +263,7 @@ impl Reader<'_> {
             let mut column = number(properties, "gridBefore").unwrap_or(0).min(1000);
             let mut cells = Vec::new();
             collect(tree, node, "tc", &mut cells);
+            let mut next = HashMap::new();
             for cell in cells {
                 let properties = tree.child(cell, ns::WORD, "tcPr");
                 let span = number(properties, "gridSpan").unwrap_or(1).clamp(1, 1000);
@@ -287,16 +288,19 @@ impl Reader<'_> {
                         .insert(column, cell);
                 }
                 let spans = &mut known.spans;
-                if merge.is_some() && !restarts {
-                    // Продолжение объединённой ячейки: её текст Word не показывает.
-                    if let Some(first) = merges.get(&column) {
-                        let size = spans.entry((*first, column)).or_insert((1, span));
-                        size.0 = row - first + 1;
-                    }
+                // Продолжение допустимо лишь под теми же столбцами сетки.
+                // Без начала показываем содержимое самостоятельной ячейки,
+                // сохраняя исходную разметку и запрет структурных правок.
+                if merge.is_some()
+                    && !restarts
+                    && let Some(&(first, width)) = merges.get(&column)
+                    && width == span
+                {
+                    spans.insert((first, column), (row - first + 1, span));
+                    next.insert(column, (first, span));
                 } else {
-                    merges.remove(&column);
                     if restarts {
-                        merges.insert(column, row);
+                        next.insert(column, (row, span));
                     }
                     if span > 1 {
                         spans.insert((row, column), (1, span));
@@ -305,6 +309,7 @@ impl Reader<'_> {
                 }
                 column += span;
             }
+            merges = next;
             columns = columns.max(column);
             row += 1;
         }
