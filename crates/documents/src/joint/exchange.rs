@@ -2,7 +2,8 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use ro_session::{Clash, Concurrent, JointError, Lane, Received, Session};
+use ro_i18n::Phrase;
+use ro_session::{Action, Batch, Clash, Concurrent, JointError, Lane, Loss, Received, Session};
 use serde::Serialize;
 
 use super::parcel::{AnyBatch, AnyRecord, pack};
@@ -17,17 +18,54 @@ const MAX_RECORDS: usize = 200_000;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Arrival {
     pub clashes: Vec<Clash>,
+    /// Номер спорной записи у ведущего. Группу действий нельзя откатить
+    /// целиком ради одного поля, поэтому доступен только одиночный шаг.
+    pub replaced_at: Option<u64>,
     /// Документ на экране изменился.
     pub has_changes: bool,
 }
 
 impl<O> From<Received<O>> for Arrival {
     fn from(own: Received<O>) -> Self {
+        let replaced_at = match (own.record, own.clashes.as_slice()) {
+            (Some(record), [clash]) if clash.loss == Loss::Replaced && record.steps.len() == 1 => {
+                Some(record.place)
+            }
+            _ => None,
+        };
         Self {
+            replaced_at,
             clashes: own.clashes,
             has_changes: own.has_changes,
         }
     }
+}
+
+/// Берём обратную операцию, рассчитанную самим ведущим при применении.
+/// Во входном пакете участник мог указать произвольное прежнее значение.
+fn restore_previous<M: Concurrent>(session: &mut Session<M>, place: u64) -> Option<()> {
+    let record = session.records_after(place.checked_sub(1)?)?.first()?;
+    let [step] = record.steps.as_slice() else {
+        return None;
+    };
+    if record.place != place || record.author == Lane::HOST {
+        return None;
+    }
+    let mut batch = Batch {
+        base: place,
+        number: 0,
+        actions: vec![Action {
+            label: Phrase::new("Разрешение конфликта", "Resolve conflict"),
+            steps: vec![step.clone().turned()],
+        }],
+    };
+    // Нельзя затирать более позднюю правку. Независимые действия
+    // (например, вставку строк выше) учитывает общий перенос операций.
+    session.advance(&mut batch).ok()?;
+    if batch.actions[0].steps.is_empty() {
+        return None;
+    }
+    session.adopt(batch).ok()
 }
 
 /// Чужая правка недоверенная: её составила другая программа. Сбой на ней не
@@ -45,6 +83,15 @@ fn packed<O: Serialize>(batch: Option<ro_session::Batch<O>>) -> Option<Vec<u8>> 
 }
 
 impl OpenDocument {
+    /// По выбору ведущего возвращает предыдущее значение спорной записи.
+    /// Решение входит в общий порядок как одна новая отменяемая правка.
+    pub fn restore_replaced(&mut self, place: u64) -> bool {
+        if self.read_only().is_some() {
+            return false;
+        }
+        each!(self, session => restore_previous(session, place).is_some())
+    }
+
     /// Становится ведущим сетевого сеанса.
     pub fn lead(&mut self) {
         each!(self, session => {

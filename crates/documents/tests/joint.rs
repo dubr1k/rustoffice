@@ -52,6 +52,48 @@ fn shown(document: &OpenDocument, cell: (u32, u32)) -> Value {
 }
 
 #[test]
+fn host_can_resolve_a_single_replacement_without_rewinding_others() {
+    let (mut host, mut guest) = pair(DocumentKind::Sheets);
+    put(&mut host, (0, 0), "20");
+    put(&mut guest, (0, 0), "30");
+    let bytes = guest.next_batch().unwrap();
+    let batch = BatchParcel::read(guest.kind(), &bytes).unwrap();
+    let arrival = host.accept(Lane::new(1).unwrap(), batch).unwrap();
+    let place = arrival.replaced_at.unwrap();
+    exchange(&mut host, &mut guest);
+    assert!(!guest.restore_replaced(place));
+    put(&mut guest, (1, 0), "55");
+    exchange(&mut host, &mut guest);
+    assert!(host.restore_replaced(place));
+    assert!(!host.restore_replaced(place));
+    exchange(&mut host, &mut guest);
+    for doc in [&host, &guest] {
+        assert_eq!(shown(doc, (0, 0)), Value::Number(20.));
+        assert_eq!(shown(doc, (1, 0)), Value::Number(55.));
+    }
+    assert!(host.undo());
+    exchange(&mut host, &mut guest);
+    assert_eq!(shown(&guest, (0, 0)), Value::Number(30.));
+    put(&mut host, (0, 0), "80");
+    assert!(!host.restore_replaced(place));
+    assert_eq!(shown(&host, (0, 0)), Value::Number(80.));
+}
+
+#[test]
+fn never_offer_bulk_undo_for_one_collision_in_a_batch() {
+    let (mut host, mut guest) = pair(DocumentKind::Sheets);
+    put(&mut host, (0, 0), "20");
+    put(&mut guest, (0, 0), "30");
+    put(&mut guest, (0, 1), "50");
+    let batch = BatchParcel::read(guest.kind(), &guest.next_batch().unwrap()).unwrap();
+    let arrival = host.accept(Lane::new(1).unwrap(), batch).unwrap();
+    assert_eq!(arrival.clashes.len(), 1);
+    assert!(arrival.replaced_at.is_none());
+    assert!(!host.restore_replaced(2));
+    assert_eq!(shown(&host, (0, 1)), Value::Number(50.));
+}
+
+#[test]
 fn workbook_edits_meet_on_both_sides() {
     let (mut host, mut guest) = pair(DocumentKind::Sheets);
     put(&mut host, (0, 0), "2");

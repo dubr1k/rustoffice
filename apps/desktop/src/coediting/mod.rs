@@ -309,6 +309,31 @@ impl App {
                 };
                 match choice {
                     Choice::Clear => conflicts.clear(),
+                    Choice::Keep(place) => {
+                        conflicts.resolve(place);
+                    }
+                    Choice::Restore(place) => {
+                        if conflicts.can_restore(place) {
+                            let restored = self
+                                .window
+                                .tab_mut(id)
+                                .is_some_and(|tab| tab.document.restore_replaced(place));
+                            let result = if restored {
+                                conflicts.resolve(place);
+                                self.macros.overlook(id);
+                                language.pick(
+                                    "Прежнее значение возвращено для всех участников. Решение можно отменить.",
+                                    "Previous value restored for everyone. You can undo this decision.",
+                                )
+                            } else {
+                                language.pick(
+                                    "Эту правку уже нельзя вернуть отдельно. Общий документ не изменён.",
+                                    "This edit can no longer be restored separately. The shared document is unchanged.",
+                                )
+                            };
+                            self.say(ctx, result.to_owned());
+                        }
+                    }
                     Choice::Open => {
                         if let Some(copy) = conflicts.own_version.take() {
                             self.open_own_copy(id, *copy);

@@ -240,7 +240,7 @@ impl Follow {
                         let seen = document.seen();
                         self.remember(Some(seen));
                         for clash in arrival.clashes {
-                            self.conflicts.add(&clash, None);
+                            self.conflicts.add(&clash, None, None);
                             match &mut self.catching {
                                 Some(own) => own.clashes += 1,
                                 None => news.push(FollowNews::Clashed(clash)),
