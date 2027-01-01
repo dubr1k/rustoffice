@@ -38,7 +38,7 @@ mod validation;
 
 pub use catalog::{Field, FieldType, OperationInfo, operation_schema, operations, operations_for};
 pub use chart::{ChartData, ChartFields, ChartSeries};
-pub use check::{Difference, Expectation, compare};
+pub use check::{Difference, Expectation, cell_matches_copy, compare};
 pub use control::{ControlFields, ControlType};
 pub use details::{PropertyEdit, details, hidden, signatures};
 pub use draft::{AnyDraft, Draft, draft};

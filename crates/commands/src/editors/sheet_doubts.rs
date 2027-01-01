@@ -53,6 +53,10 @@ pub(super) fn find(
             }
         }
     }
+    // Адреса ссылок и сравнение с соседями раскрывают части скрытой формулы.
+    if book.hides_formula(key) {
+        return output;
+    }
     let blanks = book.book.precedents_of(key).iter();
     let blanks = blanks.filter(|area| occupied(book, area.sheet, Some(area.range)).is_empty());
     let blanks: Vec<String> = blanks

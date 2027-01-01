@@ -170,6 +170,14 @@ fn describe(book: &Workbook, key: CellKey, language: Language) -> Option<Item> {
 
 /// Занятые ячейки листа и ячейки с примечаниями построчно.
 pub(super) fn occupied(book: &Workbook, sheet: SheetId, range: Option<Range>) -> Vec<CellKey> {
+    if let Some(range) = range.filter(Range::is_single) {
+        let key = CellKey::new(sheet, range.start);
+        let view = book.book.view(key);
+        if !view.value.is_blank() || view.formula.is_some() || book.comment_at(key).is_some() {
+            return vec![key];
+        }
+        return Vec::new();
+    }
     let mut cells: Vec<_> = book
         .book
         .sheet(sheet)

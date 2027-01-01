@@ -89,6 +89,15 @@ pub(super) fn verify(
     // Сверяем итог по адресу, а не промежуточный текст отдельных операций.
     // Удалённые абзацы и структурные операции могут не иметь адреса в копии.
     for change in changes {
+        if document.kind() == DocumentKind::Sheets
+            && let Some(matches) =
+                ro_commands::cell_matches_copy(document, copy, &change.at, scope.language)
+        {
+            if !matches {
+                return Err(mismatch(&change.at));
+            }
+            continue;
+        }
         let Ok(current) = items(document, Some(&change.at), scope.language) else {
             continue;
         };
@@ -101,11 +110,7 @@ pub(super) fn verify(
         let [other] = found.as_slice() else {
             return Err(mismatch(target));
         };
-        if item.text != other.text
-            || (document.kind() == DocumentKind::Sheets
-                && (item.details.get("formula") != other.details.get("formula")
-                    || item.details.get("value_type") != other.details.get("value_type")))
-        {
+        if item.text != other.text {
             return Err(mismatch(target));
         }
     }

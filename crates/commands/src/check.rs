@@ -56,6 +56,39 @@ impl Expectation {
     }
 }
 
+/// Сверяет ячейку с повторно открытой копией, включая пустую ячейку после
+/// очистки. Для других адресов возвращает None. Даже скрытая формула участвует
+/// в сравнении, но её текст не выходит за пределы редактора.
+pub fn cell_matches_copy(
+    document: &OpenDocument,
+    copy: &OpenDocument,
+    at: &str,
+    language: Language,
+) -> Option<bool> {
+    let (OpenDocument::Sheets(original), OpenDocument::Sheets(saved)) = (document, copy) else {
+        return None;
+    };
+    let original = original.session.model();
+    let saved = saved.session.model();
+    let (sheet, range) = original.parse_range(at, original.first_sheet()?)?;
+    if !range.is_single() {
+        return None;
+    }
+    let key = ro_calc::CellKey::new(sheet, range.start);
+    let name = &original.book.sheet(sheet)?.name;
+    let Some(other) = saved.book.sheet_by_name(name) else {
+        return Some(false);
+    };
+    let target = ro_calc::CellKey::new(other.id, key.cell);
+    Some(
+        original.book.value(key) == saved.book.value(target)
+            && original.hides_formula(key) == saved.hides_formula(target)
+            && original.book.formula_text(key, language)
+                == saved.book.formula_text(target, language)
+            && original.shown(key, language).text == saved.shown(target, language).text,
+    )
+}
+
 /// Различие между исходником и копией.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Difference {
