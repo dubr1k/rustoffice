@@ -120,16 +120,11 @@ fn letters_missing_from_the_font_come_from_the_own_one() {
     line(&document, 0, "Total: 50");
 }
 
-#[test]
-fn only_foreign_words_use_the_fallback_font() {
+fn fallback_map(saved: Vec<u8>) -> String {
     use hayro_interpret::hayro_syntax::{
         Pdf,
         object::{Dict, Stream},
     };
-    let (document, saved) = edited(&[&rewrite("Second line", "Price Сумма 75")]);
-    line(&document, 0, "Price Сумма 75");
-    line(&document, 0, "Total: 50");
-    line(&document, 1, "Shared stamp");
     let pdf = Pdf::new(std::sync::Arc::new(saved)).unwrap();
     let fonts = &pdf.pages().first().unwrap().resources().fonts;
     let map = fonts
@@ -141,7 +136,16 @@ fn only_foreign_words_use_the_fallback_font() {
         })
         .unwrap();
     let map = map.decoded_data().unwrap();
-    let map = String::from_utf8_lossy(&map);
+    String::from_utf8_lossy(&map).into_owned()
+}
+
+#[test]
+fn only_foreign_words_use_the_fallback_font() {
+    let (document, saved) = edited(&[&rewrite("Second line", "Price Сумма 75")]);
+    line(&document, 0, "Price Сумма 75");
+    line(&document, 0, "Total: 50");
+    line(&document, 1, "Shared stamp");
+    let map = fallback_map(saved);
     assert!(map.contains("<0421>"));
     // P и 7 есть в исходном Helvetica.
     assert!(!map.contains("<0050>") && !map.contains("<0037>"), "{map}");
@@ -354,5 +358,56 @@ fn edit_keeps_the_external_opacity_on_the_page_only_once() {
             .unwrap()
             .rgba()[3],
         128
+    );
+}
+
+#[test]
+fn incomplete_masks_block_edit_and_interpolated_masks_preserve_opacity_inside_a_form() {
+    let sample = |mask: &str| {
+        let source = assemble(&[
+            "<</Type/Catalog/Pages 2 0 R>>".into(),
+            "<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 300 400]>>".into(),
+            "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</XObject<</Fm 7 0 R>>>>>>".into(),
+            stream("", "q 1 0 0 1 80 50 cm /Fm Do Q"),
+            stream(
+                &format!(
+                    "/Type/XObject/Subtype/Image/Width 4/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/SMask {mask}"
+                ),
+                "ABCD",
+            ),
+            stream(
+                "/Type/XObject/Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Interpolate true",
+                "\0x",
+            ),
+            stream(
+                "/Type/XObject/Subtype/Form/BBox[0 0 100 100]/Resources<</XObject<</Pic 5 0 R>>>>",
+                "q 80 0 0 40 10 10 cm /Pic Do Q",
+            ),
+        ]);
+        PdfFile::open(source, Limits::default()).unwrap()
+    };
+    let (file, doc) = sample("<</Broken true>>");
+    let page = &doc.pages[0];
+    assert!(file.extract_image_for_edit(page, 0).is_err());
+    assert!(file.extract_image(page, 0).is_err());
+    let (file, doc) = sample("<</Broken true>>/Mask[65 65]");
+    assert!(file.extract_image_for_clipboard(&doc.pages[0], 0).is_err());
+    let (file, doc) = sample("6 0 R");
+    let copied = file.extract_image_for_clipboard(&doc.pages[0], 0).unwrap();
+    assert_eq!(
+        copied.rgba(),
+        [0, 0, 0, 0, 66, 66, 66, 30, 67, 67, 67, 90, 68, 68, 68, 120]
+    );
+}
+
+#[test]
+fn a_missing_narrow_space_does_not_replace_the_preceding_words_font() {
+    let (document, saved) = edited(&[&rewrite("Second line", "Price 12\u{202f}345")]);
+    line(&document, 0, "Price 12\u{202f}345");
+    let text = fallback_map(saved);
+    assert!(text.contains("<202F>"));
+    assert!(
+        !text.contains("<0031>") && !text.contains("<0032>"),
+        "{text}"
     );
 }

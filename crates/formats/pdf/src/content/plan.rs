@@ -142,6 +142,13 @@ impl<'t> Line<'t, '_> {
         fonts.extend(Alphabets::relatives(self.trace, layer, own));
         let mut words: Vec<_> = text
             .split_inclusive(char::is_whitespace)
+            // Для неразрывного пробела может понадобиться другой шрифт.
+            // Не меняем из-за этого шрифт соседнего слова или числа.
+            .flat_map(|word| {
+                let left = word.strip_suffix(nonbreaking).unwrap_or(word);
+                [left, &word[left.len()..]]
+            })
+            .filter(|word| !word.is_empty())
             .map(|word| (word, None))
             .collect();
         for font in fonts {
@@ -175,8 +182,16 @@ impl<'t> Line<'t, '_> {
     }
 }
 
+fn nonbreaking(symbol: char) -> bool {
+    matches!(symbol, '\u{a0}' | '\u{202f}')
+}
+
 fn plain_space(symbol: char) -> char {
-    if symbol.is_whitespace() { ' ' } else { symbol }
+    if symbol.is_whitespace() && !nonbreaking(symbol) {
+        ' '
+    } else {
+        symbol
+    }
 }
 
 fn foreign_font() -> Obstacle {

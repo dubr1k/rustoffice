@@ -99,15 +99,18 @@ impl Page {
         }
         // Между блоками могут стоять подпись, номер или поле формы.
         // Одна лишь близость базовых линий не разрешает затронуть их.
-        let obstacle = self.text.iter().enumerate().any(|(i, line)| {
+        (!self.overlaps_content(&block, lines, &other)).then_some(other)
+    }
+
+    pub(super) fn overlaps_content(&self, block: &Rect, lines: &[usize], other: &[usize]) -> bool {
+        self.text.iter().enumerate().any(|(i, line)| {
             !line.is_blank()
-                && self.straight(&line.rect).intersects(&block)
+                && self.straight(&line.rect).intersects(block)
                 && !lines.contains(&i)
                 && !other.contains(&i)
         }) || self
             .widgets
             .iter()
-            .any(|w| self.straight(&w.rect).intersects(&block));
-        (!obstacle).then_some(other)
+            .any(|w| self.straight(&w.rect).intersects(block))
     }
 }

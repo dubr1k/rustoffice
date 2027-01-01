@@ -55,6 +55,7 @@ struct Group {
     limit: Option<i32>,
     value: Option<Vec<String>>,
     options: Vec<FieldOption>,
+    incomplete_options: bool,
 }
 
 pub(super) fn read(xref: &XRef, form: &Dict<'_>) -> Form {
@@ -143,8 +144,28 @@ impl Reader<'_> {
     ) {
         let kind = group.kind();
         let id = FieldId(self.output.fields.len() as u32 + 1);
-        let mut value = group.value.unwrap_or_default();
         let mut options = group.options;
+        let mut locked = self.lock;
+        let mut value = group.value;
+        if value.is_none()
+            && dict.contains_key("I")
+            && let FieldKind::Choice { is_multiple, .. } = kind
+        {
+            if !group.incomplete_options {
+                value = indexed_selection(dict, &options, is_multiple);
+            }
+            if value.is_none() {
+                let reason = Phrase::new(
+                    "Не удалось однозначно определить выбор в списке формы. Список доступен только для чтения",
+                    "The form selection is ambiguous. The list is read-only",
+                );
+                locked.get_or_insert(reason);
+                if !self.output.notices.contains(&reason) {
+                    self.output.notices.push(reason);
+                }
+            }
+        }
+        let mut value = value.unwrap_or_default();
         if matches!(kind, FieldKind::Check | FieldKind::Radio { .. }) {
             // Подписи кнопок идут в том же порядке, что и сами кнопки.
             let labels = std::mem::take(&mut options);
@@ -190,7 +211,7 @@ impl Reader<'_> {
             options,
             value,
             is_required: group.flags & flag::REQUIRED != 0,
-            locked: self.lock.or_else(|| lock(kind, group.flags, has_options)),
+            locked: locked.or_else(|| lock(kind, group.flags, has_options)),
             origin: u16::try_from(key.1)
                 .ok()
                 .map(|generation| (key.0, generation)),
@@ -248,6 +269,7 @@ impl Group {
         }
         if let Some(list) = dict.get::<Array<'_>>("Opt") {
             output.options = list.iter::<Object<'_>>().filter_map(option).collect();
+            output.incomplete_options = list.raw_iter().count() != output.options.len();
         }
         output
     }
@@ -273,6 +295,42 @@ impl Group {
             _ => FieldKind::Signature,
         }
     }
+}
+
+/// Некоторые формы хранят выбор только в /I. Указанное /V (в том
+/// числе пустое) всегда важнее: у списка могли остаться старые индексы.
+/// Не угадываем выбор по части повреждённого массива или по сдвинутым /Opt.
+fn indexed_selection(
+    dict: &Dict<'_>,
+    options: &[FieldOption],
+    multiple: bool,
+) -> Option<Vec<String>> {
+    let list = dict.get::<Array<'_>>("I")?;
+    let count = list.raw_iter().count();
+    if (!multiple && count > 1) || count > options.len() {
+        return None;
+    }
+    // В модели выбор адресуется значением. Одинаковые значения с
+    // разными подписями после записи указали бы на первый вариант.
+    let mut values = HashSet::new();
+    if options.iter().any(|option| !values.insert(&option.value)) {
+        return None;
+    }
+    let mut last = None;
+    let mut output = Vec::new();
+    for item in list.iter::<i32>() {
+        let index = usize::try_from(item).ok()?;
+        if last.is_some_and(|last| index <= last) {
+            return None;
+        }
+        let selected = &options.get(index)?.value;
+        if selected.is_empty() {
+            return None;
+        }
+        output.push(selected.clone());
+        last = Some(index);
+    }
+    (output.len() == count).then_some(output)
 }
 
 fn values(value: Object<'_>) -> Vec<String> {

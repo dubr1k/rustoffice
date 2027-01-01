@@ -12,19 +12,28 @@ fn sample() -> Vec<u8> {
 
 /// Форма со свойством `form` и полем имени, у которого есть `value`.
 fn sample_with(form: &str, value: &str) -> Vec<u8> {
+    sample_with_choice(form, value, "/Ff 131072/Opt[[(m)(Moscow)][(k)(Kazan)]]")
+}
+
+fn sample_with_choice(form: &str, value: &str, choice: &str) -> Vec<u8> {
     let look = "<</Type/XObject/Subtype/Form/BBox[0 0 10 10]/Length 0>>\nstream\n\nendstream";
     let button = "/Subtype/Widget/AP<</N<</Off 11 0 R";
     let objects = [
-        format!("<</Type/Catalog/Pages 2 0 R/AcroForm<<{form}/DA(/Helv 0 Tf 0 g)/Fields[4 0 R 6 0 R 7 0 R 10 0 R]>>>>"),
+        format!(
+            "<</Type/Catalog/Pages 2 0 R/AcroForm<<{form}/DA(/Helv 0 Tf 0 g)/Fields[4 0 R 6 0 R 7 0 R 10 0 R]>>>>"
+        ),
         "<</Type/Pages/Count 1/Kids[3 0 R]>>".into(),
-        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Annots[5 0 R 6 0 R 8 0 R 9 0 R 10 0 R]>>".into(),
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Annots[5 0 R 6 0 R 8 0 R 9 0 R 10 0 R]>>"
+            .into(),
         "<</T(person)/Kids[5 0 R]>>".into(),
-        format!("<</T(name)/Parent 4 0 R/FT/Tx/MaxLen 12{value}/Subtype/Widget/Rect[20 300 200 320]/MK<</BC[0]/BG[1 1 0.8]>>/Ff 2>>"),
+        format!(
+            "<</T(name)/Parent 4 0 R/FT/Tx/MaxLen 12{value}/Subtype/Widget/Rect[20 300 200 320]/MK<</BC[0]/BG[1 1 0.8]>>/Ff 2>>"
+        ),
         format!("<</T(agree)/FT/Btn/Rect[20 260 30 270]{button}/Yes 11 0 R>>>>/AS/Off/V/Off>>"),
         "<</T(size)/FT/Btn/Ff 49152/Kids[8 0 R 9 0 R]>>".into(),
         format!("<</Parent 7 0 R/Rect[20 230 30 240]{button}/#D0#9C 11 0 R>>>>/AS/Off>>"),
         format!("<</Parent 7 0 R/Rect[40 230 50 240]{button}/L 11 0 R>>>>/AS/Off>>"),
-        "<</T(city)/FT/Ch/Ff 131072/Opt[[(m)(Moscow)][(k)(Kazan)]]/Subtype/Widget/Rect[20 200 120 216]>>".into(),
+        format!("<</T(city)/FT/Ch{choice}/Subtype/Widget/Rect[20 200 120 216]>>"),
         look.into(),
     ];
     let mut output = String::from("%PDF-1.5\n");
@@ -175,4 +184,68 @@ fn importing_a_form_page_is_refused_before_any_fields_are_lost() {
     assert!(matches!(edit, Err(EditError::ImportForm(1))));
     assert_eq!(destination.fields.len(), 4);
     assert_eq!(destination.pages.len(), 1);
+}
+
+#[test]
+fn multiselect_indices_survive_when_a_producer_omits_the_value_array() {
+    let source = sample_with_choice("", "", "/Ff 2097152/I[0 1]/Opt[[(m)(M)][(k)(K)]]");
+    let (file, doc) = open(&source);
+    assert_eq!(doc.fields[3].value, ["m", "k"]);
+    assert_eq!(doc.fields[3].text(), "M, K");
+    let mut session = PdfSession::new(doc);
+    fill(&mut session, "person.name", "Анна");
+    let first = file.write(session.model()).unwrap();
+    assert_eq!(open(&first).1.fields[3].value, ["m", "k"]);
+    fill(&mut session, "city", "K");
+    assert!(session.undo());
+    assert_eq!(session.model().fields[3].value, ["m", "k"]);
+    assert!(session.redo());
+    let saved = file.write(session.model()).unwrap();
+    assert_eq!(open(&saved).1.fields[3].value, ["k"]);
+}
+
+#[test]
+fn choice_respects_explicit_values_and_does_not_guess_bad_indices() {
+    let read = |indices: &str| {
+        let options = format!("/Opt[(A)(B)(C)]{indices}");
+        open(&sample_with_choice("", "", &options)).1.fields[3]
+            .value
+            .clone()
+    };
+    assert_eq!(read("/I[1]"), ["B"]);
+    assert_eq!(read("/V(C)/I[0]"), ["C"]);
+    for bad in [
+        "/V()/I[0]",
+        "/I[0 1]",
+        "/I[-1]",
+        "/I[3]",
+        "/Ff 2097152/I[0 (bad) 1]",
+        "/Ff 2097152/I[2 0]",
+        "/Ff 2097152/I[1 1]",
+    ] {
+        assert!(read(bad).is_empty(), "{bad}");
+    }
+    let source = sample_with_choice("", "", "/Opt[42(A)(B)]/I[1]");
+    assert!(open(&source).1.fields[3].value.is_empty());
+}
+
+#[test]
+fn ambiguous_index_only_selection_stays_read_only_with_a_notice() {
+    for value in [
+        "/Opt[[(A)(Start)][(A)(End)]]/I[1]",
+        "/Opt[42(A)(B)]/I[1]",
+        "/Opt[(A)(B)]/I[9]",
+    ] {
+        let bytes = sample_with_choice("", "", value);
+        let (file, doc) = open(&bytes);
+        let choice = &doc.fields[3];
+        assert!(choice.locked.is_some(), "{value}");
+        assert!(!file.notices().is_empty());
+        assert!(doc.fill_field(choice.id, vec!["A".into()]).is_err());
+        let mut session = PdfSession::new(doc);
+        fill(&mut session, "person.name", "Иван");
+        let copy = file.write(session.model()).unwrap();
+        assert!(copy.starts_with(&bytes));
+        assert!(open(&copy).1.fields[3].locked.is_some());
+    }
 }

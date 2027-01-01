@@ -99,6 +99,8 @@ pub enum EditError {
     UnknownPage(usize),
     UnknownAnnotation(AnnotationId),
     UnknownWord,
+    InvalidOcrWord,
+    InvalidConfidence,
     /// Область вне страницы или вырождена.
     InvalidRegion,
     /// Линий нет, их слишком много или толщина недопустима.
@@ -155,6 +157,15 @@ pub enum EditError {
     Unsupported(Phrase),
 }
 
+/// Пустые слова невозможно восстановить из поискового слоя, а управляющие
+/// символы не имеют глифов и нарушают соответствие длин в указателе слов.
+pub(crate) fn check_ocr_text(text: &str) -> Result<(), EditError> {
+    if text.trim().is_empty() || text.contains(char::is_control) {
+        return Err(EditError::InvalidOcrWord);
+    }
+    Ok(())
+}
+
 impl Localize for EditError {
     fn localize(&self, language: Language) -> String {
         match self {
@@ -167,6 +178,16 @@ impl Localize for EditError {
                 language,
                 "нет распознанного слова с таким номером",
                 "no recognized word with this number"
+            ),
+            Self::InvalidOcrWord => tr!(
+                language,
+                "введите непустой текст OCR без управляющих символов",
+                "enter non-empty OCR text without control characters"
+            ),
+            Self::InvalidConfidence => tr!(
+                language,
+                "уверенность распознавания должна быть от 0 до 100",
+                "OCR confidence must be between 0 and 100"
             ),
             Self::InvalidRegion => tr!(
                 language,
@@ -405,15 +426,26 @@ impl Model for Document {
             }
             Operation::AddOcr { page, index, layer } => {
                 let target = self.page_mut(*page)?;
-                if !layer.region.is_finite() || !layer.region.intersects(&target.bounds()) {
+                let valid = |rect: &crate::Rect| {
+                    rect.is_finite()
+                        && rect.width > 0.
+                        && rect.height > 0.
+                        && rect.intersects(&target.bounds())
+                };
+                if !valid(&layer.region) {
                     return Err(EditError::InvalidRegion);
                 }
-                if layer
-                    .words
-                    .iter()
-                    .any(|word| target.has_text_in(&word.rect))
-                {
-                    return Err(EditError::AlreadyHasText);
+                for word in &layer.words {
+                    check_ocr_text(&word.text)?;
+                    if !valid(&word.rect) {
+                        return Err(EditError::InvalidRegion);
+                    }
+                    if !(0.0..=100.0).contains(&word.confidence) {
+                        return Err(EditError::InvalidConfidence);
+                    }
+                    if target.has_text_in(&word.rect) {
+                        return Err(EditError::AlreadyHasText);
+                    }
                 }
                 let index = (*index).min(target.ocr.len());
                 target.ocr.insert(index, layer.clone());
@@ -443,6 +475,7 @@ impl Model for Document {
                     .get_mut(*layer)
                     .and_then(|layer| layer.words.get_mut(*word))
                     .ok_or(EditError::UnknownWord)?;
+                check_ocr_text(text)?;
                 Ok(Operation::SetOcrWord {
                     page: *page,
                     layer: *layer,

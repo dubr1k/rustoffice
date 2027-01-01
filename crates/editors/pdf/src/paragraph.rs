@@ -142,12 +142,7 @@ impl Page {
         self.wrap_columns(input, &[])
     }
 
-    fn right_edge(
-        &self,
-        lines: &[usize],
-        width: Option<f32>,
-        paired: bool,
-    ) -> Result<f32, EditError> {
+    fn right_edge(&self, lines: &[usize], width: Option<f32>) -> Result<f32, EditError> {
         let (left, original) = self.edges(lines)?;
         let right = width.map_or(original, |width| left + width);
         if !right.is_finite()
@@ -157,31 +152,19 @@ impl Page {
         {
             return Err(EditError::InvalidRegion);
         }
-        // В колонке с разрывами в нумерации проверяем и исходную область:
-        // между строками мог остаться фрагмент, не вошедший в абзац.
-        let disjoint = lines.windows(2).any(|p| p[0] + 1 != p[1]);
-        if paired || disjoint || right > original + 0.01 {
-            let top = self.paragraph_rect(lines[0]).ok_or_else(unrelated)?.y;
-            let bottom = self
-                .paragraph_rect(lines[lines.len() - 1])
-                .ok_or_else(unrelated)?
-                .bottom();
-            let edge = if disjoint || paired { left } else { original };
-            let extra = Rect::new(edge, top, right - edge, bottom - top);
-            if self.text.iter().enumerate().any(|(index, line)| {
-                !line.is_blank()
-                    && self.straight(&line.rect).intersects(&extra)
-                    && !lines.contains(&index)
-            }) || self
-                .widgets
-                .iter()
-                .any(|w| self.straight(&w.rect).intersects(&extra))
-            {
-                return Err(EditError::InvalidParagraph(Phrase::new(
-                    "на этой ширине абзац перекроет соседний текст или поле формы",
-                    "the paragraph would overlap adjacent text or a form field at this width",
-                )));
-            }
+        // Даже при прежней ширине блока короткая строка может вырасти
+        // до края длинной и закрыть соседнее поле формы или сноску.
+        let top = self.paragraph_rect(lines[0]).ok_or_else(unrelated)?.y;
+        let bottom = self
+            .paragraph_rect(lines[lines.len() - 1])
+            .ok_or_else(unrelated)?
+            .bottom();
+        let block = Rect::new(left, top, right - left, bottom - top);
+        if self.overlaps_content(&block, lines, &[]) {
+            return Err(EditError::InvalidParagraph(Phrase::new(
+                "на этой ширине абзац перекроет соседний текст или поле формы",
+                "the paragraph would overlap adjacent text or a form field at this width",
+            )));
         }
         Ok(right)
     }
@@ -194,7 +177,7 @@ impl Page {
         next: &[usize],
     ) -> Result<Vec<LineEdit>, EditError> {
         let lines = indices(&input.lines);
-        let right = self.right_edge(&lines, input.width, !next.is_empty())?;
+        let right = self.right_edge(&lines, input.width)?;
         let second = if next.is_empty() {
             right
         } else {
@@ -204,7 +187,7 @@ impl Page {
                     "select two separate columns of 2–50 aligned lines each",
                 )));
             }
-            self.right_edge(next, input.width, true)?
+            self.right_edge(next, input.width)?
         };
         if input.text.chars().take(MAX_CHARS + 1).count() > MAX_CHARS {
             return Err(overflow());
@@ -241,13 +224,13 @@ impl Page {
                 let (hard, following) = pending
                     .split_once('\n')
                     .map_or((pending, None), |(line, rest)| (line, Some(rest)));
-                let split = fit(hard, &edit, input.font, room)?;
-                rest = if split < hard.len() {
-                    Some(&hard[split + 1..])
+                let (end, next) = fit(hard, &edit, input.font, room)?;
+                rest = if next < hard.len() {
+                    Some(&pending[next..])
                 } else {
                     following
                 };
-                &hard[..split]
+                &hard[..end]
             } else {
                 ""
             };
@@ -266,9 +249,16 @@ impl Page {
     }
 }
 
-/// Переносим только на одиночном пробеле. Не обрезаем длинные слова,
-/// не разбиваем неразрывные пробелы и не теряем цепочки пробелов.
-fn fit(text: &str, edit: &LineEdit, font: ParagraphFont, room: f32) -> Result<usize, EditError> {
+/// Одиночный пробел заменяем переносом. Напечатанный дефис между
+/// буквами оставляем в конце строки. Неразрывные пробелы и дефисы,
+/// цепочки пробелов, числовые диапазоны и знаки минуса не разбиваем.
+/// Возвращаем конец строки и начало остатка в исходной строке.
+fn fit(
+    text: &str,
+    edit: &LineEdit,
+    font: ParagraphFont,
+    room: f32,
+) -> Result<(usize, usize), EditError> {
     let source = &edit.origin;
     let size = match font {
         ParagraphFont::Original => {
@@ -283,14 +273,21 @@ fn fit(text: &str, edit: &LineEdit, font: ParagraphFont, room: f32) -> Result<us
             && !text[..at].ends_with(char::is_whitespace)
             && !text[at + 1..].starts_with(char::is_whitespace)
         {
-            split = Some(at);
+            split = Some((at, at + 1));
         }
         filled += ro_lettering::width(symbol.encode_utf8(&mut [0; 4]), size);
         if !filled.is_finite() || filled > room + 0.01 {
             return split.ok_or_else(overflow);
         }
+        let end = at + symbol.len_utf8();
+        if matches!(symbol, '-' | '‐')
+            && text[..at].ends_with(char::is_alphabetic)
+            && text[end..].starts_with(char::is_alphabetic)
+        {
+            split = Some((end, end));
+        }
     }
-    Ok(text.len())
+    Ok((text.len(), text.len()))
 }
 
 impl Document {

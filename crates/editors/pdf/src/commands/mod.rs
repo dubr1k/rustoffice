@@ -76,6 +76,7 @@ impl Document {
             .get(layer)
             .and_then(|layer| layer.words.get(word))
             .ok_or(EditError::UnknownWord)?;
+        crate::operation::check_ocr_text(text)?;
         Ok(PdfTransaction::single(
             Phrase::new("Исправление слова", "Correct word"),
             Operation::SetOcrWord {

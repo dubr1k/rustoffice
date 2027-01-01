@@ -340,3 +340,113 @@ fn actual_glyph_bounds_are_checked_again_before_writing() {
     assert!(file.check(&doc.pages[0]).is_err());
     assert!(file.write(&doc).is_err());
 }
+
+#[test]
+fn wrap_at_a_printed_hyphen_then_reuse_the_embedded_cyrillic_subset() {
+    let (file, mut session) = sample();
+    let mut input = Paragraph {
+        width: Some(53.),
+        font: ParagraphFont::UbuntuLight,
+        ..change("Северо-Запад\nСевер")
+    };
+    let page = &session.model().pages[0];
+    let rows = page.wrap_paragraph(&input).unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|edit| edit.text.as_str())
+            .collect::<Vec<_>>(),
+        ["Северо-", "Запад", "Север"]
+    );
+    for text in [
+        "Северо‑Запад",
+        "Северо\u{a0}Запад",
+        "Северо  Запад",
+        "СевероЗапад",
+    ] {
+        let atomic = Paragraph {
+            text: text.into(),
+            ..input.clone()
+        };
+        assert!(page.wrap_paragraph(&atomic).is_err(), "{text}");
+    }
+    let edit = session.model().change_paragraph(0, &input).unwrap();
+    session.commit(edit).unwrap();
+    let (reopened, bytes) = save(&file, &session);
+    assert_eq!(
+        lines(&reopened),
+        ["Delivery report", "Северо-", "Запад", "Север"]
+    );
+    let (file, doc) = PdfFile::open(bytes.clone(), Limits::default()).unwrap();
+    input.text = "Запад\nСеверо-Запад".into();
+    input.font = ParagraphFont::Original;
+    let mut session = PdfSession::new(doc);
+    session
+        .commit(session.model().change_paragraph(0, &input).unwrap())
+        .unwrap();
+    assert!(session.undo());
+    assert_eq!(file.write(session.model()).unwrap(), bytes);
+    assert!(session.redo());
+    let (second, after) = save(&file, &session);
+    assert_eq!(
+        lines(&second),
+        ["Delivery report", "Запад", "Северо-", "Запад"]
+    );
+    let embedded = |bytes: &[u8]| String::from_utf8_lossy(bytes).matches("/FontFile2").count();
+    assert_eq!(embedded(&bytes), 1);
+    assert_eq!(embedded(&after), 1);
+    for (a, b) in reopened.pages[0].text.iter().zip(&second.pages[0].text) {
+        assert!((a.rect.y - b.rect.y).abs() < 0.01 && (a.rect.x - b.rect.x).abs() < 0.01);
+        assert_eq!(a.size(), b.size());
+    }
+}
+
+#[test]
+fn a_short_line_must_not_grow_into_a_widget_or_a_note_inside_the_original_width() {
+    let (_, session) = sample();
+    let mut page = session.model().pages[0].clone();
+    let input = change("One\nTwo\nTotal: 500");
+    let mut note = page.text[3].clone();
+    note.rect.x = page.text[3].rect.right() + 1.;
+    note.rect.width = 3.;
+    assert!(note.rect.right() < page.text[1].rect.right());
+    page.widgets.push(ro_pdf::Widget {
+        field: ro_pdf::FieldId(1),
+        state: None,
+        rect: note.rect,
+        turns: 0,
+        is_shown: true,
+        origin: None,
+    });
+    assert!(page.wrap_paragraph(&input).is_err());
+    page.widgets.clear();
+    page.text.push(note);
+    assert!(page.wrap_paragraph(&input).is_err());
+    page.text.pop();
+    assert!(page.wrap_paragraph(&input).is_ok());
+}
+
+#[test]
+fn three_spaces_that_share_one_outline_keep_their_own_unicode() {
+    let (file, mut session) = sample();
+    let mut input = Paragraph {
+        width: Some(170.),
+        font: ParagraphFont::UbuntuLight,
+        ..change("Цена 12\u{a0}345 рублей\nИтого 12\u{202f}345 рублей\n12 345")
+    };
+    session
+        .commit(session.model().change_paragraph(0, &input).unwrap())
+        .unwrap();
+    let (first, bytes) = save(&file, &session);
+    assert_eq!(&lines(&first)[1..], input.text.lines().collect::<Vec<_>>());
+    let (file, doc) = PdfFile::open(bytes.clone(), Limits::default()).unwrap();
+    let mut session = PdfSession::new(doc);
+    input.font = ParagraphFont::Original;
+    input.text = "Цена 12\u{202f}345 рублей\nИтого 12 345 рублей\n12\u{a0}345".into();
+    session
+        .commit(session.model().change_paragraph(0, &input).unwrap())
+        .unwrap();
+    let (second, _) = save(&file, &session);
+    assert_eq!(&lines(&second)[1..], input.text.lines().collect::<Vec<_>>());
+    assert!(session.undo());
+    assert_eq!(file.write(session.model()).unwrap(), bytes);
+}

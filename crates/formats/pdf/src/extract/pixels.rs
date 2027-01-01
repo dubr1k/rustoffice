@@ -94,8 +94,13 @@ pub(super) fn decode(
     let mut result = Err(unavailable());
     match image {
         Image::Raster(raster) => {
+            let dict = raster.stream().dict();
+            let soft = dict.contains_key("SMask")
+                && dict
+                    .get::<Name<'_>>("SMask")
+                    .is_none_or(|name| name.as_str() != "None");
             for key in ["SMask", "Mask"] {
-                if let Some(mask) = raster.stream().dict().get::<Stream<'_>>(key) {
+                if let Some(mask) = dict.get::<Stream<'_>>(key) {
                     let side = |key: &str, short: &str| {
                         mask.dict()
                             .get::<u32>(short)
@@ -103,19 +108,17 @@ pub(super) fn decode(
                             .unwrap_or_default()
                     };
                     check(side("Width", "W"), side("Height", "H"))?;
+                } else if key == "SMask" && soft {
+                    // Основная маска имеет приоритет. Запасная Mask не
+                    // подтверждает, что повреждённая SMask применена.
+                    return Err(unavailable());
                 }
             }
             // Декодер может вернуть только цвет, если повреждена маска.
-            // Проекция в этом случае открыла бы скрытые участки.
-            let dict = raster.stream().dict();
-            let masked = (code.is_err() || clipboard)
-                && (dict.contains_key("Mask")
-                    || (dict.contains_key("SMask")
-                        && dict
-                            .get::<Name<'_>>("SMask")
-                            .is_none_or(|name| name.as_str() != "None"))
-                    || (dict.contains_key("SMaskInData")
-                        && dict.get::<i32>("SMaskInData") != Some(0)));
+            // Ни проекция, ни прямое извлечение не должны открыть скрытые участки.
+            let masked = soft
+                || dict.contains_key("Mask")
+                || (dict.contains_key("SMaskInData") && dict.get::<i32>("SMaskInData") != Some(0));
             raster.with_rgba(
                 |data, mask| {
                     if !masked || mask.is_some() {
@@ -165,6 +168,17 @@ fn colors(data: ImageData, mask: Option<LumaData>) -> Result<RgbaImage, PdfError
     if let Some(mask) = mask {
         check(mask.width, mask.height)?;
         // Маска может быть меньшего разрешения, но занимает ту же область.
+        if mask.interpolate && (width, height) != (mask.width, mask.height) {
+            let gray =
+                GrayImage::from_raw(mask.width, mask.height, mask.data).ok_or_else(unavailable)?;
+            let center = |at: u32, size: u32| (at as f32 + 0.5) / size as f32;
+            for (x, y, pixel) in image.enumerate_pixels_mut() {
+                let alpha =
+                    image::imageops::sample_bilinear(&gray, center(x, width), center(y, height));
+                pixel[3] = alpha.ok_or_else(unavailable)?[0];
+            }
+            return Ok(image);
+        }
         let sample = |at: u32, to: u32, from: u32| (2 * at + 1) * from / (2 * to);
         for (x, y, pixel) in image.enumerate_pixels_mut() {
             let at = sample(y, height, mask.height) * mask.width + sample(x, width, mask.width);

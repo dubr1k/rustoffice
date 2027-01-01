@@ -152,3 +152,45 @@ fn undo_does_not_replace_a_guests_newer_ocr_correction() {
     assert_eq!(host.model().pages[0].ocr[0].text(), "Количество 8");
     assert_eq!(guest.model().pages[0].ocr[0].text(), "Количество 8");
 }
+
+#[test]
+fn invalid_ocr_corrections_are_refused_before_saving() {
+    let mut doc = document();
+    doc.pages[0]
+        .ocr
+        .push(layer(Rect::new(50., 100., 400., 60.)));
+    for bad in ["", "  ", "с\0чет", "один\nдва", "а\tб"] {
+        assert!(doc.correct_word(0, 0, 1, bad).is_err(), "{bad:?}");
+    }
+    assert!(doc.correct_word(0, 0, 1, "счёт").is_ok());
+}
+
+#[test]
+fn reject_ocr_layers_with_irrecoverable_geometry_or_confidence() {
+    let mut session = PdfSession::new(document());
+    let region = Rect::new(50., 100., 400., 60.);
+    let known = layer(region);
+    for bad in [0., -1., f32::NAN] {
+        let mut wrong = known.clone();
+        wrong.words[0].rect.width = bad;
+        let edit = session.model().accept_ocr(0, wrong).unwrap();
+        assert!(session.commit(edit).is_err());
+    }
+    for bad in [-1., 101., f32::NAN] {
+        let mut wrong = known.clone();
+        wrong.words[1].confidence = bad;
+        let edit = session.model().accept_ocr(0, wrong).unwrap();
+        assert!(session.commit(edit).is_err());
+    }
+    let mut wrong = known.clone();
+    wrong.words[0].text = "А\0Б".into();
+    let edit = session.model().accept_ocr(0, wrong).unwrap();
+    assert!(session.commit(edit).is_err());
+    assert!(session.model().pages[0].ocr.is_empty());
+    assert_eq!(session.undo_depth(), 0);
+    session
+        .commit(session.model().accept_ocr(0, known).unwrap())
+        .unwrap();
+    assert!(session.undo());
+    assert_eq!(session.model(), &document());
+}
