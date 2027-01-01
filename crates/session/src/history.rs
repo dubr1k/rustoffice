@@ -51,7 +51,7 @@ pub(crate) struct Entry<M: Model> {
     pub after: M::Selection,
     merge: Option<MergeKey>,
     /// Метка содержимого после этого шага. Нужна для признака несохранённых правок.
-    state: u64,
+    pub(crate) state: u64,
 }
 
 /// Неизменяемый снимок для фоновой задачи.
@@ -196,6 +196,7 @@ impl<M: Model> Session<M> {
         label: Phrase,
         operations: &[M::Operation],
         back: &[M::Operation],
+        undo_state: Option<u64>,
     ) {
         self.journal.add(self.author, deed, label);
         if let Some(joint) = &mut self.joint {
@@ -206,7 +207,7 @@ impl<M: Model> Session<M> {
             });
             let steps: Vec<_> = steps.collect();
             self.sight.pass(&steps);
-            joint.add(label, steps);
+            joint.add(label, steps, undo_state);
         }
     }
 
@@ -278,7 +279,6 @@ impl<M: Model> Session<M> {
         selection: Option<M::Selection>,
         merge: Option<MergeKey>,
     ) {
-        self.note(Deed::Edit, label, &operations, &inverse);
         let before = self.selection.clone();
         if let Some(selection) = selection {
             self.selection = selection;
@@ -289,6 +289,13 @@ impl<M: Model> Session<M> {
             && self.redo.is_empty()
             && (self.is_delivered || self.state() != self.saved_state)
             && self.undo.last().is_some_and(|last| last.merge == merge);
+        self.note(
+            Deed::Edit,
+            label,
+            &operations,
+            &inverse,
+            (!can_merge).then_some(state),
+        );
         self.redo.clear();
         match self.undo.last_mut().filter(|_| can_merge) {
             Some(last) => {
@@ -326,7 +333,7 @@ impl<M: Model> Session<M> {
             }
             return false;
         };
-        self.note(Deed::Undo, entry.label, &entry.inverse, &back);
+        self.note(Deed::Undo, entry.label, &entry.inverse, &back, None);
         self.selection = entry.before.clone();
         self.redo.push(entry);
         self.revision.bump();
@@ -344,7 +351,13 @@ impl<M: Model> Session<M> {
             }
             return false;
         };
-        self.note(Deed::Redo, entry.label, &entry.forward, &back);
+        self.note(
+            Deed::Redo,
+            entry.label,
+            &entry.forward,
+            &back,
+            Some(entry.state),
+        );
         self.selection = entry.after.clone();
         self.undo.push(entry);
         self.revision.bump();

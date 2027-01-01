@@ -24,12 +24,13 @@ type Steps<M> = Vec<Step<<M as Model>::Operation>>;
 #[derive(Debug, Clone)]
 struct Pending<O> {
     number: u64,
-    actions: Vec<Action<O>>,
+    // Метка шага отмены известна только в этом окне, по сети не уходит.
+    actions: Vec<(Option<u64>, Action<O>)>,
 }
 
 impl<O: Clone> Pending<O> {
     fn steps(&self) -> impl DoubleEndedIterator<Item = &Step<O>> {
-        self.actions.iter().flat_map(|own| own.steps.iter())
+        self.actions.iter().flat_map(|(_, own)| own.steps.iter())
     }
 }
 
@@ -123,14 +124,14 @@ impl<O: Clone> Joint<O> {
     }
 
     /// Запоминает правку, которую только что сделал человек.
-    pub fn add(&mut self, label: Phrase, steps: Vec<Step<O>>) {
+    pub fn add(&mut self, label: Phrase, steps: Vec<Step<O>>, undo_state: Option<u64>) {
         let number = self.next_number;
         self.next_number += 1;
         if self.records.is_none() {
             self.trail.add(steps.clone());
             return self.pending.push(Pending {
                 number,
-                actions: vec![Action { label, steps }],
+                actions: vec![(undo_state, Action { label, steps })],
             });
         }
         self.seen += 1;
@@ -259,7 +260,11 @@ impl<M: Concurrent> Session<M> {
         Some(Batch {
             number: first.number,
             base: joint.seen,
-            actions: first.actions.clone(),
+            actions: first
+                .actions
+                .iter()
+                .map(|(_, action)| action.clone())
+                .collect(),
         })
     }
 
@@ -392,6 +397,18 @@ impl<M: Concurrent> Session<M> {
                 });
             }
         }
+        // Последние неподтверждённые правки применятся повторно уже поверх
+        // чужой версии. Их точные обратные шаги вернёт модель. Простое
+        // смещение старой отмены вернуло бы значение до ОБЕИХ правок.
+        let actions = pending.iter().flat_map(|batch| &batch.actions);
+        let total = actions.clone().count();
+        let count = actions
+            .rev()
+            .zip(self.undo.iter().rev())
+            .take_while(|((state, _), entry)| *state == Some(entry.state))
+            .count();
+        let split = self.undo.len() - count;
+        let mut base_steps = None;
         let shown = self.model.aside(|model| {
             run(model, &back).map_err(|_| JointError::Diverged)?;
             let applied = run(model, &incoming).map_err(|_| JointError::Diverged)?;
@@ -399,8 +416,26 @@ impl<M: Concurrent> Session<M> {
             if is_own {
                 shown.clear();
             }
-            for own in pending.iter_mut().flat_map(|own| &mut own.actions) {
+            let actions = pending.iter_mut().flat_map(|batch| &mut batch.actions);
+            for (index, (_, own)) in actions.enumerate() {
+                let mut entry = index
+                    .checked_sub(total - count)
+                    .map(|i| &mut self.undo[split + i]);
+                if let Some(entry) = entry.as_deref_mut() {
+                    base_steps.get_or_insert_with(|| shown.clone());
+                    follow(model, &mut entry.before, &shown);
+                }
                 shown = replay(model, own, shown, lane, &mut clashes);
+                if let Some(entry) = entry {
+                    follow(model, &mut entry.after, &shown);
+                    entry.forward = own.steps.iter().map(|step| step.forward.clone()).collect();
+                    entry.inverse = own
+                        .steps
+                        .iter()
+                        .rev()
+                        .map(|step| step.back.clone())
+                        .collect();
+                }
             }
             model.settle();
             Ok(shown)
@@ -412,7 +447,7 @@ impl<M: Concurrent> Session<M> {
             let mut index = 0;
             pending.retain_mut(|own| {
                 index += 1;
-                own.actions.retain(|own| !own.steps.is_empty());
+                own.actions.retain(|(_, own)| !own.steps.is_empty());
                 !own.actions.is_empty() || is_sent && index == 1
             });
             joint.pending = pending;
@@ -421,10 +456,22 @@ impl<M: Concurrent> Session<M> {
                 false => joint.trail.add(shown.clone()),
             }
         }
+        let recent = self.undo.split_off(split);
+        let steps = base_steps.unwrap_or_else(|| shown.clone());
+        if !steps.is_empty() {
+            slide(&self.model, &mut self.undo, steps, false);
+        }
+        self.undo
+            .extend(recent.into_iter().filter(|entry| !entry.forward.is_empty()));
         if is_own {
             self.revision.bump();
+        } else if shown.is_empty() && !record.steps.is_empty() {
+            // На экране та же ячейка, но отмена теперь вернёт другое
+            // значение. Снимки предложений тоже требуют перепроверки.
+            self.drift += 1;
+            self.revision.bump();
         } else {
-            self.met(record.author, record.label, shown);
+            self.received(record.author, record.label, shown);
         }
         Ok(Received {
             record: None,
@@ -436,12 +483,18 @@ impl<M: Concurrent> Session<M> {
     /// Учитывает чужие шаги, которые уже видны в документе: сдвигает
     /// выделение и то, что вернут отмена и повтор.
     fn met(&mut self, author: Lane, label: Phrase, steps: Steps<M>) {
+        if !steps.is_empty() {
+            slide(&self.model, &mut self.undo, steps.clone(), false);
+        }
+        self.received(author, label, steps);
+    }
+
+    fn received(&mut self, author: Lane, label: Phrase, steps: Steps<M>) {
         if steps.is_empty() {
             return;
         }
         follow(&self.model, &mut self.selection, &steps);
         self.sight.pass(&steps);
-        slide(&self.model, &mut self.undo, steps.clone(), false);
         slide(&self.model, &mut self.redo, steps, true);
         self.journal.add(Author::Guest(author), Deed::Edit, label);
         self.drift += 1;

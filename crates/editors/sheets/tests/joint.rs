@@ -56,6 +56,65 @@ fn a_formula_follows_rows_inserted_by_the_other_person() {
 }
 
 #[test]
+fn undo_of_competing_values_restores_the_other_participants_value() {
+    let (mut host, mut guest, sheet) = pair();
+    enter(&mut host, sheet, "A5", "20");
+    enter(&mut guest, sheet, "A5", "30");
+    enter(&mut guest, sheet, "B6", "44");
+    let batch = guest.next_batch().unwrap();
+    let accepted = host.accept(guest.lane(), batch.clone()).unwrap();
+    assert_eq!(accepted.clashes.len(), 1);
+    assert!(!host.accept(guest.lane(), batch).unwrap().has_changes);
+    sync(&mut host, &mut guest);
+    for (undo, a, b) in [
+        (true, 30., Value::Blank),
+        (true, 20., Value::Blank),
+        (false, 30., Value::Blank),
+        (false, 30., Value::Number(44.)),
+    ] {
+        assert!(if undo { guest.undo() } else { guest.redo() });
+        sync(&mut host, &mut guest);
+        for copy in [&host, &guest] {
+            let book = &copy.model().book;
+            assert_eq!(book.value(key(sheet, "A5")), Value::Number(a));
+            assert_eq!(book.value(key(sheet, "B6")), b);
+        }
+    }
+}
+
+#[test]
+fn earlier_undo_must_not_overwrite_the_later_value() {
+    let (mut host, mut guest, sheet) = pair();
+    enter(&mut host, sheet, "C8", "17");
+    enter(&mut host, sheet, "A5", "20");
+    enter(&mut guest, sheet, "A5", "30");
+    sync(&mut host, &mut guest);
+    assert!(host.undo());
+    sync(&mut host, &mut guest);
+    for session in [&host, &guest] {
+        assert_eq!(
+            session.model().book.value(key(sheet, "A5")),
+            Value::Number(30.)
+        );
+        assert_eq!(session.model().book.value(key(sheet, "C8")), Value::Blank);
+    }
+}
+
+#[test]
+fn identical_concurrent_values_leave_no_private_undo() {
+    let (mut host, mut guest, sheet) = pair();
+    enter(&mut host, sheet, "A5", "30");
+    enter(&mut guest, sheet, "A5", "30");
+    sync(&mut host, &mut guest);
+    assert!(!guest.undo());
+    assert!(!guest.has_pending());
+    assert_eq!(
+        guest.model().book.value(key(sheet, "A5")),
+        Value::Number(30.)
+    );
+}
+
+#[test]
 fn undo_after_a_foreign_edit_keeps_it() {
     let (mut host, mut guest, sheet) = pair();
     let insert = StructureEdit::InsertRows { at: 0, count: 1 };

@@ -111,7 +111,7 @@ fn carry(own: &Edit, over: &Edit, order: Order) -> Carried<Operation> {
         | (O::SetStyle { key: a, .. }, O::SetStyle { key: b, .. })
             if a == b =>
         {
-            written(own, over)
+            written(own, over, order)
         }
         (
             O::SetWidth {
@@ -132,7 +132,7 @@ fn carry(own: &Edit, over: &Edit, order: Order) -> Carried<Operation> {
             O::SetHeight {
                 sheet: b, row: y, ..
             },
-        ) if a == b && x == y => written(own, over),
+        ) if a == b && x == y => written(own, over, order),
         (O::RestoreCells { cells, now, seed }, O::SetCell { key, .. })
             if cells.iter().any(|(known, _)| known == key) =>
         {
@@ -158,20 +158,21 @@ fn carry(own: &Edit, over: &Edit, order: Order) -> Carried<Operation> {
             O::SetName {
                 name: b, scope: y, ..
             },
-        ) if x == y && a.eq_ignore_ascii_case(b) => written(own, over),
+        ) if x == y && a.eq_ignore_ascii_case(b) => written(own, over, order),
         (O::SetTable { name: a, .. }, O::SetTable { name: b, .. }) if a == b && a.is_some() => {
             match own.forward == over.forward {
                 true => Carried::none(),
                 false => Carried::rejected(),
             }
         }
-        _ => sets::carry(own, over),
+        _ => sets::carry(own, over, order),
     }
 }
 
-/// Обе стороны записали одно место: остаётся своё.
-fn written(own: &Edit, over: &Edit) -> Carried<Operation> {
-    match own.forward == over.forward {
+/// Побеждает более поздняя запись. Отмена прежней записи не должна
+/// стереть то, что после неё записал другой участник.
+fn written(own: &Edit, over: &Edit, order: Order) -> Carried<Operation> {
+    match order == Order::First || own.forward == over.forward {
         true => Carried::none(),
         false => Carried::over(own.forward.clone()),
     }

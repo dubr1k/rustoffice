@@ -43,7 +43,7 @@ pub(super) fn carry(own: &Edit, over: &Edit, order: Order) -> Option<Carried<Ope
             Carried::one(O::AttachSheet(content))
         }
         (O::MoveSheet { sheet, .. }, O::MoveSheet { sheet: other, .. }) if sheet == other => {
-            super::written(own, over)
+            super::written(own, over, order)
         }
         (O::MoveSheet { sheet, to, is_undo }, _) if places != Places::Same => {
             Carried::one(O::MoveSheet {

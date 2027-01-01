@@ -1,12 +1,12 @@
 //! Наборы, которые операция заменяет целиком: объекты листа, правила, связи.
 
 use ro_calc::Range;
-use ro_session::{Carried, merged};
+use ro_session::{Carried, Order, merged};
 
 use super::{Edit, sheet_of, written};
 use crate::Operation;
 
-pub(super) fn carry(own: &Edit, over: &Edit) -> Carried<Operation> {
+pub(super) fn carry(own: &Edit, over: &Edit, order: Order) -> Carried<Operation> {
     use Operation as O;
     if std::mem::discriminant(&own.forward) != std::mem::discriminant(&over.forward)
         || sheet_of(&own.forward) != sheet_of(&over.forward)
@@ -135,7 +135,7 @@ pub(super) fn carry(own: &Edit, over: &Edit) -> Carried<Operation> {
         | O::SetFrozen { .. }
         | O::SetPrint { .. }
         | O::ProtectSheet { .. }
-        | O::ProtectStructure(_) => written(own, over),
+        | O::ProtectStructure(_) => written(own, over, order),
         _ => Carried::Same,
     }
 }
