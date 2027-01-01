@@ -6,6 +6,7 @@ mod shape;
 mod shows;
 mod table;
 mod text;
+mod timing;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -40,6 +41,7 @@ struct Writer<'a> {
     fonts: Vec<String>,
     /// Сколько записей звука и видео уже добавлено.
     records: usize,
+    tracks: HashMap<ro_slides::ShapeId, usize>,
     /// Имена образцов по номеру макета.
     names: Vec<String>,
     /// Текст фигур слайда: по нему сверяется записанное.
@@ -66,6 +68,7 @@ pub fn write(
         masters: String::new(),
         fonts: Vec::new(),
         records: 0,
+        tracks: HashMap::new(),
         names: Vec::new(),
         said: String::new(),
         notices: Vec::new(),
@@ -136,7 +139,14 @@ fn is_same(deck: &Presentation, said: &[String], again: &Presentation) -> bool {
             slide.hidden == again.hidden
                 && bare(&slide.notes) == bare(&again.notes)
                 && bare(said) == bare(&text)
-                && slide.transition.is_some() >= again.transition.is_some()
+                && match (&slide.transition, &again.transition) {
+                    (None, other) => other.is_none(),
+                    (Some(own), Some(other)) => {
+                        own.after == other.after
+                            && (own.kind.is_none() || own.duration == other.duration)
+                    }
+                    (Some(own), None) => own.kind.is_none() && own.after.is_none(),
+                }
         })
 }
 

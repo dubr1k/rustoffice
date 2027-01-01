@@ -9,8 +9,7 @@ use ro_odf::Props;
 use ro_odf::units::crop;
 use ro_slides::shapes::{Color, Crop, Fill, Geometry, Line, Look, Theme, Tone};
 use ro_slides::{
-    Action, Change, Effect, EffectClass, Frame, Group, HolderKey, Level, Link, Media, Own,
-    Playback, Shape, ShapeId, ShapeKind, Start, Track,
+    Frame, Group, HolderKey, Level, Link, Media, Own, Shape, ShapeId, ShapeKind, Track,
 };
 
 use super::look::{body, effects};
@@ -46,7 +45,7 @@ pub(super) struct Canvas<'a> {
     /// Уровни текста заполнителей макета. `None` — читается сам макет.
     pub bases: Option<Vec<(HolderKey, Vec<Level>)>>,
     pub last: u32,
-    pub effects: Vec<Effect>,
+    pub tracks: Vec<(NodeId, ShapeId)>,
     /// Занятые заполнители: второй такой становится обычной фигурой.
     pub taken: Vec<HolderKey>,
 }
@@ -596,8 +595,8 @@ impl Reader<'_> {
                 return Some(shape);
             }
             self.notice(Phrase::new(
-                "Часть звука и видео не перенесена: записи лежат вне файла",
-                "Some audio and video was not carried over: it is outside the file",
+                "Часть записей недоступна или имеет неизвестный формат",
+                "Some recordings were unavailable or in an unknown format",
             ));
             return image;
         }
@@ -663,24 +662,21 @@ impl Reader<'_> {
             shape
         });
         shape.link = None;
+        let (playback, limited) = crate::recording::read(place.part, plugin);
+        if limited {
+            self.notice(Phrase::new(
+                "Исходный уровень громкости вне диапазона или до отключения звука не сохранён",
+                "The original volume was out of range or muted. The previous level was not retained",
+            ));
+        }
         shape.track = Some(Track {
             is_video,
             resource,
             is_external: false,
             is_narration: false,
-            playback: Playback::default(),
+            playback,
         });
-        let play = Change::Command {
-            name: "playFrom(0.0)".to_owned(),
-        };
-        canvas.effects.push(Effect {
-            shape: id,
-            class: EffectClass::Media,
-            preset: 1,
-            start: Start::Click,
-            actions: vec![Action::new(play, 0, 1)],
-            ..Effect::default()
-        });
+        canvas.tracks.push((node, id));
         Some(shape)
     }
 }

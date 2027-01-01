@@ -9,20 +9,6 @@ use ro_slides::Media;
 
 use super::Reader;
 
-/// Записи, которые знает PowerPoint.
-const RECORDINGS: [(&str, bool); 10] = [
-    ("mp4", true),
-    ("m4v", true),
-    ("mov", true),
-    ("avi", true),
-    ("wmv", true),
-    ("webm", true),
-    ("mp3", false),
-    ("wav", false),
-    ("m4a", false),
-    ("wma", false),
-];
-
 impl Reader<'_> {
     /// Кладёт рисунок элемента в презентацию и возвращает его имя.
     pub(super) fn picture(&mut self, part: &Part, node: NodeId) -> Option<String> {
@@ -41,10 +27,9 @@ impl Reader<'_> {
     /// не открываются.
     pub(super) fn recording(&mut self, part: &Part, node: NodeId) -> Option<(String, bool)> {
         let address = part.attribute(node, "xlink:href")?;
-        let extension = address.rsplit_once('.')?.1.to_ascii_lowercase();
-        let known = RECORDINGS.iter().find(|(name, _)| *name == extension)?;
+        let (extension, mime) = crate::recording::format(&address)?;
         let data: Arc<[u8]> = self.file.resource(&address)?.into();
-        Some((self.store(data, known.0), known.1))
+        Some((self.store(data, extension), mime.starts_with("video/")))
     }
 
     pub(super) fn store(&mut self, data: Arc<[u8]>, extension: &'static str) -> String {

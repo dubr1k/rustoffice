@@ -281,3 +281,71 @@ fn bad_show_references_never_pick_another_page() {
     assert_eq!(deck.custom_shows.len(), 1);
     assert_eq!(deck.custom_shows[0].name, "Исправный");
 }
+
+#[test]
+fn transition_uses_the_timing_of_this_page_not_another_shape_or_slide() {
+    let source = format!(
+        r#"<office:document {NAMES} xmlns:anim="urn:oasis:names:tc:opendocument:xmlns:animation:1.0" office:mimetype="application/vnd.oasis.opendocument.presentation">
+<office:automatic-styles>
+ <style:style style:name="dp" style:family="drawing-page"><style:drawing-page-properties presentation:transition-speed="fast" smil:type="pushWipe" smil:subtype="fromRight"/></style:style>
+</office:automatic-styles>
+<office:body><office:presentation>
+ <d:page d:name="А" xml:id="id1" d:style-name="dp">
+  <anim:par presentation:node-type="timing-root">
+   <anim:par smil:begin="id2.begin"><anim:transitionFilter smil:dur="5s" smil:type="pushWipe"/></anim:par>
+   <anim:par smil:begin="id1.begin"><anim:transitionFilter smil:dur="0.75s" smil:type="pushWipe" smil:subtype="fromRight"/></anim:par>
+  </anim:par>
+ </d:page>
+ <d:page d:name="Б" d:id="id2" d:style-name="dp">
+  <anim:par presentation:node-type="timing-root">
+   <anim:par smil:begin="id2.begin"><anim:transitionFilter smil:dur="9s" smil:targetElement="figure" smil:type="pushWipe"/></anim:par>
+  </anim:par>
+ </d:page>
+</office:presentation></office:body></office:document>"#
+    );
+    let limits = Limits::default();
+    let file = OdfFile::open(source.into_bytes(), limits).unwrap();
+    let (deck, _) = ro_odp::read(&file).unwrap();
+    let time = |deck: &Presentation, index: usize| {
+        deck.slides[index].transition.as_ref().unwrap().duration
+    };
+    assert_eq!(time(&deck, 0), 750);
+    assert_eq!(time(&deck, 1), 500);
+    let mut session = ro_slides::SlidesSession::new(deck.clone());
+    let mut own = deck.slides[0].transition.clone().unwrap();
+    own.duration = 950;
+    session
+        .commit(
+            deck.set_transition(deck.slides[0].id, Some(own), false)
+                .unwrap(),
+        )
+        .unwrap();
+    let (bytes, _) = ro_odp::write(session.model(), &|_| None, &limits).unwrap();
+    let file = OdfFile::open(bytes, limits).unwrap();
+    let part = &file.content;
+    let times: Vec<String> = part
+        .descendants(part.root())
+        .filter(|node| part.is(*node, "anim:transitionFilter"))
+        .filter_map(|node| part.attribute(node, "smil:dur"))
+        .collect();
+    assert_eq!(times, ["0.95s", "0.5s"]);
+    let copy = ro_odp::read(&file).unwrap().0;
+    assert_eq!(time(&copy, 0), 950);
+    assert_eq!(time(&copy, 1), 500);
+    assert!(session.undo());
+    assert_eq!(session.model(), &deck);
+}
+
+#[test]
+fn automatic_date_is_marked_as_fixed_in_the_copy() {
+    let mut deck = sample();
+    let mut date = ro_slides::TextParagraph::plain("25.12.1999");
+    date.runs[0].date_format = Some(0);
+    deck.slides[0].shapes[0].text = Some(vec![date]);
+    let limits = Limits::default();
+    let (bytes, notes) = ro_odp::write(&deck, &|_| None, &limits).unwrap();
+    assert!(notes.iter().any(|note| note.russian.contains("дата")));
+    let file = OdfFile::open(bytes, limits).unwrap();
+    let again = ro_odp::read(&file).unwrap().0;
+    assert_eq!(again.slides[0].shapes[0].plain_text(), "25.12.1999");
+}

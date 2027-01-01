@@ -9,6 +9,7 @@ use ro_slides::{Frame, Link, Shape, ShapeKind, TextParagraph};
 use super::Writer;
 use super::look::body;
 use crate::geometry::written;
+use crate::recording;
 use crate::units::{DEGREE, length};
 
 /// Глубже настоящие группы не вкладывают.
@@ -246,8 +247,27 @@ impl Writer<'_> {
     }
 
     fn image(&mut self, shape: &Shape, role: Role<'_>) -> String {
+        let record = self.recording(shape);
+        let mut target = String::new();
+        if !record.is_empty() && !self.in_master {
+            let id = self.records;
+            self.tracks.insert(shape.id, id);
+            target = format!(r#" xml:id="media{id}" draw:id="media{id}""#);
+        }
         let Some((address, data)) = shape.resource.as_ref().and_then(|name| self.picture(name))
         else {
+            if !record.is_empty() {
+                self.notice(Phrase::new(
+                    "Запись сохранена без исходной заставки",
+                    "The recording was saved without the original poster",
+                ));
+                let start = self.start(shape, role, "");
+                let end = self.end(shape);
+                return format!(
+                    "<draw:frame{start}{target}{}>{record}{end}</draw:frame>",
+                    place(&shape.frame)
+                );
+            }
             self.notice(Phrase::new(
                 "Часть рисунков не записана: такой вид OpenDocument не хранит",
                 "Some pictures were not written: OpenDocument does not store this kind",
@@ -288,9 +308,8 @@ impl Writer<'_> {
         extra += &format!(" style:mirror=\"{mirror}\"");
         let start = self.start(shape, role, &extra);
         let end = self.end(shape);
-        let record = self.recording(shape);
         format!(
-            "<draw:frame{start}{}>{record}<draw:image{}{EMBED}/>{end}</draw:frame>",
+            "<draw:frame{start}{target}{}>{record}<draw:image{}{EMBED}/>{end}</draw:frame>",
             place(&shape.frame),
             attribute("xlink:href", &address)
         )
@@ -302,30 +321,41 @@ impl Writer<'_> {
             return String::new();
         };
         let name = track.resource.as_str();
-        let added = self.deck.media.get(name).map(|media| media.bytes.to_vec());
-        let data = match track.is_external {
-            true => None,
-            false => added.or_else(|| (self.resource)(name)),
-        };
-        let extension = name
-            .rsplit_once('.')
-            .map(|(_, own)| own.to_ascii_lowercase());
-        let (Some(data), Some(extension)) = (data, extension) else {
+        let format = recording::format(name)
+            .filter(|(_, mime)| mime.starts_with("video/") == track.is_video);
+        let Some((extension, kind)) = format.filter(|_| !track.is_external) else {
             self.notice(Phrase::new(
-                "Часть звука и видео не записана: записи лежат вне файла",
-                "Some audio and video was not written: it is outside the file",
+                "Внешние записи и записи неизвестного формата не перенесены в ODP",
+                "External recordings and unsupported formats were not carried over to ODP",
             ));
             return String::new();
         };
-        let kind = match track.is_video {
-            true => "video/mp4",
-            false => "audio/mpeg",
+        let added = self.deck.media.get(name).map(|media| media.bytes.to_vec());
+        let Some(data) = added.or_else(|| (self.resource)(name)) else {
+            self.notice(Phrase::new(
+                "Не удалось получить данные записи для ODP",
+                "Recording data could not be retrieved for ODP",
+            ));
+            return String::new();
         };
+        let (parameters, rounded) = recording::write(track.playback);
+        if rounded {
+            self.notice(Phrase::new(
+                "Громкость записи округлена до целых децибел в пределах системного уровня",
+                "Playback volume was rounded to whole decibels up to the system level",
+            ));
+        }
+        if track.playback.trim != (0, 0) || track.playback.hides || track.is_narration {
+            self.notice(Phrase::new(
+                "ODP сохраняет запись целиком, без обрезки, скрытия и признака закадрового голоса",
+                "ODP keeps the entire recording without trimming, hiding or the narration flag",
+            ));
+        }
         self.records += 1;
         let place = format!("Media/record{}.{extension}", self.records);
         self.bundle.add(&place, kind, data);
         format!(
-            "<draw:plugin{}{EMBED} draw:mime-type=\"application/vnd.sun.star.media\"/>",
+            "<draw:plugin{}{EMBED} draw:mime-type=\"{kind}\">{parameters}</draw:plugin>",
             attribute("xlink:href", &place)
         )
     }

@@ -95,7 +95,7 @@ impl<'a> Reader<'a> {
                 place: common,
                 bases: None,
                 last: 1,
-                effects: Vec::new(),
+                tracks: Vec::new(),
                 taken: Vec::new(),
             };
             let shapes = self.shapes(&mut canvas, node);
@@ -188,7 +188,7 @@ impl<'a> Reader<'a> {
             place,
             bases: Some(bases.collect()),
             last: 1,
-            effects: Vec::new(),
+            tracks: Vec::new(),
             taken: Vec::new(),
         };
         let mut shapes = self.shapes(&mut canvas, node);
@@ -219,16 +219,25 @@ impl<'a> Reader<'a> {
                 }
             }
         }
-        if part.descendants(node).any(|own| {
-            part.name(own) == ("anim", "par") && {
-                part.attribute(own, "presentation:preset-id").is_some()
+        let commands = super::timing::commands(part, node, &canvas.tracks);
+        let effects = commands.unwrap_or_else(|| {
+            if part.descendants(node).any(|own| match part.name(own) {
+                ("anim", "par") => part.attribute(own, "presentation:preset-id").is_some(),
+                ("anim", "seq" | "transitionFilter") => false,
+                ("anim", _) => true,
+                _ => false,
+            }) {
+                self.notice(Phrase::new(
+                    "Анимация фигур не перенесена. Записи можно запустить по щелчку",
+                    "Shape animation was not carried over. Recordings can be played on click",
+                ));
             }
-        }) {
-            self.notice(Phrase::new(
-                "Анимация фигур не перенесена",
-                "Shape animation was not carried over",
-            ));
-        }
+            canvas
+                .tracks
+                .iter()
+                .map(|(_, id)| crate::recording::play(*id, 0, 1))
+                .collect()
+        });
         let background = match is_shown("presentation:background-visible") {
             true => self.backdrop(place, &props),
             // Скрытый фон образца открывает белую страницу.
@@ -247,8 +256,8 @@ impl<'a> Reader<'a> {
             shows_master,
             background,
             map: None,
-            effects: canvas.effects,
-            transition: change(&props),
+            effects,
+            transition: change(&props, part, node),
             comments: self.comments(place, node),
         }
     }
@@ -352,7 +361,7 @@ fn notes(part: &Part, node: NodeId) -> String {
 }
 
 /// Переход по свойствам страницы. `None` — обычная смена по щелчку.
-fn change(props: &Props) -> Option<Transition> {
+fn change(props: &Props, part: &Part, page: NodeId) -> Option<Transition> {
     let get = |name: &str| props.get(name).map(String::as_str);
     let is_auto = get("presentation:transition-type") == Some("automatic");
     let after = get("presentation:duration").filter(|_| is_auto);
@@ -365,7 +374,7 @@ fn change(props: &Props) -> Option<Transition> {
         return None;
     }
     let own = get("loext:transition-duration").or_else(|| get("smil:dur"));
-    let duration = own.and_then(milliseconds);
+    let duration = page_duration(part, page).or_else(|| own.and_then(milliseconds));
     let duration = duration.unwrap_or(match get("presentation:transition-speed") {
         Some("fast") => 500,
         Some("slow") => 2000,
@@ -380,11 +389,34 @@ fn change(props: &Props) -> Option<Transition> {
     })
 }
 
+/// Impress хранит точную длительность в шкале страницы, общий стиль
+/// нескольких слайдов задаёт лишь приблизительную скорость. Эффекты
+/// отдельных фигур и события других страниц не меняют переход.
+fn page_duration(part: &Part, page: NodeId) -> Option<u32> {
+    let id = part
+        .attribute(page, "xml:id")
+        .or_else(|| part.attribute(page, "draw:id"))?;
+    let begin = format!("{id}.begin");
+    let roots = part.children(page, "anim:par").filter(|root| {
+        part.attribute(*root, "presentation:node-type").as_deref() == Some("timing-root")
+    });
+    let groups = roots.flat_map(|root| part.children(root, "anim:par"));
+    let mut filters = groups
+        .filter(|group| part.attribute(*group, "smil:begin").as_deref() == Some(&begin))
+        .flat_map(|group| part.children(group, "anim:transitionFilter"))
+        .filter(|node| part.attribute(*node, "smil:targetElement").is_none());
+    let filter = filters.next()?;
+    if filters.next().is_some() {
+        return None;
+    }
+    milliseconds(&part.attribute(filter, "smil:dur")?)
+}
+
 /// Длительность `PT00H00M05S` или `1.5s`.
-fn milliseconds(text: &str) -> Option<u32> {
+pub(super) fn milliseconds(text: &str) -> Option<u32> {
     let text = text.trim();
     let seconds = match text.strip_prefix("PT") {
-        None => text.trim_end_matches('s').parse::<f64>().ok()?,
+        None => text.strip_suffix('s').unwrap_or(text).parse::<f64>().ok()?,
         Some(rest) => {
             let mut total = 0.0;
             let mut number = String::new();
@@ -400,6 +432,9 @@ fn milliseconds(text: &str) -> Option<u32> {
                 };
                 total += number.parse::<f64>().ok()? * size;
                 number.clear();
+            }
+            if rest.is_empty() || !number.is_empty() {
+                return None;
             }
             total
         }
@@ -418,5 +453,8 @@ mod tests {
         assert_eq!(milliseconds("PT1.5S"), Some(1500));
         assert_eq!(milliseconds("0.7s"), Some(700));
         assert_eq!(milliseconds("PTxS"), None);
+        assert_eq!(milliseconds("PT"), None);
+        assert_eq!(milliseconds("PT1Sx"), None);
+        assert_eq!(milliseconds("1ss"), None);
     }
 }

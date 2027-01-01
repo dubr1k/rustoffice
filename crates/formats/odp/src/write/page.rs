@@ -235,6 +235,9 @@ impl Writer<'_> {
             let Some((_, shape)) = own else {
                 continue;
             };
+            if let Some(lines) = &shape.text {
+                self.check_date(lines);
+            }
             let text = shape.plain_text();
             match *name {
                 "page-number" => self.said += &(index + 1).to_string(),
@@ -253,13 +256,26 @@ impl Writer<'_> {
                 }
             }
         }
-        if slide.effects.iter().any(|effect| slide.plays(effect)) {
-            self.notice(Phrase::new(
-                "Анимация фигур не записана",
-                "Shape animation was not written",
-            ));
-        }
+        let commands = super::timing::commands(slide, std::mem::take(&mut self.tracks))
+            .unwrap_or_else(|| {
+                self.notice(Phrase::new(
+                    "Анимация фигур не записана. Записи можно запустить по щелчку",
+                    "Shape animation was not written. Recordings can be played on click",
+                ));
+                String::new()
+            });
         look += &self.look_of(slide);
+        let (style, filter) = slide
+            .transition
+            .as_ref()
+            .map(|own| self.transition(own))
+            .unwrap_or_default();
+        look += &style;
+        let id = format!("page{}", index + 1);
+        if !filter.is_empty() {
+            using += &format!(r#" xml:id="{id}" draw:id="{id}""#);
+        }
+        inner += &super::timing::timeline(&id, &filter, &commands);
         let style = self.style(
             "dp",
             "drawing-page",
@@ -291,7 +307,7 @@ impl Writer<'_> {
             && known.is_some_and(|known| known.frame == shape.frame)
     }
 
-    /// Фон, скрытие и смена слайда.
+    /// Фон и скрытие слайда.
     fn look_of(&mut self, slide: &Slide) -> String {
         let mut look = format!(
             " presentation:background-visible=\"true\" presentation:background-objects-visible=\"{}\"",
@@ -304,13 +320,11 @@ impl Writer<'_> {
         if slide.hidden {
             look += " presentation:visibility=\"hidden\"";
         }
-        if let Some(own) = &slide.transition {
-            look += &self.transition(own);
-        }
         look
     }
 
-    fn transition(&mut self, own: &Transition) -> String {
+    /// Свойства стиля и точное время перехода для Impress.
+    fn transition(&mut self, own: &Transition) -> (String, String) {
         let mut output = String::new();
         if let Some(after) = own.after {
             let seconds = f64::from(after) / 1000.0;
@@ -319,7 +333,7 @@ impl Writer<'_> {
             );
         }
         let Some(kind) = own.kind else {
-            return output;
+            return (output, String::new());
         };
         let known = transition::write(kind);
         if known.is_none() {
@@ -329,12 +343,12 @@ impl Writer<'_> {
             ));
         }
         let (kind, subtype, is_reverse) = known.unwrap_or(("fade", "crossfade", false));
-        output += &format!(" smil:type=\"{kind}\"");
+        let mut smil = format!(" smil:type=\"{kind}\"");
         if !subtype.is_empty() {
-            output += &format!(" smil:subtype=\"{subtype}\"");
+            smil += &format!(" smil:subtype=\"{subtype}\"");
         }
         if is_reverse {
-            output += " smil:direction=\"reverse\"";
+            smil += " smil:direction=\"reverse\"";
         }
         let speed = match own.duration {
             ..750 => "fast",
@@ -342,10 +356,11 @@ impl Writer<'_> {
             _ => "slow",
         };
         let seconds = f64::from(own.duration) / 1000.0;
-        output
-            + &format!(
-                " presentation:transition-speed=\"{speed}\" loext:transition-duration=\"{seconds}s\""
-            )
+        let style = format!(
+            r#"{output}{smil} presentation:transition-speed="{speed}" loext:transition-duration="{seconds}s""#
+        );
+        let filter = format!(r#"<anim:transitionFilter smil:dur="{seconds}s"{smil}/>"#);
+        (style, filter)
     }
 
     fn notes(&self, slide: &Slide, index: usize) -> String {

@@ -8,6 +8,7 @@ mod shows;
 mod style;
 mod table;
 mod text;
+mod timing;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

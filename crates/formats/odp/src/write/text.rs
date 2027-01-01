@@ -27,8 +27,22 @@ fn has_text(line: &TextParagraph) -> bool {
 }
 
 impl Writer<'_> {
+    pub(super) fn check_date(&mut self, text: &[TextParagraph]) {
+        if text
+            .iter()
+            .flat_map(|line| &line.runs)
+            .any(|run| run.date_format.is_some())
+        {
+            self.notice(ro_i18n::Phrase::new(
+                "Автоматическая дата сохранена как текст и не будет обновляться",
+                "The automatic date was saved as text and will no longer update",
+            ));
+        }
+    }
+
     /// Абзацы фигуры. `levels` — готовое оформление уровней.
     pub(super) fn paragraphs(&mut self, text: &[TextParagraph], levels: &[LevelStyle]) -> String {
+        self.check_date(text);
         let mut output = String::new();
         let mut at = 0;
         // Пустые строки разрывают список, а нумерация за ними продолжается:

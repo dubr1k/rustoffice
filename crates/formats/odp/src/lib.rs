@@ -6,6 +6,7 @@
 
 mod geometry;
 mod read;
+mod recording;
 mod symbol;
 mod transition;
 mod units;
