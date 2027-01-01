@@ -224,3 +224,7 @@ fn remote_updates_do_not_mix_releases_or_keep_stale_notes() {
     notes.set_latest(None);
     assert_eq!(notes.journal(Language::English).history[0].0, VERSION);
 }
+
+#[cfg(target_os = "macos")]
+#[path = "macos_update.rs"]
+mod macos_update;
