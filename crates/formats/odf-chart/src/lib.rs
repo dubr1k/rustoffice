@@ -6,7 +6,7 @@ mod read;
 mod write;
 
 pub use read::read;
-pub use write::write;
+pub use write::{write, write_for_sheet};
 
 /// Перевод адреса ячеек. У слайдов и текста ячеек нет: всегда `None`.
 pub type Address<'a> = &'a dyn Fn(&str) -> Option<String>;

@@ -6,7 +6,7 @@ use ro_odf::units::color;
 use ro_odf::{Look, Part, Scope, Styles};
 
 use crate::local::Local;
-use crate::{Address, KINDS, LOCAL};
+use crate::{Address, KINDS};
 
 /// Больше рядов диаграммы не показывают ни Excel, ни LibreOffice.
 const MAX_SERIES: usize = 255;
@@ -243,7 +243,9 @@ impl Reader<'_> {
 
     fn formula(&self, place: Option<&str>) -> Option<String> {
         let place = place?;
-        (!place.contains(LOCAL)).then(|| (self.address)(place))?
+        crate::local::address(place)
+            .is_none()
+            .then(|| (self.address)(place))?
     }
 
     fn texts(&self, place: Option<&str>) -> DataRange<String> {

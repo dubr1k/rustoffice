@@ -8,6 +8,15 @@ use crate::LOCAL;
 /// Предел ячеек: повторы в маленьком файле описывают миллионы.
 const MAX_CELLS: usize = 200_000;
 
+/// Имя встроенной таблицы должно совпасть целиком. В имени листа книги
+/// тоже может встретиться «local-table».
+pub(crate) fn address(text: &str) -> Option<&str> {
+    text.trim()
+        .trim_start_matches('$')
+        .strip_prefix(LOCAL)?
+        .strip_prefix('.')
+}
+
 #[derive(Default)]
 pub(crate) struct Local {
     rows: Vec<Vec<(String, Option<f64>)>>,
@@ -47,8 +56,8 @@ impl Local {
 
     /// Ячейки по адресу вида `local-table.$B$2:.$B$4`. `None` — адрес ведёт не
     /// сюда.
-    pub fn at(&self, address: &str) -> Option<Vec<&(String, Option<f64>)>> {
-        let rest = address.trim().trim_start_matches('$').strip_prefix(LOCAL)?;
+    pub fn at(&self, text: &str) -> Option<Vec<&(String, Option<f64>)>> {
+        let rest = address(text)?;
         let (from, to) = rest.split_once(':').unwrap_or((rest, rest));
         let cell = |text: &str| {
             let text = text.rsplit('.').next()?.replace('$', "");

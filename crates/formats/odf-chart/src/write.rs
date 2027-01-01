@@ -10,6 +10,8 @@ use crate::{Address, KINDS, LOCAL};
 
 struct Writer<'a> {
     address: Address<'a>,
+    has_formula: bool,
+    uses_local: bool,
     styles: String,
     count: usize,
     /// Столбцы внутренней таблицы: заголовок и ячейки. Первый — всегда подписи
@@ -24,7 +26,17 @@ enum Cell {
 }
 
 /// Содержимое вложенного документа. Размер в пунктах.
-pub fn write(chart: &Chart, (width, height): (f64, f64), address: Address<'_>) -> String {
+pub fn write(chart: &Chart, size: (f64, f64), address: Address<'_>) -> String {
+    write_for_sheet(chart, size, address).0
+}
+
+/// Возвращает также признак того, что Calc не сможет обновлять ссылки на
+/// ячейки. Источник данных у него один на всю диаграмму, включая подписи.
+pub fn write_for_sheet(
+    chart: &Chart,
+    (width, height): (f64, f64),
+    address: Address<'_>,
+) -> (String, bool) {
     let mut chart = chart.clone();
     // Палитры темы в ODF нет, а своя у каждой программы другая.
     chart.fix_colors();
@@ -33,16 +45,19 @@ pub fn write(chart: &Chart, (width, height): (f64, f64), address: Address<'_>) -
     }
     let mut writer = Writer {
         address,
+        has_formula: false,
+        uses_local: false,
         styles: String::new(),
         count: 0,
         columns: Vec::new(),
     };
     let body = writer.chart(&chart, width, height);
     let table = writer.table();
-    format!(
+    let content = format!(
         "<office:automatic-styles>{}</office:automatic-styles><office:body><office:chart>{body}{table}</chart:chart></office:chart></office:body>",
         writer.styles
-    )
+    );
+    (content, writer.has_formula && writer.uses_local)
 }
 
 fn class(chart: &Chart, kind: ChartKind) -> &'static str {
@@ -120,11 +135,7 @@ impl Writer<'_> {
         let ink = chart.ink.map(|color| attribute("fo:color", &hex(color)));
         let ink = ink.unwrap_or_default();
         let background = self.style("", &fill(chart.background), &ink);
-        let mut output = format!(
-            "<chart:chart svg:width=\"{width:.2}pt\" svg:height=\"{height:.2}pt\" chart:class=\"chart:{}\"{background}>",
-            class(chart, chart.kind)
-        );
-        output += &self.title(chart.title.as_ref(), 13, &ink);
+        let mut output = self.title(chart.title.as_ref(), 13, &ink);
         if let Some(side) = chart.legend {
             let place = match side {
                 Side::Right => "end",
@@ -155,7 +166,17 @@ impl Writer<'_> {
             output += &self.series(chart, series);
         }
         let wall = self.style("", &fill(chart.field), "");
-        output + &format!("<chart:wall{wall}/></chart:plot-area>")
+        // Без ссылки на родительскую книгу Calc заменит адреса диапазонов
+        // ссылками на встроенную копию данных при первом же сохранении.
+        let source = if self.has_formula && !self.uses_local {
+            " xlink:href=\"..\" xlink:type=\"simple\""
+        } else {
+            ""
+        };
+        format!(
+            "<chart:chart svg:width=\"{width:.2}pt\" svg:height=\"{height:.2}pt\"{source} chart:class=\"chart:{}\"{background}>{output}<chart:wall{wall}/></chart:plot-area>",
+            class(chart, chart.kind)
+        )
     }
 
     fn axes(&mut self, chart: &Chart, ink: &str) -> String {
@@ -320,12 +341,18 @@ impl Writer<'_> {
         output
     }
 
+    fn link(&mut self, formula: Option<&String>) -> Option<String> {
+        let known = formula.and_then(|formula| (self.address)(formula));
+        self.has_formula |= formula.is_some();
+        self.uses_local |= known.is_none();
+        known
+    }
+
     /// Адрес данных в документе, а без него — во внутренней таблице.
     fn place(&mut self, formula: Option<&String>, title: &str, cells: Vec<Cell>) -> String {
         let count = cells.len();
         self.columns.push((title.to_owned(), cells));
-        let known = formula.and_then(|formula| (self.address)(formula));
-        known.unwrap_or_else(|| {
+        self.link(formula).unwrap_or_else(|| {
             let column = column_name(self.columns.len() - 1);
             format!("{LOCAL}.${column}$2:.${column}${}", count.max(1) + 1)
         })
@@ -342,10 +369,11 @@ impl Writer<'_> {
     }
 
     /// Имя ряда стоит в заголовке столбца, который сейчас будет добавлен.
-    fn name(&self, data: &DataRange<String>) -> Option<String> {
-        let known = data.formula.as_ref();
-        let known = known.and_then(|formula| (self.address)(formula));
-        known.or_else(|| {
+    fn name(&mut self, data: &DataRange<String>) -> Option<String> {
+        if data.points.is_empty() && data.formula.is_none() {
+            return None;
+        }
+        self.link(data.formula.as_ref()).or_else(|| {
             let column = column_name(self.columns.len());
             (!data.points.is_empty()).then(|| format!("{LOCAL}.${column}$1"))
         })

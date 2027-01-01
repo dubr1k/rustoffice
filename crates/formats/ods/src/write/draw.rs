@@ -97,7 +97,13 @@ impl Writer<'_> {
         for object in &extras.charts {
             let size = sheet.size(&object.anchor);
             let address = |text: &str| from_excel(text);
-            let content = ro_odf_chart::write(&object.chart, size, &address);
+            let (content, is_static) = ro_odf_chart::write_for_sheet(&object.chart, size, &address);
+            if is_static {
+                self.notice(Phrase::new(
+                    "Часть диаграмм в Calc будет показывать сохранённые значения без обновления по ячейкам",
+                    "Some charts in Calc will show saved values without updating from cells",
+                ));
+            }
             let address = self.bundle.chart(&content);
             let inner = format!(
                 "<draw:object{} xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
