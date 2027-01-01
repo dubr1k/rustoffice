@@ -1,6 +1,7 @@
 //! Прежние версии сохранённых документов. Лежат в папке данных программы,
 //! рядом с самим документом ничего не появляется.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -8,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::temporary::{put, sync_folder};
+use crate::temporary::{put, snapshot, sync_folder};
 use crate::{Fingerprint, StorageError, read};
 
 /// Безымянных версий у одного документа.
@@ -26,6 +27,7 @@ static CHANGES: Mutex<()> = Mutex::new(());
 
 /// Сохранённое состояние документа.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Version {
     /// Ревизия содержимого.
     pub revision: String,
@@ -66,7 +68,7 @@ impl Versions {
 
     /// Версии документа, новые первыми.
     pub fn list(&self, path: &Path) -> Vec<Version> {
-        index(&self.home(path))
+        index(&self.home(path)).unwrap_or_default()
     }
 
     /// Содержимое версии. Повреждённая не отдаётся.
@@ -90,8 +92,11 @@ impl Versions {
         let home = self.home(path);
         private(&home)?;
         let revision = Fingerprint::of(bytes).to_string();
-        let mut versions = index(&home);
+        let mut versions = index(&home)?;
+        let before = snapshots(&home, &versions);
         let name = name.map(str::to_owned);
+        let place = home.join(format!("{revision}.version"));
+        snapshot(&place, bytes)?;
         match versions.first_mut() {
             Some(last) if last.revision == revision => {
                 if name.is_none() || last.name == name {
@@ -107,15 +112,11 @@ impl Versions {
                     size,
                     name,
                 };
-                let place = content(&home, &version)?;
-                if !place.exists() {
-                    put(&place, bytes)?;
-                }
                 versions.insert(0, version);
             }
         }
         thin(&mut versions);
-        store(&home, &versions)?;
+        store(&home, &versions, before)?;
         self.limit(&home);
         Ok(true)
     }
@@ -124,9 +125,10 @@ impl Versions {
     pub fn remove(&self, path: &Path, version: &Version) -> Result<(), StorageError> {
         let _turn = turn();
         let home = self.home(path);
-        let mut versions = index(&home);
+        let mut versions = index(&home)?;
+        let before = snapshots(&home, &versions);
         versions.retain(|known| known != version);
-        store(&home, &versions)
+        store(&home, &versions, before)
     }
 
     /// Удаляет всю историю документа.
@@ -150,7 +152,9 @@ impl Versions {
         let mut total = 0;
         let mut old: Vec<Place> = Vec::new();
         for folder in homes {
-            let versions = index(&folder);
+            let Ok(versions) = index(&folder) else {
+                continue;
+            };
             total += versions.iter().map(|version| version.size).sum::<u64>();
             if folder != current {
                 let spare = versions.into_iter().skip(1);
@@ -166,9 +170,12 @@ impl Versions {
             if total <= MAX_TOTAL {
                 break;
             }
-            let mut versions = index(&folder);
+            let Ok(mut versions) = index(&folder) else {
+                continue;
+            };
+            let before = snapshots(&folder, &versions);
             versions.retain(|known| *known != version);
-            if store(&folder, &versions).is_ok() {
+            if store(&folder, &versions, before).is_ok() {
                 total = total.saturating_sub(version.size);
             }
         }
@@ -199,10 +206,24 @@ fn private(folder: &Path) -> Result<(), StorageError> {
     Ok(())
 }
 
-/// Повреждённый список не мешает работе: история начинается заново.
-fn index(home: &Path) -> Vec<Version> {
-    let bytes = read(&home.join("index.json"), MAX_INDEX).unwrap_or_default();
-    serde_json::from_slice(&bytes).unwrap_or_default()
+/// Для просмотра можно пропустить недоступную историю. Для записи только
+/// отсутствие списка означает, что он пуст. Иначе потеряем прежние версии.
+fn index(home: &Path) -> Result<Vec<Version>, StorageError> {
+    let path = home.join("index.json");
+    let bytes = match read(&path, MAX_INDEX) {
+        Ok(bytes) => bytes,
+        Err(StorageError::NotFound(_)) => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let versions: Vec<Version> =
+        serde_json::from_slice(&bytes).map_err(|_| StorageError::Verification(path.clone()))?;
+    if versions
+        .iter()
+        .any(|entry| entry.size > MAX_FILE || Fingerprint::parse(&entry.revision).is_none())
+    {
+        return Err(StorageError::Verification(path));
+    }
+    Ok(versions)
 }
 
 /// Ревизия из списка не должна выводить за пределы папки.
@@ -213,22 +234,30 @@ fn content(home: &Path, version: &Version) -> Result<PathBuf, StorageError> {
     }
 }
 
-/// Записывает список, затем убирает содержимое, на которое он не ссылается.
-fn store(home: &Path, versions: &[Version]) -> Result<(), StorageError> {
-    let text = serde_json::to_vec(versions).unwrap_or_default();
-    put(&home.join("index.json"), &text)?;
-    let kept: Vec<PathBuf> = versions
+fn snapshots(home: &Path, versions: &[Version]) -> HashSet<PathBuf> {
+    versions
         .iter()
-        .filter_map(|version| content(home, version).ok())
-        .collect();
-    for file in fs::read_dir(home).into_iter().flatten().flatten() {
-        let path = file.path();
-        let is_content = path.extension().is_some_and(|name| name == "version");
-        if is_content && !kept.contains(&path) {
-            let _ = fs::remove_file(path);
-        }
+        .filter_map(|entry| content(home, entry).ok())
+        .collect()
+}
+
+/// После записи можно удалять только файлы, числившиеся в прежнем списке.
+/// После аварии рядом могут остаться снимки, ещё не попавшие в него.
+fn store(home: &Path, versions: &[Version], before: HashSet<PathBuf>) -> Result<(), StorageError> {
+    let path = home.join("index.json");
+    let text =
+        serde_json::to_vec(versions).map_err(|_| StorageError::Verification(path.clone()))?;
+    if text.len() as u64 > MAX_INDEX {
+        return Err(StorageError::TooLarge {
+            path,
+            limit: MAX_INDEX,
+        });
     }
+    put(&path, &text)?;
     sync_folder(home);
+    for obsolete in before.difference(&snapshots(home, versions)) {
+        let _ = fs::remove_file(obsolete);
+    }
     Ok(())
 }
 

@@ -86,6 +86,21 @@ pub(crate) fn put(target: &Path, bytes: &[u8]) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// После сбоя имя будущего снимка уже может быть занято неполным файлом.
+/// До публикации карточки проверяем и повторно используемые данные.
+pub(crate) fn snapshot(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
+    match fs::symlink_metadata(path) {
+        Ok(info) if !info.is_file() => return Err(StorageError::NotAFile(path.to_owned())),
+        Ok(info) if info.len() == bytes.len() as u64 && same(path, bytes) => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(StorageError::io(path, error)),
+    }
+    put(path, bytes)?;
+    sync_folder(folder(path));
+    Ok(())
+}
+
 pub(crate) fn folder(target: &Path) -> &Path {
     match target.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,

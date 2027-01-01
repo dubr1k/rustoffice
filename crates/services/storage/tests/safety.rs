@@ -233,3 +233,157 @@ fn full_disk_leaves_no_traces() {
     assert_eq!(drafts.list(), [saved]);
     assert_eq!(folder.names(), ["book.xlsx", "d"]);
 }
+
+fn card(id: &str) -> Draft {
+    Draft {
+        id: id.into(),
+        source: None,
+        source_revision: None,
+        title: "Тест".into(),
+        extension: "md".into(),
+        revision: String::new(),
+        saved_at: 1,
+    }
+}
+
+#[test]
+fn retry_after_interrupted_snapshot_does_not_publish_incomplete_contents() {
+    let folder = Folder::new("retry-draft");
+    let drafts = Drafts::open(&folder.0).unwrap();
+    let first = drafts.save(card("editor"), b"first").unwrap();
+    let next = b"second revision";
+    let intended = Fingerprint::of(next).to_string();
+    let pending = folder.0.join(format!("editor.{}.draft", &intended[..16]));
+    fs::write(&pending, b"sec").unwrap();
+    assert_eq!(drafts.list(), [first]);
+    let second = drafts.save(card("editor"), next).unwrap();
+    assert_eq!(drafts.list(), std::slice::from_ref(&second));
+    assert_eq!(drafts.load(&second).unwrap(), next);
+}
+
+#[cfg(unix)]
+#[test]
+fn unencodable_source_keeps_the_last_confirmed_draft() {
+    use std::os::unix::ffi::OsStringExt;
+    let folder = Folder::new("draft-encoding");
+    let drafts = Drafts::open(&folder.0).unwrap();
+    let saved = drafts.save(card("editor"), b"first").unwrap();
+    let invalid = Draft {
+        source: Some(std::ffi::OsString::from_vec(vec![0xff]).into()),
+        ..card("editor")
+    };
+    assert!(drafts.save(invalid, b"second").is_err());
+    assert_eq!(drafts.list(), std::slice::from_ref(&saved));
+    assert_eq!(drafts.load(&saved).unwrap(), b"first");
+}
+
+#[test]
+fn unrelated_or_invalid_cards_are_not_shown_twice_or_used_as_paths() {
+    let folder = Folder::new("draft-names");
+    let drafts = Drafts::open(&folder.0).unwrap();
+    let mut saved = drafts.save(card("editor"), b"first").unwrap();
+    fs::copy(folder.0.join("editor.json"), folder.0.join("leftover.json")).unwrap();
+    assert_eq!(drafts.list(), std::slice::from_ref(&saved));
+    saved.revision = "../old/../folder/".into();
+    assert!(matches!(
+        drafts.load(&saved),
+        Err(StorageError::Verification(_))
+    ));
+}
+
+#[test]
+fn unreadable_history_index_never_authorizes_purging_previous_versions() {
+    let folder = Folder::new("history-guard");
+    let versions = ro_storage::Versions::open(&folder.0).unwrap();
+    let doc = folder.0.join("report.md");
+    versions.add(&doc, b"original", Some("До сбоя")).unwrap();
+    let first = versions.list(&doc).pop().unwrap();
+    let history = fs::read_dir(&folder.0)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let index = history.join("index.json");
+    let backup = fs::read(&index).unwrap();
+    for invalid in [
+        b"[{".as_slice(),
+        b"{\"schema\":2,\"list\":[]}",
+        b"[{\"revision\":\"oops\",\"size\":1,\"saved_at\":2}]",
+    ] {
+        fs::write(&index, invalid).unwrap();
+        assert!(versions.add(&doc, b"updated", None).is_err());
+        assert!(versions.remove(&doc, &first).is_err());
+        assert_eq!(fs::read(&index).unwrap(), invalid);
+        assert_eq!(versions.load(&doc, &first).unwrap(), b"original");
+    }
+    fs::write(index, backup).unwrap();
+    assert_eq!(versions.list(&doc), [first]);
+}
+
+#[test]
+fn repeating_a_version_repairs_damaged_snapshot_data() {
+    let folder = Folder::new("history-repair");
+    let versions = ro_storage::Versions::open(&folder.0).unwrap();
+    let doc = folder.0.join("report.md");
+    versions.add(&doc, b"original", Some("До сбоя")).unwrap();
+    let first = versions.list(&doc).pop().unwrap();
+    let history = fs::read_dir(&folder.0)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    fs::write(
+        history.join(format!("{}.version", first.revision)),
+        b"broken",
+    )
+    .unwrap();
+    assert!(versions.load(&doc, &first).is_err());
+    versions.add(&doc, b"original", None).unwrap();
+    assert_eq!(versions.load(&doc, &first).unwrap(), b"original");
+    assert_eq!(versions.list(&doc), [first]);
+}
+
+#[test]
+fn incompatible_history_and_unindexed_snapshots_survive_another_save() {
+    let folder = Folder::new("history-rollback");
+    let versions = ro_storage::Versions::open(&folder.0).unwrap();
+    let doc = folder.0.join("report.md");
+    versions.add(&doc, b"first", None).unwrap();
+    let first = versions.list(&doc).pop().unwrap();
+    let history = fs::read_dir(&folder.0)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let index = history.join("index.json");
+    let mut list = serde_json::to_value([&first]).unwrap();
+    list[0]["future"] = true.into();
+    let future = serde_json::to_vec(&list).unwrap();
+    fs::write(&index, &future).unwrap();
+    assert!(versions.add(&doc, b"second", None).is_err());
+    assert_eq!(fs::read(&index).unwrap(), future);
+    fs::remove_file(index).unwrap();
+    versions.add(&doc, b"second", None).unwrap();
+    assert_eq!(versions.load(&doc, &first).unwrap(), b"first");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_cannot_become_a_draft_body() {
+    let folder = Folder::new("draft-link");
+    let drafts = Drafts::open(&folder.0).unwrap();
+    let saved = drafts.save(card("editor"), b"first").unwrap();
+    let next = b"second";
+    let next_hash = Fingerprint::of(next).to_string();
+    let target = folder.0.join("source");
+    fs::write(&target, next).unwrap();
+    let pending = folder.0.join(format!("editor.{}.draft", &next_hash[..16]));
+    std::os::unix::fs::symlink(&target, &pending).unwrap();
+    assert!(drafts.save(card("editor"), next).is_err());
+    assert_eq!(drafts.list(), [saved]);
+    assert!(pending.is_symlink());
+    assert_eq!(fs::read(target).unwrap(), next);
+}

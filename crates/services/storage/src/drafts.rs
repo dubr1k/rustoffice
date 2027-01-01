@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::temporary::{put, sync_folder};
+use crate::temporary::{put, snapshot, sync_folder};
 use crate::{Fingerprint, StorageError, read};
 
 /// Самый большой черновик, который имеет смысл читать обратно.
 const LIMIT: u64 = 1 << 30;
+const MAX_CARD: u64 = 256 << 10;
 
 /// Папка черновиков текущего пользователя.
 #[derive(Debug, Clone)]
@@ -53,11 +54,22 @@ impl Drafts {
         check_id(&draft.id, &self.folder)?;
         draft.revision = Fingerprint::of(bytes).to_string();
         let content = self.content(&draft);
-        if !content.exists() {
-            put(&content, bytes)?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(StorageError::TooLarge {
+                path: content,
+                limit: LIMIT,
+            });
         }
         let card = self.card(&draft.id);
-        let text = serde_json::to_vec(&draft).unwrap_or_default();
+        let text =
+            serde_json::to_vec(&draft).map_err(|_| StorageError::Verification(card.clone()))?;
+        if text.len() as u64 > MAX_CARD {
+            return Err(StorageError::TooLarge {
+                path: card,
+                limit: MAX_CARD,
+            });
+        }
+        snapshot(&content, bytes)?;
         put(&card, &text)?;
         sync_folder(&self.folder);
         self.sweep(&draft.id, Some(&content));
@@ -69,8 +81,12 @@ impl Drafts {
         let files = fs::read_dir(&self.folder).into_iter().flatten().flatten();
         let mut drafts: Vec<Draft> = files
             .filter(|file| file.path().extension().is_some_and(|name| name == "json"))
-            .filter_map(|file| serde_json::from_slice(&fs::read(file.path()).ok()?).ok())
-            .filter(|draft: &Draft| check_id(&draft.id, &self.folder).is_ok())
+            .filter(|file| file.file_type().is_ok_and(|kind| kind.is_file()))
+            .filter_map(|file| {
+                let path = file.path();
+                let card: Draft = serde_json::from_slice(&read(&path, MAX_CARD).ok()?).ok()?;
+                (path == self.card(&card.id)).then_some(card)
+            })
             .filter(|draft| self.load(draft).is_ok())
             .collect();
         drafts.sort_by(|a, b| b.saved_at.cmp(&a.saved_at).then(a.id.cmp(&b.id)));
@@ -79,7 +95,13 @@ impl Drafts {
 
     pub fn load(&self, draft: &Draft) -> Result<Vec<u8>, StorageError> {
         check_id(&draft.id, &self.folder)?;
+        if Fingerprint::parse(&draft.revision).is_none() {
+            return Err(StorageError::Verification(self.card(&draft.id)));
+        }
         let path = self.content(draft);
+        if fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+            return Err(StorageError::NotAFile(path));
+        }
         let bytes = read(&path, LIMIT)?;
         if Fingerprint::of(&bytes).to_string() != draft.revision {
             return Err(StorageError::Verification(path));
