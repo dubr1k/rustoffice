@@ -54,11 +54,14 @@ pub fn create(chart: &Chart, size: Option<u32>, book: Option<&str>) -> String {
         inner += &pen.title(title, size.or(Some(1400)), false);
     }
     inner += &pen.flag("autoTitleDeleted", chart.title.is_none());
-    let area = format!(
+    let mut area = format!(
         "<c:layout/>{}{}",
         plots::all(&pen, chart, &ids, None),
         axes::all(&pen, chart, &ids)
     );
+    if let Some(color) = chart.field {
+        area += &pen.look(&pen.fill(color));
+    }
     inner += &pen.wrap("plotArea", &area);
     if let Some(side) = chart.legend {
         inner += &legend(&pen, side);
