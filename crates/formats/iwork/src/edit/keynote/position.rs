@@ -1,4 +1,4 @@
-//! Сдвиг надписи. У растущей надписи исходная точка бывает в середине
+//! Сдвиг таблицы или надписи. У растущей надписи исходная точка бывает в середине
 //! или в конце текста. Сохраняем её привязку, меняя только координаты.
 
 use ro_slides::Frame;
@@ -11,6 +11,7 @@ use crate::{IworkError, ids};
 pub fn translate(edits: &mut Edits, id: u64, old: Frame, new: Frame) -> Result<(), IworkError> {
     let own = edits.file.object(id).ok_or(IworkError::Unverified)?;
     let depth = match own.kind {
+        ids::TABLE_INFO => 3,
         ids::TEXT_SHAPE => 4,
         ids::PLACEHOLDER | 12 => 5,
         _ => return Err(IworkError::UnsupportedEdit),

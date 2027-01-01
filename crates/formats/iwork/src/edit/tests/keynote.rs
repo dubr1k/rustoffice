@@ -27,8 +27,17 @@ fn deck(shared: bool) -> (Original, Box<Presentation>) {
         own.number(6, 2);
         own.number(7, 2);
     });
+    let table_point = message(|own| {
+        own.raw(&[13]);
+        own.raw(&82_f32.to_le_bytes());
+        own.raw(&[21]);
+        own.raw(&116_f32.to_le_bytes());
+        own.number(100, 19);
+    });
+    let bounds = message(|own| own.bytes(1, &table_point));
+    let drawable = message(|own| own.bytes(1, &bounds));
     let info = message(|own| {
-        own.bytes(1, &[]);
+        own.bytes(1, &drawable);
         own.bytes(2, &link(31));
     });
     let merged = message(|own| {
@@ -312,4 +321,46 @@ fn repeated_nodes_and_cycles_cannot_alias_slide_edits() {
             Some(IworkError::Damaged)
         );
     }
+}
+
+#[test]
+fn moving_a_merged_table_and_editing_its_owner_survives_a_keynote_copy() {
+    let (original, before) = deck(false);
+    let mut after = (*before).clone();
+    let shape = &mut after.slides[0].shapes[2];
+    let old = shape.frame;
+    shape.frame = old.offset(127_000, -254_000);
+    let table = shape.table.as_mut().unwrap();
+    table.rows[0].cells[0].text = vec![TextParagraph::plain("Сумма")];
+    let (bytes, _) = original.write_deck(&before, &after).unwrap();
+    let Content::Deck(read) = contents(&bytes) else {
+        panic!()
+    };
+    let shape = &read.slides[0].shapes[2];
+    assert_eq!(shape.frame, old.offset(127_000, -254_000));
+    let table = shape.table.as_ref().unwrap();
+    assert_eq!(table.rows[0].cells[0].text[0].runs[0].text, "Сумма");
+    assert_eq!(table.rows[0].cells[0].span, (2, 1));
+    assert!(table.rows[0].cells[1].is_covered);
+    assert_eq!(read.slides[0].shapes[..2], before.slides[0].shapes[..2]);
+    let copy = Original::open(
+        bytes.into(),
+        ro_codecs::Limits::default(),
+        ro_i18n::Language::English,
+    )
+    .unwrap();
+    let point = copy
+        .file
+        .object(30)
+        .unwrap()
+        .message
+        .path(&[1, 1, 1])
+        .unwrap();
+    assert_eq!(point.number(100), Some(19));
+    assert_eq!((point.float(1), point.float(2)), (Some(92.), Some(96.)));
+    after.slides[0].shapes[2].frame.width += 12_700;
+    assert_eq!(
+        original.write_deck(&before, &after).unwrap_err(),
+        IworkError::UnsupportedEdit
+    );
 }

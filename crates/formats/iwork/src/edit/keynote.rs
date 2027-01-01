@@ -114,8 +114,9 @@ impl Writer<'_, '_> {
             }
             let place = self.places.shapes.get(&(self.slide, old.id)).copied();
             if old.frame != new.frame {
-                let Some(Holder::Story { shape, .. }) = place else {
-                    return Err(IworkError::UnsupportedEdit);
+                let shape = match place {
+                    Some(Holder::Story { shape, .. } | Holder::Table(shape)) => shape,
+                    None => return Err(IworkError::UnsupportedEdit),
                 };
                 let mut expected = old.frame;
                 expected.x = new.frame.x;
