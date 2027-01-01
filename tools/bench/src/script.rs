@@ -45,6 +45,8 @@ pub struct Script {
     kinds: Vec<DocumentKind>,
     motion: Option<crate::motion::Motion>,
     pub paced: bool,
+    zoom_ok: bool,
+    pub marker: Option<crate::marker::Marker>,
 }
 
 impl Script {
@@ -65,20 +67,31 @@ impl Script {
             kinds: plan.kinds.clone(),
             motion: None,
             paced: false,
+            zoom_ok: true,
+            marker: None,
         }
     }
 
-    /// Начало кадра: предыдущий уже на экране. Возвращает события следующего
+    /// Начало обработки следующего кадра. Возвращает его события
     /// или `None`, когда сценарий закончен.
     pub fn before(&mut self, app: &App) -> Option<Vec<Event>> {
         let now = Instant::now();
         self.calls += 1;
-        // Второй вызов означает, что первый кадр уже показан.
+        // Первый кадр передан графическому движку, показ измеряется отдельно.
         if self.calls == 2 {
             self.first = now - self.started;
         }
         if let Some(run) = &mut self.motion {
+            self.zoom_ok &= app
+                .window()
+                .active()
+                .is_some_and(|tab| run.check_zoom(tab.zoom()));
             if let Some(events) = run.poll(now) {
+                if !events.is_empty()
+                    && let Some(marker) = &mut self.marker
+                {
+                    marker.begin(run.probe(), events.len() / 2);
+                }
                 return Some(events);
             }
             self.motion = None;
@@ -136,6 +149,11 @@ impl Script {
                 Some(next_tab())
             }
             Step::Act(probe, events, frames) => {
+                if let Some(probe @ Probe::Input(_)) = probe
+                    && let Some(marker) = &mut self.marker
+                {
+                    marker.begin(probe, 1);
+                }
                 self.active = Some(Active {
                     since: Instant::now(),
                     frames,
@@ -144,10 +162,17 @@ impl Script {
                 Some(events)
             }
             Step::Motion(kind) if self.paced => {
-                self.motion = Some(crate::motion::Motion::new(kind));
+                self.motion = Some(crate::motion::Motion::new(kind, None));
                 Some(Vec::new())
             }
-            Step::Motion(_) => None,
+            Step::Pinch(kind) if self.marker.is_some() => {
+                self.motion = Some(crate::motion::Motion::new(
+                    kind,
+                    Some(window.active()?.zoom()),
+                ));
+                Some(Vec::new())
+            }
+            Step::Pinch(_) | Step::Motion(_) => None,
             Step::Settle(time) => Some(self.pause(time, false)),
             Step::Rest(time) => {
                 self.memory = memory();
@@ -184,7 +209,10 @@ impl Script {
     }
 
     pub fn probe(&self) -> Option<Probe> {
-        self.active.as_ref()?.probe
+        self.motion
+            .as_ref()
+            .map(crate::motion::Motion::probe)
+            .or_else(|| self.active.as_ref()?.probe)
     }
 
     pub fn is_resting(&self) -> bool {
@@ -201,7 +229,10 @@ impl Script {
     /// Печатает строки таблицы. `false` означает, что правки не дошли до
     /// документа и время ввода ничего не говорит.
     pub fn report(&self) -> bool {
-        let mut is_valid = true;
+        let mut is_valid = self.zoom_ok;
+        if let Some(marker) = &self.marker {
+            is_valid &= marker.report(&self.kinds);
+        }
         let empty = Samples::default();
         let sample = |probe| self.samples.get(&probe).unwrap_or(&empty);
         // Замер в конце прогона не заменяет пропущенный замер после открытия.

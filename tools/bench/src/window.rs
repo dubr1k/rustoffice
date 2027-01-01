@@ -14,7 +14,7 @@ struct Bench {
 }
 
 impl eframe::App for Bench {
-    /// Вызывается после показа предыдущего кадра и до подготовки следующего.
+    /// Предыдущий кадр передан графическому движку. Начинается подготовка следующего.
     fn raw_input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
         self.phases.finish();
         // Настоящая мышь и фокус других окон не должны менять результат.
@@ -24,7 +24,8 @@ impl eframe::App for Bench {
         match self.script.before(&self.app) {
             Some(events) => {
                 input.events = events;
-                self.phases.begin(self.script.probe());
+                self.phases
+                    .begin(self.script.probe().filter(|_| !input.events.is_empty()));
             }
             None => {
                 self.phases.report();
@@ -37,12 +38,17 @@ impl eframe::App for Bench {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         self.app.show_observed(ui, |phase| self.phases.enter(phase));
+        if let Some(marker) = &self.script.marker {
+            marker.paint(ui.ctx());
+        }
         self.phases.leave();
         self.script.after(ui.ctx());
     }
 }
 
-pub fn run(mut plan: Plan, cycles: bool, motion: bool) {
+pub fn run(mut plan: Plan, surface: &str) {
+    let cycles = surface == "cycles";
+    let motion = matches!(surface, "motion" | "latency");
     let mut options = NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("RustOffice — измерения")
@@ -51,7 +57,7 @@ pub fn run(mut plan: Plan, cycles: bool, motion: bool) {
             .with_inner_size([1280.0, 820.0]),
         ..NativeOptions::default()
     };
-    // Только motion повторяет режим приложения. В остальных сценариях
+    // Оба теста движения повторяют режим приложения. В остальных сценариях
     // измеряем собственную скорость работы, без ожидания дисплея.
     options.glow_options.vsync = motion
         && (std::env::var_os("RUSTOFFICE_BENCH_FORCE_VSYNC").is_some()
@@ -61,6 +67,9 @@ pub fn run(mut plan: Plan, cycles: bool, motion: bool) {
     }
     let mut script = Script::new(&plan);
     script.paced = motion;
+    if surface == "latency" {
+        script.marker = Some(Default::default());
+    }
     let files = if cycles {
         std::mem::take(&mut plan.files)
     } else {

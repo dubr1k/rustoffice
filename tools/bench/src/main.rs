@@ -3,6 +3,7 @@
 mod cpu;
 mod cycles;
 mod files;
+mod marker;
 mod measure;
 mod motion;
 mod phases;

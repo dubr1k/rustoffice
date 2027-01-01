@@ -14,6 +14,7 @@ const HELP: &str = "ro-bench files    открытие, правка, запис
 ro-bench cpu      подготовка кадра без вывода на экран
 ro-bench five     пять вкладок без LaTeX
 ro-bench motion   пять вкладок с настройками окна, бюджет 120 Гц
+ro-bench latency  прокрутка и масштаб с метками кадров для внешнего измерителя
 ro-bench cycles   RUSTOFFICE_BENCH_CYCLES (по умолчанию 20), столбцы: завершено, вкладок, RSS и пик в МиБ
 ro-bench window   настоящее окно: ввод, прокрутка, вкладки, память и простой";
 
@@ -33,7 +34,9 @@ pub fn run(started: Instant) -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match arguments[..] {
         ["files"] => files::run(),
-        [surface @ ("cpu" | "window" | "five" | "motion" | "cycles")] => return all(surface),
+        [surface @ ("cpu" | "window" | "five" | "motion" | "latency" | "cycles")] => {
+            return all(surface);
+        }
         // Каждый прогон идёт в своём процессе, иначе память не сравнить.
         ["one", surface, folder, kind] => one(surface, Path::new(folder), kind, started),
         _ => {
@@ -56,7 +59,7 @@ fn all(surface: &str) -> ExitCode {
     let program = std::env::current_exe().expect("путь программы");
     let kinds = DocumentKind::ALL
         .iter()
-        .filter(|_| !matches!(surface, "five" | "motion" | "cycles"))
+        .filter(|_| !matches!(surface, "five" | "motion" | "latency" | "cycles"))
         .map(|kind| kind.id());
     let mut is_done = true;
     for kind in kinds.chain(["all"]) {
@@ -73,7 +76,8 @@ fn one(surface: &str, folder: &Path, kind: &str, started: Instant) {
     let chosen = load::NAMES
         .iter()
         .filter(|(kind, _)| {
-            !matches!(surface, "five" | "motion" | "cycles") || *kind != DocumentKind::Latex
+            !matches!(surface, "five" | "motion" | "latency" | "cycles")
+                || *kind != DocumentKind::Latex
         })
         .filter(|(kind, _)| wanted.is_none_or(|wanted| wanted == *kind));
     let (kinds, names): (Vec<DocumentKind>, Vec<&str>) = chosen.copied().unzip();
@@ -84,9 +88,7 @@ fn one(surface: &str, folder: &Path, kind: &str, started: Instant) {
         started,
     };
     match surface {
-        "window" | "five" | "motion" | "cycles" => {
-            window::run(plan, surface == "cycles", surface == "motion")
-        }
+        "window" | "five" | "motion" | "latency" | "cycles" => window::run(plan, surface),
         _ => cpu::run(plan),
     }
 }

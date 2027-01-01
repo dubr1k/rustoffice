@@ -14,13 +14,15 @@ pub const ACTIONS: usize = 100;
 /// обновляются в следующем. Измеряется верхняя граница.
 const SETTLED: u32 = 2;
 /// Место внутри документа при окне 1280 × 820.
-const CENTER: Pos2 = pos2(560.0, 430.0);
+pub(crate) const CENTER: Pos2 = pos2(560.0, 430.0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Probe {
     Input(DocumentKind),
     Scroll(DocumentKind),
     Switch,
+    Paced(DocumentKind),
+    Pinch(DocumentKind),
 }
 
 pub enum Step {
@@ -37,6 +39,7 @@ pub enum Step {
     /// Запомнить число правок перед измерением и после него.
     Count(DocumentKind),
     Motion(DocumentKind),
+    Pinch(DocumentKind),
 }
 
 pub fn key(key: Key, modifiers: Modifiers) -> Vec<Event> {
@@ -120,6 +123,7 @@ fn exercise(kind: DocumentKind) -> Vec<Step> {
     let scroll = (0..ACTIONS).map(|index| if index < ACTIONS * 3 / 4 { -90.0 } else { 90.0 });
     output.extend(scroll.map(|by| Step::Act(Some(Probe::Scroll(kind)), wheel(by), 1)));
     output.push(Step::Motion(kind));
+    output.push(Step::Pinch(kind));
     output
 }
 
