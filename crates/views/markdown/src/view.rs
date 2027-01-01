@@ -24,6 +24,8 @@ pub enum Mode {
 pub struct MarkdownView {
     pub mode: Mode,
     editor: Editor,
+    source_zoom: crate::gesture::Gesture,
+    preview_zoom: crate::gesture::Gesture,
     parsed: Parsed,
     figures: Figures,
     /// Место каретки, к которому предпросмотр уже прокручен.
@@ -109,9 +111,12 @@ impl MarkdownView {
                     figures: &mut self.figures,
                 });
             }
-            let shown = self
-                .editor
-                .show(&mut child, kit, session, zoom, editable, sheet);
+            let frame = self.source_zoom.frame(&child, zoom);
+            self.editor.lines.stack.focus = frame.focus;
+            let shown = frame.paint(ui, &mut child, |child| {
+                self.editor
+                    .show(child, kit, session, frame.zoom, editable, sheet)
+            });
             response = Some(shown.0);
             error = shown.1;
             pressed = std::mem::take(&mut self.editor.pressed);
@@ -120,7 +125,11 @@ impl MarkdownView {
             self.figures.begin(ui.ctx(), folder);
             let builder = egui::UiBuilder::new().max_rect(area).id_salt("preview");
             let mut child = ui.new_child(builder);
-            let shown = self.preview(&mut child, kit, session, zoom, editable);
+            let frame = self.preview_zoom.frame(&child, zoom);
+            self.parsed.stack.focus = frame.focus;
+            let shown = frame.paint(ui, &mut child, |child| {
+                self.preview(child, kit, session, frame.zoom, editable)
+            });
             pressed = shown.1;
             if mode == Mode::Split {
                 let line = Stroke::new(1.0, kit.colors.border);

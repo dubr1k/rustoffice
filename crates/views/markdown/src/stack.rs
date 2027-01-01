@@ -11,6 +11,7 @@ pub(crate) struct Stack {
     sums: Vec<f64>,
     hidden: Vec<Range<usize>>,
     scroll: f32,
+    pub focus: Option<egui::Vec2>,
 }
 
 /// Положение в строке исходника или блоке предпросмотра до перевёрстки.
@@ -28,7 +29,11 @@ impl Stack {
     }
 
     pub fn zoom_pin(&self, ui: &egui::Ui, padding: f32) -> Option<Pin> {
-        let screen = ro_view_kit::zoom_focus(ui, ui.max_rect())?.y - padding;
+        let screen = self
+            .focus
+            .or_else(|| ro_view_kit::zoom_focus(ui, ui.max_rect()))?
+            .y
+            - padding;
         self.pin(screen, ui.available_height() - 2. * padding)
     }
 
@@ -91,7 +96,13 @@ impl Stack {
         self.scroll = viewport.top();
         if let Some(pin) = pin.filter(|pin| pin.index < self.len()) {
             self.scroll = self.offset(pin);
-            ui.scroll_with_delta(egui::vec2(0., viewport.top() - self.scroll));
+            let shift = viewport.top() - self.scroll;
+            ui.scroll_with_delta(egui::vec2(0., shift));
+            // После измерения изменились высоты над указателем. Не выводим
+            // промежуточный кадр, где под ним ещё виден соседний блок.
+            if self.focus.is_some() && shift.abs() > 1. {
+                ui.ctx().request_discard("Markdown zoom anchor");
+            }
         }
     }
 

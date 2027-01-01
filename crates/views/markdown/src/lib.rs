@@ -9,6 +9,7 @@ mod code;
 mod copying;
 mod editor;
 mod figure;
+mod gesture;
 mod grammar;
 mod highlight;
 mod keys;
