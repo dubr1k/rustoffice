@@ -207,7 +207,7 @@ impl<M: Model> Session<M> {
             });
             let steps: Vec<_> = steps.collect();
             self.sight.pass(&steps);
-            joint.add(label, steps, undo_state);
+            joint.add(label, steps, undo_state, deed == Deed::Undo);
         }
     }
 
@@ -333,7 +333,13 @@ impl<M: Model> Session<M> {
             }
             return false;
         };
-        self.note(Deed::Undo, entry.label, &entry.inverse, &back, None);
+        self.note(
+            Deed::Undo,
+            entry.label,
+            &entry.inverse,
+            &back,
+            Some(entry.state),
+        );
         self.selection = entry.before.clone();
         self.redo.push(entry);
         self.revision.bump();
@@ -342,7 +348,7 @@ impl<M: Model> Session<M> {
 
     /// Повторяет отменённый шаг. Возвращает `false`, если повторять нечего.
     pub fn redo(&mut self) -> bool {
-        let Some(entry) = self.redo.pop() else {
+        let Some(mut entry) = self.redo.pop() else {
             return false;
         };
         let Ok(back) = self.run(&entry.forward) else {
@@ -358,6 +364,9 @@ impl<M: Model> Session<M> {
             &back,
             Some(entry.state),
         );
+        // Во время ожидания повтора место мог изменить другой участник.
+        // Следующая отмена возвращает фактическое состояние перед повтором.
+        entry.inverse = back;
         self.selection = entry.after.clone();
         self.undo.push(entry);
         self.revision.bump();

@@ -83,6 +83,120 @@ fn undo_of_competing_values_restores_the_other_participants_value() {
 }
 
 #[test]
+fn offline_undo_of_another_cell_keeps_the_rebased_inverse() {
+    let (mut host, mut guest, sheet) = pair();
+    enter(&mut host, sheet, "A5", "20");
+    enter(&mut guest, sheet, "A5", "30");
+    enter(&mut guest, sheet, "B6", "44");
+    assert!(guest.undo());
+    sync(&mut host, &mut guest);
+    assert!(guest.undo());
+    sync(&mut host, &mut guest);
+    for copy in [&host, &guest] {
+        assert_eq!(
+            copy.model().book.value(key(sheet, "A5")),
+            Value::Number(20.)
+        );
+        assert_eq!(copy.model().book.value(key(sheet, "B6")), Value::Blank);
+    }
+}
+
+#[test]
+fn undo_before_delivery_preserves_the_other_participants_value() {
+    for sent in [false, true] {
+        let (mut host, mut guest, sheet) = pair();
+        enter(&mut host, sheet, "A5", "20");
+        enter(&mut guest, sheet, "A5", "30");
+        let inflight = sent.then(|| guest.next_batch().unwrap());
+        assert!(guest.undo());
+        if let Some(batch) = inflight {
+            host.accept(guest.lane(), batch.clone()).unwrap();
+            assert!(!host.accept(guest.lane(), batch).unwrap().has_changes);
+        }
+        sync(&mut host, &mut guest);
+        sync(&mut host, &mut guest);
+        for copy in [&host, &guest] {
+            assert_eq!(
+                copy.model().book.value(key(sheet, "A5")),
+                Value::Number(20.),
+                "sent={sent}"
+            );
+        }
+        assert!(!guest.has_pending());
+        assert!(guest.redo());
+        sync(&mut host, &mut guest);
+        assert_eq!(
+            host.model().book.value(key(sheet, "A5")),
+            Value::Number(30.)
+        );
+        assert!(guest.undo());
+        sync(&mut host, &mut guest);
+        assert_eq!(
+            host.model().book.value(key(sheet, "A5")),
+            Value::Number(20.)
+        );
+    }
+}
+
+#[test]
+fn cancelled_tail_of_a_sent_batch_moves_with_the_rows() {
+    let (mut host, mut guest, sheet) = pair();
+    enter(&mut host, sheet, "A5", "20");
+    enter(&mut host, sheet, "B6", "21");
+    enter(&mut host, sheet, "C7", "22");
+    let insert = StructureEdit::InsertRows { at: 0, count: 1 };
+    host.commit(host.model().edit_structure(sheet, insert).unwrap())
+        .unwrap();
+    enter(&mut guest, sheet, "A5", "30");
+    enter(&mut guest, sheet, "B6", "31");
+    enter(&mut guest, sheet, "C7", "32");
+    let batch = guest.next_batch().unwrap();
+    assert!(guest.undo());
+    assert!(guest.undo());
+    enter(&mut guest, sheet, "D8", "33");
+    host.accept(guest.lane(), batch).unwrap();
+    for record in host.records_after(guest.seen()).unwrap() {
+        guest.receive(record).unwrap();
+    }
+    sync(&mut host, &mut guest);
+    for copy in [&host, &guest] {
+        let value = |address| copy.model().book.value(key(sheet, address));
+        assert_eq!(value("A6"), Value::Number(30.));
+        assert_eq!(value("B7"), Value::Number(21.));
+        assert_eq!(value("C8"), Value::Number(22.));
+        assert_eq!(value("D9"), Value::Number(33.));
+    }
+    assert!(guest.undo());
+    assert!(guest.undo());
+    sync(&mut host, &mut guest);
+    assert_eq!(
+        host.model().book.value(key(sheet, "A6")),
+        Value::Number(20.)
+    );
+    assert_eq!(host.model().book.value(key(sheet, "D9")), Value::Blank);
+}
+
+#[test]
+fn late_acknowledgement_does_not_send_an_obsolete_undo() {
+    let (mut host, mut guest, sheet) = pair();
+    enter(&mut guest, sheet, "A5", "30");
+    let batch = guest.next_batch().unwrap();
+    assert!(guest.undo());
+    host.accept(guest.lane(), batch).unwrap();
+    enter(&mut host, sheet, "A5", "40");
+    for record in host.records_after(guest.seen()).unwrap() {
+        guest.receive(record).unwrap();
+    }
+    sync(&mut host, &mut guest);
+    for copy in [&host, &guest] {
+        assert_eq!(
+            copy.model().book.value(key(sheet, "A5")),
+            Value::Number(40.)
+        );
+    }
+}
+
+#[test]
 fn earlier_undo_must_not_overwrite_the_later_value() {
     let (mut host, mut guest, sheet) = pair();
     enter(&mut host, sheet, "C8", "17");

@@ -169,8 +169,15 @@ fn cross_one<M: Concurrent>(
             0 => output.push(step),
             1 => {
                 let part = parts.remove(0);
-                let theirs = carry_step(model, &step, &part, order.other(), &mut Vec::new());
+                let before = losses.len();
                 let mine = carry_step(model, &part, &step, order, losses);
+                // В истории отмены более ранняя операция не вправе заменять
+                // позднюю чужую. Остальные шаги той же транзакции независимы.
+                if order == Order::First && losses[before..].contains(&Loss::Replaced) {
+                    output.push(step);
+                    continue;
+                }
+                let theirs = carry_step(model, &step, &part, order.other(), &mut Vec::new());
                 parts = mine.unwrap_or_else(|| vec![part]);
                 output.extend(theirs.unwrap_or_else(|| vec![step]));
             }
