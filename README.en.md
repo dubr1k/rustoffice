@@ -84,3 +84,9 @@ Edit a `.tex` project and its included files, manage a bibliography and preview 
 Writer, Sheets and Slides save supported changes in separate copies of DOC, XLS, PPT, OpenDocument and iWork files. For example, you can change table cell margins in DOC, hide a Numbers sheet or move a Keynote text box. [Limitations](docs/compatibility.md) depend on the file structure. Keep the original and check the copy in the source application.
 
 To review text with a local model, select a passage and review the suggestion before applying it. Tests on Mac used Qwen 4 in LM Studio with selections from large documents. They did not evaluate processing an entire document in one request.
+
+### Co-editing in 0.1.4
+
+The development version uses [RustOffice Relay](packaging/relay/README.md) for co-editing. An administrator installs this separate package on a VPS or local network server. The host and guests both connect outbound, so their computers need no incoming ports.
+
+The host chooses **File → Collaboration → Co-editing…**, pastes the private profile from the administrator and shares only read or edit invitations. Guests choose **Join with an invitation…** and wait for approval. The host keeps the document tab open. The server forwards encrypted traffic and does not store documents. Invitations from previous versions are incompatible.
