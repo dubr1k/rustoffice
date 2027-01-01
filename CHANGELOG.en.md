@@ -34,6 +34,13 @@ This version is in development.
 - Slides inherits title formatting from PowerPoint layouts more accurately, distinguishes animation triggers from their targets and recognizes embedded media without duplicate links.
 - Markdown speeds up typing in long files. Enter continues numbering and tasks inside quotes and leaves list examples in code blocks alone.
 
+### Large documents
+
+- Zooming in long Writer documents is smoother. Writer recalculates line and page breaks after the gesture or before you start typing.
+- Sheets skips runs of hidden rows and columns when drawing the grid. A merged cell keeps its fill even when a filter hides its first row.
+- Markdown keeps the block under the pointer in place more accurately while zooming. The code editor uses less memory on the first insertion in a large file and jumps to the end of Rust source files faster.
+- PDF reuses recently displayed zoom levels. During continuous zoom, it draws from the page image and refreshes the high-resolution detail after a short pause.
+
 ### Trackpad zoom
 
 - PDF keeps the point under the pointer in place even when the center of the window is on another page. On Mac, pinching stops momentum from the previous scroll.
