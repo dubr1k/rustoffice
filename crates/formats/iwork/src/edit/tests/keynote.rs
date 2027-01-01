@@ -53,6 +53,8 @@ fn deck(shared: bool) -> (Original, Box<Presentation>) {
             own.bytes(27, &link(id + 2));
             if id == 10 {
                 own.bytes(7, &link(30));
+                let transition = message(|own| own.bytes(2, b"dissolve"));
+                own.bytes(4, &message(|own| own.bytes(2, &transition)));
             }
         });
         let note = message(|own| own.bytes(1, &link(if shared { 13 } else { id + 3 })));
@@ -219,6 +221,64 @@ fn an_unrepresentable_frame_or_show_option_refuses_the_copy() {
         original.write_deck(&before, &after).unwrap_err(),
         IworkError::UnsupportedEdit
     );
+}
+
+#[test]
+fn transition_timing_and_effect_changes_refuse_the_entire_copy() {
+    let (original, before) = deck(false);
+    assert!(before.slides[0].transition.is_some());
+    for edit in 0..4 {
+        let mut after = (*before).clone();
+        after.slides[1].notes = "Изменение заметки тоже не должно записаться".into();
+        let slide = &mut after.slides[0];
+        match edit {
+            0 => slide.transition = None,
+            1 => slide.transition.as_mut().unwrap().after = Some(2_000),
+            2 => slide.effects.push(ro_slides::Effect {
+                shape: slide.shapes[0].id,
+                ..Default::default()
+            }),
+            _ => {
+                after.slides[1].transition = Some(ro_slides::Transition {
+                    kind: Some(ro_slides::TransitionKind::Morph),
+                    ..Default::default()
+                })
+            }
+        }
+        assert_eq!(
+            original.write_deck(&before, &after).unwrap_err(),
+            IworkError::KeynotePlayback,
+            "edit {edit}"
+        );
+    }
+}
+
+#[test]
+fn non_text_edits_cannot_disappear_in_a_keynote_copy() {
+    let (original, before) = deck(false);
+    for edit in 0..11 {
+        let mut after = (*before).clone();
+        let slide = &mut after.slides[0];
+        match edit {
+            0 => after.width += 1,
+            1 => after
+                .properties
+                .custom
+                .push(("Объект".into(), "Проект".into())),
+            2 => slide.shows_master = !slide.shows_master,
+            3 => slide.comments.push(ro_slides::Comment::default()),
+            4 => slide.shapes[0].description = "Новое описание".into(),
+            5 => slide.shapes[0].link = Some(ro_slides::Link::Next),
+            6 => {
+                slide.shapes[0].text.as_mut().unwrap()[0].runs[0].link = Some(ro_slides::Link::Last)
+            }
+            7 => slide.shapes[2].table.as_mut().unwrap().widths[0] += 1,
+            8 => slide.shapes[2].table.as_mut().unwrap().rows[1].height += 1,
+            9 => slide.shapes[0].text.as_mut().unwrap()[0].runs[0].style.bold = Some(true),
+            _ => slide.shapes[0].resource = Some("new.png".into()),
+        }
+        assert!(original.write_deck(&before, &after).is_err(), "edit {edit}");
+    }
 }
 
 #[test]

@@ -16,6 +16,8 @@ pub enum IworkError {
     CellRange,
     /// Правка не помещается в поддерживаемую часть документа.
     UnsupportedEdit,
+    /// Менялись переходы, время показа или анимация слайда Keynote.
+    KeynotePlayback,
     /// Записанный файл прочитался не так, как ожидалось.
     Unverified,
     /// Это не документ Pages, Numbers или Keynote.
@@ -45,6 +47,10 @@ impl Localize for IworkError {
             Self::CellRange => language.pick(
                 "ячейка находится вне исходной таблицы или закрыта объединением. Сохраните изменения в XLSX или PPTX",
                 "a cell is outside the original table or covered by a merged cell. Save the changes as XLSX or PPTX",
+            ),
+            Self::KeynotePlayback => language.pick(
+                "изменения переходов, времени показа или анимации нельзя записать в копию Keynote. Сохраните презентацию в PPTX",
+                "changes to transitions, slide timings or animations cannot be written to a Keynote copy. Save the presentation as PPTX",
             ),
             Self::UnsupportedEdit => language.pick(
                 "не все правки можно записать в исходные объекты iWork. Сохраните книгу в XLSX или презентацию в PPTX",

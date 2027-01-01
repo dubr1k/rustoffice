@@ -2,6 +2,7 @@
 
 mod check;
 mod position;
+mod support;
 
 use ro_i18n::Phrase;
 use ro_slides::{LINE_BREAK, Presentation, Shape, Slide, Table, TextParagraph};
@@ -45,11 +46,7 @@ pub fn write(
         return Err(IworkError::Structure);
     }
     let mut edits = Edits::new(file);
-    let mut show = before.show_options;
-    show.loops = after.show_options.loops;
-    if show != after.show_options || before.custom_shows != after.custom_shows {
-        return Err(IworkError::UnsupportedEdit);
-    }
+    support::deck(before, after)?;
     if before.show_options.loops != after.show_options.loops {
         let id = file
             .get(Some(1), &[ids::DOCUMENT])
@@ -67,6 +64,7 @@ pub fn write(
         if source.id != old.id || old.id != new.id || old.source != new.source {
             return Err(IworkError::Structure);
         }
+        support::slide(old, new)?;
         writer.slide = index;
         writer.shapes(&source.shapes, &old.shapes, &new.shapes, 0)?;
         writer.notes(old, new);
@@ -103,8 +101,12 @@ impl Writer<'_, '_> {
             {
                 return Err(IworkError::Structure);
             }
+            support::shape(old, new)?;
             match (&source.group, &old.group, &new.group) {
                 (Some(source), Some(old), Some(new)) => {
+                    if old.space != new.space {
+                        return Err(IworkError::UnsupportedEdit);
+                    }
                     self.shapes(&source.shapes, &old.shapes, &new.shapes, depth + 1)?
                 }
                 (None, None, None) => {}
@@ -135,11 +137,14 @@ impl Writer<'_, '_> {
                 }
                 continue;
             }
-            let own = |own: &Shape| own.text.as_deref().map(lines).unwrap_or_default();
-            let (old, new) = (own(old), own(new));
-            if old == new {
+            let text = match (&old.text, &new.text) {
+                (Some(old), Some(new)) => support::text(old, new)?,
+                (None, None) => None,
+                _ => return Err(IworkError::UnsupportedEdit),
+            };
+            let Some(support::UpdatedText { old, new }) = text else {
                 continue;
-            }
+            };
             let Some(Holder::Story { storage, .. }) = place else {
                 return Err(IworkError::UnsupportedEdit);
             };
@@ -160,6 +165,12 @@ impl Writer<'_, '_> {
         if size(before) != size(after) {
             return Err(IworkError::Structure);
         }
+        if before.widths != after.widths
+            || before.style != after.style
+            || before.parts != after.parts
+        {
+            return Err(IworkError::UnsupportedEdit);
+        }
         let Some(own) = Source::read(self.edits.file, id, &mut Lost::default()) else {
             return Err(IworkError::UnsupportedEdit);
         };
@@ -175,6 +186,9 @@ impl Writer<'_, '_> {
             {
                 return Err(IworkError::Structure);
             }
+            if old.height != new.height {
+                return Err(IworkError::UnsupportedEdit);
+            }
             for (column, (old, new)) in columns.iter().zip(old.cells.iter().zip(&new.cells)) {
                 if old.source != new.source
                     || old.span != new.span
@@ -182,15 +196,24 @@ impl Writer<'_, '_> {
                 {
                     return Err(IworkError::Structure);
                 }
-                let covered = old.is_covered;
-                let (old, new) = (lines(&old.text).join("\n"), lines(&new.text).join("\n"));
-                if old == new {
+                if old.fill != new.fill
+                    || old.borders != new.borders
+                    || old.anchor != new.anchor
+                    || old.insets != new.insets
+                {
+                    return Err(IworkError::UnsupportedEdit);
+                }
+                let Some(text) = support::text(&old.text, &new.text)? else {
                     continue;
+                };
+                let new = text.new.join("\n");
+                if text.old.join("\n") == new {
+                    return Err(IworkError::UnsupportedEdit);
                 }
                 // Значение объединения лежит в его первой ячейке.
                 let area = own.area(*row, *column);
                 let at = (area.rows.0, area.columns.0);
-                if covered || cells.contains_key(&at) {
+                if old.is_covered || cells.contains_key(&at) {
                     return Err(IworkError::CellRange);
                 }
                 let entry = own.cells.get(&at).copied().unwrap_or_default();

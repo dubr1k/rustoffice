@@ -3,7 +3,7 @@
 
 use ro_slides::{Presentation, Shape, Table};
 
-use super::lines;
+use super::{lines, support};
 use crate::file::File;
 use crate::keynote;
 
@@ -16,7 +16,8 @@ pub fn saved(
     let Ok((read, _, _)) = keynote::read(file) else {
         return false;
     };
-    if read.show_options.loops != after.show_options.loops
+    if support::deck(original, &read).is_err()
+        || read.show_options.loops != after.show_options.loops
         || original.slides.len() != read.slides.len()
     {
         return false;
@@ -33,6 +34,7 @@ pub fn saved(
                 &new.notes
             };
             source.id == result.id
+                && support::slide(source, result).is_ok()
                 && result.hidden == new.hidden
                 && *notes == result.notes
                 && shapes(&source.shapes, &result.shapes, &old.shapes, &new.shapes)
