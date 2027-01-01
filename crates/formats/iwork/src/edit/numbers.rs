@@ -56,6 +56,17 @@ pub fn write(
     if !names(&own).eq(names(before)) || !names(before).eq(names(after)) {
         return Err(IworkError::Structure);
     }
+    // В формате Numbers нет прямого соответствия этим правам Excel.
+    // Нельзя подтверждать сохранение остальных ячеек без их защиты.
+    if before.protection != after.protection
+        || before
+            .sheets
+            .iter()
+            .zip(&after.sheets)
+            .any(|(old, new)| old.extras.protection != new.extras.protection)
+    {
+        return Err(IworkError::UnsupportedEdit);
+    }
     let mut edits = Edits::new(file);
     let mut tables = HashSet::new();
     let mut visibility = HashMap::new();

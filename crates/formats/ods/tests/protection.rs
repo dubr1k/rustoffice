@@ -158,3 +158,21 @@ fn unsupported_restrictions_are_not_removed() {
         Err(OdfError::TableProtection)
     ));
 }
+
+#[test]
+fn export_does_not_weaken_very_hidden_sheets() {
+    use ro_sheets::SheetVisibility;
+    let mut ledger = read(FORM.as_bytes());
+    let mut second = ledger.sheets[0].clone();
+    second.name = "Other".into();
+    second.visibility = SheetVisibility::Hidden;
+    ledger.sheets.push(second);
+    let limits = Limits::default();
+    let (copy, _) = ro_ods::write(&ledger, &limits).unwrap();
+    assert_eq!(read(&copy).sheets[1].visibility, SheetVisibility::Hidden);
+    ledger.sheets[1].visibility = SheetVisibility::VeryHidden;
+    assert!(matches!(
+        ro_ods::write(&ledger, &limits),
+        Err(ro_odf::OdfError::TableProtection)
+    ));
+}

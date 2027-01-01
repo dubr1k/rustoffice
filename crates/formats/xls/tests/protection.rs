@@ -123,3 +123,21 @@ fn incompatible_lock_stops_the_export() {
     let result = ro_xls::write(&ledger, None, Language::English, &Limits::default());
     assert_eq!(result.unwrap_err(), ro_xls::XlsError::Protection);
 }
+
+#[test]
+fn very_hidden_sheet_stays_out_of_the_unhide_menu_after_two_exports() {
+    use ro_sheets::SheetVisibility;
+    let mut ledger = form(None);
+    let mut other = ledger.sheets[0].clone();
+    other.name = "Other".into();
+    other.visibility = SheetVisibility::VeryHidden;
+    ledger.sheets.push(other);
+    let limits = Limits::default();
+    for _ in 0..2 {
+        let (file, session) = roundtrip(&ledger);
+        let copy = file.write(session.model()).unwrap();
+        ledger = ro_ledger::read(copy, &limits, Default::default()).unwrap();
+        assert_eq!(ledger.sheets[1].visibility, SheetVisibility::VeryHidden);
+        assert!(ledger.sheets[1].extras.protection.is_some());
+    }
+}

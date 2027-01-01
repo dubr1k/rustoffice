@@ -247,3 +247,24 @@ fn shared_cell_storage_cannot_change_another_sheet() {
 }
 
 mod keynote;
+
+#[test]
+fn numbers_refuses_loss_of_protection_in_a_mixed_edit() {
+    let (original, before) = book(Tables::Separate);
+    let mut after = (*before).clone();
+    after.sheets[0].cells.insert(
+        Cell::new(0, 0),
+        Entry {
+            value: Value::Number(12.),
+            ..Entry::default()
+        },
+    );
+    after.sheets[1].extras.protection = Some(ro_sheets::SheetProtection {
+        lock: None,
+        rights: ro_sheets::SheetProtection::usual_rights(),
+    });
+    assert!(matches!(
+        original.write_book(&before, &after),
+        Err(crate::IworkError::UnsupportedEdit)
+    ));
+}

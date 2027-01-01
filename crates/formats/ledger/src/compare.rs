@@ -11,7 +11,8 @@ impl Ledger {
         self.protection == other.protection
             && self.sheets.len() == other.sheets.len()
             && self.sheets.iter().zip(&other.sheets).all(|(a, b)| {
-                a.extras.protection == b.extras.protection
+                a.visibility == b.visibility
+                    && a.extras.protection == b.extras.protection
                     && (a.extras.protection.is_none()
                         || (self.flags(0) == other.flags(0)
                             && self.column_flags(a) == other.column_flags(b)
