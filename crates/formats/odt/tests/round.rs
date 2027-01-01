@@ -59,6 +59,59 @@ fn paragraphs(manuscript: &Manuscript) -> Vec<&Paragraph> {
 }
 
 #[test]
+fn unformatted_cell_values_survive_without_running_table_formulas() {
+    let text = format!(
+        r#"<office:document {NAMES} office:mimetype="application/vnd.oasis.opendocument.text">
+        <office:body><office:text><table:table>
+        <table:table-row>
+        <table:table-cell office:value-type="float" office:value="24.5" table:formula="ooow:10+14.5"/>
+        <table:table-cell office:value-type="float" office:value="2" table:formula="ooow:1+1">
+            <t:p>2,00</t:p></table:table-cell>
+        <table:table-cell office:value-type="date" office:date-value="2027-01-01"/>
+        <table:table-cell office:value-type="string" office:string-value="Архив"/>
+        <table:table-cell office:value-type="float" office:value="999"><t:p/></table:table-cell>
+        <table:table-cell table:formula="ooow:1+1"/>
+        </table:table-row></table:table></office:text></office:body></office:document>"#
+    );
+    let file = OdfFile::open(text.into_bytes(), Limits::default()).unwrap();
+    let (document, notices) = ro_odt::read(&file).unwrap();
+    assert_eq!(document.texts(), ["24.5", "2,00", "2027-01-01", "Архив"]);
+    assert_eq!(notices.len(), 2);
+    let (bytes, _) = ro_odt::write(&document, &Limits::default()).unwrap();
+    let file = OdfFile::open(bytes, Limits::default()).unwrap();
+    let (again, notices) = ro_odt::read(&file).unwrap();
+    assert_eq!(document.texts(), again.texts());
+    assert!(notices.is_empty());
+}
+
+#[test]
+fn repeated_rows_are_not_silently_truncated() {
+    let rows = |count: &str, columns: &str| {
+        let text = format!(
+            r#"<office:document {NAMES} office:mimetype="application/vnd.oasis.opendocument.text">
+            <office:body><office:text><table:table>
+            <table:table-row table:number-rows-repeated="{count}">
+            <table:table-cell table:number-columns-repeated="{columns}"><t:p>15</t:p></table:table-cell>
+            </table:table-row></table:table></office:text></office:body></office:document>"#
+        );
+        let file = OdfFile::open(text.into_bytes(), Limits::default()).unwrap();
+        ro_odt::read(&file)
+    };
+    let (document, _) = rows("1001", "1").unwrap();
+    assert_eq!(document.texts().len(), 1001);
+    for (count, columns) in [
+        ("32768", "1"),
+        ("1", "64"),
+        ("1", "99999999999999999999999999"),
+    ] {
+        assert!(matches!(
+            rows(count, columns),
+            Err(ro_odf::OdfError::TooLarge)
+        ));
+    }
+}
+
+#[test]
 fn cell_padding_and_its_absence_survive_an_edit_in_another_cell() {
     let text = format!(
         r#"<office:document {NAMES} office:mimetype="application/vnd.oasis.opendocument.text">

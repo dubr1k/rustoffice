@@ -10,6 +10,8 @@ mod page;
 mod picture;
 mod styles;
 mod table;
+mod table_budget;
+mod values;
 
 use std::collections::{HashMap, HashSet};
 
@@ -42,6 +44,8 @@ struct Reader<'a> {
     master: String,
     /// Предыдущий абзац просил начать новую страницу после себя.
     breaks_after: bool,
+    /// Общий остаток для развёрнутых строк, включая вложенные таблицы.
+    table_budget: table_budget::Budget,
 }
 
 /// Откуда читается текст.
@@ -88,6 +92,7 @@ pub fn read(file: &OdfFile) -> Result<(Manuscript, Vec<Phrase>), OdfError> {
         section: Section::default(),
         master: String::new(),
         breaks_after: false,
+        table_budget: table_budget::Budget::default(),
     };
     reader.styles();
     reader.outline();
@@ -107,6 +112,9 @@ pub fn read(file: &OdfFile) -> Result<(Manuscript, Vec<Phrase>), OdfError> {
     reader.first_page(place, body);
     let mut blocks = Vec::new();
     reader.flow(place, body, &mut blocks);
+    if reader.table_budget.exceeded() {
+        return Err(OdfError::TooLarge);
+    }
     reader.output.blocks = blocks;
     reader.output.sections.push(reader.section);
     Ok((reader.output, reader.notices))

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use ro_codecs::xml::NodeId;
 use ro_manuscript::{Align, Block, Cell, MAX_DEPTH, Merge, Row, Table, VerticalAlign};
+use ro_odf::Part;
 use ro_odf::units::{color, percent, twips};
 
 use super::{Place, Reader, look};
@@ -23,8 +24,21 @@ struct Grid {
 }
 
 impl Reader<'_> {
+    fn repeats(&mut self, part: &Part, node: NodeId, key: &str, available: usize) -> usize {
+        let count = part
+            .attribute(node, key)
+            .map_or(Some(1), |raw| raw.trim().parse::<usize>().ok());
+        match count {
+            Some(count) if (1..=available).contains(&count) => count,
+            _ => {
+                self.table_budget.reject();
+                0
+            }
+        }
+    }
+
     pub(super) fn table(&mut self, place: Place<'_>, node: NodeId, blocks: &mut Vec<Block>) {
-        if place.depth > MAX_DEPTH {
+        if place.depth > MAX_DEPTH || self.table_budget.exceeded() {
             return;
         }
         let part = place.part;
@@ -118,14 +132,19 @@ impl Reader<'_> {
                     self.rows(place.inside(), child, is_heading, grid);
                 }
                 ("table", "table-row") => {
-                    let count = part
-                        .number(child, "table:number-rows-repeated")
-                        .unwrap_or(1);
-                    let row = self.row(place, child, is_heading, grid);
-                    for _ in 0..count.clamp(1, 1000) {
-                        if grid.table.rows.len() < MAX_ROWS {
-                            grid.table.rows.push(row.clone());
+                    let count = self.repeats(
+                        part,
+                        child,
+                        "table:number-rows-repeated",
+                        MAX_ROWS - grid.table.rows.len(),
+                    );
+                    for _ in 0..count {
+                        if !self.table_budget.charge(size_of::<Row>()) {
+                            return;
                         }
+                        // Соседние строки по-разному продолжают объединения сверху.
+                        let row = self.row(place, child, is_heading, grid);
+                        grid.table.rows.push(row);
                     }
                 }
                 _ => {}
@@ -155,11 +174,13 @@ impl Reader<'_> {
             if !is_covered && !part.is(child, "table:table-cell") {
                 continue;
             }
-            let repeated = part.number(child, "table:number-columns-repeated");
-            for _ in 0..repeated.unwrap_or(1).clamp(1, MAX_COLUMNS as i64) {
-                if column >= MAX_COLUMNS {
-                    break;
-                }
+            let repeated = self.repeats(
+                part,
+                child,
+                "table:number-columns-repeated",
+                MAX_COLUMNS - column,
+            );
+            for _ in 0..repeated {
                 if is_covered && skip > 0 {
                     // Продолжение ячейки слева, оно уже посчитано.
                     skip -= 1;
@@ -167,6 +188,9 @@ impl Reader<'_> {
                     continue;
                 }
                 let cell = self.cell(place, child, column, row_style.as_deref(), grid);
+                if !self.table_budget.cell(&cell) {
+                    return row;
+                }
                 column += 1;
                 skip = cell.columns.saturating_sub(1);
                 row.cells.push(cell);
@@ -230,6 +254,7 @@ impl Reader<'_> {
             });
         }
         self.flow(place.inside(), node, &mut cell.blocks);
+        self.saved_value(part, node, &mut cell.blocks);
         cell
     }
 
