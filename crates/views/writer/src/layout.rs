@@ -82,7 +82,7 @@ pub(crate) struct Cell {
     pub fill: Option<[u8; 3]>,
     pub page: usize,
     pub rect: Rect,
-    /// Повтор ячейки заголовка с этим номером.
+    /// Продолжение ячейки или повтор заголовка с этим номером.
     pub copied: Option<usize>,
 }
 
@@ -131,7 +131,7 @@ pub(crate) enum Owner {
     /// Номер в `placed` и первая строка блока.
     Text(usize, usize),
     /// Строка таблицы и заголовок, который повторяется над ней.
-    Row(crate::table::Line, Option<Arc<crate::table::Heading>>),
+    Row(crate::table::Fragment, Option<Arc<crate::table::Heading>>),
 }
 
 impl Layout {
@@ -240,12 +240,11 @@ impl Layout {
                         cell.page = part.page;
                         cell.rect = cell.rect.translate(vec2(shift, part.y));
                     }
-                    for text in &line.texts {
-                        for piece in &mut self.placed[*text].pieces {
-                            piece.page = part.page;
-                            piece.shift = shift;
-                            piece.y += part.y;
-                        }
+                    for &(text, index) in &line.texts {
+                        let piece = &mut self.placed[text].pieces[index];
+                        piece.page = part.page;
+                        piece.shift = shift;
+                        piece.y += part.y;
                     }
                 }
             }

@@ -197,3 +197,115 @@ fn header_is_not_orphaned_above_a_page_break() {
     assert_eq!(places(3), [(1, 56.)]);
     assert_eq!(places(4), [(2, 56.)]);
 }
+
+#[test]
+fn tall_merge_continues_under_the_header_with_addressable_text_and_cells() {
+    let mut table = Table {
+        rows: 8,
+        columns: 2,
+        row_lines: (0..8).map(TableLine::original).collect(),
+        ..Table::default()
+    };
+    table.row_lines[0].is_heading = true;
+    table.spans.insert((1, 0), (7, 1));
+    let mut texts = vec![cell(0, 1, 0, 0), cell(1, 1, 0, 1), cell(2, 7, 1, 0)];
+    texts.extend((1..8).map(|row| cell(row + 2, 1, row, 1)));
+    let pages = layout(texts, table, 72);
+    assert_eq!(pages.pages.len(), 3);
+    let merged = &pages.placed[2];
+    let parts: Vec<_> = merged
+        .pieces
+        .iter()
+        .map(|p| (p.page, p.rows.clone(), p.from, p.y, p.height))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            (0, 0..3, 0., 38., 54.),
+            (1, 3..6, 54., 38., 54.),
+            (2, 6..7, 108., 38., 18.)
+        ]
+    );
+    for part in &merged.pieces {
+        assert!(!part.is_copy);
+        let id = merged.cell.unwrap();
+        let fragment = pages
+            .cells
+            .iter()
+            .enumerate()
+            .find(|(index, c)| c.page == part.page && c.copied.unwrap_or(*index) == id)
+            .unwrap()
+            .1;
+        assert_eq!(fragment.rect.top(), part.y);
+        assert_eq!(fragment.rect.height(), part.height);
+        for row in part.rows.clone() {
+            let neighbor = &pages.placed[row + 3].pieces[0];
+            assert_eq!(neighbor.page, part.page);
+            assert_eq!(neighbor.y, part.y + (row - part.rows.start) as f32 * 18.);
+        }
+    }
+}
+
+#[test]
+fn a_single_tall_row_does_not_hide_its_last_lines_below_the_page() {
+    let table = Table {
+        rows: 1,
+        columns: 2,
+        ..Table::default()
+    };
+    let pages = layout(
+        vec![cell(0, 7, 0, 0), cell(1, 2, 0, 1), text(2, 1, Place::Body)],
+        table,
+        54,
+    );
+    assert_eq!(pages.pages.len(), 3);
+    let parts = &pages.placed[0].pieces;
+    assert_eq!(
+        parts.iter().map(|p| p.rows.clone()).collect::<Vec<_>>(),
+        [0..3, 3..6, 6..7]
+    );
+    assert_eq!(pages.placed[1].pieces.len(), 1);
+    assert_eq!(pages.placed[2].pieces[0].page, 2);
+    assert_eq!(pages.placed[2].pieces[0].y, 38.);
+    assert!(pages.cells.iter().all(|cell| cell.rect.bottom() <= 74.));
+}
+
+#[test]
+fn the_last_line_keeps_room_for_the_bottom_cell_margin() {
+    let table = Table {
+        rows: 1,
+        columns: 1,
+        margins: ro_writer::CellMargins([0, 80, 0, 80]),
+        ..Table::default()
+    };
+    let pages = layout(vec![cell(0, 5, 0, 0)], table, 55);
+    assert_eq!(pages.pages.len(), 3);
+    assert!(pages.cells.iter().all(|cell| cell.rect.bottom() <= 75.));
+    let last = pages.placed[0].pieces.last().unwrap();
+    assert_eq!(
+        pages.cells.last().unwrap().rect.bottom(),
+        last.y + last.height + 4.
+    );
+}
+
+#[test]
+fn horizontal_borders_take_space_only_between_unmerged_cells() {
+    let mut table = Table {
+        rows: 82,
+        columns: 2,
+        row_lines: (0..82).map(TableLine::original).collect(),
+        borders: ro_writer::TableBorders::Visible,
+        ..Table::default()
+    };
+    table.row_lines[0].is_heading = true;
+    table.spans.insert((1, 0), (81, 1));
+    let mut texts = vec![cell(0, 1, 0, 0), cell(1, 1, 0, 1), cell(2, 81, 1, 0)];
+    texts.extend((1..82).map(|row| cell(row + 2, 1, row, 1)));
+    let pages = layout(texts, table, 728);
+    let at = |i: usize| &pages.placed[i].pieces[0];
+    assert_eq!(at(4).y - at(3).y, 18.5);
+    assert_eq!(pages.pages.len(), 3);
+    assert_eq!(pages.placed[2].pieces[2].rows, 78..81);
+    assert_eq!(at(78).page, 1);
+    assert_eq!(at(79).page, 2);
+}

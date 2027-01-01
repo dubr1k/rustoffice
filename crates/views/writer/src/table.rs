@@ -1,5 +1,8 @@
-//! Строки и ячейки таблицы. Строка переходит на следующую страницу целиком,
-//! вместе с таблицами внутри своих ячеек.
+//! Строки и ячейки таблицы. Если строка или группа объединений не помещается
+//! даже на пустой странице, переносим её по частям.
+
+mod split;
+pub(crate) use split::Fragment;
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -7,7 +10,7 @@ use std::sync::Arc;
 
 use egui::{Rect, pos2, vec2};
 use ro_pages::Block;
-use ro_writer::{Alignment, CellAlign, CellArea, Document, Fill, Place, Table};
+use ro_writer::{Alignment, BorderSide, CellAlign, CellArea, Document, Fill, Place, Table};
 
 use crate::layout::{Cell, Flow, Owner, Piece, gaps, row_top};
 use crate::paper::Paper;
@@ -72,47 +75,58 @@ impl Flow<'_> {
         } else {
             0
         };
-        let heading = (count > 0).then(|| Arc::new(self.heading(&lines[..count])));
         let capacity = paper.sheet.body_height();
+        let heading = (count > 0)
+            .then(|| self.heading(&lines[..count]))
+            .filter(|heading| heading.height < capacity)
+            .map(Arc::new);
         let mut row = 0;
-        let mut split_until = 0;
         while row < lines.len() {
-            // Если всю группу нельзя уместить на листе, разрешаем перенос.
-            let mut end = row + 1;
-            if row >= split_until {
-                let group = group_end(&lines, row, count);
-                let height = lines[row..group]
-                    .iter()
-                    .map(|line| line.height)
-                    .sum::<f32>();
-                if height <= capacity {
-                    end = group;
-                } else {
-                    split_until = group;
-                }
-            }
+            let end = group_end(&lines, row, count);
+            let heading = heading.as_ref().filter(|_| row >= count).cloned();
+            let repeat = heading.as_ref().map_or(0.0, |heading| heading.height);
+            let room = capacity - repeat;
+            let height = lines[row..end].iter().map(|line| line.height).sum::<f32>();
             let mut line = std::mem::take(&mut lines[row]);
+            let mut bands = Vec::new();
+            if height > room {
+                bands.push(0.0..line.height);
+            }
             for other in &mut lines[row + 1..end] {
                 self.lower(other, line.height);
+                if height > room {
+                    bands.push(line.height..line.height + other.height);
+                }
                 line.height += other.height;
                 line.cells.append(&mut other.cells);
                 line.texts.append(&mut other.texts);
             }
-            let heading = heading.as_ref().filter(|_| row >= count).cloned();
-            let texts = line.texts.iter();
-            let notes = texts.flat_map(|text| self.note_heights(*text, 0..usize::MAX));
-            let notes = vec![notes.sum()];
-            self.blocks.push(Block {
-                rows: vec![line.height],
-                is_solid: true,
-                keeps_with_next: row == 0 && end == count,
-                heading: heading.as_ref().map_or(0.0, |heading| heading.height),
-                notes,
-                ..Block::default()
-            });
-            self.owners.push(Owner::Row(line, heading));
+            let keep = row == 0 && end == count && height <= room;
+            if bands.is_empty() {
+                self.row_block(line.into(), heading, keep);
+            } else {
+                for part in self.layout.split_row(line, bands, room) {
+                    self.row_block(part, heading.clone(), false);
+                }
+            }
             row = end;
         }
+    }
+
+    fn row_block(&mut self, line: Fragment, heading: Option<Arc<Heading>>, keep: bool) {
+        let notes = line.texts.iter().flat_map(|&(text, part)| {
+            let rows = self.layout.placed[text].pieces[part].rows.clone();
+            self.note_heights(text, rows)
+        });
+        self.blocks.push(Block {
+            rows: vec![line.height],
+            is_solid: true,
+            keeps_with_next: keep,
+            heading: heading.as_ref().map_or(0.0, |heading| heading.height),
+            notes: vec![notes.sum()],
+            ..Block::default()
+        });
+        self.owners.push(Owner::Row(line, heading));
     }
 
     /// Вёрстка строк таблицы без деления на страницы.
@@ -176,7 +190,23 @@ impl Flow<'_> {
                 x: left + before,
                 width: (right - left - before - after).max(8.0),
             };
-            let mut content = self.cell(shaper, (top, bottom), parts, (cell, inner));
+            // Рамку рисуем по оси границы. Внутри ячейки остаётся по
+            // половине каждой горизонтальной линии, включая общую с соседом.
+            // При скрытии границ таблицы сохраняем место под линию.
+            let half = |side: BorderSide, inside: bool| {
+                let rule = if inside { BorderSide::Horizontal } else { side };
+                self.layout.cells[cell].edges[side as usize]
+                    .or_else(|| {
+                        (table.borders.side(rule) == Some(false))
+                            .then_some(table.border_styles[rule as usize])
+                    })
+                    .map_or(0.0, |edge| f32::from(edge.eighths) * shaper.scale / 16.)
+            };
+            let padding = (
+                top + half(BorderSide::Top, row > 0),
+                bottom + half(BorderSide::Bottom, row + area.rows < table.rows),
+            );
+            let mut content = self.cell(shaper, padding, parts, (cell, inner));
             let align = table.cell_align(row, column);
             let own = (align != CellAlign::Top).then(|| Line {
                 height: content.height,
