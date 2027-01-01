@@ -1,6 +1,6 @@
 //! Слайды и заметки к ним.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ro_odraw::{Record, shapes};
@@ -28,9 +28,14 @@ impl<'a> Reader<'a> {
         let mut entries = outline::entries(&self.document, SLIDES);
         entries.truncate(MAX_SLIDES);
         let mut notes = self.notes();
+        let mut duplicates = HashSet::new();
         for (entry, number) in entries.iter().zip(FIRST..) {
-            self.slides.insert(entry.id, SlideId(number));
+            if self.slides.insert(entry.id, SlideId(number)).is_some() {
+                duplicates.insert(entry.id);
+            }
         }
+        self.slides.retain(|id, _| !duplicates.contains(id));
+        self.read_shows();
         for (entry, number) in entries.iter().zip(FIRST..) {
             let page = self.file.object(entry.object);
             let Some(page) = page.filter(|own| own.kind == ids::SLIDE) else {

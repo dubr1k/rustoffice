@@ -253,3 +253,112 @@ fn circular_gradient_warns_and_preserves_focus_and_colors() {
     assert_eq!(actual.kind, GradientKind::Rectangle { focus });
     assert_eq!(actual.stops, stops);
 }
+
+#[test]
+fn custom_show_remains_editable_and_keeps_repeated_stops() {
+    use ro_slides::{CustomShow, ShowOptions, SlidesSession};
+    let mut deck = sample();
+    deck.slides[1].id = SlideId(980);
+    deck.slides[0].shapes[1].link = Some(Link::Slide(SlideId(980)));
+    deck.custom_shows = [
+        CustomShow {
+            id: 19,
+            name: "Основной".into(),
+            slides: vec![SlideId(256)],
+        },
+        CustomShow {
+            id: 52,
+            name: "Вопросы 🌊".into(),
+            slides: vec![SlideId(980), SlideId(256), SlideId(980)],
+        },
+    ]
+    .into();
+    deck.show_options = ShowOptions {
+        custom: Some(52),
+        loops: true,
+        uses_timings: false,
+        plays_voice: false,
+    };
+    let loaded = again(&deck);
+    let id = loaded.show_options.custom.unwrap();
+    let show = loaded.custom_show(id).unwrap();
+    assert_eq!(show.name, "Вопросы 🌊");
+    assert_eq!(show.slides, [SlideId(257), SlideId(256), SlideId(257)]);
+    assert_eq!(
+        loaded.show_options,
+        ShowOptions {
+            custom: Some(id),
+            ..deck.show_options
+        }
+    );
+    let order = [SlideId(256), SlideId(256), SlideId(257)];
+    let edit = loaded
+        .change_custom_show(id, Some("Обзор"), Some(&order))
+        .unwrap();
+    let mut session = SlidesSession::new(loaded.clone());
+    session.commit(edit).unwrap();
+    let changed = again(session.model());
+    assert_eq!(changed.custom_show(id).unwrap().name, "Обзор");
+    assert_eq!(changed.custom_show(id).unwrap().slides, order);
+    assert_eq!(changed.custom_shows[0], loaded.custom_shows[0]);
+    assert_eq!(changed.slides[0].notes, "первая\nвторая");
+    assert_eq!(
+        changed.slides[0].shapes[1].link,
+        Some(Link::Slide(SlideId(257)))
+    );
+    assert!(changed.slides[1].hidden);
+    assert!(session.undo());
+    assert_eq!(session.model().custom_shows, loaded.custom_shows);
+    assert!(session.redo());
+    assert_eq!(session.model().custom_shows, changed.custom_shows);
+}
+
+#[test]
+fn refuse_a_truncated_or_dangling_custom_show() {
+    let mut deck = sample();
+    let export = |deck: &Presentation| write(deck, &|_| None, &Limits::default());
+    deck.custom_shows = [ro_slides::CustomShow {
+        id: 2,
+        name: format!("{}🌊", "Я".repeat(30)),
+        slides: vec![SlideId(256)],
+    }]
+    .into();
+    assert!(export(&deck).is_err());
+    let show = &mut std::sync::Arc::make_mut(&mut deck.custom_shows)[0];
+    show.name = "Обзор".into();
+    show.slides.push(SlideId(999));
+    assert!(export(&deck).is_err());
+}
+
+#[test]
+fn broken_persistent_id_drops_a_whole_show_only_with_notice() {
+    let limits = Limits::default();
+    let mut deck = sample();
+    deck.custom_shows = [ro_slides::CustomShow {
+        id: 2,
+        name: "Оба".into(),
+        slides: vec![SlideId(256), SlideId(257)],
+    }]
+    .into();
+    deck.show_options.custom = Some(2);
+    let (bytes, _) = write(&deck, &|_| None, &limits).unwrap();
+    let mut root = ro_compound::open(&bytes, &limits).unwrap();
+    let mut stream = root.stream("PowerPoint Document").unwrap().to_vec();
+    let doc = ro_odraw::Records::new(&stream).next().unwrap();
+    let list = doc.child(0x410).unwrap();
+    let show = list.child(0x411).unwrap();
+    let ids = show.child(0x412).unwrap();
+    let second = doc.at + list.at + show.at + ids.at + 4;
+    stream[second..second + 4].copy_from_slice(&999_u32.to_le_bytes());
+    root.set_stream("PowerPoint Document", stream);
+    let loaded = read(&root, &[]).unwrap();
+    assert!(loaded.deck.custom_shows.is_empty());
+    assert_eq!(loaded.deck.show_options.custom, None);
+    assert_eq!(loaded.deck.slides.len(), 2);
+    assert!(
+        loaded
+            .notices
+            .iter()
+            .any(|message| message.english.contains("shows"))
+    );
+}

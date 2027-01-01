@@ -217,3 +217,67 @@ fn a_presentation_survives_writing() {
     title.unwrap().truncate(1);
     check(&again);
 }
+
+fn with_shows(settings: &str) -> (Presentation, Vec<ro_i18n::Phrase>) {
+    let xml = format!(
+        r#"<office:document {NAMES} office:mimetype="application/vnd.oasis.opendocument.presentation">
+    <office:body><office:presentation>
+        <d:page d:name="Начало"/><d:page d:name="Конец &amp; вопросы"/>
+        {settings}
+    </office:presentation></office:body></office:document>"#
+    );
+    let file = OdfFile::open(xml.into_bytes(), Limits::default()).unwrap();
+    ro_odp::read(&file).unwrap()
+}
+
+#[test]
+fn edit_show_with_named_pages_and_repeated_stops() {
+    let (deck, notices) = with_shows(
+        r#"
+        <presentation:settings presentation:show="Обзор &amp; итоги" presentation:endless="true" presentation:force-manual="true">
+        <presentation:show presentation:name="Только начало" presentation:pages="Начало"/>
+        <presentation:show presentation:name="Обзор &amp; итоги" presentation:pages="Конец &amp; вопросы,Начало,Конец &amp; вопросы"/>
+        </presentation:settings>"#,
+    );
+    assert!(notices.is_empty(), "{notices:?}");
+    assert!(deck.show_options.loops);
+    assert!(!deck.show_options.uses_timings);
+    let id = deck.show_options.custom.unwrap();
+    let show = deck.custom_show(id).unwrap();
+    assert_eq!(show.name, "Обзор & итоги");
+    assert_eq!(show.slides, [SlideId(257), SlideId(256), SlideId(257)]);
+    let limits = Limits::default();
+    let mut session = ro_slides::SlidesSession::new(deck.clone());
+    let edit = deck
+        .change_custom_show(
+            id,
+            Some("Итоги <2>"),
+            Some(&[SlideId(256), SlideId(257), SlideId(256)]),
+        )
+        .unwrap();
+    session.commit(edit).unwrap();
+    let (bytes, _) = ro_odp::write(session.model(), &|_| None, &limits).unwrap();
+    let file = OdfFile::open(bytes, limits).unwrap();
+    let (again, _) = ro_odp::read(&file).unwrap();
+    assert_eq!(again.show_options, deck.show_options);
+    assert_eq!(again.custom_shows, session.model().custom_shows);
+    assert!(session.undo());
+    assert_eq!(session.model().custom_shows, deck.custom_shows);
+}
+
+#[test]
+fn bad_show_references_never_pick_another_page() {
+    let (deck, notices) = with_shows(
+        r#"
+        <presentation:settings presentation:show="Неизвестный">
+        <presentation:show presentation:name="Исправный" presentation:pages="Начало"/>
+        <presentation:show presentation:name="Неизвестный" presentation:pages="Начало,Нет"/>
+        <presentation:show presentation:name="Повтор" presentation:pages="Начало"/>
+        <presentation:show presentation:name="повтор" presentation:pages="Конец &amp; вопросы"/>
+        </presentation:settings>"#,
+    );
+    assert!(!notices.is_empty());
+    assert_eq!(deck.show_options.custom, None);
+    assert_eq!(deck.custom_shows.len(), 1);
+    assert_eq!(deck.custom_shows[0].name, "Исправный");
+}

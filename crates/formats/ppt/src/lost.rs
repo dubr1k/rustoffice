@@ -68,8 +68,8 @@ impl Loss {
                 "An unknown automatic date format was replaced by a short date",
             ),
             Self::Shows => Phrase::new(
-                "Произвольные показы не перенесены",
-                "Custom shows were not carried over",
+                "Часть показов или настроек пропущена из-за повреждения, неоднозначных имён или превышения размера",
+                "Some shows or settings were skipped due to damage, ambiguous names or size limits",
             ),
             Self::Damaged => Phrase::new(
                 "Часть данных повреждена и пропущена",

@@ -353,3 +353,42 @@ fn text_boxes_follow_the_common_styles_of_the_presentation() {
     assert_eq!(level.align, Some(ro_slides::Align::Center));
     assert_eq!(level.style.centipoints, Some(2400));
 }
+
+#[test]
+fn compose_keeps_custom_shows_and_rebinds_stops_to_new_slides() {
+    use ro_codecs::Limits;
+    use ro_i18n::Language;
+    use ro_pptx::PptxFile;
+    use ro_slides::{CustomShow, Presentation, Slide};
+
+    let mut deck = Presentation {
+        slides: [410, 280]
+            .map(|id| Slide {
+                id: SlideId(id),
+                ..Slide::default()
+            })
+            .to_vec(),
+        custom_shows: [CustomShow {
+            id: 8,
+            name: "Подробно".into(),
+            slides: vec![SlideId(280), SlideId(410), SlideId(280)],
+        }]
+        .into(),
+        show_options: ShowOptions {
+            custom: Some(8),
+            loops: true,
+            uses_timings: false,
+            plays_voice: false,
+        },
+        ..Presentation::default()
+    };
+    let compose = |deck| PptxFile::compose(deck, Language::Russian, Limits::default());
+    let (_, again) = compose(deck.clone()).unwrap();
+    assert_eq!(again.show_options, deck.show_options);
+    assert_eq!(
+        again.custom_show(8).unwrap().slides,
+        [SlideId(257), SlideId(256), SlideId(257)]
+    );
+    deck.slides.pop();
+    assert!(matches!(compose(deck), Err(ro_pptx::PptxError::Shows)));
+}

@@ -12,6 +12,7 @@ pub enum PptError {
     Encryption(EncryptionError),
     /// Презентация больше, чем вмещает старый формат.
     TooLarge,
+    ShowName,
     /// Записанное прочиталось иначе.
     Unverified,
     /// Проект VBA не записался.
@@ -32,6 +33,10 @@ impl Localize for PptError {
             Self::Locked => language.pick(
                 "презентация защищена паролем",
                 "the presentation is protected with a password",
+            ),
+            Self::ShowName => language.pick(
+                "сократите название произвольного показа до 31 единицы UTF-16 или сохраните в PPTX",
+                "shorten the custom show name to 31 UTF-16 units or save as PPTX",
             ),
             Self::TooLarge => language.pick(
                 "презентация не помещается в формат PowerPoint 97–2003",

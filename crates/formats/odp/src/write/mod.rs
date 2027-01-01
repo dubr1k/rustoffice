@@ -3,6 +3,7 @@
 mod look;
 mod page;
 mod shape;
+mod shows;
 mod table;
 mod text;
 
@@ -79,11 +80,12 @@ pub fn write(
         slides += &writer.slide(index, slide, &mut declared);
         said.push(std::mem::take(&mut writer.said));
     }
+    let settings = writer.settings()?;
     let fonts = writer.font_faces();
     let [content, common] = &writer.automatic;
     let content = format!(
         "{fonts}<office:automatic-styles>{content}</office:automatic-styles><office:body>\
-         <office:presentation>{declared}{slides}<presentation:settings presentation:mouse-visible=\"false\"/>\
+         <office:presentation>{declared}{slides}{settings}\
          </office:presentation></office:body>",
     );
     let styles = format!(
@@ -125,6 +127,9 @@ pub fn write(
 fn is_same(deck: &Presentation, said: &[String], again: &Presentation) -> bool {
     let slides = deck.slides.iter().zip(said).zip(&again.slides);
     deck.slides.len() == again.slides.len()
+        && deck.same_custom_shows(again)
+        && deck.show_options.loops == again.show_options.loops
+        && deck.show_options.uses_timings == again.show_options.uses_timings
         && slides.into_iter().all(|((slide, said), again)| {
             let mut text = String::new();
             gather(&again.shapes, &mut text);

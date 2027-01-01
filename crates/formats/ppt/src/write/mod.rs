@@ -130,6 +130,13 @@ pub fn write(
     resource: Resource<'_>,
     limits: &Limits,
 ) -> Result<(Vec<u8>, Vec<Phrase>), PptError> {
+    if deck
+        .custom_shows
+        .iter()
+        .any(|show| show.name.encode_utf16().count() > document::MAX_NAME)
+    {
+        return Err(PptError::ShowName);
+    }
     let mut used: Vec<usize> = deck
         .slides
         .iter()
@@ -236,6 +243,10 @@ pub fn write(
 fn is_same(deck: &Presentation, said: &[String], again: &Presentation) -> bool {
     let slides = deck.slides.iter().zip(said).zip(&again.slides);
     deck.slides.len() == again.slides.len()
+        && deck.same_custom_shows(again)
+        && deck.show_options.loops == again.show_options.loops
+        && deck.show_options.uses_timings == again.show_options.uses_timings
+        && deck.show_options.plays_voice == again.show_options.plays_voice
         && slides.into_iter().all(|((slide, said), again)| {
             let mut text = String::new();
             gather(&again.shapes, &mut text);

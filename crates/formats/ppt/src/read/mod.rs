@@ -12,6 +12,7 @@ mod paint;
 mod passage;
 mod shapes;
 mod sheets;
+mod shows;
 mod slides;
 mod transition;
 mod words;
@@ -27,7 +28,7 @@ use ro_odraw::{Properties, Record, Store};
 use ro_slides::{Media, Presentation, SlideId};
 
 use crate::file::File;
-use crate::lost::{Loss, Lost};
+use crate::lost::Lost;
 use crate::{PptError, ids};
 use actions::Target;
 use footers::Footer;
@@ -164,24 +165,20 @@ impl<'a> Reader<'a> {
         Some(())
     }
 
-    /// Произвольные показы и проект VBA.
+    /// Проект VBA в списке дополнительных данных.
     fn surroundings(&mut self) -> Option<Arc<ro_macros::Project>> {
         let mut project = None;
         for list in self.document.children() {
-            match list.kind {
-                ids::SHOWS => self.lost.add(Loss::Shows),
-                ids::LIST => {
-                    let atom = list
-                        .child(ids::VBA)
-                        .and_then(|own| own.child(ids::VBA_ATOM));
-                    let mut input = atom.map(|own| own.input()).unwrap_or(Bytes::new(&[]));
-                    let (Some(place), Some(1..)) = (input.u32(), input.u32()) else {
-                        continue;
-                    };
-                    let own = self.file.object(place);
-                    project = own.map(|own| Arc::new(macros::read(&own)));
-                }
-                _ => {}
+            if list.kind == ids::LIST {
+                let atom = list
+                    .child(ids::VBA)
+                    .and_then(|own| own.child(ids::VBA_ATOM));
+                let mut input = atom.map(|own| own.input()).unwrap_or(Bytes::new(&[]));
+                let (Some(place), Some(1..)) = (input.u32(), input.u32()) else {
+                    continue;
+                };
+                let own = self.file.object(place);
+                project = own.map(|own| Arc::new(macros::read(&own)));
             }
         }
         project

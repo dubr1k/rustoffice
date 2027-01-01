@@ -2,7 +2,7 @@
 
 use ro_codecs::bytes::Put;
 use ro_odraw::write::{container, picture_group};
-use ro_slides::{Presentation, SlideId};
+use ro_slides::Presentation;
 
 use super::Book;
 use super::page::Sheet;
@@ -16,7 +16,7 @@ use crate::ids;
 const SIDES: (i32, i32) = (0x240, 0x7E00);
 /// Язык текста не указан: проверки правописания нет.
 const NO_LANGUAGE: u16 = 0x0400;
-const MAX_NAME: usize = 31;
+pub(super) const MAX_NAME: usize = 31;
 
 /// Страница в списке документа.
 pub struct Entry {
@@ -126,7 +126,7 @@ impl Book<'_> {
         data.put_u32(0);
         let mut name: Vec<u16> = Vec::new();
         if let Some(show) = show {
-            name.extend(show.name.encode_utf16().take(MAX_NAME));
+            name.extend(show.name.encode_utf16());
         }
         name.resize(MAX_NAME + 1, 0);
         name.iter().for_each(|unit| data.put_u16(*unit));
@@ -140,20 +140,22 @@ impl Book<'_> {
     }
 
     fn shows(&self, slides: &[Entry]) -> Vec<u8> {
-        let known = self.deck.slides.iter().zip(slides);
-        let number = |id: &SlideId| {
-            let own = known.clone().find(|(slide, _)| slide.id == *id);
-            own.map(|(_, entry)| entry.id)
-        };
+        let numbers: std::collections::HashMap<_, _> = self
+            .deck
+            .slides
+            .iter()
+            .zip(slides)
+            .map(|(slide, entry)| (slide.id, entry.id))
+            .collect();
         let mut data = Vec::new();
-        for show in self.deck.custom_shows.iter() {
+        for (index, show) in self.deck.custom_shows.iter().enumerate() {
             let mut places = Vec::new();
-            for id in show.slides.iter().filter_map(number) {
+            for id in show.slides.iter().filter_map(|id| numbers.get(id).copied()) {
                 places.put_u32(id);
             }
             let mut own = string(0, &show.name, MAX_NAME);
             own.put(&atom(ids::SHOW_SLIDES, 0, &places));
-            data.put(&container(ids::SHOW, 0, &own));
+            data.put(&container(ids::SHOW, index as u16, &own));
         }
         list(ids::SHOWS, 0, &data)
     }

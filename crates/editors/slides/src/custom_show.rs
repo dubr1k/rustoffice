@@ -1,9 +1,10 @@
 //! Произвольные показы: списки слайдов под общим названием, и настройка
 //! показа.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::{EditError, Presentation, SlideId};
+use crate::{EditError, Presentation, Slide, SlideId};
 
 /// Список слайдов в своём порядке. Слайд может стоять в нём несколько раз.
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -17,6 +18,44 @@ pub struct CustomShow {
 /// Все произвольные показы презентации. Операции хранят их целиком для точной
 /// отмены.
 pub type CustomShows = Arc<[CustomShow]>;
+
+impl CustomShow {
+    /// Собирает показы, на которые ссылаются по имени. Если потерялась хотя
+    /// бы одна остановка или имена совпадают, такой показ нельзя выбирать.
+    /// Возвращает допустимые показы и признак пропуска.
+    pub fn from_named(
+        entries: impl Iterator<Item = (String, Option<Vec<SlideId>>)>,
+    ) -> (CustomShows, bool) {
+        let mut shows = Vec::new();
+        let mut names = HashSet::new();
+        let mut duplicates = HashSet::new();
+        let mut skipped = false;
+        for (index, (name, slides)) in entries.enumerate() {
+            if index >= 4096 {
+                skipped = true;
+                break;
+            }
+            let key = name.to_lowercase();
+            if !names.insert(key.clone()) {
+                duplicates.insert(key);
+                skipped = true;
+                continue;
+            }
+            let Some(slides) = slides.filter(|ids| !ids.is_empty() && !name.trim().is_empty())
+            else {
+                skipped = true;
+                continue;
+            };
+            shows.push(Self {
+                id: index as u32,
+                name,
+                slides,
+            });
+        }
+        shows.retain(|show| !duplicates.contains(&show.name.to_lowercase()));
+        (shows.into(), skipped)
+    }
+}
 
 /// Как идёт показ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -45,6 +84,66 @@ impl Default for ShowOptions {
 impl Presentation {
     pub fn custom_show(&self, id: u32) -> Option<&CustomShow> {
         self.custom_shows.iter().find(|known| known.id == id)
+    }
+
+    /// В копии слайдов того же состава и порядка могут быть другие номера.
+    /// Переносим каждое вхождение, включая повторные и скрытые слайды.
+    pub fn shows_for_slides(&self, slides: &[Slide]) -> Option<CustomShows> {
+        if self.custom_shows.is_empty() {
+            return self
+                .show_options
+                .custom
+                .is_none()
+                .then(CustomShows::default);
+        }
+        let numbers: HashMap<_, _> = self
+            .slides
+            .iter()
+            .zip(slides)
+            .map(|(old, new)| (old.id, new.id))
+            .collect();
+        if numbers.len() != self.slides.len()
+            || numbers.len() != slides.len()
+            || numbers.values().collect::<HashSet<_>>().len() != slides.len()
+        {
+            return None;
+        }
+        let mut ids = HashSet::new();
+        let mut shows = self.custom_shows.to_vec();
+        for show in &mut shows {
+            if !ids.insert(show.id) || show.slides.is_empty() || show.name.trim().is_empty() {
+                return None;
+            }
+            for slide in &mut show.slides {
+                *slide = *numbers.get(slide)?;
+            }
+        }
+        if self
+            .show_options
+            .custom
+            .is_some_and(|id| !ids.contains(&id))
+        {
+            return None;
+        }
+        Some(shows.into())
+    }
+
+    /// Показы, которые в копии распознаются по имени, а не по номеру.
+    /// Сверяем также выбор при запуске. Прочие настройки зависят от формата.
+    pub fn same_custom_shows(&self, copy: &Self) -> bool {
+        let Some(expected) = self.shows_for_slides(&copy.slides) else {
+            return false;
+        };
+        expected.len() == copy.custom_shows.len()
+            && expected
+                .iter()
+                .zip(copy.custom_shows.iter())
+                .all(|(before, after)| {
+                    before.name == after.name
+                        && before.slides == after.slides
+                        && (self.show_options.custom == Some(before.id))
+                            == (copy.show_options.custom == Some(after.id))
+                })
     }
 
     pub(crate) fn check_shows(&self, shows: &[CustomShow]) -> Result<(), EditError> {

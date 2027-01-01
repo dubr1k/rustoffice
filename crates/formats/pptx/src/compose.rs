@@ -41,6 +41,10 @@ impl PptxFile {
         });
         first.slides = empty.collect();
         let (file, mut ready) = Self::open(file.write(&first)?, limits)?;
+        ready.custom_shows = deck
+            .shows_for_slides(&ready.slides)
+            .ok_or(PptxError::Shows)?;
+        ready.show_options = deck.show_options;
         let mut slides = deck.slides;
         for (slide, empty) in slides.iter_mut().zip(&ready.slides) {
             slide.id = empty.id;

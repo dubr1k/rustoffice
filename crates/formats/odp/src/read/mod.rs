@@ -4,11 +4,12 @@ mod look;
 mod media;
 mod page;
 mod shape;
+mod shows;
 mod style;
 mod table;
 mod text;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ro_codecs::xml::NodeId;
@@ -67,12 +68,19 @@ pub fn read(file: &OdfFile) -> Result<(Presentation, Vec<Phrase>), OdfError> {
     };
     let pages = part.children(show, "draw:page").take(MAX_PAGES);
     let pages: Vec<NodeId> = pages.collect();
+    let mut duplicates = HashSet::new();
     for (node, id) in pages.iter().zip(FIRST..) {
         let name = part.attribute(*node, "draw:name");
         // Безымянные страницы LibreOffice зовёт по порядку.
         let name = name.unwrap_or_else(|| format!("page{}", id - FIRST + 1));
-        reader.slides.entry(name).or_insert(SlideId(id));
+        if reader.slides.insert(name.clone(), SlideId(id)).is_some() {
+            duplicates.insert(name);
+        }
     }
+    reader
+        .slides
+        .retain(|name, _| !name.is_empty() && !duplicates.contains(name));
+    reader.shows(part, show);
     let scope = file.styles.common_scope();
     let common = Place {
         part: file.styles.part(scope),
