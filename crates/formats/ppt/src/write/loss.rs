@@ -7,6 +7,7 @@ use ro_i18n::Phrase;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Loss {
     Table,
+    CoveredRow,
     CellText,
     Picture,
     Drawn,
@@ -50,6 +51,10 @@ impl Loss {
             Self::Table => Phrase::new(
                 "Таблицы без однозначной сетки или за пределами размера стали группами фигур с текстом",
                 "Tables with ambiguous or oversized grids became groups of shapes with text",
+            ),
+            Self::CoveredRow => Phrase::new(
+                "В других редакторах строки PPT, целиком закрытые объединёнными ячейками, могут слиться с соседними",
+                "Other editors may collapse PPT rows fully covered by merged cells into adjacent rows",
             ),
             Self::CellText => Phrase::new(
                 "Текст скрытых объединением ячеек в PPT не записан",

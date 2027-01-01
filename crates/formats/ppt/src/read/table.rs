@@ -55,24 +55,16 @@ pub(super) fn restore(group: &Group, frame: Frame, heights: &[u8]) -> Option<Tab
     }
     let space = group.space;
     let widths = sizes(&mut x, space.x, space.width)?;
-    let heights = sizes(&mut y, space.y, space.height)?;
-    if heights.len() != count
-        || widths.len() > 256
-        || count > 1000
+    if widths.len() > 256
+        || !(1..=1000).contains(&count)
         || widths.len().checked_mul(count)? > MAX_TABLE_CELLS
     {
         return None;
     }
-    // Не придумываем строки по повреждённой или противоречивой записи.
-    for height in &heights {
-        let own = input.i32()?;
-        // В группе координаты бывают как в единицах PPT, так и в EMU.
-        if own <= 0
-            || ((height - super::emu(own)).abs() > 1588 && (height - i64::from(own)).abs() > 1)
-        {
-            return None;
-        }
-    }
+    let declared: Vec<i32> = (0..count)
+        .map(|_| input.i32().filter(|h| *h > 0))
+        .collect::<Option<_>>()?;
+    let heights = row_sizes(&mut y, space.y, space.height, &declared)?;
     let rows = heights
         .into_iter()
         .map(|height| Row {
@@ -177,6 +169,51 @@ fn sizes(points: &mut Vec<i64>, start: i64, whole: i64) -> Option<Vec<i64>> {
     {
         return None;
     }
+    Some(points.windows(2).map(|p| p[1] - p[0]).collect())
+}
+
+/// Строка под сплошным вертикальным объединением не даёт ни одного
+/// угла ячейки. Восстанавливаем такие границы только при точном совпадении
+/// всех видимых координат и общей высоты с единым масштабом ROW_HEIGHTS.
+fn row_sizes(points: &mut Vec<i64>, start: i64, height: i64, declared: &[i32]) -> Option<Vec<i64>> {
+    let visible = sizes(points, start, height)?;
+    if visible.len() == declared.len() {
+        // Без скрытых границ допускается прежнее округление размера ячейки.
+        for (&size, &raw) in visible.iter().zip(declared) {
+            if (size - super::emu(raw)).abs() > 1588 && (size - i64::from(raw)).abs() > 1 {
+                return None;
+            }
+        }
+        return Some(visible);
+    }
+    if visible.len() > declared.len() {
+        return None;
+    }
+    // Размеры не превышают i32, строк не больше 1000. При пересчёте
+    // округляем координаты, а не размеры строк по отдельности.
+    let total: i64 = declared.iter().copied().map(i64::from).sum();
+    let fine = total == height;
+    let mut at = if fine {
+        start
+    } else {
+        (start * 2 + start.signum() * 1587) / 3175
+    };
+    let position = |value: i64| if fine { value } else { value * 3175 / 2 };
+    if position(at) != start || position(at + total) != start + height {
+        return None;
+    }
+    let mut complete = vec![start];
+    for &size in declared {
+        at += i64::from(size);
+        complete.push(position(at));
+    }
+    if points
+        .iter()
+        .any(|point| complete.binary_search(point).is_err())
+    {
+        return None;
+    }
+    *points = complete;
     Some(points.windows(2).map(|p| p[1] - p[0]).collect())
 }
 

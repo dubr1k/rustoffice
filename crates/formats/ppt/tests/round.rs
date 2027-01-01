@@ -533,3 +533,117 @@ fn circular_gradient_in_editable_table_reports_the_same_loss_as_a_shape() {
             .any(|note| note.get(ro_i18n::Language::Russian).contains("круговой"))
     );
 }
+
+fn vertical_merge() -> Presentation {
+    let mut deck = sample();
+    let shape = &mut deck.slides[0].shapes[2];
+    let table = shape.table.as_mut().unwrap();
+    for cell in &mut table.rows[0].cells {
+        cell.span = (1, 2);
+    }
+    let mut hidden = Cell::new("");
+    hidden.span = (1, 0);
+    hidden.is_covered = true;
+    table.rows.push(Row {
+        height: 457_200,
+        cells: vec![hidden; 2],
+        ..Default::default()
+    });
+    table.rows.push(Row {
+        height: 685_800,
+        cells: vec![Cell::new("три"), Cell::new("четыре")],
+        ..Default::default()
+    });
+    shape.frame.height = table.rows.iter().map(|row| row.height).sum();
+    deck
+}
+
+#[test]
+fn vertical_merges_keep_the_covered_row_and_its_height() {
+    use ro_slides::{SlidesSession, TextPlace};
+    let deck = vertical_merge();
+    let copy = again(&deck);
+    let slide = &copy.slides[0];
+    let shape = &slide.shapes[2];
+    assert_eq!(shape.kind, ShapeKind::Table);
+    let edit = copy
+        .set_text(
+            TextPlace {
+                slide: slide.id,
+                shape: shape.id,
+                cell: Some((2, 0)),
+            },
+            "итог",
+        )
+        .unwrap();
+    let mut session = SlidesSession::new(copy.clone());
+    session.commit(edit).unwrap();
+    assert!(session.undo());
+    assert_eq!(session.model(), &copy);
+    assert!(session.redo());
+    let saved = again(session.model());
+    let table = saved.slides[0].shapes[2].table.as_ref().unwrap();
+    assert_eq!(
+        table.rows.iter().map(|row| row.height).collect::<Vec<_>>(),
+        [914400, 457200, 685800]
+    );
+    assert!(table.rows[0].cells.iter().all(|cell| cell.span == (1, 2)));
+    assert!(table.rows[1].cells.iter().all(|cell| cell.is_covered));
+    assert_eq!(
+        table.plain(),
+        [["один", "два"], ["", ""], ["итог", "четыре"]]
+    );
+}
+
+#[test]
+fn a_hidden_row_needs_correct_total_and_visible_boundaries_in_one_unit() {
+    let limits = Limits::default();
+    let (bytes, _) = write(&vertical_merge(), &|_| None, &limits).unwrap();
+    let mut root = ro_compound::open(&bytes, &limits).unwrap();
+    let original = root.stream("PowerPoint Document").unwrap().to_vec();
+    let pattern = [0xA0, 0xC3, 18, 0, 0, 0, 3, 0, 3, 0, 4, 0];
+    let start = original
+        .windows(pattern.len())
+        .position(|candidate| candidate == pattern)
+        .unwrap()
+        + pattern.len();
+    for (heights, valid) in [
+        ([914400i32, 457200, 685800], true),
+        ([576, 289, 432], false),
+        ([576, 287, 433], false),
+        ([576, 0, 720], false),
+        ([576, 457200, 432], false),
+    ] {
+        let mut stream = original.clone();
+        for (i, h) in heights.into_iter().enumerate() {
+            let at = start + i * 4;
+            stream[at..at + 4].copy_from_slice(&h.to_le_bytes());
+        }
+        root.set_stream("PowerPoint Document", stream);
+        let loaded = read(&root, &[]).unwrap();
+        let shape = &loaded.deck.slides[0].shapes[2];
+        assert_eq!(shape.table.is_some(), valid, "{heights:?}");
+        if !valid {
+            assert!(
+                loaded
+                    .notices
+                    .iter()
+                    .any(|message| message.english.contains("groups of shapes"))
+            );
+            let group = shape.group.as_ref().unwrap();
+            assert_eq!(group.shapes[2].plain_text(), "три");
+        }
+    }
+}
+
+#[test]
+fn warn_that_other_editors_can_collapse_a_fully_covered_row() {
+    let notices = |deck: &Presentation| write(deck, &|_| None, &Limits::default()).unwrap().1;
+    let warns = |deck: &Presentation| {
+        notices(deck)
+            .iter()
+            .any(|message| message.english.contains("fully covered"))
+    };
+    assert!(warns(&vertical_merge()));
+    assert!(!warns(&sample()));
+}

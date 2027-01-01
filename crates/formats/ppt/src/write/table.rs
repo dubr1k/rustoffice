@@ -43,6 +43,13 @@ impl Page<'_, '_> {
         let Some(table) = own.table.as_ref().filter(|_| depth < 16) else {
             return output;
         };
+        if table
+            .rows
+            .iter()
+            .any(|row| !row.cells.is_empty() && row.cells.iter().all(|cell| cell.is_covered))
+        {
+            self.book.losses.add(super::Loss::CoveredRow);
+        }
         let deck = self.book.deck;
         let style = deck
             .table_styles
@@ -166,11 +173,11 @@ pub(super) fn marker(own: &Shape) -> Option<Vec<u8>> {
     {
         return None;
     }
-    // Если целая полоса скрыта соседним объединением, в группе нет
-    // прямоугольника, по которому можно однозначно восстановить её границы.
+    // Высоты всех строк есть в ROW_HEIGHTS. Отдельного массива ширин
+    // нет, поэтому для каждого столбца нужна видимая левая граница.
     let mut starts = vec![false; columns];
     for row in &table.rows {
-        if row.cells.len() != columns || row.cells.iter().all(|cell| cell.is_covered) {
+        if row.cells.len() != columns {
             return None;
         }
         for (start, cell) in starts.iter_mut().zip(&row.cells) {
