@@ -381,7 +381,32 @@ fn dated_rate(call: &mut Call<'_, '_>) -> Output {
         return Err(ErrorKind::Num);
     }
     both_signs(flows.iter().map(|flow| flow.0))?;
-    find_rate(|rate| dated_value(rate, &flows), guess)
+    let value = |rate: f64| dated_value(rate, &flows);
+    Ok(match find_rate(value, guess)? {
+        Value::Number(root) => Value::number(halved(value, guess, root)),
+        other => other,
+    })
+}
+
+/// Excel ищет ставку ЧИСТВНДОХ делением отрезка пополам и останавливается на
+/// шаге меньше 1e-8. Ответ лежит на сетке `guess / 2ⁿ`, на той стороне корня,
+/// где чистая стоимость не больше нуля. Эталон 0,3733625352382659 равен
+/// `0,1 · 62639839 / 2²⁴`.
+fn halved(value: impl Fn(f64) -> f64, guess: f64, root: f64) -> f64 {
+    const ACCURACY: f64 = 1e-8;
+    let mut step = guess.abs();
+    if step < ACCURACY {
+        return root;
+    }
+    while step >= ACCURACY {
+        step /= 2.0;
+    }
+    let below = (root / step).floor();
+    [below, below + 1.0]
+        .into_iter()
+        .map(|index| index * step)
+        .find(|rate| *rate > -1.0 && value(*rate) <= 0.0)
+        .unwrap_or(root)
 }
 
 fn dollar(call: &mut Call<'_, '_>, to_decimal: bool) -> Output {

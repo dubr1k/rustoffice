@@ -22,7 +22,7 @@
 
 Функции без совпавшего примера:
 
-- Численный результат отличается от Excel — BESSELI, BESSELJ, BESSELK, BESSELY, XIRR.
+- Численный результат отличался от Excel — BESSELI, BESSELJ, BESSELK, BESSELY, XIRR. 2 января [алгоритмы приведены к Excel](decisions/0128-excel-numeric-parity.md), сохранённые эталоны совпадают.
 - Проверенный Excel вернул ошибку имени — ENCODEURL, EUROCONVERT, JIS, REGEXEXTRACT, REGEXREPLACE, REGEXTEST.
 - Примера в этих таблицах нет — ENTITY, FIELDVALUE, FILTERXML, FORMATNUMBER, GETPIVOTDATA, HYPERLINK, NOW, TODAY.
 

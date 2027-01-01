@@ -166,7 +166,7 @@ fn shift(call: &mut Call<'_, '_>, direction: i64) -> Output {
 
 fn bessel(call: &mut Call<'_, '_>, function: fn(f64, f64) -> f64, positive: bool) -> Output {
     let (x, n) = (call.number(0)?, call.number(1)?.trunc());
-    if n < 0.0 || n > 1e5 || x.abs() > 1e5 || (positive && x <= 0.0) {
+    if !(0.0..=1e5).contains(&n) || x.abs() > 1e5 || (positive && x <= 0.0) {
         return Err(ErrorKind::Num);
     }
     let value = function(n, x);
