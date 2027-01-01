@@ -2,6 +2,11 @@
 
 mod command;
 mod config;
+mod language;
+mod probe;
+mod service;
+mod storage;
+mod tui;
 
 use std::io::{self, Write};
 use std::process::ExitCode;

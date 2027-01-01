@@ -16,20 +16,20 @@ mkdir -p "$root/apps/relay" "$root/crates/services/relay" "$root/packaging/relay
 cp LICENSE NOTICE Cargo.lock "$root/"
 for dir in apps/relay crates/services/relay; do
     cp "$dir/Cargo.toml" "$root/$dir/"
-    for sub in src src/server tests; do
+    for sub in src src/server src/tui tests; do
         [ -d "$dir/$sub" ] || continue
         mkdir -p "$root/$dir/$sub"
         cp "$dir/$sub/"*.rs "$root/$dir/$sub/"
     done
 done
-cp packaging/relay/README.md "$root/"
-cp packaging/relay/README.md packaging/relay/rustoffice-relay.service packaging/relay/install.sh "$root/packaging/relay/"
+cp packaging/relay/README.md packaging/relay/README.en.md "$root/"
+cp packaging/relay/README.md packaging/relay/README.en.md packaging/relay/rustoffice-relay.service packaging/relay/install.sh "$root/packaging/relay/"
 awk '
 /^members = / { print "members = [\"apps/relay\", \"crates/services/relay\"]"; skip=1; next }
 skip && /^\]/ { skip=0; next }
 /^\[workspace.dependencies\]/ { deps=1; print; next }
 /^\[/ { deps=0 }
-!skip && (!deps || /^(ro-relay|snow|getrandom) = /) { print }
+!skip && (!deps || /^(ro-relay|snow|getrandom|ratatui) = /) { print }
 ' Cargo.toml > "$root/Cargo.toml"
 
 # Cargo убирает из копии lock-файла редакторы и их зависимости.

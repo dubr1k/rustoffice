@@ -165,3 +165,146 @@ fn enforces_private_permissions_and_rejects_symlinks() {
     assert!(!dir.call(&["profile"]).status.success());
     assert!(!dir.call(&["init", "--public", ENDPOINT]).status.success());
 }
+
+#[test]
+fn edits_keep_the_key_until_rotation_is_explicitly_confirmed() {
+    let dir = Sandbox::new();
+    assert!(
+        dir.call(&["init", "--public", ENDPOINT, "--listen", "127.0.0.1:8800"])
+            .status
+            .success()
+    );
+    let first = dir.profile();
+    let key = first.split_once('#').unwrap().1;
+    let edit = dir.call(&["set", "--public", "new.example.org:443"]);
+    assert!(edit.status.success());
+    assert_private(&edit, &first);
+    assert_eq!(dir.profile().split_once('#').unwrap().1, key);
+    let status = dir.call(&["status"]);
+    assert!(status.status.success());
+    let text = String::from_utf8_lossy(&status.stdout);
+    assert!(text.contains("new.example.org:443") && text.contains("127.0.0.1:8800"));
+    assert_private(&status, &first);
+    let saved = fs::read(dir.path()).unwrap();
+    for args in [
+        &["set"][..],
+        &["set", "--listen", "bad"],
+        &["rotate-key"],
+        &["rotate-key", "--yes", "--yes"],
+        &["restart", "--yes"],
+        &["start"],
+        &["stop", "--yes"],
+    ] {
+        let out = dir.call(args);
+        assert!(!out.status.success());
+        assert_private(&out, &first);
+        assert!(saved == fs::read(dir.path()).unwrap());
+    }
+    let rotate = dir.call(&["rotate-key", "--yes"]);
+    let after = dir.profile();
+    assert!(rotate.status.success());
+    assert_private(&rotate, &after);
+    assert_private(&rotate, &first);
+    assert!(after.split_once('#').unwrap().1 != key);
+    assert_eq!(
+        RelayProfile::read(&after).unwrap().endpoint(),
+        "new.example.org:443"
+    );
+}
+
+#[test]
+fn tui_never_prints_a_secret_or_modifies_a_config_in_a_pipe() {
+    let dir = Sandbox::new();
+    assert!(dir.call(&["init", "--public", ENDPOINT]).status.success());
+    let first = dir.profile();
+    for action in ["tui", "setup"] {
+        let output = dir.call(&[action, "--lang", "ru"]);
+        assert!(!output.status.success());
+        assert_private(&output, &first);
+        assert!(output.stdout.is_empty());
+        assert!(first == dir.profile());
+    }
+    let help = Command::new(RELAY).arg("--help").output().unwrap();
+    assert!(help.status.success());
+    let view = String::from_utf8(help.stdout).unwrap();
+    for item in ["tui", "setup", "rotate-key", "probe", "status"] {
+        assert!(view.contains(item));
+    }
+}
+
+#[test]
+fn language_works_before_or_after_help_version_and_without_a_command() {
+    let run = |args: &[&str]| {
+        let out = Command::new(RELAY)
+            .env("LC_ALL", "en_US.UTF-8")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let ru = run(&["--lang", "ru", "--help"]);
+    let en = run(&["--help", "--lang", "en"]);
+    assert!(ru.contains("Настройка") && en.contains("Configuration"));
+    assert_eq!(ru, run(&["-h", "--lang", "ru"]));
+    assert_eq!(ru, run(&["--lang", "ru"]));
+    assert_eq!(en, run(&[]));
+    assert_eq!(
+        run(&["--lang", "en", "--version"]),
+        run(&["--version", "--lang", "ru"])
+    );
+}
+
+#[test]
+fn localized_diagnostics_and_success_messages_leave_machine_output_unchanged() {
+    let dir = Sandbox::new();
+    let run = |args: &[&str], success: bool, ru: bool| {
+        let out = dir.call(args);
+        assert_eq!(out.status.success(), success);
+        let text = String::from_utf8(if success { out.stdout } else { out.stderr }).unwrap();
+        assert!(text.chars().any(|c| c.is_alphabetic()));
+        assert_eq!(text.chars().any(|c| ('А'..='я').contains(&c)), ru);
+    };
+    run(&["check", "--lang", "ru"], false, true);
+    run(&["--lang", "en", "check"], false, false);
+    run(&["init", "--public", ENDPOINT, "--lang", "ru"], true, true);
+    run(
+        &["--lang", "en", "set", "--listen", "127.0.0.1:7654"],
+        true,
+        false,
+    );
+    for (lang, ru) in [("ru", true), ("en", false)] {
+        run(&["set", "--listen", "invalid", "--lang", lang], false, ru);
+        run(&["--lang", lang, "start"], false, ru);
+        run(&["rotate-key", "--lang", lang], false, ru);
+        run(&["--wrong", "--lang", lang], false, ru);
+    }
+    for action in ["check", "status", "profile"] {
+        let ru = dir.call(&["--lang", "ru", action]);
+        let en = dir.call(&[action, "--lang", "en"]);
+        assert!(ru.status.success() && en.status.success());
+        assert!(ru.stdout == en.stdout);
+    }
+}
+
+#[test]
+fn invalid_language_flags_cannot_change_configuration_or_expose_the_profile() {
+    let dir = Sandbox::new();
+    assert!(dir.call(&["init", "--public", ENDPOINT]).status.success());
+    let original = dir.profile();
+    for args in [
+        &["--lang", "ru", "rotate-key", "--yes", "--lang", "en"][..],
+        &["rotate-key", "--yes", "--lang", "fr"],
+        &["profile", "--lang"],
+        &["profile", "--lang", "ru", "--lang", "ru"],
+        &["set", "--public", "--lang", "ru", "other.example:9000"],
+        &["--lang", "--version"],
+        &["--help", "--lang", "en", "--yes"],
+    ] {
+        let out = dir.call(args);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert_private(&out, &original);
+        assert!(original == dir.profile());
+    }
+}
