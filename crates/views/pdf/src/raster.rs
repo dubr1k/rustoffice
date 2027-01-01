@@ -1,7 +1,9 @@
 //! Изображения страниц. Поток рисует то, что нужно экрану сейчас: список
 //! заданий заменяется каждый кадр, и устаревшие не выполняются.
 
-use std::collections::HashMap;
+mod cache;
+
+use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
@@ -98,6 +100,8 @@ pub(crate) struct Picture {
     epoch: u64,
     /// Кадр, в котором изображение последний раз понадобилось.
     used: u64,
+    /// Размер неизменяемой текстуры без обращения к блокировке egui.
+    pixels: usize,
 }
 
 pub(crate) struct Raster {
@@ -107,6 +111,8 @@ pub(crate) struct Raster {
     epoch: u64,
     frame: u64,
     pages: HashMap<ImageKey, Picture>,
+    /// Несколько недавно показанных масштабов в том же бюджете.
+    recent: VecDeque<Picture>,
     /// Вставленные файлы. Номер в списке не меняется, пока открыт документ.
     imports: Vec<Arc<Import>>,
     /// Увеличенная видимая часть одной страницы.
@@ -127,6 +133,10 @@ impl Raster {
         let started = thread.spawn(move || work(&worker, &sender, &ctx, &source));
         // Без потока страницы останутся пустыми, документ при этом цел.
         shared.lock().is_closed = started.is_err();
+        Self::with_queue(shared, done)
+    }
+
+    fn with_queue(shared: Arc<Shared>, done: Receiver<Done>) -> Self {
         Self {
             shared,
             night: false,
@@ -135,6 +145,7 @@ impl Raster {
             epoch: 0,
             frame: 0,
             pages: HashMap::new(),
+            recent: VecDeque::new(),
             imports: Vec::new(),
             detail: None,
             failed: HashMap::new(),
@@ -144,6 +155,7 @@ impl Raster {
     /// Меняет основу. Прежние изображения остаются до готовности новых.
     pub fn rebase(&mut self, document: Document) {
         self.epoch += 1;
+        self.recent.clear();
         let mut state = self.shared.lock();
         state.base = Some(Arc::new(document));
         state.epoch = self.epoch;
@@ -178,7 +190,10 @@ impl Raster {
     pub fn receive(&mut self, ctx: &Context) {
         self.frame += 1;
         while let Ok(done) = self.done.try_recv() {
-            if done.epoch != self.epoch || done.job.page.night != self.night {
+            if done.epoch != self.epoch
+                || done.job.page.night != self.night
+                || self.loaded(done.job)
+            {
                 continue;
             }
             let page = done.job.page;
@@ -188,6 +203,7 @@ impl Raster {
             }
             match done.image {
                 Ok(image) => {
+                    let pixels = image.pixels().len();
                     let name = format!("pdf page {page:?}");
                     let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
                     // Смена плотности растра не должна менять границы подгонки.
@@ -203,10 +219,11 @@ impl Raster {
                         texture,
                         epoch: done.epoch,
                         used: self.frame,
+                        pixels,
                     };
                     match done.job.region {
                         Some(_) => self.detail = Some(picture),
-                        None => drop(self.pages.insert(page, picture)),
+                        None => self.remember(picture),
                     }
                 }
                 // Видимая часть могла не нарисоваться, хотя страница есть.
@@ -273,6 +290,9 @@ impl Raster {
 
     /// Оставляет в очереди только то, чего ещё нет.
     pub fn request(&mut self, mut wanted: Vec<Job>) {
+        for job in &wanted {
+            self.restore(*job);
+        }
         wanted.append(&mut self.thumbnails);
         // После отдаления старая увеличенная область не должна перекрывать
         // страницу, в том числе если поток только что закончил её рисовать.
@@ -283,17 +303,8 @@ impl Raster {
         {
             self.detail = None;
         }
-        let is_current = |picture: &Picture| picture.epoch == self.epoch;
-        let is_missing = |job: &Job| match job.region {
-            Some(_) => self
-                .detail
-                .as_ref()
-                .is_none_or(|found| found.job != *job || !is_current(found)),
-            None => {
-                let known = self.pages.get(&job.page);
-                !self.failed.contains_key(&job.page)
-                    && known.is_none_or(|found| found.job != *job || !is_current(found))
-            }
+        let is_missing = |job: &Job| {
+            (job.region.is_some() || !self.failed.contains_key(&job.page)) && !self.loaded(*job)
         };
         let jobs: Vec<Job> = wanted.into_iter().filter(is_missing).collect();
         let mut state = self.shared.lock();
@@ -303,27 +314,7 @@ impl Raster {
         if is_new {
             self.shared.wake.notify_one();
         }
-        self.forget();
-    }
-
-    /// Освобождает давно не показанные страницы.
-    fn forget(&mut self) {
-        let pixels = |picture: &Picture| {
-            let [width, height] = picture.texture.resolution();
-            width * height
-        };
-        let mut total: usize = self.pages.values().map(pixels).sum();
-        while total > KEPT_PIXELS {
-            let oldest = self.pages.iter().min_by_key(|(_, picture)| picture.used);
-            let Some((page, size)) = oldest
-                .filter(|(_, picture)| picture.used != self.frame)
-                .map(|(page, picture)| (*page, pixels(picture)))
-            else {
-                return;
-            };
-            self.pages.remove(&page);
-            total -= size;
-        }
+        self.forget(KEPT_PIXELS);
     }
 }
 
@@ -509,3 +500,6 @@ mod tests {
         assert!(Raster::page_scale(50_000.0, 50_000.0, 1.0, 8192.) > 0.0);
     }
 }
+
+#[cfg(test)]
+mod reuse;

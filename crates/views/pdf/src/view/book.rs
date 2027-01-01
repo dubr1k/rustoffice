@@ -33,11 +33,8 @@ impl PdfView {
         let max_side = ui.input(|input| input.max_texture_side.min(8192)) as f32;
         let dense = scale * ui.ctx().pixels_per_point();
         let mut jobs = Vec::new();
-        let mut x = screen.center().x - (width * scale + gap) * 0.5;
-        for (page, sheet) in range.zip(pages) {
-            let size = vec2(sheet.width, sheet.height) * scale;
-            let y = screen.center().y - size.y * 0.5;
-            let area = Rect::from_min_size(pos2(x.round(), y.round()), size);
+        // Вернём подходящую текстуру из кэша до рисования разворота.
+        for sheet in pages {
             if let Some(key) = self.raster.as_mut().and_then(|r| r.key(sheet)) {
                 jobs.push(Job {
                     page: key,
@@ -45,11 +42,17 @@ impl PdfView {
                     region: None,
                 });
             }
-            self.page(ui, kit, session, Sheet { area, scale }, page, true);
-            x += size.x + gap;
         }
         if let Some(raster) = &mut self.raster {
             raster.request(jobs);
+        }
+        let mut x = screen.center().x - (width * scale + gap) * 0.5;
+        for (page, sheet) in range.zip(pages) {
+            let size = vec2(sheet.width, sheet.height) * scale;
+            let y = screen.center().y - size.y * 0.5;
+            let area = Rect::from_min_size(pos2(x.round(), y.round()), size);
+            self.page(ui, kit, session, Sheet { area, scale }, page, true);
+            x += size.x + gap;
         }
         response
     }
