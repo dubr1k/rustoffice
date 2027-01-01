@@ -95,6 +95,13 @@ impl Stack {
         }
     }
 
+    pub fn reserve(&mut self, capacity: usize) {
+        self.heights
+            .reserve_exact(capacity.saturating_sub(self.heights.len()));
+        self.sums
+            .reserve_exact((capacity + 1).saturating_sub(self.sums.len()));
+    }
+
     pub fn len(&self) -> usize {
         self.heights.len()
     }

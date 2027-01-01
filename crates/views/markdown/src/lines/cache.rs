@@ -59,14 +59,25 @@ impl Cache {
         }
         let stride = lines.len().div_ceil(LIMIT / 2).max(64);
         while row < target {
-            let text = &lines.text[lines.range(row)];
-            if let Some(lang) = lines.language {
-                code::scan(text, lang, &mut state.code, None);
-            } else {
-                highlight::fence(text, row, &mut state.block);
+            // До очередной точки сравнивать состояния не с чем. После
+            // вставок старые точки могут оказаться между шагами сетки.
+            let stop = target.min(row + stride - row % stride);
+            let saved = self
+                .points
+                .range(row + 1..=stop)
+                .next()
+                .map(|(&i, &s)| (i, s));
+            let end = saved.map_or(stop, |(i, _)| i);
+            while row < end {
+                let text = &lines.text[lines.range(row)];
+                if let Some(lang) = lines.language {
+                    code::scan(text, lang, &mut state.code, None);
+                } else {
+                    highlight::fence(text, row, &mut state.block);
+                }
+                row += 1;
             }
-            row += 1;
-            if row > self.valid && row >= self.match_from && self.points.get(&row) == Some(&state) {
+            if row > self.valid && row >= self.match_from && saved == Some((row, state)) {
                 self.valid = self.points.last_key_value().map_or(row, |(&i, _)| i);
                 self.match_from = 0;
                 if let Some((&i, &saved)) = self.points.range(row..=target).next_back() {

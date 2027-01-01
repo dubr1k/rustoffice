@@ -3,7 +3,7 @@ mod lexer;
 mod structure;
 pub use structure::{Issue, first_issue};
 
-pub use lexer::{Kind, State, scan};
+pub use lexer::{Kind, State, advance, scan};
 
 use crate::{CodeLanguage as Lang, Source, Syntax};
 use std::ops::Range;
@@ -145,6 +145,38 @@ mod tests {
             .filter(|s| !s.is_empty())
             .collect()
     }
+    #[test]
+    fn skipping_rust_lines_preserves_the_full_lexer_state() {
+        for size in [0, 1, 124, 127, 128, 4096] {
+            for tail in [
+                "// /*",
+                "/*",
+                "/* /* */",
+                "*/",
+                "let x = 1;",
+                "r##\"текст",
+                "\"##",
+                "'a",
+                "`строка",
+                " / \"\\",
+                "я//\"",
+            ] {
+                let text = format!("{}{}", " ".repeat(size), tail);
+                for mut expected in [
+                    State::Plain,
+                    State::Block(1),
+                    State::Raw("\"##"),
+                    State::String("\""),
+                ] {
+                    let mut fast = expected;
+                    scan(&text, Lang::Rust, &mut expected, |_, _| {});
+                    advance(&text, Lang::Rust, &mut fast);
+                    assert_eq!(fast, expected, "отступ {size}, {tail:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn only_messages_and_comments_are_checked() {
         assert_eq!(

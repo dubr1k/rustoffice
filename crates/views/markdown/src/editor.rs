@@ -118,6 +118,7 @@ impl Editor {
         if pin.is_none() && zoomed {
             pin = self.lines.stack.resize_pin(room);
         }
+        self.lines.reserve(session.model().text_counts().0);
         self.lines
             .update(session.model().text(), columns, row, is_restyled);
         self.lines.reveal(*session.selection());

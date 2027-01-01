@@ -52,6 +52,16 @@ impl Lines {
         row
     }
 
+    /// Число строк уже известно из счётчиков модели. Небольшой запас
+    /// оставляет место для Enter без перераспределения больших массивов.
+    pub fn reserve(&mut self, count: usize) {
+        if self.starts.is_empty() && count >= 1024 {
+            let capacity = count + count / 64;
+            self.starts.reserve_exact(capacity);
+            self.stack.reserve(capacity);
+        }
+    }
+
     /// `columns` — сколько знаков помещается в ширину, `row` — высота строки.
     pub fn update(&mut self, text: &str, columns: usize, row: f32, is_restyled: bool) {
         let first = self.starts.is_empty();
@@ -108,6 +118,11 @@ impl Lines {
                 for start in &mut self.starts[first_line + added..] {
                     *start = *start - end + new_end;
                 }
+            }
+            if text.len() > self.text.capacity() && self.text.len() >= 1 << 20 {
+                // У копии индекса тот же небольшой запас, что у исходника.
+                self.text
+                    .reserve_exact(text.len() - self.text.len() + text.len() / 16);
             }
             self.text.replace_range(from..end, changed);
         } else if !changed_language {

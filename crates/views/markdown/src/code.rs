@@ -80,11 +80,15 @@ pub(crate) use ro_markdown::code::State;
 use ro_markdown::code::{self, Kind};
 
 /// Для невидимых строк обновляем только состояние лексера.
-pub(crate) fn scan(text: &str, language: Lang, state: &mut State, mut output: Option<&mut Inks>) {
+pub(crate) fn scan(text: &str, language: Lang, state: &mut State, output: Option<&mut Inks>) {
+    let Some(out) = output else {
+        code::advance(text, language, state);
+        return;
+    };
     code::scan(text, language, state, |range, kind| {
-        let Some(out) = output.as_deref_mut().filter(|out| out.len() < 200_000) else {
+        if out.len() >= 200_000 {
             return;
-        };
+        }
         match kind {
             Kind::Comment => out.push((range, Ink::Comment)),
             Kind::String => out.push((range, Ink::Formula)),

@@ -28,6 +28,12 @@ impl Statistics {
         let right = tail.find(char::is_whitespace).unwrap_or(tail.len());
         let old = Self::new(&text[start..range.end + right]);
         let end = range.start + with.len() + right;
+        // Первый введённый символ не должен удваивать буфер большого
+        // исходника. Сохраняем геометрический рост для серии вставок.
+        let len = text.len() - range.len() + with.len();
+        if len > text.capacity() && text.len() >= 1 << 20 {
+            text.reserve_exact(len - text.len() + len / 16);
+        }
         text.replace_range(range, with);
         let new = Self::new(&text[start..end]);
         self.words = self.words - old.words + new.words;
@@ -38,6 +44,7 @@ impl Statistics {
 
 #[cfg(test)]
 mod tests {
+    use super::Statistics;
     use crate::{Operation, Source};
     use ro_session::Model;
 
@@ -63,5 +70,14 @@ mod tests {
             }
         }
         assert_eq!(Source::default().text_counts(), (1, 0, 0));
+    }
+
+    #[test]
+    fn large_text_has_bounded_spare_capacity_after_a_small_edit() {
+        let mut text = "тест ".repeat(120_000);
+        let mut counts = Statistics::new(&text);
+        counts.replace(&mut text, 0..0, "я");
+        assert_eq!(counts, Statistics::new(&text));
+        assert!(text.capacity() <= text.len() + text.len() / 8);
     }
 }

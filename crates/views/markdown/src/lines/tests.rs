@@ -136,3 +136,48 @@ fn plain_text_jump_needs_no_previous_lexical_state() {
     assert_eq!(lines.colors(8100), vec![(0..4, None)]);
     assert_eq!(lines.code_state(8100), code::State::Plain);
 }
+
+#[test]
+fn large_index_does_not_double_its_text_buffer_on_one_edit() {
+    let mut lines = indexed(Some(Lang::Rust));
+    let mut text = "fn f() {}\r\n".repeat(100_000);
+    let count = text.lines().count() + 1;
+    lines.reserve(count);
+    lines.update(&text, 90, 18., false);
+    assert!(lines.starts.capacity() < count + count / 8);
+    text.insert(0, 'я');
+    lines.update(&text, 90, 18., false);
+    assert_eq!(lines.text, text);
+    assert!(lines.text.capacity() <= text.len() + (text.len() / 8));
+}
+
+#[test]
+fn distant_rust_states_match_full_color_scan_after_edits() {
+    let mut lines = indexed(Some(Lang::Rust));
+    let mut text = format!(
+        "{}\r\n{}\n{}",
+        "let x=1; ".repeat(2048),
+        "foo(); // /*\n".repeat(500),
+        "let s = br###\"\n\"## // /*\r\n\"###; /* /* */\n*/ fn target() {}"
+    );
+    for prefix in ["", "/*", "*/", "let s = r#\"", "\"#;", "\n\n"] {
+        text.insert_str(0, prefix);
+        lines.update(&text, 100, 19., false);
+        let mut state = code::State::Plain;
+        let mut expected = Vec::new();
+        for line in text.split('\n') {
+            expected.push(state);
+            let mut output = Vec::new();
+            code::scan(
+                line.trim_end_matches('\r'),
+                Lang::Rust,
+                &mut state,
+                Some(&mut output),
+            );
+        }
+        for i in (0..lines.len()).rev().step_by(7).chain([0, 1, 200, 400]) {
+            assert_eq!(lines.code_state(i), expected[i], "строка {i}");
+        }
+        compare_full(&lines, &text);
+    }
+}

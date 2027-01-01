@@ -105,6 +105,37 @@ fn comment(rest: &str, from: usize, mut depth: usize, nested: bool, state: &mut 
     rest.len()
 }
 
+/// Вне экрана нужно только состояние на входе в следующую строку.
+/// В Rust его могут изменить блочный комментарий и литералы, включая
+/// незаконченные. До первого разделителя достаточно сравнивать байты.
+pub fn advance(text: &str, language: Lang, state: &mut State) {
+    if language == Lang::Rust && *state == State::Plain {
+        let bytes = text.as_bytes();
+        if bytes.len() >= 128 {
+            // На длинной строке стандартный поиск работает целыми блоками.
+            if !bytes.contains(&b'/')
+                && !bytes.contains(&b'"')
+                && !bytes.contains(&b'\'')
+                && !bytes.contains(&b'`')
+            {
+                return;
+            }
+        } else {
+            let Some(first) = bytes
+                .iter()
+                .position(|b| matches!(b, b'/' | b'"' | b'\'' | b'`'))
+            else {
+                return;
+            };
+            if bytes[first..].starts_with(b"//") {
+                return;
+            }
+        }
+    }
+    // Начало сырого литерала может стоять до первой кавычки.
+    scan(text, language, state, |_, _| {});
+}
+
 /// Непересекающиеся участки одной строки без перевода строки.
 pub fn scan(
     text: &str,
