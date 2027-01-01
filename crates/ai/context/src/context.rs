@@ -73,16 +73,21 @@ impl Context {
             is_editable: document.read_only().is_none(),
         };
         let mut size = 0;
-        for at in context.scope.clone() {
-            let hidden = parts(document, &at, &mut |part| {
+        for at in &context.scope {
+            let hidden = parts(document, at, &mut |part| {
                 size += part.size();
+                if size > LIMIT {
+                    return false;
+                }
                 context.parts.push(part);
-                size <= LIMIT
+                true
             });
             context.hidden += hidden.map_err(ContextError::Unknown)?;
-        }
-        if size > LIMIT {
-            return Err(ContextError::TooLarge);
+            // Приёмник останавливает один адрес. Не начинаем обход следующего,
+            // если превышен предел для всего выделения.
+            if size > LIMIT {
+                return Err(ContextError::TooLarge);
+            }
         }
         if let [at] = context.scope.as_slice() {
             let blanks = empty_cells(document, at);
@@ -163,8 +168,13 @@ pub(crate) fn parts(
 
 impl Part {
     pub(crate) fn size(&self) -> usize {
-        let note = self.note.as_ref().map_or(0, String::len);
-        self.at.len() + note + self.text.chars().count() + 4
+        // Context::text добавляет «[адрес] текст» с переводом строки и,
+        // при наличии пометки, ещё один пробел и две круглые скобки.
+        let note = self
+            .note
+            .as_ref()
+            .map_or(0, |text| text.chars().count() + 3);
+        self.at.chars().count() + note + self.text.chars().count() + 4
     }
 }
 
@@ -286,3 +296,44 @@ impl Localize for ContextError {
 }
 
 localized_error!(ContextError);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ro_documents::OpenOptions;
+
+    #[test]
+    fn size_matches_rendered_characters_with_addresses_and_notes() {
+        let document = OpenDocument::open(b"text\n".as_slice(), &OpenOptions::default()).unwrap();
+        let mut context = Context::of(&document, vec!["1".into()]).unwrap();
+        context.parts = vec![
+            Part {
+                at: "Лист1!A2".into(),
+                note: None,
+                text: "Книжка".into(),
+            },
+            Part {
+                at: "2/w1".into(),
+                note: Some("recognized".into()),
+                text: "счёт".into(),
+            },
+        ];
+        for part in &context.parts {
+            let only = Context {
+                parts: vec![part.clone()],
+                ..context.clone()
+            };
+            assert_eq!(part.size(), only.text().chars().count());
+        }
+    }
+
+    #[test]
+    fn stop_reading_after_first_oversized_fragment() {
+        let source = format!("{}\n", "я".repeat(LIMIT));
+        let document = OpenDocument::open(source.as_bytes(), &OpenOptions::default()).unwrap();
+        assert_eq!(
+            Context::of(&document, vec!["1".into(), "9999".into()]),
+            Err(ContextError::TooLarge)
+        );
+    }
+}
