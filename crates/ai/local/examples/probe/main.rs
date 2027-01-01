@@ -2,10 +2,12 @@
 //! Запуск через `cargo run --release -p ro-ai-local --example probe -- АДРЕС МОДЕЛЬ`.
 //! Дополнительный флаг `--verify` проверяет отказ и применение повторного
 //! предложения на одноразовых моделях в памяти. Пользовательские файлы не читаются.
+//! Режим `--long` проверяет отмену и точность длинного ответа со ссылками.
 //! Режим `--large` выполняет ту же проверку с большим объёмом данных вне выделения.
 
 mod checks;
 mod large;
+mod long;
 mod samples;
 mod verify;
 
@@ -73,12 +75,13 @@ fn run(
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
-    let (address, model, verify, large) = match arguments.as_slice() {
-        [address, model] => (address, model, false, false),
-        [address, model, flag] if flag == "--verify" => (address, model, true, false),
-        [address, model, flag] if flag == "--large" => (address, model, true, true),
+    let (address, model, mode) = match arguments.as_slice() {
+        [address, model] => (address, model, ""),
+        [address, model, flag] if matches!(flag.as_str(), "--verify" | "--large" | "--long") => {
+            (address, model, flag.as_str())
+        }
         _ => {
-            eprintln!("probe АДРЕС МОДЕЛЬ [--verify|--large]");
+            eprintln!("probe АДРЕС МОДЕЛЬ [--verify|--large|--long]");
             return ExitCode::from(2);
         }
     };
@@ -89,13 +92,22 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if mode == "--long" {
+        return match long::run(&service) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut result = ExitCode::SUCCESS;
     for (name, mut document, scope, instruction) in samples::samples() {
         println!("== {name}");
-        if large {
+        if mode == "--large" {
             large::extend(&mut document, &scope, instruction);
         }
-        if let Err(message) = run(&service, document, scope, instruction, verify) {
+        if let Err(message) = run(&service, document, scope, instruction, !mode.is_empty()) {
             eprintln!("{name}: {message}");
             result = ExitCode::FAILURE;
         }
