@@ -47,6 +47,7 @@ struct Writer<'a> {
 
 /// Записывает книгу, читает её обратно и сверяет ячейки.
 pub fn write(source: &Ledger, limits: &Limits) -> Result<(Vec<u8>, Vec<Phrase>), OdfError> {
+    crate::protection::check(source)?;
     let (ledger, formulas, notices) = prepare::prepare(source);
     let formats = ledger.looks.iter();
     let mut writer = Writer {
@@ -84,8 +85,12 @@ pub fn write(source: &Ledger, limits: &Limits) -> Result<(Vec<u8>, Vec<Phrase>),
     });
     let iteration = iteration.unwrap_or_default();
     let fonts = writer.font_faces();
+    let structure = match ledger.protection {
+        Some(_) => " table:structure-protected=\"true\"",
+        None => "",
+    };
     let content = format!(
-        "{fonts}<office:automatic-styles>{}</office:automatic-styles><office:body><office:spreadsheet>\
+        "{fonts}<office:automatic-styles>{}</office:automatic-styles><office:body><office:spreadsheet{structure}>\
          <table:calculation-settings table:case-sensitive=\"false\" table:use-regular-expressions=\"false\" table:use-wildcards=\"true\">\
          <table:null-date table:date-value=\"{start}\"/>{iteration}</table:calculation-settings>{}{sheets}{names}{filters}\
          </office:spreadsheet></office:body>",
@@ -107,6 +112,9 @@ pub fn write(source: &Ledger, limits: &Limits) -> Result<(Vec<u8>, Vec<Phrase>),
         .bundle
         .finish(Family::Table, &content, &styles, &ledger.properties)?;
     let (again, _) = read(&OdfFile::open(bytes.as_slice(), *limits)?)?;
+    if !ledger.has_same_protection(&again) {
+        return Err(OdfError::TableProtection);
+    }
     if !ledger.has_same_content(&again) {
         return Err(OdfError::Unverified);
     }

@@ -101,6 +101,7 @@ impl Reader<'_> {
             title_rows: None,
             title_columns: None,
         };
+        draft.sheet.extras.protection = crate::protection::sheet(part, table)?;
         self.columns(table, Nest::default(), &mut draft);
         self.rows(table, Nest::default(), &mut draft)?;
         let sheet = &mut draft.sheet;
@@ -291,6 +292,9 @@ impl Reader<'_> {
         let has_data = self.cells(node, (first, count), usual.as_deref(), &mut row, draft)?;
         // Хвост листа одним повтором занимает сотни тысяч строк.
         if count > TAIL && !has_data {
+            if draft.sheet.extras.protection.is_some() && row.look.is_some() {
+                return Err(OdfError::TooLarge);
+            }
             if row.look.is_some_and(|look| look != 0) || row.is_hidden {
                 self.notice(Phrase::new(
                     "Оформление пустых строк в конце листа не перенесено",
@@ -345,16 +349,18 @@ impl Reader<'_> {
                 draft.places.validations.entry(name).or_default().push(area);
             }
             let look = self.look(&style);
-            let entry = self.entry(node, place, look, draft);
+            let mut entry = self.entry(node, place, look, draft);
             let is_empty = entry.value.is_blank() && entry.formula.is_none();
             has_data |= !is_empty;
             if name == "table-cell" {
                 self.merged(node, place, draft);
             }
-            if is_empty && (own.is_none() || rows > TAIL) {
+            let protected = draft.sheet.extras.protection.is_some();
+            if is_empty && (own.is_none() || own.as_deref() == usual || (rows > TAIL && !protected))
+            {
                 continue;
             }
-            if is_empty && count > LONG {
+            if is_empty && count > LONG && !protected {
                 if row.look.is_none() {
                     row.look = Some(look);
                 }
@@ -364,8 +370,15 @@ impl Reader<'_> {
             if self.cells > MAX_CELLS {
                 return Err(OdfError::TooLarge);
             }
-            for row in area.start.row..=area.end.row {
-                for column in area.start.column..=area.end.column {
+            for column in area.start.column..=area.end.column {
+                if count > 1 && own.is_none() && usual.is_none() {
+                    // При повторе ячеек объединяется значение. Права и
+                    // оформление могут зависеть от каждого столбца отдельно.
+                    let columns = &draft.sheet.columns;
+                    let index = columns.partition_point(|span| span.last < column);
+                    entry.look = columns.get(index).map_or(0, |span| span.look);
+                }
+                for row in area.start.row..=area.end.row {
                     draft
                         .sheet
                         .cells

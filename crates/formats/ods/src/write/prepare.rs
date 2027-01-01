@@ -21,6 +21,15 @@ pub(super) fn prepare(source: &Ledger) -> (Ledger, Formulas, Vec<Phrase>) {
     let mut is_whole = true;
     let mut translated: HashMap<String, Option<(Arc<Formula>, String)>> = HashMap::new();
     for (index, sheet) in ledger.sheets.iter_mut().enumerate() {
+        // Такие пустые ячейки после записи неотличимы от остальных полей
+        // строки. При сверке запретов их учитывает оформление строки.
+        if sheet.extras.protection.is_some() {
+            sheet.cells.retain(|cell, entry| {
+                !entry.value.is_blank()
+                    || entry.formula.is_some()
+                    || sheet.rows.get(&cell.row).and_then(|row| row.look) != Some(entry.look)
+            });
+        }
         for (cell, entry) in &mut sheet.cells {
             if let Some(formula) = entry.formula.take() {
                 let key = format!("{:?}{}", formula.kind, formula.source);

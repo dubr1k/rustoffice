@@ -9,6 +9,8 @@ pub enum OdfError {
     NotOdf,
     /// Части файла зашифрованы паролем OpenDocument.
     Locked,
+    /// Недоступен точный перенос защиты структуры или отдельных листов.
+    TableProtection,
     /// Повторы ячеек или строк дают больше, чем программа готова прочитать.
     TooLarge,
     /// Записанный файл читается не так, как исходный документ.
@@ -26,6 +28,10 @@ impl Localize for OdfError {
             Self::Locked => language.pick(
                 "документ OpenDocument защищён паролем, такие файлы пока не читаются",
                 "the OpenDocument file is password protected, such files cannot be read yet",
+            ),
+            Self::TableProtection => language.pick(
+                "невозможно перенести пароль или ограничения правки таблицы без изменения защиты",
+                "the spreadsheet password or editing restrictions cannot be transferred without changing the protection",
             ),
             Self::TooLarge => language.pick(
                 "в документе слишком много ячеек",

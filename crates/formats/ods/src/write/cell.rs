@@ -91,6 +91,7 @@ impl Writer<'_> {
         for cell in page.comments.keys().filter(|cell| cell.row == row) {
             cuts.one(cell.column);
         }
+        // Calc не применяет стиль строки к пропущенным ячейкам.
         if look.is_some() {
             cuts.span(0, MAX_COLUMNS - 1);
         }

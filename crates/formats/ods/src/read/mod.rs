@@ -45,6 +45,7 @@ pub fn read(file: &OdfFile) -> Result<(Ledger, Vec<Phrase>), OdfError> {
         file,
         part,
         ledger: Ledger {
+            protection: crate::protection::book(part, body)?,
             properties: file.properties(),
             ..Ledger::default()
         },
@@ -78,6 +79,12 @@ pub fn read(file: &OdfFile) -> Result<(Ledger, Vec<Phrase>), OdfError> {
                 "Links to other workbooks were not carried over, the cells keep their values",
             ));
             continue;
+        }
+        if part.child(table, "table:scenario").is_some() {
+            reader.notice(Phrase::new(
+                "Сценарии Calc перенесены отдельными листами без автоматической подстановки значений",
+                "Calc scenarios were imported as separate sheets without automatic value substitution",
+            ));
         }
         reader.sheet(table)?;
     }

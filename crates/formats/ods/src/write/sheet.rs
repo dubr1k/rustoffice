@@ -74,7 +74,12 @@ impl Writer<'_> {
             let areas: Vec<String> = areas.collect();
             output += &attribute("table:print-ranges", &areas.join(" "));
         }
-        output.push('>');
+        if let Some(protection) = &sheet.extras.protection {
+            output += " table:protected=\"true\">";
+            output += &crate::protection::write(protection);
+        } else {
+            output.push('>');
+        }
         if !fixed.is_empty() {
             output += &format!("<table:shapes>{fixed}</table:shapes>");
         }
@@ -205,6 +210,9 @@ impl Writer<'_> {
                 true => " table:visibility=\"filter\"",
                 false => " table:visibility=\"collapse\"",
             };
+        }
+        if let Some(look) = own.look {
+            output += &format!(" table:default-cell-style-name=\"ce{look}\"");
         }
         output.push('>');
         output += &self.cells(page, first, own.look);
