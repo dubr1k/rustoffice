@@ -87,6 +87,6 @@ To review text with a local model, select a passage and review the suggestion be
 
 ### Co-editing in 0.1.4
 
-The development version uses [RustOffice Relay](packaging/relay/README.md) for co-editing. An administrator installs this separate package on a VPS or local network server. The host and guests both connect outbound, so their computers need no incoming ports.
+The development version uses [RustOffice Relay](packaging/relay/README.en.md) for co-editing. An administrator installs this separate package on a VPS or local network server. The host and guests both connect outbound, so their computers need no incoming ports. Run `sudo rustoffice-relay tui --lang en` to open the dashboard. Press F2 to switch between English and Russian.
 
 The host chooses **File → Collaboration → Co-editing…**, pastes the private profile from the administrator and shares only read or edit invitations. Guests choose **Join with an invitation…** and wait for approval. The host keeps the document tab open. The server forwards encrypted traffic and does not store documents. Invitations from previous versions are incompatible.
