@@ -49,12 +49,18 @@ impl<R: Read> Reader<R> {
     /// Следующее сообщение не длиннее `limit`. Пустое означает только, что
     /// собеседник на связи.
     pub fn receive(&mut self, limit: usize) -> io::Result<Vec<u8>> {
+        self.receive_with_limit(|| limit)
+    }
+
+    /// Проверяем право после чтения первого куска. За время ожидания
+    /// ведущий мог разрешить участнику присылать правки.
+    pub fn receive_with_limit(&mut self, limit: impl FnOnce() -> usize) -> io::Result<Vec<u8>> {
         let mut bytes = self.chunk()?;
         let Some(length) = bytes.first_chunk::<LENGTH>() else {
             return Err(io::Error::other("сообщение без длины"));
         };
         let length = u32::from_be_bytes(*length) as usize;
-        if length > limit {
+        if length > limit() {
             return Err(io::Error::other("слишком длинное сообщение"));
         }
         bytes.drain(..LENGTH);

@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use egui::Context;
 use ro_coediting::{Arrived, FromGuest, FromHost, Hello, Host, PeerId, Refusal};
-use ro_coediting::{Resume, Right, Welcome};
+use ro_coediting::{RelayProfile, RelayStatus, Resume, Right, Welcome};
 use ro_documents::{BatchParcel, OpenDocument};
 use ro_session::{DocumentId, JointError, Lane};
 
@@ -69,7 +69,6 @@ pub struct Lead {
     /// Документ, с которого начинает каждый участник.
     start: Vec<u8>,
     document: DocumentId,
-    pub address: String,
     pub people: Vec<Person>,
     next_lane: u32,
     spare: Spare,
@@ -94,14 +93,15 @@ pub struct Door {
 impl Door {
     pub fn open(
         ctx: &Context,
-        address: std::net::Ipv4Addr,
-        port: u16,
+        profile: RelayProfile,
         kind: ro_documents::DocumentKind,
     ) -> std::io::Result<Self> {
         let (sender, heard) = channel();
         let ctx = ctx.clone();
-        let host = Host::open_on(address, port, move |arrived| {
+        let host = Host::open(profile, move |arrived| {
             let message = match arrived {
+                // Состояние читаем у Host в момент показа окна.
+                Arrived::Relay(_) => return ctx.request_repaint(),
                 Arrived::Message(peer, right, FromGuest::Hello(hello)) => {
                     Heard::Hello(peer, right, hello)
                 }
@@ -121,15 +121,14 @@ impl Door {
         })?;
         Ok(Self { host, heard })
     }
+
+    pub fn status(&self) -> RelayStatus {
+        self.host.status()
+    }
 }
 
 impl Lead {
-    pub fn new(
-        door: Door,
-        (address, name): (String, &str),
-        start: Vec<u8>,
-        document: &mut OpenDocument,
-    ) -> Self {
+    pub fn new(door: Door, name: &str, start: Vec<u8>, document: &mut OpenDocument) -> Self {
         document.lead();
         let mut roster = Roster::default();
         roster.set(Lane::HOST, &tidy(name), true);
@@ -138,7 +137,6 @@ impl Lead {
             heard: door.heard,
             start,
             document: document.id(),
-            address,
             people: Vec::new(),
             next_lane: 1,
             spare: Spare::of(document),
@@ -152,12 +150,16 @@ impl Lead {
         }
     }
 
-    pub fn local_addr(&self) -> std::net::SocketAddr {
-        self.host.local_addr()
+    pub fn endpoint(&self) -> &str {
+        self.host.endpoint()
     }
 
-    pub fn code(&self, right: Right) -> String {
-        self.host.invite(&self.address, right).code()
+    pub fn status(&self) -> RelayStatus {
+        self.host.status()
+    }
+
+    pub fn code(&self, right: Right) -> Option<String> {
+        (self.status() == RelayStatus::Ready).then(|| self.host.invite(right).code())
     }
 
     /// Тот ли это документ, который открыли участникам. Возвращённая версия

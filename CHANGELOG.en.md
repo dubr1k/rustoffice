@@ -16,6 +16,7 @@ This version is in development.
 - Sheets preserves XLS scenarios and editing restrictions in XLS and ODS. In Calc, charts linked to a sheet update when their source cells change.
 - Slides recognizes tables in PPT and preserves custom shows in PPT, PPTX and ODP.
 - Copies of Numbers files support hiding and showing sheets. Keynote copies support moving text boxes and looping the presentation. CLI and MCP can save edits to separate DOC, XLS, PPT, ODT, ODS and ODP copies.
+- Co-editing now requires a separate RustOffice Relay server on your VPS or local network. The host pastes a private profile and creates fresh invitations. Guests only need an invitation and the host’s approval. Both sides connect outbound. Previous invitations no longer work.
 - When two people change the same cell, undoing your edit takes the other person's value into account. For a single conflicting replacement, the host can keep the current value or restore the previous one.
 - Writer and Slides now distinguish chart data fields in the ribbon and inspector for screen readers. Editing several fields at once keeps all changes.
 - When a local model completes a structured request with an empty answer, RustOffice retries once without the schema using the same selection.

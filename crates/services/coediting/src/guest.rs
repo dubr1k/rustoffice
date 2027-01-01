@@ -1,7 +1,7 @@
 //! Сторона участника: соединение, которое восстанавливается само.
 
 use std::io;
-use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
@@ -98,6 +98,7 @@ impl Guest {
 
     /// Пробует соединиться, не дожидаясь конца паузы.
     pub fn hurry(&self) {
+        lock(&self.shared.state).is_hurried = true;
         self.shared.woken.notify_all();
     }
 }
@@ -107,6 +108,12 @@ impl Drop for Guest {
         self.send(&FromGuest::Bye);
         let mut state = lock(&self.shared.state);
         state.is_stopped = true;
+        // До приветствия очереди ещё нет. Прерываем ожидание ответа Relay.
+        if state.queue.is_none()
+            && let Some(stream) = state.stream.take()
+        {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
         // Очередь закрывается: поток отправит остаток и закроет соединение.
         state.queue = None;
         self.shared.woken.notify_all();
@@ -144,34 +151,32 @@ impl<F: Fn(Heard)> Call<F> {
             let pause = PAUSES[attempt.min(PAUSES.len() - 1)];
             attempt += 1;
             (self.notify)(Heard::Lost(pause));
-            let mut state = lock(&self.shared.state);
-            if !state.is_stopped && !std::mem::take(&mut state.is_hurried) {
-                let pause = Duration::from_secs(pause);
-                drop(self.shared.woken.wait_timeout(state, pause));
-            } else {
-                drop(state);
-            }
-            if lock(&self.shared.state).is_stopped {
+            let (mut state, _) = self
+                .shared
+                .woken
+                .wait_timeout_while(
+                    lock(&self.shared.state),
+                    Duration::from_secs(pause),
+                    |state| !state.is_stopped && !state.is_hurried,
+                )
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            state.is_hurried = false;
+            if state.is_stopped {
                 return;
             }
         }
     }
 
-    fn connect(&self) -> io::Result<TcpStream> {
-        let mut last = io::Error::other("адрес не найден");
-        let addresses = (self.invite.host.as_str(), self.invite.port).to_socket_addrs()?;
-        for address in addresses {
-            match TcpStream::connect_timeout(&address, MEETING) {
-                Ok(stream) => return Ok(stream),
-                Err(error) => last = error,
-            }
-        }
-        Err(last)
-    }
-
     /// Одно соединение от знакомства до обрыва. `Ok` — ведущий отказал.
     fn talk(&self, attempt: &mut usize) -> io::Result<Refusal> {
-        let mut stream = self.connect()?;
+        let mut stream = ro_relay::join(&self.invite.relay, &self.invite.room, |socket| {
+            let mut state = lock(&self.shared.state);
+            if state.is_stopped {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            state.stream = Some(socket);
+            Ok(())
+        })?;
         stream.set_nodelay(true)?;
         stream.set_read_timeout(Some(MEETING))?;
         stream.set_write_timeout(Some(SILENCE))?;
@@ -186,7 +191,7 @@ impl<F: Fn(Heard)> Call<F> {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             state.queue = Some(queue);
-            state.stream = Some(stream.try_clone()?);
+            state.is_hurried = false;
             state.resume.clone()
         };
         let hello = FromGuest::Hello(Hello {

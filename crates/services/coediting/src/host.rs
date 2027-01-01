@@ -1,18 +1,21 @@
-//! Сторона ведущего: порт, соединения и отправка.
+//! Сторона ведущего: регистрация комнаты, соединения и отправка.
 
 use std::collections::HashMap;
 use std::io;
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use crate::connection::Connection;
 use crate::frame::{pack, unpack};
 use crate::line::{Reader, Writer};
 use crate::secure::{self, Keys, Pass, random};
 use crate::{FromGuest, FromHost, Invite, Right};
+use crate::{RelayProfile, RelayStatus};
+use ro_relay::Endpoint;
 
 /// Столько даётся на знакомство.
 pub(crate) const MEETING: Duration = Duration::from_secs(10);
@@ -39,6 +42,8 @@ pub struct PeerId(u64);
 /// Что пришло от участников.
 #[derive(Debug)]
 pub enum Arrived {
+    /// Доступность сервера для новых участников.
+    Relay(RelayStatus),
     /// Первым всегда приходит приветствие. Право определяет приглашение.
     Message(PeerId, Right, FromGuest),
     /// Соединение закрыто или оборвалось.
@@ -70,10 +75,12 @@ struct Hall<F> {
     notify: F,
 }
 
-/// Открытый порт ведущего. Закрывается вместе со значением, и все участники
-/// отключаются.
+/// Сеанс ведущего. Закрывается вместе со значением.
 pub struct Host {
-    address: SocketAddr,
+    relay: Endpoint,
+    room: [u8; 32],
+    connection: Arc<Connection>,
+    worker: thread::Thread,
     key: [u8; 32],
     passes: [Pass; 2],
     peers: Arc<Peers>,
@@ -83,24 +90,13 @@ pub struct Host {
 const RIGHTS: [Right; 2] = [Right::Read, Right::Edit];
 
 impl Host {
-    /// Начинает приём только на этом компьютере. Порт 0 — любой свободный. `notify` вызывается в потоке
-    /// соединения.
-    pub fn open(port: u16, notify: impl Fn(Arrived) + Send + Sync + 'static) -> io::Result<Self> {
-        Self::open_on(Ipv4Addr::LOCALHOST, port, notify)
-    }
-
-    /// Привязывает сеанс к выбранному локальному адресу. При ошибке другой
-    /// адрес не подставляется.
-    pub fn open_on(
-        ip: Ipv4Addr,
-        port: u16,
+    /// Создаёт новую комнату. Регистрация и все уведомления идут в фоновых потоках.
+    pub fn open(
+        profile: RelayProfile,
         notify: impl Fn(Arrived) + Send + Sync + 'static,
     ) -> io::Result<Self> {
-        if ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast() {
-            return Err(io::Error::from(io::ErrorKind::InvalidInput));
-        }
-        let socket = TcpListener::bind((ip, port))?;
-        let address = socket.local_addr()?;
+        let relay = Endpoint::new(profile.endpoint()).ok_or(io::ErrorKind::InvalidInput)?;
+        let room = random()?;
         let pass = || -> io::Result<Pass> {
             Ok(Pass {
                 id: random()?,
@@ -121,11 +117,23 @@ impl Host {
             is_closed: Arc::clone(&is_closed),
             notify,
         });
-        thread::Builder::new()
+        let connection = Arc::new(Connection::new());
+        let registrar = Arc::clone(&connection);
+        let worker = thread::Builder::new()
             .name("rustoffice-host".into())
-            .spawn(move || hall.accept(&socket))?;
+            .spawn(move || {
+                registrar.run(
+                    profile,
+                    room,
+                    |status| (hall.notify)(Arrived::Relay(status)),
+                    |stream| hall.accept(stream),
+                );
+            })?;
         Ok(Self {
-            address,
+            relay,
+            room,
+            connection,
+            worker: worker.thread().clone(),
             key,
             passes,
             peers,
@@ -133,25 +141,19 @@ impl Host {
         })
     }
 
-    pub fn local_addr(&self) -> SocketAddr {
-        self.address
+    pub fn endpoint(&self) -> &str {
+        self.relay.as_str()
     }
 
-    pub fn port(&self) -> u16 {
-        self.address.port()
+    pub fn status(&self) -> RelayStatus {
+        self.connection.status()
     }
 
-    /// Приглашение с этим правом.
-    pub fn invite(&self, host: &str, right: Right) -> Invite {
-        let index = usize::from(right == Right::Edit);
-        let pass = &self.passes[index];
+    pub fn invite(&self, right: Right) -> Invite {
+        let pass = &self.passes[usize::from(right == Right::Edit)];
         Invite {
-            host: if self.address.ip().is_loopback() {
-                self.address.ip().to_string()
-            } else {
-                host.trim().to_owned()
-            },
-            port: self.port(),
+            relay: self.relay.clone(),
+            room: self.room,
             id: pass.id,
             secret: pass.secret,
             key: self.key,
@@ -193,34 +195,27 @@ impl Drop for Host {
     fn drop(&mut self) {
         self.is_closed.store(true, Ordering::SeqCst);
         lock(&self.peers).clear();
-        // Поток ждёт соединения. Пустое его разбудит.
-        let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(200));
+        self.connection.stop();
+        self.worker.unpark();
     }
 }
 
 impl<F: Fn(Arrived) + Send + Sync + 'static> Hall<F> {
-    fn accept(self: &Arc<Self>, socket: &TcpListener) {
-        for stream in socket.incoming() {
-            if self.is_closed.load(Ordering::SeqCst) {
-                return;
-            }
-            let Ok(stream) = stream else {
-                // Например, кончились дескрипторы: ошибка вернулась бы сразу.
-                thread::sleep(Duration::from_millis(100));
-                continue;
-            };
-            if self.count.fetch_add(1, Ordering::SeqCst) >= MAX_PEERS {
-                self.count.fetch_sub(1, Ordering::SeqCst);
-                continue;
-            }
-            let place = Place(Arc::clone(self));
-            let _ = thread::Builder::new()
-                .name("rustoffice-peer".into())
-                .stack_size(STACK)
-                .spawn(move || {
-                    let _ = place.0.serve(stream);
-                });
+    fn accept(self: &Arc<Self>, stream: TcpStream) {
+        if self.is_closed.load(Ordering::SeqCst) {
+            return;
         }
+        if self.count.fetch_add(1, Ordering::SeqCst) >= MAX_PEERS {
+            self.count.fetch_sub(1, Ordering::SeqCst);
+            return;
+        }
+        let place = Place(Arc::clone(self));
+        let _ = thread::Builder::new()
+            .name("rustoffice-peer".into())
+            .stack_size(STACK)
+            .spawn(move || {
+                let _ = place.0.serve(stream);
+            });
     }
 
     /// Знакомится и читает сообщения до конца соединения.
@@ -277,11 +272,10 @@ impl<F: Fn(Arrived) + Send + Sync + 'static> Hall<F> {
         is_admitted: &AtomicBool,
     ) -> io::Result<()> {
         loop {
-            let limit = match is_admitted.load(Ordering::SeqCst) {
+            let bytes = reader.receive_with_limit(|| match is_admitted.load(Ordering::SeqCst) {
                 true => MAX_MESSAGE,
                 false => MAX_BEFORE,
-            };
-            let bytes = reader.receive(limit)?;
+            })?;
             if bytes.is_empty() {
                 continue;
             }

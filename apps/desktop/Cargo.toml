@@ -86,6 +86,7 @@ wgpu.workspace = true
 ro-macos.workspace = true
 
 [dev-dependencies]
+ro-relay = { workspace = true, features = ["server"] }
 ro-fixtures.workspace = true
 ro-fake-service.workspace = true
 ro-stage.workspace = true

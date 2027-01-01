@@ -1,18 +1,18 @@
-//! Совместная работа по сети. Документ открывает другим ведущий, он же
-//! решает, кого впустить и что разрешить. Участники соединяются прямо с его
-//! программой, посредника нет.
+//! Совместная работа через RustOffice Relay. Ведущий решает, кого
+//! впустить, и проверяет права участников на своей стороне.
 
 mod conflicts;
 mod dialog;
 mod follow;
 mod lead;
 mod roster;
+mod setup;
 mod spare;
 
 use std::collections::{BTreeMap, HashMap};
 
 use egui::Context;
-use ro_coediting::{Invite, Refusal, Right};
+use ro_coediting::{Invite, Refusal, RelayProfile, RelayStatus, Right};
 use ro_documents::OpenDocument;
 use ro_i18n::{Language, Localize, Phrase, tr};
 use ro_session::Lane;
@@ -27,6 +27,7 @@ use dialog::{Dialog, Wish};
 use follow::{Follow, FollowNews, Stage};
 use lead::{Door, Lead, LeadNews};
 use roster::Roster;
+use setup::Setup;
 
 /// Правки понимает только такая же программа.
 const PROGRAM: &str = env!("CARGO_PKG_VERSION");
@@ -65,17 +66,10 @@ impl Role {
 /// Что вкладка уносит в другое окно.
 pub(crate) struct Bond(Role);
 
-/// Ведущий, документ которого ещё готовится.
-struct Opening {
-    door: Door,
-    address: String,
-    tries: u8,
-}
-
 /// Итог фоновой подготовки.
 pub enum Outcome {
     /// Документ ведущего записан и прочитан заново.
-    Shared(Target, Result<(Vec<u8>, OpenDocument), String>),
+    Shared(u64, Target, Result<(Vec<u8>, OpenDocument), String>),
     /// Участник прочитал документ. Число — номер участия.
     Received(u64, Result<OpenDocument, String>),
 }
@@ -84,7 +78,8 @@ pub enum Outcome {
 #[derive(Default)]
 pub(crate) struct Coediting {
     roles: HashMap<TabId, Role>,
-    opening: HashMap<TabId, Opening>,
+    /// По выбору ведущего и только в памяти этого окна.
+    remembered: Option<String>,
     /// Участие, для которого вкладки ещё нет.
     calling: Vec<Follow>,
     next: u64,
@@ -99,6 +94,13 @@ pub struct Sign {
 }
 
 impl Coediting {
+    fn setup(&mut self, id: TabId) -> Option<&mut Setup> {
+        match self.dialog.as_mut()? {
+            Dialog::Start { tab, setup } if *tab == id => Some(setup),
+            _ => None,
+        }
+    }
+
     pub fn is_asking(&self) -> bool {
         self.dialog.is_some()
     }
@@ -114,12 +116,13 @@ impl Coediting {
 
     /// Забывает вкладку. Участники узнают, что работа закончена.
     pub fn forget(&mut self, id: TabId) {
-        self.roles.remove(&id);
-        self.opening.remove(&id);
+        self.release(id);
     }
 
     pub fn release(&mut self, id: TabId) -> Option<Bond> {
-        self.opening.remove(&id);
+        if self.setup(id).is_some() {
+            self.dialog = None;
+        }
         self.roles.remove(&id).map(Bond)
     }
 
@@ -146,6 +149,12 @@ impl Coediting {
         };
         Some(match self.roles.get(&id)? {
             Role::Lead(lead) => match lead.waiting().count() {
+                0 if lead.status() != RelayStatus::Ready => Sign {
+                    text: language
+                        .pick("Нет связи с Relay", "Relay offline")
+                        .to_owned(),
+                    is_urgent: true,
+                },
                 0 => {
                     let count = lead.people.iter().filter(|own| own.is_online()).count();
                     quiet(tr!(
@@ -221,8 +230,11 @@ impl App {
             return;
         };
         self.coediting.dialog = Some(match self.coediting.roles.contains_key(&id) {
-            true => Dialog::Manage(id),
-            false => Dialog::start(id),
+            true => Dialog::Manage {
+                tab: id,
+                copied: None,
+            },
+            false => Dialog::start(id, self.coediting.remembered.clone()),
         });
     }
 
@@ -253,7 +265,9 @@ impl App {
                 self.coediting.dialog = None;
                 self.wants_focus = true;
             }
-            Wish::Start(id, address, port) => self.start_leading(ctx, id, address, port),
+            Wish::Start(id, profile) => self.start_leading(ctx, id, profile),
+            Wish::AskInvite => self.ask_invite(),
+            Wish::ForgetProfile => self.coediting.remembered = None,
             Wish::Finish(id) => {
                 self.coediting.forget(id);
                 if let Some(tab) = self.window.tab_mut(id) {
@@ -281,11 +295,6 @@ impl App {
             Wish::Right(id, index, right) => {
                 if let Some(Role::Lead(lead)) = self.coediting.roles.get_mut(&id) {
                     lead.set_right(index, right);
-                }
-            }
-            Wish::Address(id, address) => {
-                if let Some(Role::Lead(lead)) = self.coediting.roles.get_mut(&id) {
-                    lead.address = address;
                 }
             }
             Wish::Join(invite, name) => self.join_by(ctx, *invite, &name),
@@ -351,8 +360,7 @@ impl App {
         }
     }
 
-    fn start_leading(&mut self, ctx: &Context, id: TabId, address: std::net::Ipv4Addr, port: u16) {
-        let language = self.window.language;
+    fn start_leading(&mut self, ctx: &Context, id: TabId, profile: RelayProfile) {
         // Начатая ячейка входит в документ до его записи.
         if !self.settle(id) {
             return;
@@ -360,27 +368,25 @@ impl App {
         let Some(tab) = self.window.tab(id) else {
             return;
         };
-        let door = match Door::open(ctx, address, port, tab.document.kind()) {
+        let door = match Door::open(ctx, profile, tab.document.kind()) {
             Ok(door) => door,
             Err(error) => {
                 let text = tr!(
-                    language,
-                    "не удалось открыть сеанс на {address} (порт {port}) — {error}",
-                    "could not start a session on {address} (port {port}) — {error}"
+                    self.window.language,
+                    "не удалось начать подключение к RustOffice Relay — {error}",
+                    "could not start connecting to RustOffice Relay — {error}"
                 );
                 return self.complain(&text);
             }
         };
-        let opening = Opening {
-            door,
-            address: address.to_string(),
-            tries: 0,
-        };
-        self.coediting.opening.insert(id, opening);
-        self.prepare_sharing(id);
+        self.coediting.next += 1;
+        let number = self.coediting.next;
+        if let Some(setup) = self.coediting.setup(id) {
+            setup.connect(door, number);
+        }
     }
 
-    fn prepare_sharing(&mut self, id: TabId) {
+    fn prepare_sharing(&mut self, id: TabId, number: u64) {
         let language = self.window.language;
         let options = self.options();
         let Some(tab) = self.window.tab(id) else {
@@ -390,7 +396,7 @@ impl App {
         self.jobs.start(SHARING, None, move || {
             let shared = document.share(&options);
             let shared = shared.map_err(|error| error.localize(language));
-            Report::Coediting(Box::new(Outcome::Shared(target, shared)))
+            Report::Coediting(Box::new(Outcome::Shared(number, target, shared)))
         });
     }
 
@@ -408,7 +414,9 @@ impl App {
 
     pub(crate) fn coediting_ready(&mut self, ctx: &Context, outcome: Outcome) {
         match outcome {
-            Outcome::Shared(target, result) => self.shared_ready(ctx, target, result),
+            Outcome::Shared(number, target, result) => {
+                self.shared_ready(ctx, number, target, result)
+            }
             Outcome::Received(number, result) => self.received_ready(ctx, number, result),
         }
     }
@@ -416,12 +424,16 @@ impl App {
     fn shared_ready(
         &mut self,
         ctx: &Context,
+        number: u64,
         target: Target,
         result: Result<(Vec<u8>, OpenDocument), String>,
     ) {
         let (id, language) = (target.tab, self.window.language);
-        // Начало отменили: вкладку закрыли или перенесли.
-        let Some(mut opening) = self.coediting.opening.remove(&id) else {
+        // Начало могли отменить и запустить снова для той же вкладки.
+        let Some(setup) = self.coediting.setup(id) else {
+            return;
+        };
+        let Some(opening) = setup.take(number) else {
             return;
         };
         let (start, document) = match result {
@@ -432,16 +444,16 @@ impl App {
             return;
         };
         if tab.target() != target {
-            opening.tries += 1;
             if opening.tries == MAX_TRIES {
                 return self.complain(language.pick(
                     "документ меняется, пока программа готовит его для участников; остановите правку и повторите",
                     "the document keeps changing while it is being prepared, stop editing and try again",
                 ));
             }
-            self.coediting.opening.insert(id, opening);
-            return self.prepare_sharing(id);
+            setup.retry(opening);
+            return self.prepare_sharing(id, number);
         }
+        self.coediting.remembered = setup.remembered();
         self.swap_document(id, document);
         let Some(tab) = self.window.tab_mut(id) else {
             return;
@@ -451,14 +463,12 @@ impl App {
             "" => language.pick("Ведущий", "Host"),
             author => author,
         };
-        let lead = Lead::new(
-            opening.door,
-            (opening.address, name),
-            start,
-            &mut tab.document,
-        );
+        let lead = Lead::new(opening.door, name, start, &mut tab.document);
         self.coediting.roles.insert(id, Role::Lead(Box::new(lead)));
-        self.coediting.dialog = Some(Dialog::Manage(id));
+        self.coediting.dialog = Some(Dialog::Manage {
+            tab: id,
+            copied: None,
+        });
         ctx.request_repaint();
     }
 
@@ -566,6 +576,12 @@ impl App {
 
     /// Один кадр совместной работы всех вкладок окна.
     pub(crate) fn coedit(&mut self, ctx: &Context) {
+        if let Some(Dialog::Start { tab, setup }) = self.coediting.dialog.as_mut()
+            && let Some(number) = setup.prepare()
+        {
+            let id = *tab;
+            self.prepare_sharing(id, number);
+        }
         self.lead_tabs(ctx);
         self.follow_tabs(ctx);
         self.await_hosts(ctx);
@@ -743,3 +759,6 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,12 +1,12 @@
 //! Два сеанса окна с настоящим соединением. В обычном прогоне оба локальные.
 use std::io::Write;
-use std::net::Ipv4Addr;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ro_coediting::Invite;
+use ro_coediting::{Invite, RelayProfile, RelayStatus};
 use ro_documents::{DocumentKind, OpenOptions};
+use ro_relay::Server;
 
 use super::{Context, Door, Lead, LeadNews, OpenDocument, Right};
 use crate::coediting::{Follow, FollowNews, Stage};
@@ -102,13 +102,21 @@ fn offline_edit_survives_revoked_permission() {
     let blank = OpenDocument::blank(DocumentKind::Markdown, &options).unwrap();
     let (bytes, mut document) = blank.share(&options).unwrap();
     let remote = std::env::var_os("RO_TEST_COEDIT_RUNNER");
-    let address = match remote {
-        Some(_) => std::env::var("RO_TEST_COEDIT_IP").unwrap().parse().unwrap(),
-        None => Ipv4Addr::LOCALHOST,
+    let local;
+    let profile = if remote.is_some() {
+        let path = std::env::var_os("RO_TEST_RELAY_PROFILE_FILE").unwrap();
+        RelayProfile::read(&std::fs::read_to_string(path).unwrap()).unwrap()
+    } else {
+        local = Server::start(([127, 0, 0, 1], 0).into(), [1; 32]).unwrap();
+        RelayProfile::new(&local.local_addr().to_string(), [1; 32]).unwrap()
     };
-    let door = Door::open(&ctx, address, 0, document.kind()).unwrap();
-    let mut lead = Lead::new(door, (address.to_string(), "Иван"), bytes, &mut document);
-    let code = lead.code(Right::Edit);
+    let door = Door::open(&ctx, profile, document.kind()).unwrap();
+    let start = Instant::now();
+    while door.status() != RelayStatus::Ready {
+        wait(start);
+    }
+    let mut lead = Lead::new(door, "Иван", bytes, &mut document);
+    let code = lead.code(Right::Edit).unwrap();
     let guest = thread::spawn(move || {
         let Some(runner) = remote else {
             return participate(&code);

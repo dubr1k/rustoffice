@@ -4100,6 +4100,7 @@ version = "0.1.4"
 dependencies = [
  "getrandom 0.4.4",
  "rmp-serde",
+ "ro-relay",
  "serde",
  "snow",
 ]
@@ -4241,6 +4242,7 @@ dependencies = [
  "ro-pdf-view",
  "ro-print",
  "ro-properties",
+ "ro-relay",
  "ro-render-pdf",
  "ro-session",
  "ro-sheets",

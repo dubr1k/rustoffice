@@ -11,8 +11,12 @@ publish.workspace = true
 [dependencies]
 getrandom.workspace = true
 rmp-serde.workspace = true
+ro-relay.workspace = true
 serde.workspace = true
 snow.workspace = true
+
+[dev-dependencies]
+ro-relay = { workspace = true, features = ["server"] }
 
 [lints]
 workspace = true
