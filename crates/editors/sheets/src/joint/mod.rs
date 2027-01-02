@@ -244,6 +244,7 @@ fn undoing(own: &Edit, over: &Edit) -> Undoing {
         | O::SetHiddenLines { .. }
         | O::SetProperties(_)
         | O::SetMacros(_)
+        | O::SetSources(_)
         | O::SetVisibility { .. }
         | O::ProtectSheet { .. }
         | O::ProtectStructure(_)
@@ -378,6 +379,7 @@ fn sheet_of(operation: &Operation) -> Option<SheetId> {
         | O::DropFormat { .. }
         | O::SetProperties(_)
         | O::SetMacros(_)
+        | O::SetSources(_)
         | O::AttachSheet(_)
         | O::SetBookLinks(_)
         | O::ProtectStructure(_)

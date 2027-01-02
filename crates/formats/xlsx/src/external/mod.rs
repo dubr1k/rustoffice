@@ -1,8 +1,9 @@
 //! Другие книги, подключения, запросы и модель данных. Чужие файлы и адреса
 //! при чтении и записи не открываются.
 
+pub(crate) mod analysis;
 pub(crate) mod books;
-mod mashup;
+pub(crate) mod mashup;
 mod sources;
 pub(crate) mod update;
 

@@ -130,6 +130,7 @@ pub(super) fn carry(own: &Edit, over: &Edit, order: Order) -> Carried<Operation>
         }
         O::SetProperties(_)
         | O::SetMacros(_)
+        | O::SetSources(_)
         | O::RenameSheet { .. }
         | O::SetVisibility { .. }
         | O::SetFrozen { .. }

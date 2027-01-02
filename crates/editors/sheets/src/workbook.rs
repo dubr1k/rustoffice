@@ -153,7 +153,7 @@ pub struct Workbook {
     pub macros: Option<Arc<ro_macros::Project>>,
     /// Защита состава и имён листов.
     pub protection: Option<crate::BookProtection>,
-    /// Подключения, запросы и модель данных файла. Только для показа.
+    /// Подключения, запросы и модель данных.
     pub sources: Arc<crate::DataSources>,
     pub(crate) structure: Vec<StructureChange>,
     /// Откуда берутся номера новых листов, объектов и примечаний.

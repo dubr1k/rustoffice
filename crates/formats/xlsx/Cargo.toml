@@ -16,10 +16,14 @@ ro-comments.workspace = true
 ro-drawing.workspace = true
 ro-i18n.workspace = true
 ro-macros.workspace = true
+ro-mashup.workspace = true
+ro-model.workspace = true
 ro-opc.workspace = true
 ro-properties-format.workspace = true
 ro-sheets.workspace = true
 ro-vba.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

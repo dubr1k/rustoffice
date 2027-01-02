@@ -133,7 +133,7 @@ impl Workbook {
     }
 
     /// Свободное имя вида «Лист4».
-    fn free_name(&self) -> String {
+    pub(crate) fn free_name(&self) -> String {
         let base = self.book.environment.language.pick("Лист", "Sheet");
         (self.layouts.len() + 1..)
             .map(|number| format!("{base}{number}"))

@@ -32,10 +32,13 @@ pub(crate) fn read(
     tree: &XmlTree,
 ) -> Result<DataSources, XlsxError> {
     let connections = related(package, main, "connections")?;
+    let (definition, loads) = super::analysis::read(package, main)?;
     Ok(DataSources {
         connections: connections.map_or(Vec::new(), |tree| connections_of(&tree)),
         queries: mashup::queries(package, main)?,
         model: model(package, tree),
+        definition,
+        loads,
     })
 }
 

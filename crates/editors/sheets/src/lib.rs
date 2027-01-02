@@ -1,6 +1,7 @@
 //! Редактор таблиц. Вычисления выполняет `ro-calc`, здесь листы, оформление,
 //! диаграммы, ввод пользователя и обратимые правки.
 
+mod analysis;
 mod anchors;
 mod autofill;
 mod book_links;
@@ -43,6 +44,7 @@ mod validation;
 mod view;
 mod workbook;
 
+pub use analysis::{Loaded, Look as GridLook, NoAccess, QueryAccess, QueryGrid, QueryRun};
 pub use anchors::{move_corners, move_split};
 pub use book_links::SourceBook;
 pub use border::{BorderLine, BorderSides, CellBorder, CellBorders};
@@ -57,7 +59,9 @@ pub use conditional::{
     operand_text, rule_formula,
 };
 pub use error::EditError;
-pub use external::{Connection, ConnectionKind, DataModel, DataSources, ModelRelation, Query};
+pub use external::{
+    Connection, ConnectionKind, DataModel, DataSources, ModelRelation, Query, QueryLoad,
+};
 pub use figure::{FigureEdit, FigureId, SheetFigure};
 pub use filter::{
     ColumnFilter, DateGroup, FilterChange, FilterKind, Join, RowFilter, Test, Top, folded,

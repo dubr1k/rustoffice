@@ -1,5 +1,6 @@
 //! Цикл «открыть, исправить, записать, прочитать снова».
 
+mod analysis;
 mod cells;
 mod comments;
 mod conditional;

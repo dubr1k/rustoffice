@@ -76,6 +76,8 @@ pub enum Operation {
     SetProperties(Box<ro_properties::Properties>),
     /// Проект VBA целиком. `None` — макросов нет.
     SetMacros(Option<std::sync::Arc<ro_macros::Project>>),
+    /// Запросы, подключения и модель данных целиком.
+    SetSources(std::sync::Arc<crate::DataSources>),
     /// Все рисунки листа.
     SetPictures {
         sheet: SheetId,
@@ -308,6 +310,10 @@ impl Model for Workbook {
             Operation::SetMacros(macros) => {
                 let before = std::mem::replace(&mut self.macros, macros.clone());
                 Ok(Operation::SetMacros(before))
+            }
+            Operation::SetSources(sources) => {
+                let before = std::mem::replace(&mut self.sources, sources.clone());
+                Ok(Operation::SetSources(before))
             }
             Operation::SetProperties(properties) => {
                 let before = std::mem::replace(&mut self.properties, (**properties).clone());

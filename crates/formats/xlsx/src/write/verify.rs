@@ -23,6 +23,13 @@ pub(crate) fn verify(expected: &Workbook, actual: &Workbook) -> Result<(), XlsxE
     if expected.properties != actual.properties {
         return different("docProps".into());
     }
+    let (wanted, written) = (&expected.sources, &actual.sources);
+    if wanted.queries != written.queries {
+        return different("Power Query".to_owned());
+    }
+    if wanted.definition != written.definition || wanted.loads != written.loads {
+        return different("Data model".to_owned());
+    }
     if !ro_macros::says_same(expected.macros.as_ref(), actual.macros.as_ref()) {
         return different("vbaProject".into());
     }

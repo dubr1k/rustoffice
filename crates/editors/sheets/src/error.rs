@@ -56,6 +56,11 @@ pub enum EditError {
     Comment(CommentError),
     /// Ряд продолжить нельзя.
     Series(Phrase),
+    /// Объяснение от языка M или DAX.
+    Analysis {
+        russian: String,
+        english: String,
+    },
 }
 
 impl From<CommentError> for EditError {
@@ -75,6 +80,7 @@ impl Localize for EditError {
         match self {
             Self::Book(error) => error.localize(language),
             Self::Comment(error) => error.localize(language),
+            Self::Analysis { russian, english } => language.pick(russian, english).clone(),
             Self::UnknownStyle(id) => {
                 tr!(
                     language,

@@ -304,6 +304,7 @@ impl Group<'_> {
             | Operation::DropFormat { .. }
             | Operation::SetProperties(_)
             | Operation::SetMacros(_)
+            | Operation::SetSources(_)
             | Operation::SetName { .. }
             | Operation::SetFrozen { .. }
             | Operation::SetBookLinks(_)

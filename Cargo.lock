@@ -5455,6 +5455,8 @@ dependencies = [
  "ro-figures",
  "ro-i18n",
  "ro-macros",
+ "ro-mashup",
+ "ro-model",
  "ro-properties",
  "ro-protection",
  "ro-session",
@@ -5735,10 +5737,14 @@ dependencies = [
  "ro-drawing",
  "ro-i18n",
  "ro-macros",
+ "ro-mashup",
+ "ro-model",
  "ro-opc",
  "ro-properties-format",
  "ro-sheets",
  "ro-vba",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
