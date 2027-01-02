@@ -11,6 +11,7 @@ mod lines;
 mod look;
 mod model;
 mod records;
+mod relative;
 mod total;
 
 use std::sync::Arc;
@@ -152,11 +153,30 @@ impl PivotField {
     }
 }
 
+/// С какой группой поля сравнивается значение.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum PivotNeighbour {
+    Previous,
+    Next,
+    Item(Value),
+}
+
+/// Поле и его группа, относительно которых идёт дополнительное вычисление. Поле
+/// названо именем: номера меняются вместе с составом сводной.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PivotBase {
+    pub field: String,
+    pub item: PivotNeighbour,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PivotValue {
     pub field: usize,
     pub total: PivotTotal,
     pub show: PivotShow,
+    /// Нужно разнице, проценту от группы и нарастающему итогу.
+    #[serde(default)]
+    pub base: Option<PivotBase>,
     /// Заголовок столбца значений.
     pub name: String,
     pub number: Option<NumberFormat>,

@@ -84,21 +84,64 @@ pub enum PivotShow {
     PercentOfColumn,
     PercentOfRow,
     Index,
+    /// Процент от другой группы базового поля.
+    Percent,
+    Difference,
+    PercentDifference,
+    RunningTotal,
+    PercentOfRunningTotal,
+    PercentOfParentRow,
+    PercentOfParentColumn,
 }
 
 impl PivotShow {
     pub fn is_percentage(self) -> bool {
         matches!(
             self,
-            Self::PercentOfTotal | Self::PercentOfColumn | Self::PercentOfRow
+            Self::PercentOfTotal
+                | Self::PercentOfColumn
+                | Self::PercentOfRow
+                | Self::Percent
+                | Self::PercentDifference
+                | Self::PercentOfRunningTotal
+                | Self::PercentOfParentRow
+                | Self::PercentOfParentColumn
         )
     }
 
-    pub const ALL: [Self; 5] = [
+    /// Нужно ли вычислению базовое поле.
+    pub fn needs_base(self) -> bool {
+        self.needs_item() || matches!(self, Self::RunningTotal | Self::PercentOfRunningTotal)
+    }
+
+    /// Нужна ли ещё и группа базового поля.
+    pub fn needs_item(self) -> bool {
+        matches!(
+            self,
+            Self::Percent | Self::Difference | Self::PercentDifference
+        )
+    }
+
+    /// Вычисления, которые появились в Excel 2010 и описаны в расширении.
+    pub fn is_extended(self) -> bool {
+        matches!(
+            self,
+            Self::PercentOfRunningTotal | Self::PercentOfParentRow | Self::PercentOfParentColumn
+        )
+    }
+
+    pub const ALL: [Self; 12] = [
         Self::Value,
         Self::PercentOfTotal,
         Self::PercentOfColumn,
         Self::PercentOfRow,
+        Self::PercentOfParentRow,
+        Self::PercentOfParentColumn,
+        Self::Percent,
+        Self::Difference,
+        Self::PercentDifference,
+        Self::RunningTotal,
+        Self::PercentOfRunningTotal,
         Self::Index,
     ];
 
@@ -109,6 +152,13 @@ impl PivotShow {
             Self::PercentOfColumn => "percentOfCol",
             Self::PercentOfRow => "percentOfRow",
             Self::Index => "index",
+            Self::Percent => "percent",
+            Self::Difference => "difference",
+            Self::PercentDifference => "percentDiff",
+            Self::RunningTotal => "runTotal",
+            Self::PercentOfRunningTotal => "percentOfRunningTotal",
+            Self::PercentOfParentRow => "percentOfParentRow",
+            Self::PercentOfParentColumn => "percentOfParentCol",
         }
     }
 
@@ -122,6 +172,17 @@ impl PivotShow {
             Self::PercentOfTotal => Phrase::new("Доля общего итога", "% of grand total"),
             Self::PercentOfColumn => Phrase::new("Доля итога столбца", "% of column total"),
             Self::Index => Phrase::new("Индекс", "Index"),
+            Self::Percent => Phrase::new("Процент от группы", "% of"),
+            Self::Difference => Phrase::new("Разница с группой", "Difference from"),
+            Self::PercentDifference => Phrase::new("Разница с группой, %", "% difference from"),
+            Self::RunningTotal => Phrase::new("Нарастающий итог", "Running total in"),
+            Self::PercentOfRunningTotal => Phrase::new("Нарастающий итог, %", "% running total in"),
+            Self::PercentOfParentRow => {
+                Phrase::new("Доля родительской строки", "% of parent row total")
+            }
+            Self::PercentOfParentColumn => {
+                Phrase::new("Доля родительского столбца", "% of parent column total")
+            }
             Self::PercentOfRow => Phrase::new("Доля итога строки", "% of row total"),
         }
     }

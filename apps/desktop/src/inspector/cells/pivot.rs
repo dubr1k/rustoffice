@@ -6,8 +6,8 @@ use ro_i18n::{Language, Localize as _};
 use ro_session::{DocumentId, Revision};
 use ro_sheets::charts::ChartKind;
 use ro_sheets::{
-    DatePart, PivotEdit, PivotForm, PivotId, PivotShow, PivotSource, PivotTable, PivotTotal,
-    PivotValue, PivotValueSpec, SheetsSession, Workbook,
+    DatePart, PivotBase, PivotEdit, PivotField, PivotForm, PivotId, PivotNeighbour, PivotShow,
+    PivotSource, PivotTable, PivotTotal, PivotValue, PivotValueSpec, SheetsSession, Workbook,
 };
 use ro_shell::actions::{Action, CellAction, ChartAction};
 use ro_view_kit::Kit;
@@ -124,7 +124,7 @@ pub(super) fn show(
         }
     });
     fields(ui, language, book, own, &mut edits);
-    values(ui, language, own, &mut edits);
+    values(ui, language, (book, own), &mut edits);
     if !is_model {
         calculated(ui, kit, own, &mut panel.formula, &mut edits);
     }
@@ -373,7 +373,12 @@ fn place(own: &PivotTable, field: usize, axis: Axis) -> PivotEdit {
     }
 }
 
-fn values(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<PivotEdit>) {
+fn values(
+    ui: &mut Ui,
+    language: Language,
+    (book, own): (&Workbook, &PivotTable),
+    edits: &mut Vec<PivotEdit>,
+) {
     if own.values.is_empty() {
         return;
     }
@@ -408,6 +413,9 @@ fn values(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<Piv
                     }
                 });
         });
+        if new.show.needs_base() {
+            base(ui, (book, own), index, &mut new, language);
+        }
         if is_gone || new != *value {
             let mut values: Vec<PivotValue> = own.values.clone();
             if is_gone {
@@ -419,6 +427,81 @@ fn values(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<Piv
             edits.push(PivotEdit::Values(values));
         }
     }
+}
+
+/// Поле и группа, с которыми сравнивается значение.
+fn base(
+    ui: &mut Ui,
+    (book, own): (&Workbook, &PivotTable),
+    index: usize,
+    value: &mut PivotValue,
+    language: Language,
+) {
+    let axes = own.rows.iter().chain(&own.columns);
+    let fields: Vec<&PivotField> = axes.map(|field| &own.fields[*field]).collect();
+    let Some(first) = fields.first() else {
+        value.show = PivotShow::Value;
+        return;
+    };
+    let chosen = value.base.get_or_insert_with(|| PivotBase {
+        field: first.name.clone(),
+        item: PivotNeighbour::Previous,
+    });
+    let current = fields.iter().find(|own| own.name == chosen.field);
+    let current = *current.unwrap_or(first);
+    chosen.field.clone_from(&current.name);
+    ui.horizontal_wrapped(|ui| {
+        let list = ComboBox::from_id_salt(("pivot base", index))
+            .selected_text(current.title())
+            .show_ui(ui, |ui| {
+                for field in &fields {
+                    let name = field.name.clone();
+                    if ui
+                        .selectable_value(&mut chosen.field, name, field.title())
+                        .changed()
+                    {
+                        chosen.item = PivotNeighbour::Previous;
+                    }
+                }
+            });
+        list.response.on_hover_text(language.pick("Поле", "Field"));
+        if !value.show.needs_item() {
+            return;
+        }
+        let near = [
+            (
+                PivotNeighbour::Previous,
+                language.pick("предыдущее", "previous"),
+            ),
+            (PivotNeighbour::Next, language.pick("следующее", "next")),
+        ];
+        let named = near.iter().find(|(own, _)| *own == chosen.item);
+        let shown = match (&chosen.item, named) {
+            (_, Some((_, title))) => (*title).to_owned(),
+            (PivotNeighbour::Item(wanted), _) => {
+                let item = current.items.iter().find(|own| own.value == *wanted);
+                item.map_or_else(String::new, |item| book.pivot_item(current, item))
+            }
+            _ => String::new(),
+        };
+        let list = ComboBox::from_id_salt(("pivot base item", index))
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                for (own, title) in near {
+                    ui.selectable_value(&mut chosen.item, own, title);
+                }
+                /// Дальше список листать неудобно.
+                const MAX_ITEMS: usize = 200;
+                let items = current.items.iter().filter(|own| !own.is_empty);
+                for item in items.take(MAX_ITEMS) {
+                    let title = book.pivot_item(current, item);
+                    let own = PivotNeighbour::Item(item.value.clone());
+                    ui.selectable_value(&mut chosen.item, own, title);
+                }
+            });
+        let hint = language.pick("С чем сравнить", "Compare with");
+        list.response.on_hover_text(hint);
+    });
 }
 
 /// Имя, составленное приложением, следует за функцией. Своё остаётся.

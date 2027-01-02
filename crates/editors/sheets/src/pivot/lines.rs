@@ -10,6 +10,7 @@ use ro_calc::order::Rank;
 use super::formula::Compiled;
 use super::group::View;
 use super::records::Key;
+use super::relative::{Place, Relative};
 use super::total::Running;
 use super::{PivotForm, PivotOrder, PivotShow, PivotTable, PivotTotal};
 use crate::EditError;
@@ -50,7 +51,7 @@ pub(super) struct Cube<'a> {
 pub(super) type Pair = (Vec<usize>, Vec<usize>);
 
 /// Итог по пути строк, пути столбцов и номеру значения.
-type TotalAt<'t> = &'t dyn Fn(&[usize], &[usize], usize) -> Option<Value>;
+pub(super) type TotalAt<'t> = &'t dyn Fn(&[usize], &[usize], usize) -> Option<Value>;
 
 /// Откуда берутся итоги.
 enum Totals<'a> {
@@ -181,9 +182,9 @@ impl<'a> Cube<'a> {
                 let has_subtotal =
                     || self.pivot.fields[self.pivot.rows[path.len() - 1]].has_subtotal;
                 let kind = match (place, self.pivot.form) {
-                    (Place::Before, _) if is_leaf => LineKind::Item,
-                    (Place::Before, PivotForm::Compact | PivotForm::Outline) => LineKind::Item,
-                    (Place::After, PivotForm::Tabular) if !is_leaf && has_subtotal() => {
+                    (Step::Before, _) if is_leaf => LineKind::Item,
+                    (Step::Before, PivotForm::Compact | PivotForm::Outline) => LineKind::Item,
+                    (Step::After, PivotForm::Tabular) if !is_leaf && has_subtotal() => {
                         LineKind::Subtotal
                     }
                     _ => return,
@@ -230,8 +231,8 @@ impl<'a> Cube<'a> {
                 let is_leaf = path.len() == columns.len() || self.is_folded(columns, path);
                 let field = &self.pivot.fields[columns[path.len() - 1]];
                 match place {
-                    Place::Before if is_leaf => push(&mut output, path, LineKind::Item),
-                    Place::After if !is_leaf && field.has_subtotal => {
+                    Step::Before if is_leaf => push(&mut output, path, LineKind::Item),
+                    Step::After if !is_leaf && field.has_subtotal => {
                         push(&mut output, path, LineKind::Subtotal)
                     }
                     _ => {}
@@ -260,7 +261,7 @@ impl<'a> Cube<'a> {
         axis: &[usize],
         records: &[usize],
         path: &mut Vec<usize>,
-        visit: &mut impl FnMut(&[usize], Place),
+        visit: &mut impl FnMut(&[usize], Step),
     ) {
         let Some(field) = axis.get(path.len()) else {
             return;
@@ -289,11 +290,11 @@ impl<'a> Cube<'a> {
         }
         for item in order {
             path.push(item);
-            visit(path, Place::Before);
+            visit(path, Step::Before);
             if !self.is_folded(axis, path) {
                 self.walk(axis, &groups[item], path, visit);
             }
-            visit(path, Place::After);
+            visit(path, Step::After);
             path.pop();
         }
     }
@@ -434,6 +435,12 @@ impl<'a> Cube<'a> {
         total: TotalAt<'_>,
     ) -> Vec<Vec<Value>> {
         let values = &self.pivot.values;
+        let relative = Relative {
+            pivot: self.pivot,
+            rows,
+            columns,
+            total,
+        };
         let shown = |row: &PivotLine, column: &PivotLine| -> Value {
             let is_group = row.kind == LineKind::Item
                 && row.path.len() < self.pivot.rows.len()
@@ -448,11 +455,18 @@ impl<'a> Cube<'a> {
                 return Value::Blank;
             }
             let (down, over) = (row.path.as_slice(), column.path.as_slice());
+            let place = Place {
+                down,
+                over,
+                value: column.value,
+            };
+            if let Some(value) = relative.value(place) {
+                return value;
+            }
             let Some(own) = total(down, over, column.value) else {
                 return Value::Blank;
             };
             let whole = match values[column.value].show {
-                PivotShow::Value => return own,
                 PivotShow::Index => {
                     let get = |r: &[usize], c: &[usize]| {
                         total(r, c, column.value).unwrap_or(Value::Blank)
@@ -462,6 +476,7 @@ impl<'a> Cube<'a> {
                 PivotShow::PercentOfTotal => total(&[], &[], column.value),
                 PivotShow::PercentOfColumn => total(&[], over, column.value),
                 PivotShow::PercentOfRow => total(down, &[], column.value),
+                _ => return own,
             };
             share(own, whole)
         };
@@ -511,7 +526,7 @@ fn share(own: Value, whole: Option<Value>) -> Value {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
+enum Step {
     Before,
     After,
 }

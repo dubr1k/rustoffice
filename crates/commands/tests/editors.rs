@@ -2427,6 +2427,20 @@ fn pivot_dates_are_grouped_by_commands() {
         [value("F3"), value("F4"), value("F6")],
         [json!("T"), json!(2.0), json!(4.0)]
     );
+    let data = json!([
+        {"op":"set_pivot","at":"P","values":[{"field":"Sum","show":"difference_from","base_field":"Годы (Date)","base_item":"2024","name":"D"}]},
+    ]);
+    run(&mut document, data, Language::English).unwrap();
+    assert_eq!(
+        items(&document, Some("F5"), Language::English).unwrap()[0].details["value"],
+        json!(1.0)
+    );
+    let outline = overview(&document, Language::English).outline;
+    let own = outline.iter().find(|own| own.kind == "pivot").unwrap();
+    assert_eq!(own.details["values"][0]["base_item"], "2024");
+    let bad =
+        json!([{"op":"set_pivot","at":"P","values":[{"field":"Sum","show":"running_total"}]}]);
+    assert!(plan(&document, &edits(bad), LABEL, Language::English).is_err());
     let bad = json!([{"op":"set_pivot","at":"P","field":"Sum","formula":"1"}]);
     assert!(plan(&document, &edits(bad), LABEL, Language::English).is_err());
     let data = json!([{"op":"set_pivot","at":"P","field":"Tax","formula":""}]);

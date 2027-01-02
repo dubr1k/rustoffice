@@ -9,9 +9,9 @@ use ro_codecs::xml::{NodeId, XmlTree};
 use ro_i18n::{Language, Phrase};
 use ro_opc::{Package, ns};
 use ro_sheets::{
-    DatePart, LineKind, NumberFormat, PivotCaptions, PivotField, PivotForm, PivotGroup, PivotId,
-    PivotItem, PivotLine, PivotOrder, PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue,
-    Workbook,
+    DatePart, LineKind, NumberFormat, PivotBase, PivotCaptions, PivotField, PivotForm, PivotGroup,
+    PivotId, PivotItem, PivotLine, PivotNeighbour, PivotOrder, PivotShow, PivotSource, PivotTable,
+    PivotTotal, PivotValue, Workbook,
 };
 
 use super::slicers::{self, SlicerCache};
@@ -27,6 +27,9 @@ const OUTSIDE: Phrase = Phrase::new(
     "сводная по данным вне книги, она остаётся как есть",
     "a pivot table on data outside the workbook, it stays as it is",
 );
+/// Вместо номера значения: предыдущая и следующая группа.
+pub(crate) const PREVIOUS: usize = 1_048_828;
+pub(crate) const NEXT: usize = 1_048_829;
 const GROUPED: Phrase = Phrase::new(
     "сводная с группировкой или вычисляемым полем, она остаётся как есть",
     "a pivot table with grouping or a calculated field, it stays as it is",
@@ -220,6 +223,7 @@ fn read(
     let pages = reader.pages();
     output.pages = pages.iter().map(|(field, _)| *field).collect();
     reader.pivot_fields(&mut output, &pages);
+    reader.bases(&mut output);
     let is_multiple = output.values.len() > 1;
     output.row_lines = reader.lines("rowItems", false);
     output.column_lines = reader.lines("colItems", is_multiple);
@@ -431,10 +435,14 @@ impl Reader<'_> {
             let show = tree.attribute(node, "showDataAs");
             let show = PivotShow::from_name(show.as_deref().unwrap_or("normal"));
             // Новые вычисления Excel описывает в расширении.
-            let is_extended = tree
+            let extended = tree
                 .descendants(node)
-                .any(|node| tree.attribute(node, "pivotShowAs").is_some());
-            if total.is_none() || show.is_none() || is_extended {
+                .find_map(|node| tree.attribute(node, "pivotShowAs"));
+            let show = match extended {
+                Some(name) => PivotShow::from_name(&name).filter(|own| own.is_extended()),
+                None => show.filter(|own| !own.is_extended()),
+            };
+            if total.is_none() || show.is_none() {
                 self.note(SHOWN);
             }
             let show = show.unwrap_or_default();
@@ -451,6 +459,7 @@ impl Reader<'_> {
                 field,
                 total: total.unwrap_or_default(),
                 show,
+                base: None,
                 name: crate::text::decode(&name).into_owned(),
                 number: code
                     .filter(|code| !is_plain(code))
@@ -458,6 +467,41 @@ impl Reader<'_> {
             });
         }
         output
+    }
+
+    /// Базовые поля дополнительных вычислений. Значение поля названо номером в
+    /// списке, который к этому времени уже прочитан.
+    fn bases(&mut self, output: &mut PivotTable) {
+        let tree = self.tree;
+        let nodes: Vec<NodeId> = self.list("dataFields").collect();
+        let is_known = |own: &&NodeId| {
+            number::<usize>(tree, **own, "fld").is_some_and(|field| field < output.fields.len())
+        };
+        let nodes: Vec<NodeId> = nodes.iter().filter(is_known).copied().collect();
+        let fields = &output.fields;
+        for (value, node) in output.values.iter_mut().zip(nodes) {
+            if !value.show.needs_base() {
+                continue;
+            }
+            let field = number::<usize>(tree, node, "baseField").and_then(|at| fields.get(at));
+            let item = match number::<usize>(tree, node, "baseItem") {
+                _ if !value.show.needs_item() => Some(PivotNeighbour::Previous),
+                Some(PREVIOUS) => Some(PivotNeighbour::Previous),
+                Some(NEXT) => Some(PivotNeighbour::Next),
+                at => {
+                    let items = field.map_or(&[][..], |own| &own.items);
+                    let item = at.and_then(|at| items.get(at));
+                    item.map(|own| PivotNeighbour::Item(own.value.clone()))
+                }
+            };
+            value.base = field.zip(item).map(|(field, item)| PivotBase {
+                field: field.name.clone(),
+                item,
+            });
+            if value.base.is_none() {
+                self.lock.get_or_insert(SHOWN);
+            }
+        }
     }
 
     fn pivot_fields(&mut self, output: &mut PivotTable, pages: &[(usize, Option<usize>)]) {

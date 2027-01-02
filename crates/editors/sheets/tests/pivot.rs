@@ -396,3 +396,134 @@ fn calculated_fields_use_the_sums_of_other_fields() {
     let (_, own) = pivot(&book, 0);
     assert_eq!((own.fields.len(), own.values.len()), (3, 1));
 }
+
+/// Дополнительные вычисления. Процент от группы и его пустые ячейки — как в
+/// книге, сохранённой Excel, остальное — по справке Microsoft.
+#[test]
+fn values_are_compared_with_other_groups() {
+    use ro_sheets::{PivotBase, PivotNeighbour, PivotShow};
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Date"]);
+    edit(
+        &mut book,
+        &[PivotEdit::Group {
+            field: 0,
+            parts: vec![DatePart::Years, DatePart::Months],
+        }],
+    );
+    let (_, own) = pivot(&book, 0);
+    let years = own.field("Years (Date)").unwrap();
+    let months = own.field("Months (Date)").unwrap();
+    edit(
+        &mut book,
+        &[PivotEdit::Axes {
+            rows: vec![months],
+            columns: vec![years],
+            pages: vec![],
+        }],
+    );
+    let (_, own) = pivot(&book, 0);
+    let show = |show: PivotShow, field: &str, item: PivotNeighbour| {
+        let mut value = own.values[0].clone();
+        value.show = show;
+        value.base = Some(PivotBase {
+            field: field.to_owned(),
+            item,
+        });
+        let mut other = book.clone();
+        let done = book.edit_pivot(own.id, &[PivotEdit::Values(vec![value])]);
+        apply(&mut other, &done.expect("вычисление"));
+        lines(&other, 0)
+    };
+    assert_eq!(
+        lines(&book, 0)[1..],
+        [
+            "Row Labels|(blank)|2024|2025|Grand Total",
+            "(blank)|16|||16",
+            "Jan||1|8|9",
+            "Feb||2||2",
+            "Aug||4||4",
+            "Grand Total|16|7|8|31"
+        ]
+    );
+    let item = |value| PivotNeighbour::Item(Value::Number(value));
+    // Нет своего значения — #NULL!, нет базового — пусто, у самой базы — 100%.
+    assert_eq!(
+        show(PivotShow::Percent, "Years (Date)", item(2024.0))[2..],
+        [
+            "(blank)|||#NULL!|",
+            "Jan|#NULL!|100.00%|800.00%|",
+            "Feb|#NULL!|100.00%|#NULL!|",
+            "Aug|#NULL!|100.00%|#NULL!|",
+            "Grand Total|228.57%|100.00%|114.29%|"
+        ]
+    );
+    assert_eq!(
+        show(
+            PivotShow::Difference,
+            "Years (Date)",
+            PivotNeighbour::Previous
+        )[3..],
+        [
+            "Jan||1|7|",
+            "Feb||2|-2|",
+            "Aug||4|-4|",
+            "Grand Total||-9|1|"
+        ]
+    );
+    let running = show(
+        PivotShow::RunningTotal,
+        "Months (Date)",
+        PivotNeighbour::Previous,
+    );
+    assert_eq!(
+        running[2..],
+        [
+            "(blank)|16|||16",
+            "Jan|16|1|8|25",
+            "Feb|16|3|8|27",
+            "Aug|16|7|8|31",
+            "Grand Total||||"
+        ]
+    );
+    let share = show(
+        PivotShow::PercentOfRunningTotal,
+        "Months (Date)",
+        PivotNeighbour::Previous,
+    );
+    assert_eq!(share[4], "Feb|100.00%|42.86%|100.00%|87.10%");
+    // Такого года в данных нет.
+    let none = show(PivotShow::Percent, "Years (Date)", item(1999.0));
+    assert!(none[3].starts_with("Jan|#N/A|#N/A"));
+
+    // Доля родительской группы: месяц в своём году, год в общем итоге.
+    edit(
+        &mut book,
+        &[PivotEdit::Axes {
+            rows: vec![years, months],
+            columns: vec![],
+            pages: vec![],
+        }],
+    );
+    let (_, own) = pivot(&book, 0);
+    let mut value = own.values[0].clone();
+    value.show = PivotShow::PercentOfParentRow;
+    edit(&mut book, &[PivotEdit::Values(vec![value.clone()])]);
+    assert_eq!(
+        lines(&book, 0)[3..],
+        [
+            "2024|22.58%",
+            "Jan|14.29%",
+            "Feb|28.57%",
+            "Aug|57.14%",
+            "2025|25.81%",
+            "Jan|100.00%",
+            "Grand Total|100.00%"
+        ]
+    );
+    value.show = PivotShow::Difference;
+    assert!(
+        book.edit_pivot(own.id, &[PivotEdit::Values(vec![value])])
+            .is_err()
+    );
+}

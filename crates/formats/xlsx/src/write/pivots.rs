@@ -9,21 +9,24 @@ use ro_codecs::xml::{NodeId, XmlTree, escape_attribute};
 use ro_i18n::Phrase;
 use ro_opc::{Package, ns};
 use ro_sheets::{
-    LineKind, NumberFormat, PivotField, PivotForm, PivotId, PivotLine, PivotOrder, PivotShow,
-    PivotSource, PivotTable, PivotTotal, SharedItems, StructureChange, Workbook,
+    LineKind, NumberFormat, PivotField, PivotForm, PivotId, PivotLine, PivotNeighbour, PivotOrder,
+    PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue, SharedItems, StructureChange,
+    Workbook,
 };
 
 use super::cell::file_value;
 use super::parts::{HEAD, append, free_part};
 use super::pivot_cache::{Cache, round_time};
 use super::{after, slicers, styles};
-use crate::read::pivots::{VALUES, parts};
+use crate::read::pivots::{NEXT, PREVIOUS, VALUES, parts};
 use crate::read::{SheetPart, number};
 use crate::text::escape_marks;
 use crate::{XlsxError, XlsxFile};
 
 const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml";
+/// Расширение значения сводной.
+const EXTENDED: &str = "{E15A36E0-9728-4e99-A89B-3F7291B0FE68}";
 const X14: &str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 
 const NO_RECORDS: Phrase = Phrase::new(
@@ -724,6 +727,30 @@ impl Writer<'_> {
         output.push_str(&format!("</{p}pageFields>"));
     }
 
+    /// Номера базового поля и его значения.
+    fn base(&self, value: &PivotValue) -> (usize, usize) {
+        let Some(base) = value.base.as_ref().filter(|_| value.show.needs_base()) else {
+            return (0, 0);
+        };
+        let wanted = base.field.to_lowercase();
+        let mut fields = self.own.fields.iter();
+        let Some(field) = fields.position(|own| own.name.to_lowercase() == wanted) else {
+            return (0, 0);
+        };
+        let item = match &base.item {
+            _ if !value.show.needs_item() => 0,
+            PivotNeighbour::Previous => PREVIOUS,
+            PivotNeighbour::Next => NEXT,
+            PivotNeighbour::Item(value) => {
+                let wanted = SharedItems::new(std::slice::from_ref(value));
+                let mut items = self.own.fields[field].items.iter();
+                let found = items.position(|own| wanted.place(&own.value).is_some());
+                found.unwrap_or_default()
+            }
+        };
+        (field, item)
+    }
+
     fn values(&self, output: &mut String) {
         let (p, own) = (self.p, self.own);
         if own.values.is_empty() {
@@ -739,10 +766,11 @@ impl Writer<'_> {
             if value.total != PivotTotal::Sum {
                 output.push_str(&format!(" subtotal=\"{}\"", value.total.name()));
             }
-            if value.show != PivotShow::Value {
+            if value.show != PivotShow::Value && !value.show.is_extended() {
                 output.push_str(&format!(" showDataAs=\"{}\"", value.show.name()));
             }
-            output.push_str(" baseField=\"0\" baseItem=\"0\"");
+            let (field, item) = self.base(value);
+            output.push_str(&format!(" baseField=\"{field}\" baseItem=\"{item}\""));
             let known = value.number.as_ref();
             let id = match known {
                 Some(number) => self.ids.get(number.code()).copied(),
@@ -751,7 +779,14 @@ impl Writer<'_> {
             if let Some(id) = id {
                 output.push_str(&format!(" numFmtId=\"{id}\""));
             }
-            output.push_str("/>");
+            if value.show.is_extended() {
+                output.push_str(&format!(
+                    "><{p}extLst><{p}ext uri=\"{EXTENDED}\" xmlns:x14=\"{X14}\"><x14:dataField pivotShowAs=\"{}\"/></{p}ext></{p}extLst></{p}dataField>",
+                    value.show.name()
+                ));
+            } else {
+                output.push_str("/>");
+            }
         }
         output.push_str(&format!("</{p}dataFields>"));
     }

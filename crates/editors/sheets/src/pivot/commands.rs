@@ -12,8 +12,8 @@ use super::group::{DatePart, NOT_VALUE};
 use super::model::{ONLY_VALUE, PivotData};
 use super::records::Key;
 use super::{
-    PivotCaptions, PivotField, PivotForm, PivotId, PivotItem, PivotOrder, PivotShow, PivotSource,
-    PivotTable, PivotTotal, PivotValue,
+    PivotBase, PivotCaptions, PivotField, PivotForm, PivotId, PivotItem, PivotOrder, PivotShow,
+    PivotSource, PivotTable, PivotTotal, PivotValue,
 };
 use crate::analysis::mark;
 use crate::commands::MAX_CELLS;
@@ -47,6 +47,10 @@ const OTHER_SOURCE: Phrase = Phrase::new(
     "у сводной по модели и сводной по листу разные поля, постройте новую",
     "a model pivot table and a sheet pivot table have different fields, build a new one",
 );
+const NO_BASE: Phrase = Phrase::new(
+    "выберите поле, с группами которого сравнивается значение",
+    "choose the field whose groups the value is compared with",
+);
 const NAME_TAKEN: Phrase = Phrase::new(
     "имя сводной или её значения пустое либо уже занято",
     "the name of the pivot table or of its value is empty or already taken",
@@ -74,6 +78,7 @@ pub struct PivotValueSpec {
     pub field: String,
     pub total: Option<PivotTotal>,
     pub show: PivotShow,
+    pub base: Option<PivotBase>,
     pub name: Option<String>,
     pub number: Option<NumberFormat>,
 }
@@ -186,6 +191,13 @@ impl PivotTable {
                 let mut fields = values.iter().map(|value| &self.fields[value.field]);
                 if fields.any(|own| own.group.is_some()) {
                     return Err(EditError::Rule(NOT_VALUE));
+                }
+                let known = |base: &PivotBase| self.field(&base.field).is_some();
+                let is_ready = |value: &PivotValue| {
+                    !value.show.needs_base() || value.base.as_ref().is_some_and(known)
+                };
+                if !values.iter().all(is_ready) {
+                    return Err(EditError::Rule(NO_BASE));
                 }
                 self.values.clone_from(values);
             }
@@ -329,6 +341,7 @@ impl Workbook {
             field,
             total,
             show: spec.show,
+            base: spec.base.clone(),
             name,
             number: spec.number.clone(),
         })

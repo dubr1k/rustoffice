@@ -140,6 +140,8 @@ impl FieldType {
                         "field": {"type": "string"},
                         "total": {"type": "string", "enum": crate::pivot::FUNCTIONS},
                         "show": {"type": "string", "enum": crate::pivot::SHARES},
+                        "base_field": {"type": "string"},
+                        "base_item": {"type": "string"},
                         "name": {"type": "string"},
                         "number_format": {"type": "string"},
                     },

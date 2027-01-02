@@ -74,6 +74,13 @@ pub enum PivotShare {
     PercentOfColumn,
     PercentOfRow,
     Index,
+    PercentOf,
+    DifferenceFrom,
+    PercentDifferenceFrom,
+    RunningTotal,
+    PercentRunningTotal,
+    PercentOfParentRow,
+    PercentOfParentColumn,
 }
 
 pub(crate) const SHARES: &[&str] = &[
@@ -82,6 +89,13 @@ pub(crate) const SHARES: &[&str] = &[
     "percent_of_column",
     "percent_of_row",
     "index",
+    "percent_of",
+    "difference_from",
+    "percent_difference_from",
+    "running_total",
+    "percent_running_total",
+    "percent_of_parent_row",
+    "percent_of_parent_column",
 ];
 
 impl PivotShare {
@@ -92,6 +106,13 @@ impl PivotShare {
             Self::PercentOfColumn => PivotShow::PercentOfColumn,
             Self::PercentOfRow => PivotShow::PercentOfRow,
             Self::Index => PivotShow::Index,
+            Self::PercentOf => PivotShow::Percent,
+            Self::DifferenceFrom => PivotShow::Difference,
+            Self::PercentDifferenceFrom => PivotShow::PercentDifference,
+            Self::RunningTotal => PivotShow::RunningTotal,
+            Self::PercentRunningTotal => PivotShow::PercentOfRunningTotal,
+            Self::PercentOfParentRow => PivotShow::PercentOfParentRow,
+            Self::PercentOfParentColumn => PivotShow::PercentOfParentColumn,
         }
     }
 
@@ -102,6 +123,13 @@ impl PivotShare {
             PivotShow::PercentOfColumn => "percent_of_column",
             PivotShow::PercentOfRow => "percent_of_row",
             PivotShow::Index => "index",
+            PivotShow::Percent => "percent_of",
+            PivotShow::Difference => "difference_from",
+            PivotShow::PercentDifference => "percent_difference_from",
+            PivotShow::RunningTotal => "running_total",
+            PivotShow::PercentOfRunningTotal => "percent_running_total",
+            PivotShow::PercentOfParentRow => "percent_of_parent_row",
+            PivotShow::PercentOfParentColumn => "percent_of_parent_column",
         }
     }
 }
@@ -116,6 +144,12 @@ pub struct PivotMeasure {
     pub total: Option<PivotFunction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show: Option<PivotShare>,
+    /// Поле, по которому идёт сравнение или нарастающий итог.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_field: Option<String>,
+    /// Подпись значения этого поля, previous или next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_item: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

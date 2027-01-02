@@ -399,3 +399,63 @@ fn a_calculated_field_survives_saving() {
     let (_, third) = again.save();
     assert_eq!(own(&third).lock, None);
 }
+
+/// Дополнительные вычисления записываются атрибутами, а новые — расширением
+/// Excel 2010.
+#[test]
+fn comparisons_survive_saving() {
+    use ro_sheets::{PivotBase, PivotNeighbour, PivotShow};
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let own = pivot(&opened);
+    let base = |field: &str, item| {
+        Some(PivotBase {
+            field: field.to_owned(),
+            item,
+        })
+    };
+    let town = PivotNeighbour::Item(Value::text("Тверь"));
+    let all = [
+        (PivotShow::Percent, base("Город", town)),
+        (PivotShow::Difference, base("Год", PivotNeighbour::Previous)),
+        (
+            PivotShow::PercentDifference,
+            base("Год", PivotNeighbour::Next),
+        ),
+        (
+            PivotShow::RunningTotal,
+            base("Год", PivotNeighbour::Previous),
+        ),
+        (
+            PivotShow::PercentOfRunningTotal,
+            base("Год", PivotNeighbour::Previous),
+        ),
+        (PivotShow::PercentOfParentRow, None),
+        (PivotShow::PercentOfParentColumn, None),
+    ];
+    let values = all.into_iter().enumerate().map(|(at, (show, base))| {
+        let mut value = own.values[0].clone();
+        value.name = format!("Значение {at}");
+        (value.show, value.base) = (show, base);
+        value
+    });
+    let edit = PivotEdit::Values(values.collect());
+    let edit = opened.session.model().edit_pivot(id, &[edit]).unwrap();
+    opened.session.commit(edit).unwrap();
+    let (package, again) = opened.save();
+    let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+    for text in [
+        "showDataAs=\"percent\" baseField=\"0\" baseItem=\"1\" numFmtId=\"10\"/>",
+        "showDataAs=\"difference\" baseField=\"1\" baseItem=\"1048828\"/>",
+        "showDataAs=\"percentDiff\" baseField=\"1\" baseItem=\"1048829\"",
+        "showDataAs=\"runTotal\" baseField=\"1\" baseItem=\"0\"/>",
+        "<ext uri=\"{E15A36E0-9728-4e99-A89B-3F7291B0FE68}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:dataField pivotShowAs=\"percentOfParentRow\"/></ext>",
+    ] {
+        assert!(xml.contains(text), "{text}\n{xml}");
+    }
+    let (before, after) = (pivot(&opened), pivot(&again));
+    assert_eq!(after.lock, None);
+    assert_eq!(after.values, before.values);
+}

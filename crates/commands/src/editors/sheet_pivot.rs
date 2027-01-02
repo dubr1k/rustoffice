@@ -3,8 +3,9 @@
 use ro_calc::{CellKey, Range, SheetId};
 use ro_i18n::{Language, Phrase, tr};
 use ro_sheets::{
-    DatePart, NoAccess, NumberFormat, Operation, PivotEdit, PivotField, PivotForm, PivotOrder,
-    PivotPlace, PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
+    DatePart, NoAccess, NumberFormat, Operation, PivotBase, PivotEdit, PivotField, PivotForm,
+    PivotNeighbour, PivotOrder, PivotPlace, PivotSource, PivotSpec, PivotTable, PivotValueSpec,
+    SheetsTransaction, Workbook,
 };
 use serde_json::{Value, json};
 
@@ -50,11 +51,40 @@ fn source(book: &Workbook, at: &str) -> Result<PivotSource, CommandError> {
     Ok(book.pivot_source_at(sheet, range))
 }
 
-fn measure(own: &PivotMeasure) -> PivotValueSpec {
+/// Поле и значение для сравнения. Значение ищется по подписи, а в новой сводной,
+/// где подписей ещё нет, берётся как записано.
+fn base(book: &Workbook, pivot: Option<&PivotTable>, own: &PivotMeasure) -> Option<PivotBase> {
+    let field = own.base_field.clone()?;
+    let item = own.base_item.as_deref().unwrap_or("previous").trim();
+    let item = match item {
+        "previous" => PivotNeighbour::Previous,
+        "next" => PivotNeighbour::Next,
+        label => {
+            let wanted = label.to_lowercase();
+            let known = pivot.and_then(|pivot| Some(&pivot.fields[pivot.field(&field)?]));
+            let found = known.and_then(|known| {
+                let mut items = known.items.iter();
+                items.find(|item| book.pivot_item(known, item).to_lowercase() == wanted)
+            });
+            let typed = || match label.parse::<f64>() {
+                Ok(number) => ro_calc::Value::Number(number),
+                Err(_) => ro_calc::Value::text(label),
+            };
+            PivotNeighbour::Item(found.map_or_else(typed, |item| item.value.clone()))
+        }
+    };
+    let field = pivot
+        .and_then(|pivot| Some(pivot.fields[pivot.field(&field)?].name.clone()))
+        .unwrap_or(field);
+    Some(PivotBase { field, item })
+}
+
+fn measure(book: &Workbook, pivot: Option<&PivotTable>, own: &PivotMeasure) -> PivotValueSpec {
     PivotValueSpec {
         field: own.field.clone(),
         total: own.total.map(PivotFunction::total),
         show: own.show.map(PivotShare::show).unwrap_or_default(),
+        base: base(book, pivot, own),
         name: own.name.clone(),
         number: own.number_format.as_deref().map(NumberFormat::new),
     }
@@ -106,7 +136,22 @@ fn names(pivot: &PivotTable, axis: &[usize]) -> Vec<String> {
     fields.map(|field| field.name.clone()).collect()
 }
 
-fn values(pivot: &PivotTable) -> Vec<Value> {
+fn base_item(book: &Workbook, pivot: &PivotTable, base: &PivotBase) -> String {
+    match &base.item {
+        PivotNeighbour::Previous => "previous".to_owned(),
+        PivotNeighbour::Next => "next".to_owned(),
+        PivotNeighbour::Item(value) => {
+            let field = pivot.field(&base.field).map(|at| &pivot.fields[at]);
+            let item = field.and_then(|own| own.items.iter().find(|item| item.value == *value));
+            let text = field
+                .zip(item)
+                .map(|(field, item)| book.pivot_item(field, item));
+            text.unwrap_or_default()
+        }
+    }
+}
+
+fn values(book: &Workbook, pivot: &PivotTable) -> Vec<Value> {
     let measures = pivot.values.iter().map(|own| {
         let field = pivot.fields.get(own.field);
         let mut value = json!({
@@ -118,6 +163,12 @@ fn values(pivot: &PivotTable) -> Vec<Value> {
         }
         if own.show != Default::default() {
             value["show"] = PivotShare::name(own.show).into();
+        }
+        if let Some(base) = own.base.as_ref().filter(|_| own.show.needs_base()) {
+            value["base_field"] = base.field.as_str().into();
+            if own.show.needs_item() {
+                value["base_item"] = base_item(book, pivot, base).into();
+            }
         }
         if let Some(number) = &own.number {
             value["number_format"] = number.code().into();
@@ -158,7 +209,7 @@ pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
             .maybe("rows", list(names(pivot, &pivot.rows)))
             .maybe("columns", list(names(pivot, &pivot.columns)))
             .maybe("filters", list(names(pivot, &pivot.pages)))
-            .with("values", values(pivot))
+            .with("values", values(book, pivot))
             .maybe("hidden", hidden(book, pivot))
             .maybe(
                 "layout",
@@ -241,7 +292,11 @@ fn create(book: &Workbook, fields: &PivotFields) -> Result<SheetsTransaction, Co
         rows: fields.rows.clone(),
         columns: fields.columns.clone(),
         pages: fields.filters.clone(),
-        values: fields.values.iter().map(measure).collect(),
+        values: fields
+            .values
+            .iter()
+            .map(|own| measure(book, None, own))
+            .collect(),
         form: fields.layout.map(PivotLayout::form).unwrap_or_default(),
     };
     let made = book.add_pivot(source(book, &fields.at)?, place, &spec);
@@ -316,7 +371,7 @@ fn structure(
         let mut draft = pivot.clone();
         draft.values.clear();
         for own in values {
-            let value = book.pivot_value(&draft, &measure(own));
+            let value = book.pivot_value(&draft, &measure(book, Some(pivot), own));
             draft.values.push(value.map_err(|error| message(&error))?);
         }
         edits.push(PivotEdit::Values(draft.values));

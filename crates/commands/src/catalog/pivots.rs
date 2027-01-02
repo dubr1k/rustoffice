@@ -31,8 +31,8 @@ const VALUES: Field = field(
     "values",
     FieldType::PivotValues,
     false,
-    "итоги: field и, если нужно, total, show, name, number_format. Без total числа складываются, остальное считается",
-    "totals: field and, when needed, total, show, name, number_format. Without total numbers are summed and the rest is counted",
+    "итоги: field и, если нужно, total, show, name, number_format. Без total числа складываются, остальное считается. Для percent_of, difference_from, percent_difference_from, running_total и percent_running_total base_field — поле на оси, base_item — его значение, previous или next",
+    "totals: field and, when needed, total, show, name, number_format. Without total numbers are summed and the rest is counted. For percent_of, difference_from, percent_difference_from, running_total and percent_running_total base_field is a field on an axis, base_item is its item, previous or next",
 );
 const LAYOUT: Field = field(
     "layout",
