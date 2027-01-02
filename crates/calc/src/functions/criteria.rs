@@ -5,6 +5,7 @@ use ro_i18n::Language;
 use super::Row;
 use super::wildcard::Pattern;
 use crate::address::{Area, Cell, CellKey, Range};
+use crate::book::places::Mark;
 use crate::coerce;
 use crate::eval::Call;
 use crate::numeric::Sum;
@@ -132,6 +133,23 @@ impl Criterion {
         }
     }
 
+    /// Отметки значений, которые могут подойти. `None` — условие не сводится
+    /// к равенству.
+    fn marks(&self) -> Option<Vec<Mark>> {
+        if self.operator != Relation::Equal {
+            return None;
+        }
+        match &self.operand {
+            Operand::Number(own) => Mark::of(&Value::Number(*own)),
+            Operand::Bool(own) => Mark::of(&Value::Bool(*own)),
+            Operand::Error(kind) => Mark::of(&Value::Error(*kind)),
+            Operand::Text(text, _) if !text.contains(['*', '?']) => {
+                Mark::of(&Value::text(text.as_str()))
+            }
+            _ => None,
+        }
+    }
+
     pub fn matches(&self, value: &Value) -> bool {
         use Relation::{Equal, Greater, GreaterEqual, Less, LessEqual, NotEqual};
         let order = |order: std::cmp::Ordering| match self.operator {
@@ -230,6 +248,29 @@ fn select(call: &mut Call<'_, '_>, from: usize) -> Result<Selection, ErrorKind> 
         .position(|(_, criterion)| !criterion.matches(&Value::Blank));
     let mut offsets = Vec::new();
     let mut beyond = 0.0;
+    // Из столбцов с указателем выбирается тот, где подходит меньше строк.
+    let mut narrow: Option<(Area, Vec<u32>)> = None;
+    for (area, criterion) in &pairs {
+        let Some(marks) = criterion.marks() else {
+            continue;
+        };
+        if let Some(rows) = call.evaluator.rows_with(*area, &marks)
+            && narrow
+                .as_ref()
+                .is_none_or(|(_, own)| rows.len() < own.len())
+        {
+            narrow = Some((*area, rows));
+        }
+    }
+    if let Some((area, rows)) = narrow {
+        let start = area.range.start.row;
+        offsets = rows.into_iter().map(|row| (row - start, 0)).collect();
+        for (area, criterion) in &pairs {
+            let read = |offset| call.evaluator.read(shifted(*area, offset));
+            retain(&mut offsets, criterion, read);
+        }
+        return Ok(Selection { offsets, beyond });
+    }
     match driver {
         Some(driver) => {
             let (area, criterion) = pairs.swap_remove(driver);
@@ -252,9 +293,18 @@ fn select(call: &mut Call<'_, '_>, from: usize) -> Result<Selection, ErrorKind> 
         }
     }
     for (area, criterion) in &pairs {
-        offsets.retain(|offset| criterion.matches(&call.evaluator.read(shifted(*area, *offset))));
+        let read = |offset| call.evaluator.read(shifted(*area, offset));
+        retain(&mut offsets, criterion, read);
     }
     Ok(Selection { offsets, beyond })
+}
+
+fn retain(
+    offsets: &mut Vec<(u32, u32)>,
+    criterion: &Criterion,
+    mut read: impl FnMut((u32, u32)) -> Value,
+) {
+    offsets.retain(|offset| criterion.matches(&read(*offset)));
 }
 
 fn shifted(area: Area, (row, column): (u32, u32)) -> CellKey {

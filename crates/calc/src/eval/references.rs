@@ -2,11 +2,15 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::{Evaluator, MAX_ARRAY};
-use crate::address::{Area, Cell, CellKey, MAX_COLUMNS, MAX_ROWS, Range};
+use crate::address::{Area, Cell, CellKey, MAX_COLUMNS, MAX_ROWS, Range, SheetId};
 use crate::book::Record;
+use crate::book::places::Mark;
 use crate::rich::Annotation;
 use crate::syntax::{RangeRef, SheetSpec, StructuredRef};
 use crate::value::{Array, ErrorKind, Value};
+
+/// Целые столбцы короче этого не обрезаются: выигрыша нет.
+const SHORT: u32 = 16_384;
 
 /// Прямоугольник по углам ссылки. Отсутствующие координаты раскрываются до края листа.
 pub(crate) fn range_of(reference: &RangeRef) -> Range {
@@ -210,6 +214,17 @@ impl Evaluator<'_> {
         Cow::Owned(Value::Rich(Arc::clone(rich)))
     }
 
+    /// Строки столбца, где могут стоять значения с этими отметками. `None` —
+    /// столбец нужно просмотреть целиком.
+    pub(crate) fn rows_with(&mut self, area: Area, marks: &[Mark]) -> Option<Vec<u32>> {
+        let places = self.book.places(area)?;
+        if self.keeps_rich && places.has_rich {
+            return None;
+        }
+        self.uncertain |= places.uncertain;
+        Some(places.find(marks))
+    }
+
     /// Обходит непустые ячейки области по столбцам. Возвращает `false` при остановке.
     pub(crate) fn for_each(
         &mut self,
@@ -262,7 +277,7 @@ impl Evaluator<'_> {
         if !whole_columns && !whole_rows {
             return area;
         }
-        let used = self.book.used_extent();
+        let used = self.extent(area.sheet);
         let mut end = range.end;
         if whole_columns {
             end.row = used.row;
@@ -277,6 +292,34 @@ impl Evaluator<'_> {
                 end,
             },
         )
+    }
+
+    /// Последние занятые строка и столбец. Целые столбцы одной формулы должны
+    /// получиться одной длины, поэтому общий предел берётся по всем областям,
+    /// которые в ней названы, а если они неизвестны — по всей книге.
+    fn extent(&self, sheet: SheetId) -> Cell {
+        let used = self.book.used_extent();
+        if !self.is_own || used.row < SHORT {
+            return used;
+        }
+        let Some(areas) = self.book.fixed_precedents(self.home) else {
+            return used;
+        };
+        if !areas.iter().any(|area| area.sheet == sheet) {
+            return used;
+        }
+        let mut row = SHORT;
+        for area in areas {
+            let end = area.range.end.row;
+            row = row.max(match end == MAX_ROWS - 1 {
+                true => self
+                    .book
+                    .sheet(area.sheet)
+                    .map_or(0, |own| own.extent().row),
+                false => end,
+            });
+        }
+        Cell::new(row.min(used.row), used.column)
     }
 
     pub(crate) fn array_of(&mut self, area: Area) -> Result<Array, ErrorKind> {

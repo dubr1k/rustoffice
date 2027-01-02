@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::Row;
 use super::wildcard::Pattern;
 use crate::address::{Area, Cell, CellKey, MAX_COLUMNS, MAX_ROWS, Range, column_name};
+use crate::book::places::Mark;
 use crate::coerce;
 use crate::eval::Call;
 use crate::syntax::{Expr, RefStyle, parse, quote_sheet};
@@ -33,6 +34,9 @@ pub(super) const TABLE: &[Row] = &[
         let mode = c.integer_or(2, 0)?;
         let search = c.integer_or(3, 1)?;
         let wanted = c.raw(0).clone();
+        if let Some(found) = located_first(c, &wanted, mode, search) {
+            return Ok(Value::Number(found.ok_or(ErrorKind::Na)? as f64 + 1.0));
+        }
         let values = vector(c, 1)?;
         let found = find(&wanted, &values, mode, search)?;
         Ok(Value::Number(found.ok_or(ErrorKind::Na)? as f64 + 1.0))
@@ -347,6 +351,40 @@ fn exact(wanted: &Value, values: &[Value], wildcards: bool) -> Option<usize> {
         .position(|value| same_kind(value, wanted) && coerce::compare(value, wanted).is_eq())
 }
 
+/// Точный поиск по указателю столбца. Внешний `None` — указателя нет.
+fn located(call: &mut Call<'_, '_>, area: Area, wanted: &Value) -> Option<Option<usize>> {
+    if matches!(wanted, Value::Text(text) if Pattern::has_wildcards(text)) {
+        return None;
+    }
+    let area = call.evaluator.clip(area);
+    let rows = call.evaluator.rows_with(area, &Mark::of(wanted)?)?;
+    let start = area.range.start;
+    let found = rows.into_iter().find(|row| {
+        let key = CellKey::new(area.sheet, Cell::new(*row, start.column));
+        let value = call.evaluator.read(key);
+        same_kind(&value, wanted) && coerce::compare(&value, wanted).is_eq()
+    });
+    Some(found.map(|row| (row - start.row) as usize))
+}
+
+/// То же для XLOOKUP и XMATCH, когда они ищут точное значение сверху вниз.
+fn located_first(
+    call: &mut Call<'_, '_>,
+    wanted: &Value,
+    mode: i64,
+    search: i64,
+) -> Option<Option<usize>> {
+    let is_simple = matches!(
+        wanted.bare(),
+        Value::Number(_) | Value::Text(_) | Value::Bool(_)
+    );
+    if mode != 0 || search != 1 || !is_simple {
+        return None;
+    }
+    let area = call.area(1).ok()?;
+    located(call, area, wanted.bare())
+}
+
 /// Пустая искомая ячейка ведёт себя как ноль.
 fn wanted(call: &mut Call<'_, '_>) -> Result<Value, ErrorKind> {
     match call.value(0) {
@@ -359,6 +397,12 @@ fn wanted(call: &mut Call<'_, '_>) -> Result<Value, ErrorKind> {
 fn matches(call: &mut Call<'_, '_>) -> Output {
     let wanted = wanted(call)?;
     let mode = call.number_or(2, 1.0)?;
+    if mode == 0.0
+        && let Ok(area) = call.area(1)
+        && let Some(found) = located(call, area, &wanted)
+    {
+        return Ok(Value::Number(found.ok_or(ErrorKind::Na)? as f64 + 1.0));
+    }
     let values = vector(call, 1).map_err(|kind| {
         if kind == ErrorKind::Value {
             ErrorKind::Na
@@ -392,6 +436,20 @@ fn table_lookup(call: &mut Call<'_, '_>, horizontal: bool) -> Output {
     let number = call.integer(2)?;
     if number >= 1 && number as usize > if horizontal { rows } else { columns } {
         return Err(ErrorKind::Ref);
+    }
+    if !close
+        && !horizontal
+        && let Ok(area) = call.area(1)
+    {
+        let (mut keys, start) = (area.range, area.range.start);
+        keys.end.column = start.column;
+        if let Some(found) = located(call, Area::new(area.sheet, keys), &wanted) {
+            let at = found.ok_or(ErrorKind::Na)?;
+            if number < 1 {
+                return Err(ErrorKind::Value);
+            }
+            return pick(call, 1, at, number as usize - 1);
+        }
     }
     // Из диапазона читаем только ключи и одну ячейку результата.
     let keys: Vec<Value> = match call.raw(1).clone() {
@@ -591,7 +649,14 @@ fn sorted_search(wanted: &Value, values: &[Value], mode: i64, descending: bool) 
 fn extended_lookup(call: &mut Call<'_, '_>) -> Output {
     let mode = call.integer_or(4, 0)?;
     let search = call.integer_or(5, 1)?;
-    let keys = vector(call, 1)?;
+    let wanted = call.raw(0).clone();
+    let wanted = call.evaluator.dereference(wanted);
+    let quick = located_first(call, &wanted, mode, search);
+    // Столбец целиком нужен, только если его не заменил указатель.
+    let keys = match quick {
+        Some(_) => Vec::new(),
+        None => vector(call, 1)?,
+    };
     let vertical = size(call, 1)?.1 == 1;
     let (rows, columns) = size(call, 2)?;
     let expected = if vertical { rows } else { columns };
@@ -599,8 +664,6 @@ fn extended_lookup(call: &mut Call<'_, '_>) -> Output {
     if expected != if vertical { full.0 } else { full.1 } {
         return Err(ErrorKind::Value);
     }
-    let wanted = call.raw(0).clone();
-    let wanted = call.evaluator.dereference(wanted);
     if let Value::Array(many) = &wanted {
         let results = call.array(2)?;
         let cells = many
@@ -619,7 +682,11 @@ fn extended_lookup(call: &mut Call<'_, '_>) -> Output {
             .collect();
         return Ok(Value::array(Array::new(many.rows(), many.columns(), cells)));
     }
-    let Some(at) = find(&wanted, &keys, mode, search)? else {
+    let found = match quick {
+        Some(found) => found,
+        None => find(&wanted, &keys, mode, search)?,
+    };
+    let Some(at) = found else {
         return not_found(call);
     };
     if let Value::Reference(_) = call.raw(2) {

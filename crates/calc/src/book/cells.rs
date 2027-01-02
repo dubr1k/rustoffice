@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use ro_i18n::Language;
 
+use super::places::{Lookups, Places};
 use super::{Book, BookError};
 use crate::address::{Cell, CellKey, MAX_COLUMNS, MAX_ROWS, Range, SheetId};
 use crate::functions;
@@ -205,6 +206,8 @@ pub struct SheetData {
     pub hidden_rows: BTreeSet<u32>,
     /// Строки, скрытые фильтром.
     pub filtered_rows: BTreeSet<u32>,
+    #[serde(skip)]
+    pub(super) lookups: Lookups,
 }
 
 impl SheetData {
@@ -215,7 +218,33 @@ impl SheetData {
             columns: BTreeMap::new(),
             hidden_rows: BTreeSet::new(),
             filtered_rows: BTreeSet::new(),
+            lookups: Lookups::default(),
         }
+    }
+
+    /// Указатель значений столбца, если он уже окупается. Пока в столбце есть
+    /// непосчитанные формулы, его нет.
+    pub(crate) fn places(&self, range: Range, language: Language) -> Option<Arc<Places>> {
+        let (column, first, last) = (range.start.column, range.start.row, range.end.row);
+        self.lookups.get((column, first, last), || {
+            let mut output = Places::default();
+            for (cell, record) in self.records_in(range) {
+                if record.dirty {
+                    return None;
+                }
+                output.uncertain |= record.is_uncertain();
+                output.has_rich |=
+                    matches!(record.annotation.as_deref(), Some(Annotation::Rich(_)));
+                match record.annotation.as_deref() {
+                    Some(Annotation::Rich(rich)) if rich.is_entity() => {
+                        let own = Value::Rich(Arc::clone(rich));
+                        output.add(cell.row, &own, language);
+                    }
+                    _ => output.add(cell.row, &record.value, language),
+                }
+            }
+            Some(output)
+        })
     }
 
     pub(crate) fn record(&self, cell: Cell) -> Option<&Record> {
@@ -223,10 +252,12 @@ impl SheetData {
     }
 
     pub(crate) fn record_mut(&mut self, cell: Cell) -> Option<&mut Record> {
+        self.lookups.forget(cell.column);
         self.columns.get_mut(&cell.column)?.get_mut(&cell.row)
     }
 
     pub(crate) fn insert(&mut self, cell: Cell, record: Record) {
+        self.lookups.forget(cell.column);
         self.columns
             .entry(cell.column)
             .or_default()
@@ -234,6 +265,7 @@ impl SheetData {
     }
 
     pub(crate) fn remove(&mut self, cell: Cell) -> Option<Record> {
+        self.lookups.forget(cell.column);
         let column = self.columns.get_mut(&cell.column)?;
         let record = column.remove(&cell.row);
         if column.is_empty() {

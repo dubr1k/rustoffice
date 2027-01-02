@@ -22,7 +22,7 @@ impl Default for Limits {
             max_total_bytes: 1 << 30,
             max_ratio: 400,
             max_xml_depth: 256,
-            max_xml_nodes: 8_000_000,
+            max_xml_nodes: 24_000_000,
         }
     }
 }

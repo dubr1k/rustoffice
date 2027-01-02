@@ -95,6 +95,8 @@ pub(crate) struct Evaluator<'a> {
     array_mode: bool,
     /// Формула введена обычным способом, не как формула массива.
     is_ordinary: bool,
+    /// Вычисляется формула самой ячейки `home`: её области известны книге.
+    is_own: bool,
     /// Выражение стоит на месте одного значения: это аргумент-число или слагаемое.
     wants_value: bool,
     /// Читать ли число вместе с его форматом и полями. Обычным функциям нужно
@@ -123,6 +125,14 @@ pub fn worksheet_function(name: &str, arguments: Vec<Value>) -> Value {
 }
 
 impl<'a> Evaluator<'a> {
+    /// Вычислитель формулы, которая стоит в ячейке `home`.
+    pub fn of_cell(book: &'a Book, home: CellKey, array_mode: bool) -> Self {
+        Self {
+            is_own: true,
+            ..Self::new(book, home, array_mode)
+        }
+    }
+
     pub fn new(book: &'a Book, home: CellKey, array_mode: bool) -> Self {
         let place = (u64::from(home.sheet.0) << 40)
             ^ (u64::from(home.cell.row) << 14)
@@ -132,6 +142,7 @@ impl<'a> Evaluator<'a> {
             home,
             array_mode,
             is_ordinary: !array_mode,
+            is_own: false,
             wants_value: false,
             keeps_rich: true,
             seen_rich: false,

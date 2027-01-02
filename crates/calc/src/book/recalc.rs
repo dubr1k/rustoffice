@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
+use std::time::Instant;
 
 use super::cells::with_stack;
+use super::parallel::{CHUNK, PATIENCE};
+use super::places::{MIN_ROWS, Places};
 use super::{
     Book, CalculationMode, CalculationState, Content, Formula, FormulaKind, Record, ValueSource,
 };
@@ -115,7 +118,8 @@ impl Book {
         if seeds.is_empty() {
             return Recalculation::default();
         }
-        with_stack(STACK, || {
+        self.set_running(true);
+        let report = with_stack(STACK, || {
             let mut report = Recalculation::default();
             let mut counts: HashMap<CellKey, usize> = HashMap::new();
             let mut seeds = seeds;
@@ -130,7 +134,25 @@ impl Book {
             report.evaluated.retain(|key| seen.insert(*key));
             report.evaluated.reverse();
             report
-        })
+        });
+        self.set_running(false);
+        report
+    }
+
+    fn set_running(&mut self, is_running: bool) {
+        self.is_running = is_running;
+        for sheet in &mut self.sheets {
+            sheet.lookups.clear();
+        }
+    }
+
+    /// Указатель значений столбца. Есть только во время пересчёта.
+    pub(crate) fn places(&self, area: Area) -> Option<Arc<Places>> {
+        if !self.is_running || area.range.columns() != 1 || area.range.rows() < MIN_ROWS {
+            return None;
+        }
+        let sheet = self.sheets.iter().find(|sheet| sheet.id == area.sheet)?;
+        sheet.places(area.range, self.environment.language)
     }
 
     /// Формулы, на которые влияют изменённые ячейки, и связи между ними.
@@ -205,22 +227,39 @@ impl Book {
         for key in &nodes {
             self.set_dirty(*key, true);
         }
-        let mut ready: VecDeque<usize> = (0..nodes.len())
+        let mut ready: Vec<usize> = (0..nodes.len())
             .filter(|index| waiting[*index] == 0)
             .collect();
         let mut touched: Vec<CellKey> = Vec::new();
-        while let Some(index) = ready.pop_front() {
-            self.compute(nodes[index], counts, report, &mut touched);
-            for target in &edges[index] {
-                waiting[*target] -= 1;
-                if waiting[*target] == 0 {
-                    ready.push_back(*target);
+        // Формулы одного уровня не зависят друг от друга.
+        while !ready.is_empty() {
+            let level = std::mem::take(&mut ready);
+            let started = Instant::now();
+            let mut ahead: VecDeque<Outcome> = VecDeque::new();
+            for (at, index) in level.iter().enumerate() {
+                let left = level.len() - at;
+                if ahead.is_empty() && left > 1 && started.elapsed() > PATIENCE {
+                    let keys = level[at..].iter().take(CHUNK).map(|index| nodes[*index]);
+                    ahead = self.evaluate_many(&keys.collect::<Vec<_>>(), STACK).into();
+                }
+                let known = touched.len();
+                let prepared = ahead.pop_front();
+                self.compute(nodes[*index], prepared, counts, report, &mut touched);
+                if touched.len() != known {
+                    // Разлив изменил ячейки, которые уже могли прочитать.
+                    ahead.clear();
+                }
+                for target in &edges[*index] {
+                    waiting[*target] -= 1;
+                    if waiting[*target] == 0 {
+                        ready.push(*target);
+                    }
                 }
             }
         }
         // Остались циклы и всё, что от них зависит.
         for key in &nodes {
-            self.compute(*key, counts, report, &mut touched);
+            self.compute(*key, None, counts, report, &mut touched);
         }
         touched
     }
@@ -249,20 +288,23 @@ impl Book {
     }
 
     /// Вычисляет формулу, а перед ней всё, что она неожиданно прочитала.
+    /// `prepared` — результат, который уже посчитал другой поток.
     fn compute(
         &mut self,
         key: CellKey,
+        prepared: Option<Outcome>,
         counts: &mut HashMap<CellKey, usize>,
         report: &mut Recalculation,
         touched: &mut Vec<CellKey>,
     ) {
+        let mut prepared = prepared.filter(|own| own.pending.is_none());
         let mut stack = vec![key];
         while let Some(top) = stack.last().copied() {
             if !self.is_dirty(top) {
                 stack.pop();
                 continue;
             }
-            let outcome = self.evaluate(top);
+            let outcome = prepared.take().unwrap_or_else(|| self.evaluate(top));
             match outcome.pending {
                 None => {
                     let count = counts.entry(top).or_default();
@@ -369,12 +411,12 @@ impl Book {
         }
     }
 
-    fn evaluate(&self, key: CellKey) -> Outcome {
+    pub(super) fn evaluate(&self, key: CellKey) -> Outcome {
         match self.formula(key) {
             Some(formula) => {
                 let formula = Arc::clone(formula);
                 let array_mode = formula.kind != FormulaKind::Legacy;
-                Evaluator::new(self, key, array_mode).run(&formula.expr)
+                Evaluator::of_cell(self, key, array_mode).run(&formula.expr)
             }
             None => Outcome {
                 value: self.value(key),

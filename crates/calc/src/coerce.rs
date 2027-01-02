@@ -168,30 +168,42 @@ fn split_sign(text: &str) -> (f64, &str) {
     }
 }
 
+/// Строчные формы букв. Латиница и кириллица не ищутся в таблице Юникода:
+/// сравнение идёт по каждой ячейке длинных столбцов.
+fn lowered(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars().flat_map(|symbol| {
+        let quick = match symbol {
+            '\0'..='\x7f' => Some(symbol.to_ascii_lowercase()),
+            'а'..='я' | 'ё' => Some(symbol),
+            'А'..='Я' => char::from_u32(symbol as u32 + 32),
+            'Ё' => Some('ё'),
+            _ => None,
+        };
+        let slow = quick.is_none().then(|| symbol.to_lowercase());
+        quick.into_iter().chain(slow.into_iter().flatten())
+    })
+}
+
 /// Порядок текста без учёта регистра. Буква «ё» стоит рядом с «е».
 pub fn compare_text(a: &str, b: &str) -> Ordering {
-    let key = |text: &str| -> Vec<(char, bool)> {
-        text.chars()
-            .flat_map(char::to_lowercase)
-            .map(|symbol| {
-                if symbol == 'ё' {
-                    ('е', true)
-                } else {
-                    (symbol, false)
-                }
-            })
-            .collect()
-    };
     if a == b {
         return Ordering::Equal;
     }
-    let (a, b) = (key(a), key(b));
-    let base = a.iter().map(|k| k.0).cmp(b.iter().map(|k| k.0));
-    base.then_with(|| a.cmp(&b))
+    let base = |symbol: char| if symbol == 'ё' { 'е' } else { symbol };
+    let order = lowered(a).map(base).cmp(lowered(b).map(base));
+    let exact = |symbol: char| (base(symbol), symbol == 'ё');
+    order.then_with(|| lowered(a).map(exact).cmp(lowered(b).map(exact)))
 }
 
 pub fn same_text(a: &str, b: &str) -> bool {
-    a == b || a.to_lowercase() == b.to_lowercase()
+    if a == b {
+        return true;
+    }
+    // Только у заглавной сигмы строчная форма зависит от места в слове.
+    match a.contains('Σ') || b.contains('Σ') {
+        true => a.to_lowercase() == b.to_lowercase(),
+        false => lowered(a).eq(lowered(b)),
+    }
 }
 
 /// Excel сравнивает числа по 15 значащим цифрам.
@@ -252,6 +264,32 @@ fn blank_like(other: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Быстрое сравнение отвечает так же, как сравнение строчных копий.
+    #[test]
+    fn text_order_matches_lowercase_copies() {
+        let words = [
+            "", "a", "A", "Ab", "aB", "b", "Ёж", "ёж", "ЕЖ", "ель", "Я", "ß", "ẞ", "İ", "i", "ΑΣ",
+            "ας", "ασ", "Σ", "Ж1", "ж1", "ж10", "é", "É", "漢", "ǅ", "ǆ",
+        ];
+        let key = |text: &str| -> Vec<(char, bool)> {
+            let own = text.chars().flat_map(char::to_lowercase);
+            own.map(|symbol| match symbol {
+                'ё' => ('е', true),
+                _ => (symbol, false),
+            })
+            .collect()
+        };
+        for a in words {
+            for b in words {
+                let same = a == b || a.to_lowercase() == b.to_lowercase();
+                assert_eq!(same_text(a, b), same, "{a} {b}");
+                let (x, y) = (key(a), key(b));
+                let base = x.iter().map(|k| k.0).cmp(y.iter().map(|k| k.0));
+                assert_eq!(compare_text(a, b), base.then_with(|| x.cmp(&y)), "{a} {b}");
+            }
+        }
+    }
 
     #[test]
     fn parses_localized_numbers() {

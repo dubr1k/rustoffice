@@ -215,6 +215,12 @@ impl Book {
         self.graph.precedents(key)
     }
 
+    /// То же, если области не зависят от вычислений, как у INDIRECT.
+    pub(crate) fn fixed_precedents(&self, key: CellKey) -> Option<&[Area]> {
+        let is_fixed = !self.graph.volatile.contains(&key);
+        is_fixed.then(|| self.graph.precedents(key))
+    }
+
     /// Формулы, которые напрямую читают ячейку.
     pub fn dependents_of(&self, key: CellKey) -> Vec<CellKey> {
         let mut output = Vec::new();

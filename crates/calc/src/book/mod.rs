@@ -8,7 +8,9 @@ mod fields;
 mod graph;
 mod links;
 mod names;
+mod parallel;
 mod pivots;
+pub(crate) mod places;
 mod recalc;
 mod reorder;
 mod sheets;
@@ -89,6 +91,8 @@ pub struct Book {
     spills: HashMap<CellKey, Range>,
     /// Области, куда результат не поместился.
     blocked: HashMap<CellKey, Range>,
+    /// Идёт пересчёт: столбцам можно строить указатели значений.
+    is_running: bool,
 }
 
 impl Book {
