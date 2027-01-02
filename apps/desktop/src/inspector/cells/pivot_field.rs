@@ -171,7 +171,9 @@ fn items(
     });
     let area = ScrollArea::vertical()
         .id_salt("pivot items")
-        .max_height(200.0);
+        .max_height(200.0)
+        // Иначе у нижнего края панели видны две строки из многих.
+        .min_scrolled_height(200.0);
     area.show(ui, |ui| {
         for (at, title) in &shown {
             let mut is_shown = !field.items[*at].is_hidden;

@@ -326,6 +326,10 @@ fn date_groups_survive_saving() {
     assert_eq!(own.lock, None);
     assert_eq!(own.fields[own.rows[0]].order, PivotOrder::Ascending);
     assert_eq!(own.parts_of(0).len(), 3);
+    // В списке годов видны только занятые: без пустых дат и 2025 года.
+    let years = own.fields[own.rows[0]].items.iter();
+    let used: Vec<_> = years.filter(|own| !own.is_empty).collect();
+    assert_eq!(used.len(), 2);
     assert_eq!(again.value("Данные!L4"), Value::text("2024"));
     again.enter("Данные!I2", "10");
     let edit = again

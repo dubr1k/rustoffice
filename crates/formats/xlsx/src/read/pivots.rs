@@ -1,7 +1,7 @@
 //! Сводные таблицы листа. То, что приложение не умеет пересчитать, читается
 //! с причиной, по которой сводная остаётся прежней.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ro_calc::datetime::OFFSET_1904;
 use ro_calc::{Range, SheetId, Value};
@@ -224,8 +224,36 @@ fn read(
     output.row_lines = reader.lines("rowItems", false);
     output.column_lines = reader.lines("colItems", is_multiple);
     reader.check(&output, location);
+    mark_idle(&mut output);
     output.lock = reader.lock;
     Some(output)
+}
+
+/// Группы дат без записей. Файл перечисляет все месяцы, а занятые видны только
+/// по строкам и столбцам готовой области.
+fn mark_idle(output: &mut PivotTable) {
+    let sides = [
+        (&output.rows, &output.row_lines),
+        (&output.columns, &output.column_lines),
+    ];
+    let mut idle: Vec<(usize, usize)> = Vec::new();
+    for (axis, lines) in sides {
+        for (depth, field) in axis.iter().enumerate() {
+            let own = output.fields.get(*field);
+            let Some(own) = own.filter(|own| own.group.is_some()) else {
+                continue;
+            };
+            let used: HashSet<usize> = lines
+                .iter()
+                .filter_map(|line| line.path.get(depth).copied())
+                .collect();
+            let all = 0..own.items.len();
+            idle.extend(all.filter(|at| !used.contains(at)).map(|at| (*field, at)));
+        }
+    }
+    for (field, item) in idle {
+        output.fields[field].items[item].is_empty = true;
+    }
 }
 
 /// Откуда взяты данные.
