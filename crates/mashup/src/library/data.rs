@@ -340,10 +340,8 @@ pub(super) fn decoded(value: &Value, encoding: &Value) -> Result<String, Fault> 
         other => return Err(wrong_type(other, "binary")),
     };
     let wide = |order: fn([u8; 2]) -> u16, skip: usize| {
-        let units: Vec<u16> = bytes[skip..]
-            .chunks_exact(2)
-            .map(|pair| order([pair[0], pair[1]]))
-            .collect();
+        let (pairs, _) = bytes[skip..].as_chunks::<2>();
+        let units: Vec<u16> = pairs.iter().copied().map(order).collect();
         String::from_utf16_lossy(&units)
     };
     match bytes[..] {
