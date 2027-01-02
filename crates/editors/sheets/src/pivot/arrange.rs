@@ -15,11 +15,13 @@ use crate::{EditError, NumberFormat, Workbook};
 /// Наибольшая область значений вместе с пустыми ячейками.
 const MAX_AREA: usize = 2_000_000;
 
-/// Язык подписей и счёт дат книги.
+/// Язык подписей, счёт дат книги и текущий день.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Words {
     pub language: Language,
     pub date_1904: bool,
+    /// Сегодня в системе 1900.
+    pub now: f64,
 }
 
 impl Words {
@@ -69,7 +71,7 @@ impl PivotTable {
         };
         let cube = match (data, &model) {
             (PivotData::Cells(_), _) => {
-                let rejected = self.rejected(|field, item| item_text(field, item, words));
+                let rejected = self.rejected(|field, item| item_text(field, item, words), words);
                 Cube::new(self, view.as_ref().ok_or(EditError::PastEdge)?, rejected)?
             }
             (_, Some((model, members))) => model.cube(self, members)?,
@@ -528,6 +530,7 @@ impl Workbook {
         Words {
             language: self.book.environment.language,
             date_1904: self.book.settings.date_1904,
+            now: self.book.environment.now,
         }
     }
 

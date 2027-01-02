@@ -181,8 +181,8 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "filter",
                 FieldType::PivotFilter,
                 false,
-                "отбор групп поля: по подписи, по итогу measure или первые value групп. none снимает его",
-                "condition on the groups of the field: by label, by the total of measure, or the top value groups. none removes it",
+                "отбор групп поля: по подписи, отрезку времени (this_month), по итогу measure или первые value групп. none снимает его",
+                "condition on the groups of the field: by label, by period (this_month), by the total of measure, or the top value groups. none removes it",
             ),
             field(
                 "subtotals",

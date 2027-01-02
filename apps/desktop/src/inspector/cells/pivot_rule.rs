@@ -3,7 +3,8 @@
 use egui::{ComboBox, RichText, Ui};
 use ro_i18n::Language;
 use ro_sheets::{
-    PivotEdit, PivotField, PivotRule, PivotSource, PivotTable, PivotTest, PivotTop, Workbook,
+    PivotEdit, PivotField, PivotPeriod, PivotRule, PivotSource, PivotTable, PivotTest, PivotTop,
+    Workbook,
 };
 use ro_view_kit::Kit;
 
@@ -12,15 +13,17 @@ enum Kind {
     #[default]
     None,
     Label,
+    Period,
     Value,
     Top,
     Bottom,
 }
 
 impl Kind {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::None,
         Self::Label,
+        Self::Period,
         Self::Value,
         Self::Top,
         Self::Bottom,
@@ -30,6 +33,7 @@ impl Kind {
         match self {
             Self::None => language.pick("Без условия", "No condition"),
             Self::Label => language.pick("По подписи", "By label"),
+            Self::Period => language.pick("По времени", "By period"),
             Self::Value => language.pick("По итогу", "By total"),
             Self::Top => language.pick("Первые", "Top"),
             Self::Bottom => language.pick("Последние", "Bottom"),
@@ -42,6 +46,7 @@ impl Kind {
 pub(super) struct Draft {
     kind: Kind,
     test: Option<PivotTest>,
+    period: Option<PivotPeriod>,
     unit: PivotTop,
     value: usize,
     first: String,
@@ -81,6 +86,9 @@ impl Draft {
                 if test.has_second() {
                     output.second = day(*second, language);
                 }
+            }
+            Some(PivotRule::Period(period)) => {
+                (output.kind, output.period) = (Kind::Period, Some(*period));
             }
             Some(PivotRule::Value {
                 value,
@@ -145,6 +153,7 @@ impl Draft {
                     false => String::new(),
                 },
             },
+            Kind::Period => PivotRule::Period(self.period.ok_or(())?),
             Kind::Value => PivotRule::Value {
                 value: self.value,
                 test,
@@ -158,6 +167,36 @@ impl Draft {
                 is_bottom: self.kind == Kind::Bottom,
             },
         }))
+    }
+}
+
+/// Отрезок времени. Кнопка не нужна: выбор сразу отбирает группы.
+fn period(
+    ui: &mut Ui,
+    language: Language,
+    field: &PivotField,
+    index: usize,
+    draft: &mut Draft,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let known = draft.period;
+    let shown = match known {
+        Some(own) => own.title(language),
+        None => language
+            .pick("Выберите время", "Choose a period")
+            .to_owned(),
+    };
+    ComboBox::from_id_salt("pivot rule period")
+        .selected_text(shown)
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for own in PivotPeriod::all() {
+                ui.selectable_value(&mut draft.period, Some(own), own.title(language));
+            }
+        });
+    let rule = draft.period.map(PivotRule::Period);
+    if draft.period != known && field.rule != rule {
+        edits.push(PivotEdit::Rule { field: index, rule });
     }
 }
 
@@ -180,8 +219,12 @@ pub(super) fn show(
         .width(ui.available_width())
         .show_ui(ui, |ui| {
             for kind in Kind::ALL {
-                let by_total = !matches!(kind, Kind::None | Kind::Label);
-                if !by_total || !own.values.is_empty() {
+                let is_shown = match kind {
+                    Kind::None | Kind::Label => true,
+                    Kind::Period => field.is_date,
+                    _ => !own.values.is_empty(),
+                };
+                if is_shown {
                     ui.selectable_value(&mut draft.kind, kind, kind.title(language));
                 }
             }
@@ -194,6 +237,10 @@ pub(super) fn show(
                 rule: None,
             });
         }
+        return;
+    }
+    if draft.kind == Kind::Period {
+        period(ui, language, field, index, draft, edits);
         return;
     }
     let by_total = draft.kind != Kind::Label;

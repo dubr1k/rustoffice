@@ -2570,6 +2570,14 @@ fn pivot_groups_are_filtered_by_commands() {
         ]);
         run(&mut document, dates, language).unwrap();
         assert_eq!(value(&document, "G6"), json!(25.0));
+        let period = json!([{"op":"set_pivot","at":"P","field":"Date","filter":{"by":"period","value":"month2"}}]);
+        run(&mut document, period, language).unwrap();
+        let outline = overview(&document, language).outline;
+        let own = outline.iter().find(|item| item.kind == "pivot").unwrap();
+        let wanted = json!({"by":"period","value":"month2"});
+        assert_eq!(own.details["filter"]["Date"], wanted);
+        let wrong = json!([{"op":"set_pivot","at":"P","field":"Date","filter":{"by":"period","value":"month13"}}]);
+        assert!(run(&mut document, wrong, language).is_err());
         let wrong = json!([{"op":"set_pivot","at":"P","field":"Date","filter":{"by":"value","test":"begins","value":1}}]);
         assert!(run(&mut document, wrong, language).is_err());
     }

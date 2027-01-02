@@ -782,3 +782,53 @@ fn days_and_hours_survive_saving() {
     assert_eq!(groups(&own), groups(&known));
     assert_eq!(again.value("Данные!L5"), Value::text("09"));
 }
+
+/// Отрезки времени записываются под именами Excel и читаются обратно.
+#[test]
+fn periods_survive_saving() {
+    use ro_sheets::{PeriodUnit, PivotPeriod, PivotRule};
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    for (row, text) in ["05.01.2026", "06.02.2026", "20.05.2026"]
+        .into_iter()
+        .enumerate()
+    {
+        opened.enter(&format!("Данные!J{}", row + 2), text);
+    }
+    let id = create(&mut opened);
+    let change = |opened: &mut Opened, edits: &[PivotEdit]| {
+        let edit = opened.session.model().edit_pivot(id, edits).unwrap();
+        opened.session.commit(edit).unwrap();
+    };
+    let rows = PivotEdit::Axes {
+        rows: vec![2],
+        columns: Vec::new(),
+        pages: Vec::new(),
+    };
+    change(&mut opened, &[rows]);
+    let near = |unit: PeriodUnit, shift: i8| PivotPeriod::Near { unit, shift };
+    for (period, name) in [
+        (near(PeriodUnit::Day, 1), "tomorrow"),
+        (near(PeriodUnit::Quarter, -1), "lastQuarter"),
+        (PivotPeriod::YearToDate, "yearToDate"),
+        (PivotPeriod::Month(5), "M5"),
+    ] {
+        let rule = Some(PivotRule::Period(period));
+        let edit = PivotEdit::Rule {
+            field: 2,
+            rule: rule.clone(),
+        };
+        change(&mut opened, &[edit]);
+        let (package, again) = opened.save();
+        let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+        for text in [
+            format!("<filter fld=\"2\" type=\"{name}\""),
+            format!("<dynamicFilter type=\"{name}\"/>"),
+        ] {
+            assert!(xml.contains(&text), "{text}\n{xml}");
+        }
+        let own = again.session.model().pivots().next().unwrap().1;
+        assert_eq!(own.lock, None);
+        assert_eq!(own.fields[2].rule, rule);
+    }
+}

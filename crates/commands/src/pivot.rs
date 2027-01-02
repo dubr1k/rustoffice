@@ -226,12 +226,14 @@ pub struct PivotFields {
 pub enum PivotBy {
     None,
     Label,
+    /// Отрезок времени: this_month, yesterday, quarter1, month5.
+    Period,
     Value,
     Top,
     Bottom,
 }
 
-pub(crate) const BY: &[&str] = &["none", "label", "value", "top", "bottom"];
+pub(crate) const BY: &[&str] = &["none", "label", "period", "value", "top", "bottom"];
 
 pub(crate) const TESTS: &[&str] = &[
     "equal",

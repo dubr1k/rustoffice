@@ -3,9 +3,11 @@
 use std::collections::{HashMap, HashSet};
 
 use ro_calc::Value;
+use ro_calc::datetime::OFFSET_1904;
 use ro_i18n::Phrase;
 
-use super::{PivotField, PivotItem, PivotTable};
+use super::arrange::Words;
+use super::{PivotField, PivotItem, PivotPeriod, PivotTable};
 use crate::EditError;
 
 pub(super) const WRONG_RULE: Phrase = Phrase::new(
@@ -163,6 +165,8 @@ pub enum PivotRule {
         first: f64,
         second: f64,
     },
+    /// Отрезок времени, в который попадает дата.
+    Period(PivotPeriod),
     /// Итог значения с этим номером.
     Value {
         value: usize,
@@ -183,7 +187,7 @@ impl PivotRule {
     pub fn value(&self) -> Option<usize> {
         match self {
             Self::Value { value, .. } | Self::Top { value, .. } => Some(*value),
-            Self::Label { .. } | Self::Date { .. } => None,
+            Self::Label { .. } | Self::Date { .. } | Self::Period(_) => None,
         }
     }
 
@@ -198,6 +202,7 @@ impl PivotRule {
         let is_right = match self {
             Self::Label { first, .. } => !first.is_empty(),
             Self::Date { test, .. } => field.is_date && !test.is_textual(),
+            Self::Period(_) => field.is_date,
             Self::Value { value, test, .. } => *value < values && !test.is_textual(),
             Self::Top { value, count, .. } => *value < values && *count > 0.0,
         };
@@ -208,7 +213,7 @@ impl PivotRule {
     }
 
     /// Остаётся ли группа по своей подписи. Условие по итогу здесь не видно.
-    fn keeps(&self, item: &PivotItem, text: &str) -> bool {
+    fn keeps(&self, item: &PivotItem, text: &str, words: Words) -> bool {
         match self {
             Self::Label {
                 test,
@@ -235,6 +240,13 @@ impl PivotRule {
             } => match item.value {
                 // Время дня на отбор по дате не влияет.
                 Value::Number(own) => test.numbers(own.floor(), *first, *second),
+                _ => false,
+            },
+            Self::Period(period) => match item.value {
+                Value::Number(own) => {
+                    let shift = if words.date_1904 { OFFSET_1904 } else { 0.0 };
+                    period.has(own + shift, words.now)
+                }
                 _ => false,
             },
             Self::Value { .. } | Self::Top { .. } => true,
@@ -294,7 +306,9 @@ impl PivotRule {
                 };
                 known[..end].iter().map(|own| own.0).collect()
             }
-            Self::Label { .. } | Self::Date { .. } => totals.iter().map(|own| own.0).collect(),
+            Self::Label { .. } | Self::Date { .. } | Self::Period(_) => {
+                totals.iter().map(|own| own.0).collect()
+            }
         }
     }
 }
@@ -317,6 +331,7 @@ impl PivotTable {
     pub(super) fn rejected(
         &self,
         text: impl Fn(&PivotField, &PivotItem) -> String,
+        words: Words,
     ) -> Vec<Vec<bool>> {
         let fields = self.fields.iter().enumerate();
         fields
@@ -327,7 +342,7 @@ impl PivotTable {
                 };
                 let items = field.items.iter();
                 items
-                    .map(|item| !rule.keeps(item, &text(field, item)))
+                    .map(|item| !rule.keeps(item, &text(field, item), words))
                     .collect()
             })
             .collect()
@@ -460,7 +475,12 @@ mod tests {
                 first: first.to_owned(),
                 second: String::new(),
             };
-            rule.keeps(&item, &text)
+            let words = Words {
+                language: ro_i18n::Language::English,
+                date_1904: false,
+                now: 0.0,
+            };
+            rule.keeps(&item, &text, words)
         };
         assert!(keeps(Value::text("Омск"), PivotTest::Begins, "ом"));
         assert!(keeps(Value::text("Омск"), PivotTest::NotContains, "в"));

@@ -4,8 +4,8 @@ use ro_calc::{Cell, CellKey, Range, SheetId, Value};
 use ro_i18n::Language;
 use ro_session::Model as _;
 use ro_sheets::{
-    Content, DatePart, Operation, PivotEdit, PivotForm, PivotPlace, PivotSource, PivotSpec,
-    PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
+    Content, DatePart, Operation, PeriodUnit, PivotEdit, PivotForm, PivotPeriod, PivotPlace,
+    PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
 };
 
 fn apply(book: &mut Workbook, edit: &SheetsTransaction) {
@@ -778,6 +778,20 @@ fn groups_are_filtered_by_conditions() {
     };
     edit(&mut book, &[rule(date, after)]);
     assert_eq!(lines(&book, 0).last().unwrap(), "Grand Total|8");
+    // Отрезок времени считается от сегодняшнего дня.
+    book.book.environment.now = book.date_of("2025-02-10").unwrap() + 0.5;
+    let period = |unit: PeriodUnit, shift: i8| {
+        rule(date, PivotRule::Period(PivotPeriod::Near { unit, shift }))
+    };
+    edit(&mut book, &[period(PeriodUnit::Month, -1)]);
+    assert_eq!(lines(&book, 0).last().unwrap(), "Grand Total|8");
+    edit(&mut book, &[period(PeriodUnit::Year, -1)]);
+    assert_eq!(lines(&book, 0).last().unwrap(), "Grand Total|7");
+    let quarter = PivotRule::Period(PivotPeriod::Quarter(1));
+    edit(&mut book, &[rule(date, quarter.clone())]);
+    assert_eq!(lines(&book, 0).last().unwrap(), "Grand Total|11");
+    let id = pivot(&book, 0).1.id;
+    assert!(book.edit_pivot(id, &[rule(city, quarter)]).is_err());
     // Без значения условие по итогу теряет смысл и уходит.
     edit(
         &mut book,

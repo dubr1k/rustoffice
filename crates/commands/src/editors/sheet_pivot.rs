@@ -3,9 +3,10 @@
 use ro_calc::{CellKey, Range, SheetId};
 use ro_i18n::{Language, Phrase, tr};
 use ro_sheets::{
-    DatePart, GroupBy, NoAccess, NumberFormat, Operation, PivotBase, PivotEdit, PivotField,
-    PivotForm, PivotNeighbour, PivotOrder, PivotPlace, PivotRule, PivotSource, PivotSpec,
-    PivotTable, PivotTest, PivotTop, PivotValueSpec, SheetsTransaction, Workbook,
+    DatePart, GroupBy, NoAccess, NumberFormat, Operation, PeriodUnit, PivotBase, PivotEdit,
+    PivotField, PivotForm, PivotNeighbour, PivotOrder, PivotPeriod, PivotPlace, PivotRule,
+    PivotSource, PivotSpec, PivotTable, PivotTest, PivotTop, PivotValueSpec, SheetsTransaction,
+    Workbook,
 };
 use serde_json::{Value, json};
 
@@ -505,6 +506,26 @@ fn groups(book: &Workbook, pivot: &PivotTable) -> Option<Value> {
     (!lists.is_empty()).then(|| lists.into())
 }
 
+/// Имя отрезка времени в командах.
+fn period_name(period: PivotPeriod) -> String {
+    match period {
+        PivotPeriod::Near { unit, shift } => {
+            let place = (shift.signum() + 1) as usize;
+            let unit = match unit {
+                PeriodUnit::Day => return ["yesterday", "today", "tomorrow"][place].to_owned(),
+                PeriodUnit::Week => "week",
+                PeriodUnit::Month => "month",
+                PeriodUnit::Quarter => "quarter",
+                PeriodUnit::Year => "year",
+            };
+            format!("{}_{unit}", ["last", "this", "next"][place])
+        }
+        PivotPeriod::YearToDate => "year_to_date".to_owned(),
+        PivotPeriod::Quarter(quarter) => format!("quarter{quarter}"),
+        PivotPeriod::Month(month) => format!("month{month}"),
+    }
+}
+
 /// Условие отбора из запроса.
 fn condition(
     book: &Workbook,
@@ -552,6 +573,15 @@ fn condition(
             })?,
             is_bottom: own.by == PivotBy::Bottom,
         }));
+    }
+    if own.by == PivotBy::Period {
+        let found = PivotPeriod::all().find(|own| period_name(*own) == first);
+        return found.map(|own| Some(PivotRule::Period(own))).ok_or_else(|| {
+            wrong(
+                "в value нужен отрезок времени: today, last_week, this_month, next_quarter, year_to_date, quarter1, month5",
+                "value takes a period: today, last_week, this_month, next_quarter, year_to_date, quarter1, month5",
+            )
+        });
     }
     if own.by == PivotBy::None {
         return Ok(None);
@@ -624,6 +654,7 @@ fn conditions(pivot: &PivotTable) -> Option<Value> {
                 first,
                 second,
             } => json!({"by": "label", "test": name(test), "value": first, "other": second}),
+            PivotRule::Period(period) => json!({"by": "period", "value": period_name(*period)}),
             PivotRule::Value {
                 value,
                 test,
@@ -649,7 +680,7 @@ fn conditions(pivot: &PivotTable) -> Option<Value> {
             PivotRule::Label { test, .. }
             | PivotRule::Date { test, .. }
             | PivotRule::Value { test, .. } => test.has_second(),
-            PivotRule::Top { .. } => false,
+            PivotRule::Top { .. } | PivotRule::Period(_) => false,
         };
         if !has_second && let Some(own) = own.as_object_mut() {
             own.remove("other");

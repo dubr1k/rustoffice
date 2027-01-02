@@ -2,7 +2,7 @@
 
 use ro_codecs::xml::{NodeId, XmlTree, escape_attribute};
 use ro_opc::ns;
-use ro_sheets::{PivotRule, PivotTable, PivotTest, PivotTop};
+use ro_sheets::{PeriodUnit, PivotPeriod, PivotRule, PivotTable, PivotTest, PivotTop};
 
 use crate::read::number;
 
@@ -27,6 +27,29 @@ const TESTS: [(PivotTest, &str, &str); 14] = [
     (PivotTest::Contains, "Contains", ""),
     (PivotTest::NotContains, "NotContains", ""),
 ];
+
+/// Имя отрезка времени в файле: `thisMonth`, `yearToDate`, `Q1`, `M12`.
+fn period_name(period: PivotPeriod) -> String {
+    match period {
+        PivotPeriod::Near { unit, shift } => {
+            let unit = match unit {
+                PeriodUnit::Day => {
+                    let days = ["yesterday", "today", "tomorrow"];
+                    return days[(shift.signum() + 1) as usize].to_owned();
+                }
+                PeriodUnit::Week => "Week",
+                PeriodUnit::Month => "Month",
+                PeriodUnit::Quarter => "Quarter",
+                PeriodUnit::Year => "Year",
+            };
+            let side = ["last", "this", "next"][(shift.signum() + 1) as usize];
+            format!("{side}{unit}")
+        }
+        PivotPeriod::YearToDate => "yearToDate".to_owned(),
+        PivotPeriod::Quarter(quarter) => format!("Q{quarter}"),
+        PivotPeriod::Month(month) => format!("M{month}"),
+    }
+}
 
 fn test(name: &str, is_date: bool) -> Option<PivotTest> {
     let mut all = TESTS.into_iter();
@@ -55,6 +78,9 @@ pub(crate) fn read(tree: &XmlTree, output: &mut PivotTable) -> bool {
 
 fn rule(tree: &XmlTree, node: NodeId) -> Option<PivotRule> {
     let kind = tree.attribute(node, "type")?;
+    if let Some(period) = PivotPeriod::all().find(|own| period_name(*own) == *kind) {
+        return Some(PivotRule::Period(period));
+    }
     let column = tree.path(node, ns::SHEET, &["autoFilter", "filterColumn"])?;
     let value = number::<usize>(tree, node, "iMeasureFld").unwrap_or(0);
     let unit = match &*kind {
@@ -170,6 +196,11 @@ fn filter(p: &str, id: usize, field: usize, rule: &PivotRule) -> String {
             let name = format!("date{}", find(*test).1);
             let bounds = (first.to_string(), second.to_string());
             (name, compared(p, *test, &bounds.0, &bounds.1))
+        }
+        PivotRule::Period(period) => {
+            let name = period_name(*period);
+            let inner = format!("<{p}dynamicFilter type=\"{name}\"/>");
+            (name, inner)
         }
         PivotRule::Value {
             value,
