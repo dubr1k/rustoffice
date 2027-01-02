@@ -8,6 +8,7 @@ mod scalars;
 mod tables;
 mod text;
 mod time;
+mod window;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -42,7 +43,7 @@ impl Function {
                 "MIN" | "MAX" => count == 1,
                 "CALCULATE" | "COUNTROWS" | "SELECTEDVALUE" | "HASONEVALUE" | "ISFILTERED"
                 | "ISCROSSFILTERED" | "HASONEFILTER" | "ISINSCOPE" | "ISEMPTY" | "RANKX"
-                | "CONCATENATEX" | "LOOKUPVALUE" => true,
+                | "RANK" | "ROWNUMBER" | "CONCATENATEX" | "LOOKUPVALUE" => true,
                 name => aggregate::TABLE.iter().any(|own| own.name == name),
             }
     }
@@ -81,6 +82,7 @@ static INDEX: LazyLock<HashMap<&'static str, &'static Function>> = LazyLock::new
         tables::TABLE,
         text::TABLE,
         time::TABLE,
+        window::TABLE,
     ]
     .into_iter()
     .flatten()

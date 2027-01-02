@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::{ANY, Arguments, Function, number, plain, table};
+use super::{ANY, Arguments, Function, plain, table};
 use crate::context::Context;
 use crate::dataset::Place;
 use crate::eval::{
@@ -244,23 +244,6 @@ pub(super) static TABLE: &[Function] = &[
         });
         super::logical(found)
     }),
-    plain("ROWNUMBER", 1, ANY, |eval, a| {
-        // Номер текущей строки в таблице по заданному порядку.
-        let rel = a.table(0, eval)?;
-        let order = sort_keys(eval, a, 1)?;
-        let places = ordered(eval, &rel, &order)?;
-        for (number_of, at) in places.iter().enumerate() {
-            let line = rel.line(eval.data, *at);
-            let is_current = rel.columns.iter().zip(line.iter()).all(|(own, value)| {
-                eval.column(own.place, own.table.as_deref(), &own.name, 0)
-                    .is_ok_and(|current| current.identical(value))
-            });
-            if is_current {
-                return number(number_of as f64 + 1.0);
-            }
-        }
-        super::blank()
-    }),
 ];
 
 /// Пары «имя, выражение» до конца аргументов.
@@ -290,7 +273,7 @@ fn extended(eval: &mut Eval<'_>, rel: &Rel, added: &[(String, &Node)]) -> Result
 }
 
 /// Номера столбцов таблицы по ссылкам.
-fn positions(rel: &Rel, nodes: &[Option<Node>]) -> Result<Vec<usize>, Fault> {
+pub(super) fn positions(rel: &Rel, nodes: &[Option<Node>]) -> Result<Vec<usize>, Fault> {
     nodes
         .iter()
         .flatten()

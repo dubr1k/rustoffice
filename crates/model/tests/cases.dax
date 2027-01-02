@@ -205,3 +205,22 @@ QUARTER(DATE(2026, 5, 1)) => 2
 YEARFRAC(DATE(2026, 1, 1), DATE(2026, 7, 1)) => 0.5
 NETWORKDAYS(DATE(2026, 1, 5), DATE(2026, 1, 11)) => 5
 TODAY() => 2027-01-02
+// Оконные функции. Товары: пусто 7, Apple 88, Box 110, Chair 250, Desk нет.
+ADDCOLUMNS(VALUES(Customer[City]), "p", CALCULATE([Total], OFFSET(-1, ALL(Customer[City]), ORDERBY(Customer[City])))) => Kazan|blank;Moscow|108
+ADDCOLUMNS(VALUES(Customer[City]), "p", CALCULATE([Total], OFFSET(1, ORDERBY(Customer[City])))) => Kazan|347;Moscow|blank
+ADDCOLUMNS(VALUES(Customer[City]), "w", CALCULATE([Total], WINDOW(-1, REL, 0, REL, ALL(Customer[City]), ORDERBY(Customer[City])))) => Kazan|108;Moscow|455
+ADDCOLUMNS(ALL(Product[Name]), "r", CALCULATE([Total], WINDOW(1, ABS, 0, REL, ALL(Product[Name]), ORDERBY(Product[Name])))) => blank|7;Apple|95;Box|205;Chair|455;Desk|455
+SUMMARIZECOLUMNS('Calendar'[Year], "d", [Total] - CALCULATE([Total], OFFSET(-1, ALL('Calendar'[Year]), ORDERBY('Calendar'[Year])))) => 2025|178;2026|99
+CALCULATE([Total], OFFSET(-1, ALL(Customer[City]), ORDERBY(Customer[City]))) => 108
+INDEX(1, ALL(Product[Name]), ORDERBY([Total], DESC)) => Chair
+INDEX(-1, ALL(Product[Name]), ORDERBY(Product[Name])) => Desk
+INDEX(0, ALL(Product[Name]), ORDERBY(Product[Name])) => empty
+INDEX(1, ALL(Product[Name]), ORDERBY([Total]), LAST) => blank
+INDEX(-1, ALL(Product[Name]), ORDERBY([Total]), LAST) => Desk
+ADDCOLUMNS(VALUES(Customer[City]), "r", RANK(ALL(Customer[City]), ORDERBY([Total], DESC))) => Kazan|2;Moscow|1
+SELECTCOLUMNS(FILTER(ALL(Product[Color], Product[Name]), Product[Color] = "Red"), Product[Name], "n", ROWNUMBER(ALL(Product[Color], Product[Name]), ORDERBY(Product[Name]), PARTITIONBY(Product[Color]))) => Apple|1;Chair|2
+CALCULATE(RANK(SKIP, ALL(Product[Color], Product[Name]), ORDERBY(Product[Color], DESC)), Product[Name] = "Desk") => 3
+CALCULATE(RANK(DENSE, ALL(Product[Color], Product[Name]), ORDERBY(Product[Color], DESC)), Product[Name] = "Desk") => 2
+RANK(ALL(Customer[City]), ORDERBY([Total])) => blank
+ORDERBY(Customer[City]) => !only be used inside a window function
+OFFSET(1, ORDERBY(Customer[City], Product[Name])) => !different tables
