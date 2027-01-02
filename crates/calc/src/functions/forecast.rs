@@ -42,7 +42,8 @@ pub(super) const TABLE: &[Row] = &[
     }),
     ("FORECAST.ETS.SEASONALITY", "rrs?s?", |c| {
         let series = Series::read(c, 0, 1, 2, 3)?;
-        Ok(Value::Number(detect_season(&series.values) as f64))
+        let period = detect_season(&series.values);
+        Ok(Value::Number(if period == 1 { 0.0 } else { period as f64 }))
     }),
     ("FORECAST.ETS.STAT", "rrss?s?s?", |c| {
         let series = Series::read(c, 0, 1, 4, 5)?;
@@ -129,7 +130,11 @@ impl Series {
             .fold(f64::INFINITY, f64::min);
         let first = position(merged[0].0);
         let last = merged[merged.len() - 1].0;
-        let total = ((position(last) - first) / step).round() as usize + 1;
+        let intervals = ((position(last) - first) / step).round();
+        if !intervals.is_finite() || intervals > 2.0 * merged.len() as f64 {
+            return Err(ErrorKind::Num);
+        }
+        let total = intervals as usize + 1;
         // Не больше 30 процентов точек могут отсутствовать.
         if merged.len() * 10 < total * 7 {
             return Err(ErrorKind::Num);

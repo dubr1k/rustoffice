@@ -1,8 +1,10 @@
 //! Экспоненциальное сглаживание с аддитивными трендом и сезонностью.
-//!
-//! Excel не раскрывает способ подбора коэффициентов. Здесь они минимизируют
-//! сумму квадратов ошибок прогноза на шаг, поэтому последние знаки могут
-//! отличаться.
+
+mod fit;
+
+fn rms(errors: &[f64]) -> f64 {
+    (errors.iter().map(|e| e * e).sum::<f64>() / errors.len() as f64).sqrt()
+}
 
 /// Подобранная модель и её состояние после последнего наблюдения.
 #[derive(Debug, Clone)]
@@ -13,62 +15,32 @@ pub struct Smoothing {
     level: f64,
     trend: f64,
     seasonal: Vec<f64>,
-    /// Число наблюдений. Нужно, чтобы продолжить сезон с верного места.
-    count: usize,
     errors: Vec<f64>,
 }
 
 impl Smoothing {
     /// `season` равен единице, если сезонности нет.
     pub fn fit(series: &[f64], season: usize) -> Self {
-        let season = season.max(1);
-        let cost = |weights: &[f64; 3]| {
-            run(series, season, *weights)
-                .errors
-                .iter()
-                .map(|e| e * e)
-                .sum::<f64>()
-        };
-        let steps = [0.05, 0.2, 0.4, 0.6, 0.8, 0.95];
-        let gammas: &[f64] = if season > 1 { &steps } else { &[0.0] };
-        let mut best = ([0.5, 0.1, 0.0], f64::INFINITY);
-        for alpha in steps {
-            for beta in [0.0, 0.05, 0.2, 0.5, 0.9] {
-                for gamma in gammas {
-                    let weights = [alpha, beta, *gamma];
-                    let value = cost(&weights);
-                    if value < best.1 {
-                        best = (weights, value);
-                    }
-                }
-            }
+        if series.is_empty() {
+            return fit::fit(&[f64::NAN], 1);
         }
-        // Покоординатный спуск с уменьшением шага.
-        let mut step = 0.1;
-        while step > 1e-5 {
-            let mut improved = false;
-            for index in 0..if season > 1 { 3 } else { 2 } {
-                for direction in [-step, step] {
-                    let mut weights = best.0;
-                    weights[index] = (weights[index] + direction).clamp(0.0, 1.0);
-                    let value = cost(&weights);
-                    if value < best.1 {
-                        best = (weights, value);
-                        improved = true;
-                    }
-                }
-            }
-            if !improved {
-                step /= 2.0;
-            }
+        fit::fit(series, season)
+    }
+
+    fn validation(&self) -> &[f64] {
+        let n = self.errors.len();
+        let start = fit::training_len(n, self.seasonal.len());
+        if start == n {
+            &self.errors
+        } else {
+            &self.errors[start..]
         }
-        run(series, season, best.0)
     }
 
     /// Прогноз на целое число шагов вперёд.
     pub fn forecast(&self, steps: usize) -> f64 {
         let season = self.seasonal.len();
-        let index = (self.count + steps - 1) % season;
+        let index = ((self.errors.len() - 1) % season + steps % season) % season;
         self.level + self.trend * steps as f64 + self.seasonal[index]
     }
 
@@ -78,40 +50,49 @@ impl Smoothing {
         let spread: f64 = (1..steps)
             .map(|j| {
                 let repeats = season > 1 && j.is_multiple_of(season);
-                let weight = self.alpha * (1.0 + j as f64 * self.beta)
-                    + if repeats {
-                        self.gamma * (1.0 - self.alpha)
-                    } else {
-                        0.0
-                    };
+                let weight =
+                    self.alpha + j as f64 * self.beta + if repeats { self.gamma } else { 0.0 };
                 weight * weight
             })
             .sum();
-        self.root_mean_square() * (1.0 + spread).sqrt()
+        rms(&self.errors) * (1.0 + spread).sqrt()
     }
 
     pub fn root_mean_square(&self) -> f64 {
-        (self.errors.iter().map(|e| e * e).sum::<f64>() / self.errors.len() as f64).sqrt()
+        rms(self.validation())
     }
 
     pub fn mean_absolute(&self) -> f64 {
-        self.errors.iter().map(|e| e.abs()).sum::<f64>() / self.errors.len() as f64
+        let errors = self.validation();
+        errors.iter().map(|e| e.abs()).sum::<f64>() / errors.len() as f64
     }
 
     /// Средняя абсолютная ошибка относительно наивного прогноза.
     pub fn scaled(&self, series: &[f64]) -> f64 {
-        let naive: f64 = series
+        if series.len() != self.errors.len() {
+            return f64::NAN;
+        }
+        let n = fit::training_len(series.len(), self.seasonal.len());
+        let naive: f64 = series[..n]
             .windows(2)
             .map(|pair| (pair[1] - pair[0]).abs())
             .sum();
-        self.mean_absolute() / (naive / (series.len() as f64 - 1.0))
+        if naive == 0.0 {
+            0.0
+        } else {
+            self.mean_absolute() / (naive / (n as f64 - 1.0))
+        }
     }
 
     /// Симметричная средняя ошибка в долях.
     pub fn symmetric(&self, series: &[f64]) -> f64 {
-        let total: f64 = series
+        if series.len() != self.errors.len() {
+            return f64::NAN;
+        }
+        let errors = self.validation();
+        let total: f64 = series[series.len() - errors.len()..]
             .iter()
-            .zip(&self.errors)
+            .zip(errors)
             .map(|(value, error)| {
                 let scale = (value.abs() + (value - error).abs()) / 2.0;
                 if scale == 0.0 {
@@ -121,53 +102,7 @@ impl Smoothing {
                 }
             })
             .sum();
-        total / series.len() as f64
-    }
-}
-
-fn run(series: &[f64], season: usize, [alpha, beta, gamma]: [f64; 3]) -> Smoothing {
-    let cycles = (series.len() / season).max(1);
-    let mean = |from: usize, to: usize| series[from..to].iter().sum::<f64>() / (to - from) as f64;
-    let trend = if season > 1 && cycles > 1 {
-        (mean(season, 2 * season) - mean(0, season)) / season as f64
-    } else if series.len() > 1 {
-        series[1] - series[0]
-    } else {
-        0.0
-    };
-    let mut seasonal = vec![0.0; season];
-    let mut level = series[0] - trend;
-    if season > 1 {
-        let first = mean(0, season.min(series.len()));
-        let middle = (season as f64 - 1.0) / 2.0;
-        level = first - trend * (middle + 1.0);
-        for (index, slot) in seasonal.iter_mut().enumerate().take(series.len()) {
-            *slot = series[index] - (first + trend * (index as f64 - middle));
-        }
-    }
-    let mut trend = trend;
-    let mut errors = Vec::with_capacity(series.len());
-    for (index, value) in series.iter().enumerate() {
-        let slot = index % season;
-        let error = value - (level + trend + seasonal[slot]);
-        errors.push(error);
-        let next = level + trend + alpha * error;
-        trend += alpha * beta * error;
-        seasonal[slot] += gamma * (1.0 - alpha) * error;
-        level = next;
-    }
-    if season == 1 {
-        seasonal[0] = 0.0;
-    }
-    Smoothing {
-        alpha,
-        beta,
-        gamma,
-        level,
-        trend,
-        seasonal,
-        count: series.len(),
-        errors,
+        total / errors.len() as f64
     }
 }
 
@@ -214,6 +149,48 @@ pub fn detect_season(series: &[f64]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_samples_do_not_panic() {
+        assert!(Smoothing::fit(&[], 1).forecast(1).is_nan());
+        let model = Smoothing::fit(&[1., 2.], 1);
+        assert!(model.symmetric(&[]).is_nan());
+        assert!(model.scaled(&[1.]).is_nan());
+        assert!(model.forecast(usize::MAX).is_finite());
+    }
+
+    #[test]
+    fn excel_forecasts_and_validation_errors() {
+        let series = [
+            913.36, 902.85, 982.2, 886.31, 874.44, 862.96, 851.81, 740.29, 679.08, 684.1, 680.54,
+            661.64,
+        ];
+        let model = Smoothing::fit(&series, 1);
+        assert_eq!((model.alpha, model.beta), (0.75, 0.001));
+        assert!((model.forecast(2) - 599.281_046_415_751_6).abs() < 1e-10);
+        assert!((model.mean_absolute() - 30.290_085_443_292_867).abs() < 1e-10);
+        assert!((model.root_mean_square() - 33.010_952_049_956_06).abs() < 1e-10);
+        assert!((model.scaled(&series) - 0.639_089_122_292_702_8).abs() < 1e-10);
+        assert!((model.symmetric(&series) - 0.044_477_459_771_771_616).abs() < 1e-10);
+        let z = 1.959_963_984_540_054;
+        assert!((z * model.deviation(3) - 132.710_519_468_194_3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn excel_seasonal_forecast_crosses_the_period() {
+        let series = [
+            57.01, 48.32, 53.26, 60.22, 58.19, 46.61, 55.09, 57.16, 58.98, 45.87, 54.13, 58.93,
+        ];
+        let model = Smoothing::fit(&series, 4);
+        assert_eq!(
+            (model.alpha, model.beta, model.gamma),
+            (0.126, 0.001, 0.001)
+        );
+        assert!((model.forecast(1) - 57.198_439_313_041_73).abs() < 1e-10);
+        assert!((model.forecast(5) - 57.081_730_759_552_54).abs() < 1e-10);
+        let z = 1.959_963_984_540_054;
+        assert!((z * model.deviation(5) - 2.597_858_434_354_547_4).abs() < 1e-9);
+    }
 
     #[test]
     fn continues_exact_patterns() {
