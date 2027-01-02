@@ -207,7 +207,13 @@ List.Sort({3, 1, 2}, Order.Descending) => {3, 2, 1}
 List.Sort({"bb", "a", "ccc"}, each Text.Length(_)) => {"a", "bb", "ccc"}
 List.Sort({"bb", "a", "ccc"}, {each Text.Length(_), Order.Descending}) => {"ccc", "bb", "a"}
 List.Sort({2, 3, 1}, (x, y) => Value.Compare(y, x)) => {3, 2, 1}
-List.Sort({1, "a"}) => !cannot compare
+List.Sort({"b", true, 10, null, "a", 2, #date(2024, 1, 1)}) => {null, #date(2024, 1, 1), 2, 10, true, "a", "b"}
+List.Sort({1, "a", 2}, Order.Descending) => {"a", 2, 1}
+List.Sort({1, {2}}) => !cannot compare
+List.MaxN({1, "a"}, 1) => !cannot compare
+Value.Compare("a", 1) => 1
+Value.Compare(#duration(0, 5, 0, 0), #time(12, 0, 0)) => 1
+"a" > 1 => !cannot apply operator
 List.Select({1, 2, 3, 4}, each Number.IsEven(_)) => {2, 4}
 List.Accumulate({1, 2, 3}, 0, (s, x) => s + x) => 6
 List.Generate(() => 1, each _ < 20, each _ * 2) => {1, 2, 4, 8, 16}

@@ -216,6 +216,30 @@ impl Value {
         })
     }
 
+    /// Порядок сортировки. В отличие от знаков сравнения она принимает значения
+    /// разных типов: сначала время и даты, затем числа, логические и текст.
+    /// Списки, записи и таблицы порядка не имеют.
+    pub fn order(&self, other: &Self) -> Result<Ordering, Fault> {
+        let place = |value: &Self| {
+            Some(match value {
+                Self::Time(_) => 1,
+                Self::Date(_) => 2,
+                Self::DateTime(_) => 3,
+                Self::DateTimeZone(..) => 4,
+                Self::Duration(_) => 5,
+                Self::Number(_) => 6,
+                Self::Logical(_) => 7,
+                Self::Text(_) => 8,
+                Self::Binary(_) => 9,
+                _ => return None,
+            })
+        };
+        match (place(self), place(other)) {
+            (Some(a), Some(b)) if a != b => Ok(a.cmp(&b)),
+            _ => self.compare(other),
+        }
+    }
+
     /// Записывает ключ для группировки: равным значениям соответствуют равные
     /// байты.
     pub(crate) fn write_key(&self, output: &mut Vec<u8>) -> Result<(), Fault> {

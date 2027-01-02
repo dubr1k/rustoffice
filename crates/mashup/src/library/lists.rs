@@ -650,6 +650,15 @@ fn extremes(
 ) -> Result<Vec<Value>, Fault> {
     let items = present(items)?;
     let mut keys = keys(criteria)?;
+    // Наименьшее и наибольшее ищут только среди значений одного типа.
+    if keys
+        .iter()
+        .all(|key| key.selector.is_none() && key.comparer.is_none())
+    {
+        for pair in items.windows(2) {
+            pair[0].compare(&pair[1])?;
+        }
+    }
     if largest {
         for key in &mut keys {
             key.is_descending = !key.is_descending;

@@ -288,7 +288,7 @@ pub(super) const TABLE: &[Row] = &[
         ascribed(a.at(0).clone(), a.kind(1)?)
     }),
     ("Value.Compare", 2, 3, |_, a| {
-        Ok(number(a.at(0).compare(a.at(1))?))
+        Ok(number(a.at(0).order(a.at(1))?))
     }),
     operator!("Value.Divide", Divide),
     ("Value.Equals", 2, 3, |_, a| {

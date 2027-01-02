@@ -85,7 +85,7 @@ pub(super) fn sort<T: Clone>(
                 Some(comparer) => eval
                     .call(comparer, &[a[at].clone(), b[at].clone()])
                     .and_then(|value| sign(&value)),
-                None => a[at].compare(&b[at]),
+                None => a[at].order(&b[at]),
             };
             match order {
                 Ok(Ordering::Equal) => {}

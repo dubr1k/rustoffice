@@ -364,7 +364,8 @@ impl PivotTable {
         self.fields.get_mut(field).ok_or(EditError::Rule(NO_FIELD))
     }
 
-    /// Имена значений не повторяются и не совпадают с именами полей.
+    /// Имена значений не повторяются и не совпадают с именами полей. Пробел по
+    /// краям делает имя другим: так в Excel значение называют именем поля.
     fn check_names(&self) -> Result<(), EditError> {
         let mut used: HashSet<String> = self
             .fields
@@ -372,8 +373,8 @@ impl PivotTable {
             .map(|field| field.name.to_lowercase())
             .collect();
         for value in &self.values {
-            let name = value.name.trim();
-            if name.is_empty() || !used.insert(name.to_lowercase()) {
+            let name = &value.name;
+            if name.trim().is_empty() || !used.insert(name.to_lowercase()) {
                 return Err(EditError::Rule(NAME_TAKEN));
             }
         }

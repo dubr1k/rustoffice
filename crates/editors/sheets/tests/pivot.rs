@@ -1368,3 +1368,19 @@ fn months_follow_the_calendar() {
         ["Apr", "June", "May"]
     );
 }
+
+/// « Sum» и «Sum» — разные имена, как в Excel.
+#[test]
+fn a_space_makes_a_value_name_free() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City"]);
+    let (_, own) = pivot(&book, 0);
+    let mut value = own.values[0].clone();
+    value.name = "Sum".to_owned();
+    let same = PivotEdit::Values(vec![value.clone()]);
+    assert!(book.edit_pivot(own.id, &[same]).is_err());
+    value.name = "Sum ".to_owned();
+    edit(&mut book, &[PivotEdit::Values(vec![value])]);
+    edit(&mut book, &[PivotEdit::Refresh]);
+    assert_eq!(pivot(&book, 0).1.values[0].name, "Sum ");
+}

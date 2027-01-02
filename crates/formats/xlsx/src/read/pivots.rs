@@ -237,11 +237,7 @@ fn read(
             columns: text("colHeaderCaption"),
             total: text("grandTotalCaption"),
             // Excel пишет английское имя по умолчанию и показывает своё.
-            // Выключенный показ пустых Excel заменяет нулём.
-            blank: match flag(tree, root, "showMissing") {
-                Some(false) => Some("0".to_owned()),
-                _ => text("missingCaption").filter(|own| !own.is_empty()),
-            },
+            blank: blank_caption(tree, cube.is_some()),
             error: text("errorCaption").filter(|_| flag(tree, root, "showError") == Some(true)),
             values: text("dataCaption").filter(|own| !own.is_empty() && own != "Values"),
         },
@@ -299,6 +295,17 @@ fn read(
     mark_idle(&mut output);
     output.lock = reader.lock;
     Some(output)
+}
+
+/// Что стоит на месте пустого итога. При выключенном показе пустых Excel пишет
+/// ноль, а в сводной по модели оставляет ячейку пустой.
+pub(super) fn blank_caption(tree: &XmlTree, is_cube: bool) -> Option<String> {
+    let root = tree.root();
+    if flag(tree, root, "showMissing") == Some(false) {
+        return (!is_cube).then(|| "0".to_owned());
+    }
+    let own = tree.attribute(root, "missingCaption")?;
+    Some(crate::text::decode(&own).into_owned()).filter(|own| !own.is_empty())
 }
 
 /// Скрыта ли строка «Значения». Об этом говорит только расширение Excel 2010.

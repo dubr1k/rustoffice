@@ -187,6 +187,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn empty_totals_stay_empty_in_a_cube() {
+        let caption = |text: &str, is_cube| {
+            let tree = parse(&format!("<pivotTableDefinition {text}/>"));
+            super::super::pivots::blank_caption(&tree, is_cube)
+        };
+        let hidden = r#"showMissing="0" missingCaption="нет""#;
+        assert_eq!(caption(hidden, false).as_deref(), Some("0"));
+        assert_eq!(caption(hidden, true), None);
+        let own = r#"missingCaption="нет""#;
+        assert_eq!(caption(own, true).as_deref(), Some("нет"));
+    }
+
     /// Поле строк отобрано срезом, в самой сводной об этом ничего нет.
     #[test]
     fn slicers_filter_the_axes() {
