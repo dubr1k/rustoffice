@@ -1,0 +1,201 @@
+//! Загрузка модели, ошибки связей, отчёт, отмена и большие таблицы.
+
+mod support;
+
+use ro_i18n::Language;
+use ro_model::{
+    Dataset, Kind, Limits, Measure, Model, ModelTable, Relation, Report, ReportField, ReportFilter,
+    ReportValue, Scalar, SourceColumn, SourceTable, TableSource,
+};
+
+fn message(model: &Model) -> String {
+    let fault = support::load(model).expect_err("ожидалась ошибка");
+    fault.message(Language::English).to_owned()
+}
+
+#[test]
+fn broken_models_are_explained() {
+    let mut model = support::model();
+    model.relations[0].to = ("Product".to_owned(), "Color".to_owned());
+    assert!(message(&model).contains("duplicate values"));
+
+    let mut model = support::model();
+    model.tables[1].columns[0].formula = "Product[Sold] + 1".to_owned();
+    assert!(message(&model).contains("Product[Sold]"));
+
+    let mut model = support::model();
+    model.relations[1].from.1 = "Nope".to_owned();
+    assert!(message(&model).contains("Nope"));
+}
+
+#[test]
+fn cyclic_measures_stop_with_an_error() {
+    let mut model = support::model();
+    for (name, formula) in [("A", "[B]"), ("B", "[A]")] {
+        model.measures.push(Measure {
+            name: name.to_owned(),
+            table: "Sales".to_owned(),
+            formula: formula.to_owned(),
+            format: String::new(),
+        });
+    }
+    let data = support::load(&model).expect("модель");
+    let fault = data.query("{[A]}", &|| false).expect_err("цикл");
+    assert!(fault.is_final);
+}
+
+#[test]
+fn formulas_are_checked_without_evaluation() {
+    let data = support::load(&support::model()).expect("модель");
+    assert!(data.check("SUM(Sales[Qty])").is_ok());
+    assert!(data.check("= [Total] / [Orders]").is_ok());
+    for wrong in ["SUM(Sales[Nope])", "SUM(", "Typo", "NOPE(1)", "SUM()"] {
+        assert!(data.check(wrong).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn calculated_tables_join_the_model() {
+    let mut model = support::model();
+    model.tables.push(ModelTable {
+        name: "Colors".to_owned(),
+        source: TableSource::Formula("DISTINCT(Product[Color])".to_owned()),
+        columns: Vec::new(),
+        date_column: None,
+    });
+    model.relations.push(Relation {
+        from: ("Product".to_owned(), "Color".to_owned()),
+        to: ("Colors".to_owned(), "Color".to_owned()),
+        is_active: true,
+        both_ways: false,
+    });
+    let data = support::load(&model).expect("модель");
+    // Отбор проходит через две связи подряд.
+    let answer = data
+        .query("{CALCULATE([Total], Colors[Color] = \"Red\")}", &|| false)
+        .expect("ответ");
+    assert_eq!(answer.rows, [[Scalar::Number(338.0)]]);
+}
+
+#[test]
+fn reports_place_totals_and_headers() {
+    let field = |table: &str, column: &str| ReportField {
+        table: table.to_owned(),
+        column: column.to_owned(),
+    };
+    let report = Report {
+        rows: vec![field("Product", "Color")],
+        columns: vec![field("Calendar", "Year")],
+        values: vec![ReportValue {
+            name: "Total".to_owned(),
+            formula: String::new(),
+        }],
+        filters: vec![ReportFilter {
+            table: "Customer".to_owned(),
+            column: "City".to_owned(),
+            values: vec!["Moscow".to_owned()],
+        }],
+        without_totals: false,
+    };
+    let data = support::load(&support::model()).expect("модель");
+    let grid = data.report(&report, &|| false).expect("отчёт");
+    let lines: Vec<String> = grid
+        .cells
+        .iter()
+        .map(|line| {
+            let cells = line.iter().map(|own| match own {
+                Scalar::Blank => "-".to_owned(),
+                Scalar::Number(number) => number.to_string(),
+                Scalar::Text(text) => text.to_string(),
+                other => format!("{other:?}"),
+            });
+            cells.collect::<Vec<_>>().join(" ")
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "Year 2025 2026 Grand Total",
+            "Color Total Total Total",
+            "(blank) - 7 7",
+            "Blue 50 60 110",
+            "Red 20 210 230",
+            "Grand Total 70 277 347",
+        ]
+    );
+    assert_eq!((grid.header_rows, grid.header_columns), (2, 1));
+}
+
+#[test]
+fn large_tables_are_grouped_quickly_and_can_stop() {
+    let count = 300_000;
+    let numbers = |of: fn(u32) -> f64| (0..count).map(|at| Scalar::Number(of(at))).collect();
+    let column = |name: &str, values| SourceColumn {
+        name: name.to_owned(),
+        kind: Kind::Number,
+        values,
+    };
+    let keys: Vec<Scalar> = (0..1_000).map(|at| Scalar::Number(f64::from(at))).collect();
+    let groups = (0..1_000)
+        .map(|at| Scalar::text(format!("g{}", at % 20)))
+        .collect();
+    let sources = vec![
+        SourceTable {
+            name: "F".to_owned(),
+            columns: vec![
+                column("k", numbers(|at| f64::from(at % 1_000))),
+                column("v", numbers(|at| f64::from(at % 7))),
+            ],
+        },
+        SourceTable {
+            name: "D".to_owned(),
+            columns: vec![column("k", keys), column("g", groups)],
+        },
+    ];
+    let model = Model {
+        relations: vec![Relation {
+            from: ("F".to_owned(), "k".to_owned()),
+            to: ("D".to_owned(), "k".to_owned()),
+            is_active: true,
+            both_ways: false,
+        }],
+        ..Model::default()
+    };
+    let data = Dataset::load(
+        &model,
+        sources,
+        0.0,
+        Language::English,
+        Limits::default(),
+        &|| false,
+    )
+    .expect("модель");
+    let text = "SUMMARIZECOLUMNS(D[g], \"s\", SUM(F[v]))";
+    let answer = data.query(text, &|| false).expect("группы");
+    assert_eq!(answer.rows.len(), 20);
+    let total: f64 = answer
+        .rows
+        .iter()
+        .map(|row| match row[1] {
+            Scalar::Number(number) => number,
+            _ => 0.0,
+        })
+        .sum();
+    let expected: f64 = (0..count).map(|at| f64::from(at % 7)).sum();
+    assert!((total - expected).abs() < 1e-6);
+    let fault = data
+        .query("SUMX(F, CALCULATE(SUM(F[v])))", &|| true)
+        .expect_err("отмена");
+    assert!(fault.is_final);
+}
+
+#[test]
+fn malformed_text_never_panics() {
+    let source = "DEFINE MEASURE Sales[x] = VAR a = 'T t'[c]] d] RETURN SUMX(FILTER(ALL(T), \
+                  T[a] IN {1, \"b\"\"\"}), [M]) ^ 2 EVALUATE {(1, 2)} ORDER BY [Value1] DESC";
+    for (at, _) in source.char_indices() {
+        let _ = ro_model::syntax::query(&source[..at]);
+        let _ = ro_model::syntax::query(&source[at..]);
+        let _ = ro_model::syntax::expression(&source[at..]);
+    }
+}

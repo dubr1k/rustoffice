@@ -5151,6 +5151,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ro-model"
+version = "0.1.4"
+dependencies = [
+ "ro-calc",
+ "ro-i18n",
+ "serde",
+]
+
+[[package]]
 name = "ro-motion"
 version = "0.1.4"
 dependencies = [

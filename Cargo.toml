@@ -94,6 +94,7 @@ members = [
     "crates/objects/signatures",
     "crates/objects/shapes",
     "crates/mashup",
+    "crates/model",
     "crates/layout/diagrams",
     "crates/layout/grid",
     "crates/layout/lettering",
@@ -179,6 +180,7 @@ ro-manuscript-docx = { path = "crates/formats/manuscript-docx" }
 ro-excerpt = { path = "crates/objects/excerpt" }
 ro-figures = { path = "crates/objects/figures" }
 ro-export = { path = "crates/export" }
+ro-model = { path = "crates/model" }
 ro-mashup = { path = "crates/mashup" }
 ro-merge = { path = "crates/merge" }
 ro-delimited = { path = "crates/formats/delimited" }

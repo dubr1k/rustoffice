@@ -1,0 +1,23 @@
+//! Модель данных книги, аналог Power Pivot.
+//!
+//! [`Model`] описывает таблицы, связи, вычисляемые столбцы и меры. [`Dataset`]
+//! хранит загруженные столбцы со словарями и вычисляет DAX. Пакет не знает о
+//! листах и файлах: данные приходят готовыми таблицами [`SourceTable`].
+
+mod context;
+mod dataset;
+mod definition;
+mod eval;
+mod fault;
+mod functions;
+mod report;
+mod scalar;
+pub mod syntax;
+
+pub use dataset::{Dataset, Limits, SourceColumn, SourceTable};
+pub use definition::{CalculatedColumn, Measure, Model, ModelTable, Relation, TableSource};
+pub use eval::{Answer, AnswerColumn};
+pub use fault::Fault;
+pub use functions::names as function_names;
+pub use report::{Grid, Report, ReportField, ReportFilter, ReportValue};
+pub use scalar::{Kind, Scalar};

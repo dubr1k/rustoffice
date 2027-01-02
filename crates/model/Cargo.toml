@@ -1,0 +1,17 @@
+[package]
+name = "ro-model"
+description = "Модель данных книги: связи, меры и вычисление DAX"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-calc.workspace = true
+ro-i18n.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,207 @@
+// Суммы по строкам: 20 50 8 100 60 60 7 150 = 455. 2025: 178, 2026: 277.
+// Операции
+1 + 2 * 3 => 7
+-2 ^ 2 => -4
+2 ^ 3 ^ 2 => 64
+"a" & 1 => a1
+"1" + 1 => 2
+"x" + 1 => !cannot convert
+BLANK() + 1 => 1
+BLANK() * 5 => blank
+BLANK() = 0 => true
+BLANK() == 0 => false
+"A" = "a" => true
+"a" < "b" => true
+"a" = 1 => !comparing values
+NOT TRUE() && FALSE() => false
+TRUE || FALSE => true
+2 IN {1, 2} => true
+3 IN {1, 2} => false
+(1, "a") IN {(1, "a"), (2, "b")} => true
+VAR x = 5 VAR y = x + 1 RETURN x * y => 30
+DATE(2026, 1, 31) + 1 => 2026-02-01
+DATE(2026, 2, 1) - DATE(2026, 1, 1) => 31
+1 / 0 => inf
+DIVIDE(1, 0) => blank
+DIVIDE(1, 0, -1) => -1
+NOSUCH(1) => !is not supported
+SUM(Sales[Nope]) => !cannot be found
+SUM(Nope[x]) => !cannot find table
+Sales[Qty] => !single value for column
+// Итоги
+SUM(Sales[Amount]) => 455
+[Total] => 455
+SUMX(Sales, Sales[Qty] * Sales[Price]) => 455
+AVERAGE(Sales[Qty]) => 6.375
+AVERAGEX(Product, [Total]) => 149.333333333
+MIN(Sales[Price]) => 2
+MAX(Sales[Date]) => 2026-03-01
+MAX(3, 7) => 7
+COUNT(Sales[Qty]) => 8
+COUNTROWS(Sales) => 8
+COUNTROWS(Product) => 4
+COUNTROWS(FILTER(Sales, Sales[Qty] > 100)) => blank
+DISTINCTCOUNT(Sales[ProductId]) => 4
+COUNTX(Product, [Total]) => 3
+COUNTBLANK(Product[Color]) => blank
+PRODUCT(Customer[Id]) => 6
+MEDIAN(Sales[Qty]) => 4.5
+STDEV.P(Customer[Id]) => 0.816496581
+VAR.S(Customer[Id]) => 1
+PERCENTILE.INC(Customer[Id], 0.5) => 2
+SUM(Product[Name]) => !contains text
+CONCATENATEX(Product, Product[Name], ",", Product[Name], DESC) => Desk,Chair,Box,Apple
+CONCATENATEX(VALUES(Customer[City]), Customer[City], "-") => Kazan-Moscow
+// Контекст фильтра
+CALCULATE([Total], Product[Color] = "Red") => 338
+CALCULATE([Total], Product[Color] = "red", Customer[City] = "Moscow") => 230
+CALCULATE([Total], Product[Color] = "Red" && Product[Name] = "Chair") => 250
+CALCULATE([Total], Product[Color] = "Red" || Product[Name] = "Box") => 448
+CALCULATE([Total], Product[Color] IN {"Red", "Blue"}) => 448
+CALCULATE([Total], FILTER(ALL(Product[Color]), Product[Color] <> "Red")) => 117
+CALCULATE([Total], 'Calendar'[Year] = 2025) => 178
+CALCULATE([Total], Sales[Qty] > 5) => 140
+CALCULATE([Total], Sales[Qty] > 5, Sales[Price] < 5) => 80
+CALCULATE(CALCULATE([Total], Product[Color] = "Blue"), Product[Color] = "Red") => 110
+CALCULATE(CALCULATE([Total], KEEPFILTERS(Product[Color] = "Blue")), Product[Color] = "Red") => blank
+CALCULATE(CALCULATE([Total], ALL(Product)), Product[Color] = "Red") => 455
+CALCULATE(CALCULATE([Total], ALL(Product[Color])), Product[Color] = "Red", Product[Name] = "Chair") => 250
+CALCULATE(CALCULATE([Total], REMOVEFILTERS()), Product[Color] = "Red", Customer[City] = "Kazan") => 455
+CALCULATE(CALCULATE([Total], ALLEXCEPT(Product, Product[Color])), Product[Color] = "Red", Product[Name] = "Chair") => 338
+CALCULATE(COUNTROWS(Product), Sales[Qty] > 5) => 4
+CALCULATE(COUNTROWS(Product), FILTER(Sales, Sales[Qty] > 5)) => 2
+CALCULATE(COUNTROWS(Product), CROSSFILTER(Sales[ProductId], Product[Id], BOTH), Sales[Qty] > 5) => 2
+CALCULATE([Total], USERELATIONSHIP(Sales[Ship], 'Calendar'[Date]), 'Calendar'[Year] = 2025, 'Calendar'[Month] = 2) => 78
+CALCULATE([Total], 'Calendar'[Year] = 2025, 'Calendar'[Month] = 2) => 8
+CALCULATE([Total], TREATAS({"Red"}, Product[Color])) => 338
+CALCULATE([Total], TREATAS({("Red", "Apple")}, Product[Color], Product[Name])) => 88
+CALCULATE([Total], Sales[Date] = MAX(Sales[Date])) => 150
+CALCULATE([Total], 'Calendar'[Date] <= DATE(2025, 1, 31)) => 70
+CALCULATE(SELECTEDVALUE(Product[Color]), Product[Name] = "Box") => Blue
+CALCULATE(SELECTEDVALUE(Product[Color], "many"), Customer[City] = "Kazan") => many
+CALCULATE(HASONEVALUE(Product[Name]), Product[Color] = "Green") => true
+CALCULATE(ISFILTERED(Product[Color]), Product[Color] = "Red") => true
+ISFILTERED(Product[Color]) => false
+CALCULATE(ISCROSSFILTERED(Sales[Qty]), Product[Color] = "Red") => true
+CALCULATE([Total], Product[Color] = "Purple") => blank
+CALCULATE([Total], 1 = 1) => !refers to no column
+CALCULATE([Total], Product[Color] = Customer[City]) => !different tables
+// Переход контекста
+SUMX(VALUES(Product[Color]), [Total]) => 455
+MAXX(Product, [Total]) => 250
+SUMX(Product, SUM(Sales[Qty])) => 204
+SUMX(Product, CALCULATE(SUM(Sales[Qty]))) => 50
+CALCULATE(SUMX(ALL(Product[Color]), [Total]), Product[Color] = "Red") => 455
+SUMX(FILTER(Product, [Total] > 100), Product[Id]) => 5
+SUM(Product[Sold]) => 50
+SUMX(Product, CALCULATE([Total], ALL(Product))) => 1820
+SUMX(Customer, COUNTROWS(RELATEDTABLE(Sales))) => 8
+SUMX(Sales, IF(RELATED(Product[Color]) = "Red", Sales[Amount])) => 338
+COUNTROWS(FILTER(Product, COUNTROWS(FILTER(ALL(Product), Product[Id] < EARLIER(Product[Id]))) >= 2)) => 3
+CALCULATE(COUNTROWS(Sales), Sales[Big] = "yes") => 2
+LOOKUPVALUE(Product[Name], Product[Id], 2) => Box
+LOOKUPVALUE(Product[Name], Product[Id], 77, "none") => none
+LOOKUPVALUE(Product[Name], Product[Color], "Red") => !multiple values
+// Пустая строка справочника
+COUNTROWS(VALUES(Product[Name])) => 5
+COUNTROWS(DISTINCT(Product[Name])) => 4
+COUNTROWS(ALL(Product[Name])) => 5
+COUNTROWS(ALLNOBLANKROW(Product[Name])) => 4
+CALCULATE([Total], ISBLANK(Product[Name])) => 7
+// Ранги и отбор лучших
+RANKX(ALL(Product), [Total], CALCULATE([Total], Product[Name] = "Box")) => 2
+SUMX(TOPN(2, ALL(Product[Name]), [Total]), [Total]) => 360
+TOPN(1, VALUES(Product[Name]), [Total]) => Chair
+ADDCOLUMNS(VALUES(Customer[City]), "r", RANKX(ALL(Customer[City]), [Total])) => Kazan|2;Moscow|1
+// Операции со временем
+CALCULATE([Total], DATESYTD('Calendar'[Date]), 'Calendar'[Year] = 2026) => 277
+CALCULATE([YTD], 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 127
+CALCULATE([Last Year], 'Calendar'[Year] = 2026) => 178
+CALCULATE([Last Year], 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 8
+CALCULATE([Last Year], 'Calendar'[Year] = 2025) => blank
+CALCULATE([Total], DATEADD('Calendar'[Date], -1, MONTH), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 67
+CALCULATE(CALCULATE([Total], DATEADD('Calendar'[Date], -1, MONTH)), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 60
+CALCULATE(CALCULATE([Total], PREVIOUSMONTH('Calendar'[Date])), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 3) => 67
+CALCULATE(CALCULATE([Total], NEXTMONTH('Calendar'[Date])), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 150
+CALCULATE(CALCULATE([Total], PARALLELPERIOD('Calendar'[Date], -1, YEAR)), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 178
+CALCULATE(CALCULATE([Total], DATESINPERIOD('Calendar'[Date], MAX('Calendar'[Date]), -2, MONTH)), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 127
+CALCULATE([Total], DATESBETWEEN('Calendar'[Date], DATE(2025, 1, 15), DATE(2025, 2, 28))) => 58
+CALCULATE(TOTALQTD([Total], 'Calendar'[Date]), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 127
+CALCULATE(TOTALMTD([Total], 'Calendar'[Date]), 'Calendar'[Date] = DATE(2026, 2, 15)) => 60
+CALCULATE(TOTALYTD([Total], 'Calendar'[Date], "6/30"), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 1) => 160
+CALCULATE(CLOSINGBALANCEMONTH(SUM(Sales[Qty]), 'Calendar'[Date]), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2) => 1
+FIRSTDATE('Calendar'[Date]) => 2025-01-01
+ENDOFMONTH(CALCULATETABLE(VALUES('Calendar'[Date]), 'Calendar'[Year] = 2026, 'Calendar'[Month] = 2)) => 2026-02-28
+LASTNONBLANK('Calendar'[Date], [Total]) => 2026-03-01
+COUNTROWS(CALENDAR(DATE(2026, 1, 1), DATE(2026, 1, 31))) => 31
+COUNTROWS(CALENDARAUTO()) => 730
+// Таблицы
+ROW("a", 1, "b", "x") => 1|x
+{1, 2, 3} => 1;2;3
+SUMMARIZE(Sales, Product[Color], "t", SUM(Sales[Amount])) => Red|338;Blue|110;blank|7
+SUMMARIZE(Sales, Product[Color]) => Red;Blue;blank
+SUMMARIZECOLUMNS(Product[Color], "t", [Total]) => blank|7;Blue|110;Red|338
+SUMMARIZECOLUMNS(Product[Color], Customer[City], "t", [Total]) => blank|Moscow|7;Blue|Moscow|110;Red|Kazan|108;Red|Moscow|230
+SUMMARIZECOLUMNS(Product[Color], TREATAS({"Kazan"}, Customer[City]), "t", [Total]) => Red|108
+SUMMARIZECOLUMNS(Customer[City], "t", [Total], "s", DIVIDE([Total], CALCULATE([Total], ALL(Customer)))) => Kazan|108|0.237362637;Moscow|347|0.762637363
+ADDCOLUMNS(DISTINCT(Product[Color]), "n", COUNTROWS(Product)) => Blue|4;Green|4;Red|4
+ADDCOLUMNS(DISTINCT(Product[Color]), "n", CALCULATE(COUNTROWS(Product))) => Blue|1;Green|1;Red|2
+SELECTCOLUMNS(FILTER(Product, Product[Color] = "Red"), "n", Product[Name], "x", Product[Id] * 2) => Apple|2;Chair|6
+GROUPBY(Sales, Sales[CustomerId], "q", SUMX(CURRENTGROUP(), Sales[Qty])) => 1|38;2|6;3|7
+CROSSJOIN({1, 2}, {"a"}) => 1|a;2|a
+UNION({1}, {2}) => 1;2
+INTERSECT({1, 2}, {2, 3}) => 2
+EXCEPT({1, 2}, {2, 3}) => 1
+DISTINCT(UNION({1}, {1})) => 1
+GENERATE({1, 2}, GENERATESERIES(1, [Value])) => 1|1;2|1;2|2
+GENERATESERIES(0, 1, 0.5) => 0;0.5;1
+DATATABLE("k", STRING, "v", INTEGER, {{"a", 1}, {"b", 2}}) => a|1;b|2
+NATURALINNERJOIN(SELECTCOLUMNS({1, 2}, "k", [Value]), SELECTCOLUMNS({2, 3}, "k", [Value], "z", 5)) => 2|5
+CALCULATETABLE(VALUES(Product[Name]), Product[Color] = "Red") => Apple;Chair
+EVALUATE VALUES(Customer[City]) ORDER BY Customer[City] DESC => Moscow;Kazan
+DEFINE MEASURE Sales[Double] = [Total] * 2 EVALUATE ROW("d", [Double]) => 910
+DEFINE VAR k = 3 EVALUATE {k + 1} => 4
+CONTAINS(Product, Product[Name], "Box", Product[Color], "Blue") => true
+ISEMPTY(FILTER(Product, FALSE())) => true
+// Логика, текст, даты
+IF(1 > 2, "a") => blank
+SWITCH(2, 1, "a", 2, "b", "c") => b
+SWITCH(TRUE(), 1 > 2, "a", 2 > 1, "b") => b
+COALESCE(BLANK(), 5) => 5
+IFERROR(1 + "x", 0) => 0
+IFERROR(1 / 0, 9) => 9
+ERROR("stop") => !stop
+ISBLANK(BLANK()) => true
+FORMAT(1234.5, "#,##0.00") => 1,234.50
+FORMAT(0.256, "Percent") => 25.60%
+FORMAT(DATE(2026, 3, 5), "yyyy-mm-dd") => 2026-03-05
+LEFT("hello", 2) & RIGHT("hello", 2) => helo
+MID("hello", 2, 3) => ell
+SEARCH("L", "hello") => 3
+SEARCH("z", "hello", 1, -1) => -1
+FIND("L", "hello") => !could not be found
+SUBSTITUTE("a-b-c", "-", "+", 2) => a-b+c
+UPPER("abc") & LEN("abc") => ABC3
+TRIM("  a   b ") => a b
+CONTAINSSTRING("Hello", "ELL") => true
+REPT("ab", 2) => abab
+VALUE("12.5") => 12.5
+ROUND(2.345, 2) => 2.35
+ROUNDUP(2.1, 0) => 3
+MOD(-7, 3) => 2
+INT(-1.5) => -2
+CEILING(0.7, 0.1) => 0.7
+FLOOR(7, 2) => 6
+MROUND(7, 5) => 5
+SQRT(-1) => !out of range
+CONVERT(2.5, INTEGER) => 2
+DATEDIFF(DATE(2025, 12, 31), DATE(2026, 1, 1), YEAR) => 1
+DATEDIFF(DATE(2026, 1, 1), DATE(2026, 1, 31), DAY) => 30
+EOMONTH(DATE(2026, 1, 15), 1) => 2026-02-28
+WEEKDAY(DATE(2027, 1, 2), 2) => 6
+WEEKNUM(DATE(2026, 1, 5), 2) => 2
+WEEKNUM(DATE(2027, 1, 2), 21) => 53
+QUARTER(DATE(2026, 5, 1)) => 2
+YEARFRAC(DATE(2026, 1, 1), DATE(2026, 7, 1)) => 0.5
+NETWORKDAYS(DATE(2026, 1, 5), DATE(2026, 1, 11)) => 5
+TODAY() => 2027-01-02
