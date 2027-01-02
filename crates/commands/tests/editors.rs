@@ -2502,6 +2502,33 @@ fn pivot_values_go_on_rows_by_commands() {
     }
 }
 
+/// Отступ прижимает текст к левому краю, а справа отсчитывается от правого.
+#[test]
+fn cell_indent_is_set_by_commands() {
+    use ro_sheets::HorizontalAlign;
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["a"],[5]]},
+            {"op":"format","at":"A1","indent":2},
+            {"op":"format","at":"A2","align":"end","indent":1},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let OpenDocument::Sheets(opened) = &document else {
+            panic!("нужна книга");
+        };
+        let book = opened.session.model();
+        let sheet = book.first_sheet().unwrap();
+        let look = |row| {
+            let key = ro_calc::CellKey::new(sheet, ro_calc::Cell::new(row, 0));
+            let format = book.format(key);
+            (format.horizontal, format.shown_indent())
+        };
+        assert_eq!(look(0), (HorizontalAlign::Left, 2));
+        assert_eq!(look(1), (HorizontalAlign::Right, 1));
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]

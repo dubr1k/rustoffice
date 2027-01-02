@@ -550,3 +550,41 @@ fn values_on_rows_survive_saving() {
         }
     }
 }
+
+/// Вложенные подписи сжатой формы сдвинуты так же, как в Excel: уровень равен
+/// отступу ячейки. В табличной форме отступов нет.
+#[test]
+fn nested_labels_are_indented() {
+    use ro_sheets::PivotForm;
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let indent = |opened: &Opened, at: &str| {
+        let book = opened.session.model();
+        let key = CellKey::new(book.first_sheet().unwrap(), Cell::parse(at).unwrap());
+        book.format(key).shown_indent()
+    };
+    let axes = PivotEdit::Axes {
+        rows: vec![0, 1],
+        columns: Vec::new(),
+        pages: Vec::new(),
+    };
+    let edit = opened.session.model().edit_pivot(id, &[axes]).unwrap();
+    opened.session.commit(edit).unwrap();
+    // Псков, 2025, Тверь, 2025, 2026, общий итог.
+    let places = ["L4", "L5", "L6", "L7", "L8", "L9"];
+    let shown = |opened: &Opened| places.map(|at| indent(opened, at));
+    assert_eq!(shown(&opened), [0, 1, 0, 1, 1, 0]);
+    let (package, again) = opened.save();
+    let styles = part(&package, "xl/styles.xml");
+    assert!(
+        styles.contains("horizontal=\"left\" indent=\"1\""),
+        "{styles}"
+    );
+    assert_eq!(shown(&again), [0, 1, 0, 1, 1, 0]);
+
+    let form = PivotEdit::Form(PivotForm::Tabular);
+    let edit = opened.session.model().edit_pivot(id, &[form]).unwrap();
+    opened.session.commit(edit).unwrap();
+    assert_eq!(shown(&opened), [0; 6]);
+}

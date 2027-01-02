@@ -260,4 +260,7 @@ fn read_alignment(tree: &XmlTree, node: NodeId, format: &mut CellFormat) {
         _ => VerticalAlign::Bottom,
     };
     format.wrap = flag(tree, node, "wrapText") == Some(true);
+    let indent = tree.attribute(node, "indent");
+    let indent = indent.and_then(|own| own.trim().parse().ok());
+    format.indent = indent.unwrap_or(0u8).min(CellFormat::MAX_INDENT);
 }

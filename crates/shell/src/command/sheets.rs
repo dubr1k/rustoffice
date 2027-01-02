@@ -319,6 +319,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         None,
     ),
     entry(
+        Command::Edit(Action::Cells(CellAction::Indent { more: true })),
+        p("Увеличить отступ в ячейке", "Increase indent"),
+        p("сдвиг вправо край", "shift right edge"),
+        None,
+    ),
+    entry(
+        Command::Edit(Action::Cells(CellAction::Indent { more: false })),
+        p("Уменьшить отступ в ячейке", "Decrease indent"),
+        p("сдвиг влево край", "shift left edge"),
+        None,
+    ),
+    entry(
         Command::Edit(Action::Cells(CellAction::Wrap)),
         p("Перенос текста в ячейке", "Wrap text"),
         p("строки несколько", "lines multiple"),

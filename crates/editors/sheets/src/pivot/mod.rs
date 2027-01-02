@@ -226,6 +226,9 @@ pub struct PivotTable {
     #[serde(default)]
     pub values_on_rows: bool,
     pub form: PivotForm,
+    /// Добавка к отступу каждого уровня в сжатой форме.
+    #[serde(default)]
+    pub indent: u8,
     /// Общий итог справа, по каждой строке.
     pub row_totals: bool,
     /// Общий итог снизу, по каждому столбцу.

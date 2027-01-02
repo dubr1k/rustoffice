@@ -206,6 +206,7 @@ fn read(
         values: reader.values(),
         values_on_rows: false,
         form: PivotForm::Compact,
+        indent: number(tree, root, "indent").unwrap_or(1),
         row_totals: shows("rowGrandTotals"),
         column_totals: shows("colGrandTotals"),
         style: style.and_then(|node| tree.attribute(node, "name").map(|name| name.into_owned())),

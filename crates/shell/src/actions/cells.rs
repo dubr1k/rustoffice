@@ -11,6 +11,10 @@ pub enum CellAction {
     /// Имя шрифта.
     Font(String),
     Vertical(VerticalAlign),
+    /// Сдвигает текст от края на шаг дальше или ближе.
+    Indent {
+        more: bool,
+    },
     /// Включает или выключает перенос текста.
     Wrap,
     /// `line` равен `None`, если линии убирают.
@@ -116,6 +120,13 @@ pub(super) fn transaction(
     match action {
         CellAction::Font(name) => book.restyle(selection, |format| format.font.clone_from(name)),
         CellAction::Vertical(align) => book.restyle(selection, |format| format.vertical = *align),
+        CellAction::Indent { more } => {
+            let step = if *more { 1 } else { -1 };
+            book.restyle(selection, |format| {
+                let indent = format.shown_indent().saturating_add_signed(step);
+                format.set_indent(indent);
+            })
+        }
         CellAction::Wrap => {
             let wrap = !book.format(selection.key()).wrap;
             book.restyle(selection, |format| format.wrap = wrap)

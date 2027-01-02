@@ -2,7 +2,7 @@
 
 use egui::{Align, Layout, Ui, vec2};
 use ro_i18n::Language;
-use ro_sheets::{SheetsSession, VerticalAlign};
+use ro_sheets::{CellFormat, SheetsSession, VerticalAlign};
 use ro_shell::Action;
 use ro_shell::actions::CellAction;
 use ro_view_kit::{Icon, Kit, illustrated_check};
@@ -33,6 +33,25 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, session: &SheetsSession, output: &mut
     if illustrated_check(ui, &mut wrap, Icon::Wrap, label).changed() {
         run(CellAction::Wrap);
     }
+    ui.horizontal(|ui| {
+        let indent = format.shown_indent();
+        ui.label(language.pick("Отступ", "Indent"));
+        let less = language.pick("Уменьшить отступ", "Decrease indent");
+        let more = language.pick("Увеличить отступ", "Increase indent");
+        for (sign, hint, is_enabled, is_more) in [
+            ("−", less, indent > 0, false),
+            ("+", more, indent < CellFormat::MAX_INDENT, true),
+        ] {
+            let button = ui.add_enabled(is_enabled, crate::buttons::pill(sign));
+            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, is_enabled, hint));
+            if button.on_hover_text(hint).clicked() {
+                run(CellAction::Indent { more: is_more });
+            }
+            if !is_more {
+                ui.label(indent.to_string());
+            }
+        }
+    });
     heading(ui, language.pick("Границы", "Borders"));
     borders::picker(ui, kit);
     border_buttons(ui, language, run);

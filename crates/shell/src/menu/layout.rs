@@ -111,6 +111,7 @@ fn format_menu() -> Menu {
                     A::Background(_)
                         | A::Cells(
                             CellAction::Wrap
+                                | CellAction::Indent { .. }
                                 | CellAction::Vertical(_)
                                 | CellAction::Borders { .. }
                                 | CellAction::Merge { .. }

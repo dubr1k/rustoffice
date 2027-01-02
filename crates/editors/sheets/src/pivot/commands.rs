@@ -18,7 +18,8 @@ use super::{
 use crate::analysis::mark;
 use crate::commands::MAX_CELLS;
 use crate::{
-    Content, EditError, NumberFormat, Operation, Selection, SheetsTransaction, StyleId, Workbook,
+    Content, EditError, HorizontalAlign, NumberFormat, Operation, Selection, SheetsTransaction,
+    StyleId, Workbook,
 };
 
 const NEW: Phrase = Phrase::new("Новая сводная таблица", "New pivot table");
@@ -423,6 +424,7 @@ impl Workbook {
             values: Vec::new(),
             values_on_rows: spec.values_on_rows,
             form: spec.form,
+            indent: 0,
             row_totals: true,
             column_totals: true,
             style: Some(PivotTable::STYLE.to_owned()),
@@ -799,11 +801,12 @@ impl Workbook {
         left.retain(|cell| !filled.contains_key(cell));
         left.sort_unstable();
         left.dedup();
-        let mut formats: Vec<((StyleId, NumberFormat), StyleId)> = Vec::new();
+        let mut formats: Vec<((StyleId, NumberFormat, u8), StyleId)> = Vec::new();
         let blank = Placed {
             cell: Cell::default(),
             value: Value::Blank,
             number: None,
+            indent: None,
         };
         let vacated = left.iter().map(|cell| (*cell, &blank));
         let placed = ready.placed.iter().map(|placed| (placed.cell, placed));
@@ -816,20 +819,40 @@ impl Workbook {
                 });
             }
             let known = self.format(key);
-            let wanted = match &placed.number {
+            let number = match &placed.number {
                 Some(number) if *number != known.number => number.clone(),
                 None if old.is_some() && stale.contains(&known.number.code()) => {
                     NumberFormat::default()
                 }
-                _ => continue,
+                _ => known.number.clone(),
             };
-            let pattern = (self.style(key), wanted);
+            // Отступ прежней подписи на её месте не остаётся.
+            let was_label = old.is_some_and(|old| {
+                let edge = old.range.start.column + old.label_columns;
+                old.range.contains(cell) && cell.column < edge
+            });
+            let indent = match placed.indent {
+                Some(indent) => indent,
+                None if was_label => 0,
+                None => known.indent,
+            };
+            if number == known.number && indent == known.indent {
+                continue;
+            }
+            let pattern = (self.style(key), number, indent);
             let ready = formats.iter().find(|(known, _)| *known == pattern);
             let style = match ready {
                 Some((_, style)) => *style,
                 None => {
                     let mut format = known.clone();
                     format.number = pattern.1.clone();
+                    if indent != known.indent {
+                        format.set_indent(indent);
+                        // Выравнивание влево ставил сам отступ.
+                        if indent == 0 && format.horizontal == HorizontalAlign::Left {
+                            format.horizontal = HorizontalAlign::General;
+                        }
+                    }
                     let style = self.intern(format, key, operations);
                     formats.push((pattern, style));
                     style
@@ -847,7 +870,8 @@ impl Workbook {
         let mut widths: std::collections::BTreeMap<u32, f64> = Default::default();
         for placed in &ready.placed {
             if let Value::Text(text) = &placed.value {
-                let wanted = (text.chars().count() as f64 * 5.6 + 12.0).min(220.0);
+                let indent = f64::from(placed.indent.unwrap_or(0)) * 9.0;
+                let wanted = (text.chars().count() as f64 * 5.6 + 12.0 + indent).min(220.0);
                 let width = widths.entry(placed.cell.column).or_default();
                 *width = width.max(wanted);
             }

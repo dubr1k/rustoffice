@@ -138,6 +138,10 @@ pub struct CellFormat {
     pub color: Option<[u8; 3]>,
     pub fill: Option<[u8; 3]>,
     pub horizontal: HorizontalAlign,
+    /// Отступ от края, к которому прижат текст. Действует при выравнивании
+    /// влево и вправо.
+    #[serde(default)]
+    pub indent: u8,
     pub vertical: VerticalAlign,
     pub wrap: bool,
     /// Границы слева, справа, сверху, снизу.
@@ -149,6 +153,28 @@ pub struct CellFormat {
     /// Формат, от которого образован этот. Запись в файл сохраняет остальные
     /// свойства исходного, в том числе незнакомые редактору.
     pub origin: Option<StyleId>,
+}
+
+impl CellFormat {
+    /// Больше отступа Excel не ставит.
+    pub const MAX_INDENT: u8 = 250;
+
+    /// Отступ, который виден при этом выравнивании.
+    pub fn shown_indent(&self) -> u8 {
+        match self.horizontal {
+            HorizontalAlign::Left | HorizontalAlign::Right => self.indent,
+            HorizontalAlign::General | HorizontalAlign::Center => 0,
+        }
+    }
+
+    /// Ставит отступ. Тексту без выравнивания и по центру отступать не от чего,
+    /// он прижимается влево.
+    pub fn set_indent(&mut self, indent: u8) {
+        self.indent = indent.min(Self::MAX_INDENT);
+        if self.indent > 0 && self.shown_indent() == 0 {
+            self.horizontal = HorizontalAlign::Left;
+        }
+    }
 }
 
 impl Default for CellFormat {
@@ -164,6 +190,7 @@ impl Default for CellFormat {
             color: None,
             fill: None,
             horizontal: HorizontalAlign::default(),
+            indent: 0,
             vertical: VerticalAlign::default(),
             wrap: false,
             borders: [None; 4],

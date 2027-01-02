@@ -274,6 +274,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "wrap text in a cell, XLSX only",
             ),
             field(
+                "indent",
+                FieldType::Number,
+                false,
+                "отступ текста в ячейке, только XLSX",
+                "text indent in a cell, XLSX only",
+            ),
+            field(
                 "list",
                 FieldType::Choice(&["none", "bullets", "numbers"]),
                 false,

@@ -848,6 +848,9 @@ fn format(
         format.color = color.or(format.color);
         format.fill = fill.unwrap_or(format.fill);
         format.horizontal = align.unwrap_or(format.horizontal);
+        if let Some(indent) = formatting.indent {
+            format.set_indent(indent);
+        }
         if let Some(code) = &formatting.number_format {
             format.number = NumberFormat::new(code);
         }

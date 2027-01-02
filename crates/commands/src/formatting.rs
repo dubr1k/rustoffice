@@ -67,6 +67,9 @@ pub struct Formatting {
     /// Перенос текста в ячейке.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrap: Option<bool>,
+    /// Отступ текста от края ячейки, от 0 до 250.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indent: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<ListStyle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,7 +99,7 @@ impl Formatting {
     /// Отклоняет свойства, которых у этого вида документов нет: молча
     /// пропущенное поле выглядело бы выполненной правкой.
     pub(crate) fn check(&self, kind: DocumentKind) -> Result<(), CommandError> {
-        let limited: [(&str, bool, &[DocumentKind]); 16] = [
+        let limited: [(&str, bool, &[DocumentKind]); 17] = [
             ("find", self.find.is_some(), &[Writer, Slides]),
             ("strike", self.strike.is_some(), &[Writer, Sheets, Slides]),
             ("align", self.align.is_some(), &[Writer, Sheets, Slides]),
@@ -104,6 +107,7 @@ impl Formatting {
             ("font", self.font.is_some(), &[Writer, Sheets, Slides]),
             ("vertical", self.vertical.is_some(), &[Sheets]),
             ("wrap", self.wrap.is_some(), &[Sheets]),
+            ("indent", self.indent.is_some(), &[Sheets]),
             ("fill", self.fill.is_some(), &[Sheets]),
             (
                 "layout",
@@ -228,6 +232,8 @@ impl Formatting {
             named(align, Phrase::new("выравнивание", "alignment")),
             named(vertical, Phrase::new("по высоте", "vertical")),
             flag(self.wrap, Phrase::new("перенос текста", "wrap text")),
+            self.indent
+                .map(|indent| tr!(language, "отступ: {indent}", "indent: {indent}")),
             named(list, Phrase::new("список", "list")),
             named(
                 self.number_format.as_deref(),

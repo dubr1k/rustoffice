@@ -12,7 +12,7 @@ Field lists come from `capabilities` with `kind` set to `sheets`.
 
 ## Cells
 
-- `vertical` in `format` takes `top`, `center` or `bottom`, `wrap` turns text wrapping on or off.
+- `vertical` in `format` takes `top`, `center` or `bottom`, `wrap` turns text wrapping on or off. `indent` (0 to 250) moves the text away from the left edge, or from the right one with `align: end`.
 - `set_borders` takes `sides` (`all`, `outline`, `inside`, `left`, `right`, `top`, `bottom`), `line` (`thin`, `medium`, `thick`, `dashed`, `dotted`, `hair`, `double`, `none` to remove) and `color`. `{"op":"set_borders","at":"Totals!A1:C5","sides":"outline","line":"medium"}`
 - `merge_cells` takes the first cell in `at` and the last in `to`: `{"op":"merge_cells","at":"Totals!A1","to":"C1"}`. Only the data of the first cell is kept. If other cells have data the operation fails. Set `discard` to `true` only when the user agreed to lose it. `split_cell` undoes the merge without the lost data. `read` shows the area in `merged`.
 

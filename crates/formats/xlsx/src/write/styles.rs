@@ -382,7 +382,8 @@ impl<'a> Tables<'a> {
         let (tree, p) = (self.tree, self.prefix);
         let same = before.horizontal == format.horizontal
             && before.vertical == format.vertical
-            && before.wrap == format.wrap;
+            && before.wrap == format.wrap
+            && before.indent == format.indent;
         if same {
             return node
                 .map(|node| tree.raw(node).to_owned())
@@ -394,6 +395,7 @@ impl<'a> Tables<'a> {
             ("horizontal", before.horizontal != format.horizontal),
             ("vertical", before.vertical != format.vertical),
             ("wrapText", before.wrap != format.wrap),
+            ("indent", before.indent != format.indent),
         ];
         let is_changed = |name: &str| changed.contains(&(name, true));
         let mut attributes: String = node
@@ -423,6 +425,9 @@ impl<'a> Tables<'a> {
         }
         if format.wrap && is_changed("wrapText") {
             attributes.push_str(" wrapText=\"1\"");
+        }
+        if format.indent > 0 && is_changed("indent") {
+            attributes.push_str(&format!(" indent=\"{}\"", format.indent));
         }
         if attributes.is_empty() {
             return String::new();

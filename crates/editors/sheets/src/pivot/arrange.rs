@@ -34,6 +34,8 @@ pub(super) struct Placed {
     pub cell: Cell,
     pub value: Value,
     pub number: Option<NumberFormat>,
+    /// Отступ подписи строки. У остальных ячеек он не меняется.
+    pub indent: Option<u8>,
 }
 
 impl PivotTable {
@@ -130,6 +132,7 @@ impl PivotTable {
                         let is_share = value.show.is_percentage();
                         value.number.clone().or_else(|| is_share.then(share))
                     }),
+                    indent: None,
                 });
             }
         }
@@ -222,6 +225,7 @@ impl PivotTable {
                 cell: at(1),
                 value,
                 number,
+                indent: None,
             });
         }
     }
@@ -333,6 +337,7 @@ impl PivotTable {
                         cell: at(depth as u32 + 1),
                         value,
                         number,
+                        indent: None,
                     });
                 }
                 if self.splits_columns() {
@@ -343,6 +348,34 @@ impl PivotTable {
     }
 
     fn place_labels(&self, words: Words, output: &mut Vec<Placed>) {
+        let start = self.range.start;
+        let first = output.len();
+        self.place_names(words, output);
+        for placed in &mut output[first..] {
+            let row = placed.cell.row - start.row - self.header_rows;
+            let depth = match self.form {
+                PivotForm::Compact => self.depth(row as usize),
+                _ => 0,
+            };
+            let step = self.indent.saturating_add(1);
+            placed.indent = Some(depth.saturating_mul(step));
+        }
+    }
+
+    /// Уровень подписи строки в сжатой форме.
+    fn depth(&self, row: usize) -> u8 {
+        let Some(line) = self.row_lines.get(row) else {
+            return 0;
+        };
+        let is_value = self.splits_rows() && !line.is_title && line.kind == LineKind::Item;
+        let depth = match is_value {
+            true => line.path.len(),
+            false => line.path.len().saturating_sub(1),
+        };
+        u8::try_from(depth).unwrap_or(u8::MAX)
+    }
+
+    fn place_names(&self, words: Words, output: &mut Vec<Placed>) {
         let start = self.range.start;
         let mut known: &[usize] = &[];
         for (row, line) in (start.row + self.header_rows..).zip(&self.row_lines) {
@@ -417,6 +450,7 @@ impl PivotTable {
                     }),
                     value,
                     number,
+                    indent: None,
                 });
             }
             known = &line.path;
@@ -437,6 +471,7 @@ fn text(cell: Cell, text: &str) -> Placed {
             false => Value::text(text),
         },
         number: None,
+        indent: None,
     }
 }
 

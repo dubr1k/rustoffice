@@ -25,6 +25,13 @@ use crate::view::{Areas, SheetsView};
 
 /// Отступ текста от границы ячейки.
 pub(crate) const PADDING: f32 = 3.0;
+/// Шаг отступа при масштабе 100 %: три пробела обычного шрифта Excel.
+const INDENT: f32 = 9.0;
+
+/// Место, которое отступ занимает у края ячейки.
+pub(crate) fn indent(format: &CellFormat, scale: f32) -> f32 {
+    f32::from(format.shown_indent()) * INDENT * scale
+}
 /// Столько столбцов слева от видимых проверяется на выступающий текст.
 const OVERFLOW: u32 = 12;
 
@@ -323,7 +330,8 @@ impl SheetsView {
             None => kit.colors.text,
         };
         let glyphs = glyphs(ui, kit, format, color, sheet.scale);
-        let inner = rect.width() - 2.0 * PADDING;
+        let indent = indent(format, sheet.scale);
+        let inner = rect.width() - 2.0 * PADDING - indent;
         let measure = |text: &str, wrap: f32| layout(ui, text, &glyphs, wrap);
         let wrap = if format.wrap {
             inner.max(1.0)
@@ -345,9 +353,9 @@ impl SheetsView {
             galley = measure(&text, f32::INFINITY);
         }
         let x = match shown.align {
-            HorizontalAlign::Right => rect.right() - PADDING - galley.size().x,
+            HorizontalAlign::Right => rect.right() - PADDING - indent - galley.size().x,
             HorizontalAlign::Center => rect.center().x - galley.size().x / 2.0,
-            _ => rect.left() + PADDING,
+            _ => rect.left() + PADDING + indent,
         };
         let y = match format.vertical {
             VerticalAlign::Top => rect.top() + 1.0,

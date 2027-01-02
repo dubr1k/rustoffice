@@ -8,7 +8,7 @@ use ro_grid::Axis;
 use ro_sheets::Workbook;
 use ro_view_kit::Kit;
 
-use crate::grid::{PADDING, glyphs, layout};
+use crate::grid::{PADDING, glyphs, indent, layout};
 
 /// Больше ячеек после каждой правки не измеряем: набор стал бы заметно
 /// медленнее. Остальные строки остаются обычной высоты.
@@ -40,7 +40,8 @@ pub(crate) fn heights(
     for (cell, _) in filled.take(MAX_CELLS) {
         let key = CellKey::new(sheet, *cell);
         let shown = book.shown(key, kit.language);
-        let width = columns.size(cell.column) as f32 - 2.0 * PADDING;
+        let edge = 2.0 * PADDING + indent(book.format(key), scale);
+        let width = columns.size(cell.column) as f32 - edge;
         if shown.is_number || width <= 0.0 {
             continue;
         }
