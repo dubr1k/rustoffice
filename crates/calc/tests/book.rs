@@ -775,6 +775,29 @@ fn an_ordinary_formula_meets_whole_columns() {
 }
 
 #[test]
+fn mode_skips_non_numbers_but_stops_at_the_first_error_or_empty_cell() {
+    let mut f = Fixture::new();
+    f.put("A1", "1");
+    f.put("B1", "x");
+    for name in ["MODE", "MODE.SNGL", "MODE.MULT"] {
+        for (args, expected) in [
+            ("1,TRUE", Value::Error(ErrorKind::Na)),
+            ("A1,1,B1", Value::Number(1.0)),
+            ("1,1,\"abc\"", Value::Number(1.0)),
+            ("1,1,A9:A10", Value::Number(1.0)),
+            ("1,1,", Value::Error(ErrorKind::Value)),
+            ("1,1,A9,1/0", Value::Error(ErrorKind::Value)),
+            ("1,1,1/0,A9", Value::Error(ErrorKind::Div0)),
+        ] {
+            let formula = format!("={name}({args})");
+            f.put("C1", &formula);
+            f.recalculate();
+            assert_eq!(f.value("C1"), expected, "{formula}");
+        }
+    }
+}
+
+#[test]
 fn excel_reports_the_argument_error_before_the_size_error() {
     let mut f = Fixture::new();
     for (at, text) in [

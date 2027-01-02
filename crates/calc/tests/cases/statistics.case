@@ -122,8 +122,8 @@ C6	60
 A1	1
 A2	1.1
 =AVERAGEA({1;2;4;"Text";TRUE})	1.75
-=MODE(A1,"1",2,3)	#VALUE!
-=MODE("1",1,1/0,2,3)	#VALUE!
+=MODE(A1,"1",2,3)	#N/A
+=MODE("1",1,1/0,2,3)	#DIV/0!
 =MODE(A1,1,A9)	#VALUE!
 =MODE(A1:A9,1)	1
 =CORREL({1,2,3}*2,{2,4,6}*1)	1

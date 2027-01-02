@@ -232,22 +232,26 @@ pub(super) fn most_common(numbers: &[f64]) -> Output {
     Ok(Value::number(most_frequent(numbers)?[0]))
 }
 
-/// Числа для моды. Текст, написанный прямо в формуле, числом не считается.
+/// Excel пропускает текст и логические значения даже в прямых аргументах.
+/// Одиночная пустая ячейка и пропуск аргумента дают ошибку на своём месте.
 fn mode_numbers(call: Call2<'_, '_, '_>) -> Result<Vec<f64>, ErrorKind> {
+    let mut numbers = Vec::new();
     for at in 0..call.len() {
-        let value = call.raw(at).clone();
-        // Ссылка на одну ячейку для этой функции — то же прямое значение.
-        let is_cell = matches!(&value, Value::Reference(_)) && call.array(at)?.len() == 1;
-        let value = if is_cell {
-            call.evaluator.dereference(value)
-        } else {
-            value
-        };
-        if matches!(value, Value::Text(_)) || is_cell && value.is_blank() {
+        let single = matches!(call.raw(at), Value::Reference(areas)
+            if areas.len() == 1 && areas[0].range.is_single());
+        if call.is_missing(at) || single && call.value(at).is_blank() {
             return Err(ErrorKind::Value);
         }
+        call.visit(at, |value, _| {
+            match value {
+                Value::Number(number) => numbers.push(*number),
+                Value::Error(kind) => return Err(*kind),
+                _ => {}
+            }
+            Ok(())
+        })?;
     }
-    call.numbers(0)
+    Ok(numbers)
 }
 
 fn mode(call: Call2<'_, '_, '_>) -> Output {
