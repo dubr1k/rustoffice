@@ -16,6 +16,18 @@ pub struct PivotPlaceKey {
     pub caption: Option<String>,
 }
 
+/// Строка или столбец листа с итогом сводной.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PivotSpot {
+    /// Номер строки или столбца листа.
+    pub place: u32,
+    /// Номер значения. Есть только на той оси, где стоят значения.
+    pub value: Option<usize>,
+    /// Имена своей функции итога строчными буквами. У обычного итога их нет.
+    pub total: Vec<String>,
+    pub keys: Vec<PivotPlaceKey>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PivotData {
     pub sheet: SheetId,
@@ -23,11 +35,8 @@ pub struct PivotData {
     pub areas: Vec<Range>,
     /// Имена каждого значения строчными буквами: своё и поля источника.
     pub values: Vec<Vec<String>>,
-    /// Строки листа, номера значений и группы, итог которых в них стоит. Номер
-    /// есть только на той оси, где стоят значения.
-    pub rows: Vec<(u32, Option<usize>, Vec<PivotPlaceKey>)>,
-    /// То же для столбцов.
-    pub columns: Vec<(u32, Option<usize>, Vec<PivotPlaceKey>)>,
+    pub rows: Vec<PivotSpot>,
+    pub columns: Vec<PivotSpot>,
     /// Поля фильтра, в которых выбрано одно значение.
     pub pages: Vec<PivotPlaceKey>,
 }

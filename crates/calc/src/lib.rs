@@ -24,9 +24,9 @@ pub use address::{
 pub use book::{
     Book, BookError, BookLink, CalculationMode, CalculationState, CellView, DefinedName,
     DetachedSheet, Displaced, Formula, FormulaKind, LinkKind, LinkedName, LinkedRanges,
-    LinkedSheet, PivotData, PivotPlaceKey, Recalculation, Reordered, Settings, SheetData,
-    StoredCell, Table, TableChange, TableColumn, TableUndo, ValueSource, follow_tables, link_specs,
-    map_books,
+    LinkedSheet, PivotData, PivotPlaceKey, PivotSpot, Recalculation, Reordered, Settings,
+    SheetData, StoredCell, Table, TableChange, TableColumn, TableUndo, ValueSource, follow_tables,
+    link_specs, map_books,
 };
 pub use cube::{Cube, CubeArgument, CubeMember, CubeOrder};
 pub use eval::{Environment, Lambda, TextPlatform, worksheet_function};

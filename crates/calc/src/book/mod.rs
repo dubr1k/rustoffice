@@ -24,7 +24,7 @@ pub(crate) use cells::{Content, Record};
 pub use error::BookError;
 pub use links::{BookLink, LinkKind, LinkedName, LinkedRanges, LinkedSheet, link_specs, map_books};
 pub use names::{DefinedName, Table, TableColumn};
-pub use pivots::{PivotData, PivotPlaceKey};
+pub use pivots::{PivotData, PivotPlaceKey, PivotSpot};
 pub use recalc::Recalculation;
 pub use reorder::Reordered;
 pub use sheets::DetachedSheet;

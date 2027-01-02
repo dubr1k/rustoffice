@@ -493,11 +493,37 @@ fn regression_data(call: Call2<'_, '_, '_>, logarithm: bool) -> Result<Data, Err
     } else {
         return Err(ErrorKind::Ref);
     };
-    Ok(Data { y, x, horizontal })
+    // Одно наблюдение и столбец факторов: каждая строка — свой фактор.
+    let is_wide = rows * columns == 1 && x_rows > 1;
+    Ok(Data {
+        y,
+        x,
+        horizontal: horizontal || is_wide,
+    })
 }
 
 fn fitted(data: &Data, with_intercept: bool) -> Result<Fit, ErrorKind> {
-    fit(&data.x, &data.y, with_intercept).ok_or(ErrorKind::Num)
+    let count = data.x.len();
+    if count <= data.y.len() {
+        return fit(&data.x, &data.y, with_intercept).ok_or(ErrorKind::Num);
+    }
+    // Факторов больше, чем наблюдений. Лишние получают ноль, а остаются те, у
+    // которых значения больше: так отвечает Excel.
+    let norm = |at: usize| sum(data.x[at].iter().map(|own| own * own));
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by(|a, b| norm(*b).total_cmp(&norm(*a)));
+    let sorted: Vec<Vec<f64>> = order.iter().map(|at| data.x[*at].clone()).collect();
+    let mut found = fit(&sorted, &data.y, with_intercept).ok_or(ErrorKind::Num)?;
+    let restored = |own: &[f64]| {
+        let mut output = vec![0.0; count];
+        for (at, value) in order.iter().zip(own) {
+            output[*at] = *value;
+        }
+        output
+    };
+    found.slopes = restored(&found.slopes);
+    found.slope_errors = restored(&found.slope_errors);
+    Ok(found)
 }
 
 fn estimate(call: Call2<'_, '_, '_>, logarithm: bool) -> Output {

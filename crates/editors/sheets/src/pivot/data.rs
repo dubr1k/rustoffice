@@ -1,10 +1,10 @@
 //! Карта готовых сводных для функции ПОЛУЧИТЬ.ДАННЫЕ.СВОДНОЙ.ТАБЛИЦЫ.
 
-use ro_calc::{PivotData, PivotPlaceKey, SheetId, Value};
+use ro_calc::{PivotData, PivotPlaceKey, PivotSpot, SheetId, Value};
 use ro_i18n::Language;
 
 use super::subtotal::Measure;
-use super::{PivotField, PivotItem, PivotLine, PivotTable};
+use super::{PivotField, PivotItem, PivotLine, PivotTable, PivotTotal};
 use crate::Workbook;
 
 /// Подпись значения. Группу дат называют и подписью, и номером.
@@ -34,10 +34,23 @@ impl PivotTable {
                 .collect()
         };
         let start = self.range.start;
-        // Функция берёт только обычные итоги. Группы, у которых их нет, она не
-        // находит.
-        let is_usual = |axis: &[usize], line: &PivotLine| {
-            line.total.is_none() && self.measure(axis, line) != Measure::Nothing
+        // Строки без чисел функция не находит. Итог со своей функцией она
+        // отдаёт, только если его назвали.
+        let is_usual =
+            |axis: &[usize], line: &PivotLine| self.measure(axis, line) != Measure::Nothing;
+        let names = |line: &PivotLine| -> Vec<String> {
+            let Some(total) = line.total else {
+                return Vec::new();
+            };
+            let title = total.title();
+            let mut names: Vec<String> = Language::ALL
+                .iter()
+                .map(|own| title.get(*own).to_lowercase())
+                .collect();
+            if total == PivotTotal::Numbers {
+                names.push("count nums".to_owned());
+            }
+            names
         };
         let rows = (start.row + self.header_rows..).zip(&self.row_lines);
         let rows = rows.filter(|(_, line)| is_usual(&self.rows, line));
@@ -66,15 +79,19 @@ impl PivotTable {
                 })
                 .collect(),
             rows: rows
-                .map(|(row, line)| {
-                    let value = self.splits_rows().then_some(line.value);
-                    (row, value, keys(&self.rows, line))
+                .map(|(row, line)| PivotSpot {
+                    place: row,
+                    value: self.splits_rows().then_some(line.value),
+                    total: names(line),
+                    keys: keys(&self.rows, line),
                 })
                 .collect(),
             columns: columns
-                .map(|(column, line)| {
-                    let value = (!self.splits_rows()).then_some(line.value);
-                    (column, value, keys(&self.columns, line))
+                .map(|(column, line)| PivotSpot {
+                    place: column,
+                    value: (!self.splits_rows()).then_some(line.value),
+                    total: names(line),
+                    keys: keys(&self.columns, line),
                 })
                 .collect(),
             pages: pages.collect(),

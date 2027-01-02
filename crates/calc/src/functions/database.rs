@@ -1,5 +1,7 @@
 //! Функции баз данных: отбор записей по таблице условий.
 
+use ro_i18n::Language;
+
 use super::Row;
 use super::criteria::Criterion;
 use super::statistics::spread;
@@ -56,6 +58,8 @@ pub(super) const TABLE: &[Row] = &[
     }),
     ("DGET", "rsr", |c| {
         let mut values = selected(c)?;
+        // Записи с пустым полем Excel не считает найденными.
+        values.retain(|value| !value.is_blank());
         match values.len() {
             0 => Err(ErrorKind::Value),
             1 => Ok(values.remove(0)),
@@ -68,15 +72,26 @@ pub(super) const TABLE: &[Row] = &[
     ("DSTDEVP", "rsr", |c| spread(numbers(c)?, false, true)),
 ];
 
-fn header(array: &Array, name: &Value) -> Option<usize> {
-    let Value::Text(name) = name else { return None };
-    array.row_slice(0).iter().position(
-        |cell| matches!(cell, Value::Text(text) if coerce::same_text(text.trim(), name.trim())),
-    )
+/// Столбец по заголовку. Число и его запись текстом — один заголовок.
+fn header(array: &Array, name: &Value, language: Language) -> Option<usize> {
+    let text = |value: &Value| match value {
+        Value::Text(_) | Value::Number(_) | Value::Bool(_) => coerce::to_text(value, language).ok(),
+        _ => None,
+    };
+    let name = text(name)?;
+    let mut titles = array.row_slice(0).iter();
+    titles.position(|own| text(own).is_some_and(|own| coerce::same_text(own.trim(), name.trim())))
 }
 
 /// Текст без оператора в таблице условий означает «начинается с».
 fn criterion(value: &Value, call: &Call<'_, '_>) -> Criterion {
+    if let Value::Text(text) = value
+        && let Some(word) = text.strip_prefix('=')
+        && coerce::parse_bool(word, call.language()).is_some()
+    {
+        // Здесь `=TRUE` — искомый текст, логическое значение ему не равно.
+        return Criterion::parse(&Value::from(format!("=~{word}")), call.language());
+    }
     if let Value::Text(text) = value
         && !text.starts_with(['=', '<', '>'])
         && coerce::parse_number(text, call.language()).is_none()
@@ -90,6 +105,8 @@ fn criterion(value: &Value, call: &Call<'_, '_>) -> Criterion {
 enum Test {
     Field(usize, Criterion),
     Computed(CellKey),
+    /// Значение под заголовком, которого нет в данных.
+    Constant(bool),
 }
 
 /// Значения поля в подходящих записях. Без поля возвращает по единице на запись.
@@ -99,7 +116,9 @@ fn selected(call: &mut Call<'_, '_>) -> Result<Vec<Value>, ErrorKind> {
     let field = match call.value(1) {
         Value::Missing => None,
         Value::Error(kind) => return Err(kind),
-        name @ Value::Text(_) => Some(header(&data, &name).ok_or(ErrorKind::Value)?),
+        name @ Value::Text(_) => {
+            Some(header(&data, &name, call.language()).ok_or(ErrorKind::Value)?)
+        }
         _ => {
             let index = call.integer(1)?;
             if index < 1 || index as usize > data.columns() {
@@ -125,13 +144,22 @@ fn selected(call: &mut Call<'_, '_>) -> Result<Vec<Value>, ErrorKind> {
             if title.is_error() && !value.is_blank() {
                 return Err(ErrorKind::Value);
             }
-            match header(&data, title) {
+            match header(&data, title, call.language()) {
                 Some(index) if !value.is_blank() => {
                     tests.push(Test::Field(index, criterion(value, call)))
                 }
                 // Заголовок, которого нет в данных, означает условие-формулу.
                 None if call.evaluator.book.formula(key).is_some() => {
                     tests.push(Test::Computed(key))
+                }
+                // Готовое значение Excel понимает как уже вычисленный ответ.
+                None if !title.is_blank() && !value.is_blank() => {
+                    let is_true = match value {
+                        Value::Bool(own) => *own,
+                        Value::Number(own) => *own != 0.0,
+                        _ => false,
+                    };
+                    tests.push(Test::Constant(is_true));
                 }
                 _ => {}
             }
@@ -147,6 +175,7 @@ fn selected(call: &mut Call<'_, '_>) -> Result<Vec<Value>, ErrorKind> {
                 fits = match test {
                     Test::Field(column, criterion) => criterion.matches(data.get(row, *column)),
                     Test::Computed(key) => computed(call, *key, row, source.is_some())?,
+                    Test::Constant(is_true) => *is_true,
                 };
                 if !fits {
                     break;
