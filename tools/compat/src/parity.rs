@@ -3,13 +3,12 @@
 //! `make` берёт примеры движка, подставляет в аргументы граничные значения,
 //! считает ответы и пишет книгу. В ней рядом стоят ответ RustOffice и та же
 //! формула, которую пересчитает Excel. `check` читает сохранённую Excel книгу
-//! и перечисляет расхождения. Сохранённый результат RustOffice Excel заменяет
-//! своим, поэтому книгу обязательно пересчитать.
+//! и перечисляет расхождения. До пересчёта у формул нет сохранённых результатов.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 
-use ro_calc::{CalculationState, Cell, CellKey, SheetId, Value};
+use ro_calc::{CalculationState, Cell, CellKey, SheetId, Value, ValueSource};
 use ro_documents::{DocumentKind, OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize};
 use ro_sheets::{Content, Operation, SheetsSession, SheetsTransaction};
@@ -104,9 +103,17 @@ D3\t40000
 =MULTINOMIAL(127,2)
 =MULTINOMIAL(2,3,4)
 ";
-/// Чем заменяется аргумент. `ZZ1` — пустая ячейка.
-const VALUES: [&str; 9] = [
-    "ZZ1", "0", "-1", "0.5", "\"\"", "\"abc\"", "\"5\"", "TRUE", "#N/A",
+/// Выражение и ссылка на ячейку с тем же значением. ZZ1 оставляем пустой.
+const VALUES: [(&str, &str); 9] = [
+    ("ZZ1", "ZZ1"),
+    ("0", "AZ2"),
+    ("-1", "AZ3"),
+    ("0.5", "AZ4"),
+    ("\"\"", "AZ5"),
+    ("\"abc\"", "AZ6"),
+    ("\"5\"", "AZ7"),
+    ("TRUE", "AZ8"),
+    ("#N/A", "AZ9"),
 ];
 /// Ответ меняется от запуска к запуску или зависит от компьютера.
 const SKIPPED: [&str; 12] = [
@@ -164,6 +171,21 @@ fn split(formula: &str) -> Option<(&str, Vec<&str>)> {
     Some((name, arguments))
 }
 
+/// Excel удаляет при открытии формулы с литералом вместо обязательной ссылки.
+/// Номер аргумента с нуля. Критерии отбора остаются обычными выражениями.
+fn needs_reference(name: &str, at: usize) -> bool {
+    match name {
+        "DSUM" | "DAVERAGE" | "DCOUNT" | "DCOUNTA" | "DGET" | "DMAX" | "DMIN" | "DPRODUCT"
+        | "DSTDEV" | "DSTDEVP" | "DVAR" | "DVARP" | "ISFORMULA" | "AREAS" | "COLUMN" | "ROW"
+        | "OFFSET" | "COUNTBLANK" | "COUNTIF" | "PHONETIC" => at == 0,
+        "RANK" | "RANK.EQ" | "RANK.AVG" => at == 1,
+        "SUBTOTAL" => at > 0,
+        "SUMIF" | "AVERAGEIF" | "COUNTIFS" => at.is_multiple_of(2),
+        "SUMIFS" | "AVERAGEIFS" | "MAXIFS" | "MINIFS" => at == 0 || !at.is_multiple_of(2),
+        _ => false,
+    }
+}
+
 /// Пример и его варианты без повторов.
 fn variants(formula: &str, seen: &mut HashSet<String>) -> Vec<String> {
     let mut output = Vec::new();
@@ -178,9 +200,13 @@ fn variants(formula: &str, seen: &mut HashSet<String>) -> Vec<String> {
             return output;
         }
         for at in 0..arguments.len() {
-            for value in VALUES {
+            for (value, address) in VALUES {
                 let mut changed = arguments.clone();
-                changed[at] = value;
+                changed[at] = if needs_reference(name, at) {
+                    address
+                } else {
+                    value
+                };
                 add(format!("={name}({})", changed.join(",")));
             }
         }
@@ -302,6 +328,12 @@ pub fn make() -> Result<(Vec<u8>, usize, usize), String> {
             .flat_map(|formula| variants(formula, &mut seen))
             .filter(|formula| !SKIPPED.iter().any(|name| formula.contains(name)))
             .collect();
+        for (literal, address) in VALUES.into_iter().skip(1) {
+            let place = Cell::parse(address).ok_or_else(|| address.to_owned())?;
+            let key = CellKey::new(sheet, place);
+            // Пустая строка отличается от пустой ячейки, а "5" от числа 5.
+            enter(session, key, &format!("={literal}"))?;
+        }
         // Каждая формула считается в одном и том же свободном месте: соседний
         // массив не должен его занять.
         let mut kept = Vec::new();
@@ -353,7 +385,11 @@ pub fn make() -> Result<(Vec<u8>, usize, usize), String> {
     let bytes = document
         .write()
         .map_err(|error| error.localize(Language::Russian))?;
-    Ok((bytes, count, functions.len()))
+    Ok((
+        crate::office::without_results(&bytes)?,
+        count,
+        functions.len(),
+    ))
 }
 
 /// Первый лист: сколько проверок совпало всего и по листам.
@@ -390,21 +426,6 @@ fn summary(
     Ok(())
 }
 
-/// Ответ Excel совпадает с записанным ответом RustOffice.
-fn same(kind: &str, own: &Value, excel: &Value) -> bool {
-    match (kind, own, excel) {
-        ("e", Value::Number(number), Value::Error(error)) => f64::from(error.number()) == *number,
-        ("n", Value::Number(own), Value::Number(excel)) => {
-            (own - excel).abs() <= 1e-10 * own.abs().max(1.0)
-        }
-        ("n", Value::Number(own), Value::Blank) => *own == 0.0,
-        ("b", Value::Bool(own), Value::Bool(excel)) => own == excel,
-        ("s", Value::Text(own), Value::Text(excel)) => own == excel,
-        ("s", Value::Text(own), Value::Blank) => own.is_empty(),
-        _ => false,
-    }
-}
-
 /// Читает книгу, которую пересчитал и сохранил Excel. Возвращает сводку и
 /// таблицу расхождений с разделителем-табуляцией.
 pub fn check(bytes: Vec<u8>) -> Result<(String, String), String> {
@@ -413,7 +434,13 @@ pub fn check(bytes: Vec<u8>) -> Result<(String, String), String> {
     let OpenDocument::Sheets(opened) = &document else {
         return Err("это не книга".to_owned());
     };
-    let book = &opened.session.model().book;
+    if !crate::saved::application(opened.session.model()).contains("Excel") {
+        return Err("сначала пересчитайте и сохраните книгу в Excel".to_owned());
+    }
+    let model = opened.session.model();
+    let book = &model.book;
+    let first = model.first_sheet().ok_or("нет листа")?;
+    let mut summary_row = 4;
     let mut table = String::from("sheet\tformula\ttype\trustoffice\texcel\n");
     let (mut count, mut wrong) = (0, 0);
     // Совпавшие и все проверки каждой функции.
@@ -426,23 +453,67 @@ pub fn check(bytes: Vec<u8>) -> Result<(String, String), String> {
         if value(0, 0, sheet.id) != Value::text(LABELS[0]) {
             continue;
         }
+        let (before, previous_wrong) = (count, wrong);
+        let mut uses_helpers = false;
         for row in TOP.. {
             let (Value::Text(formula), Value::Text(kind)) =
                 (value(row, 0, sheet.id), value(row, 1, sheet.id))
             else {
                 break;
             };
+            let parsed = format!("={formula}");
+            uses_helpers |= formula.contains("AZ");
+            for at in [3, 4] {
+                let cell = Cell::new(row, FIRST + at);
+                let key = CellKey::new(sheet.id, cell);
+                let view = book.view(key);
+                let Some(actual) = view.formula else {
+                    return Err(format!(
+                        "{}!{}{}: нет формулы, возможно, Excel восстановил книгу",
+                        sheet.name,
+                        ro_calc::column_name(cell.column),
+                        row + 1
+                    ));
+                };
+                if view.source != ValueSource::Cached {
+                    return Err(format!(
+                        "{}!{}{}: нет результата Excel",
+                        sheet.name,
+                        ro_calc::column_name(cell.column),
+                        row + 1
+                    ));
+                }
+                if at == 4
+                    && actual.source != formula.as_ref()
+                    && !model
+                        .parse_formula(key, &parsed, Language::English)
+                        .is_ok_and(|own| own.source == actual.source)
+                {
+                    return Err(format!(
+                        "{}!AH{}: формула отличается от задания в AD",
+                        sheet.name,
+                        row + 1
+                    ));
+                }
+            }
             let (own, excel) = (value(row, 2, sheet.id), value(row, 4, sheet.id));
             count += 1;
-            let name = formula.split('(').next().unwrap_or_default();
-            let entry = by_name.entry(name.to_owned()).or_default();
-            entry.1 += 1;
+            let name = split(&parsed).map(|(name, _)| name);
             // Вердикт самой книги надёжнее: #CALC! и #FIELD! в файле записаны
             // как #VALUE!, и при чтении их уже не различить.
-            let is_same = value(row, 3, sheet.id) == Value::Bool(true);
-            if is_same || same(&kind, &own, &excel) {
-                entry.0 += 1;
-            } else {
+            let Value::Bool(matched) = value(row, 3, sheet.id) else {
+                return Err(format!(
+                    "{}!AG{}: нет результата сравнения Excel",
+                    sheet.name,
+                    row + 1
+                ));
+            };
+            if let Some(name) = name {
+                let entry = by_name.entry(name.to_owned()).or_default();
+                entry.1 += 1;
+                entry.0 += usize::from(matched);
+            }
+            if !matched {
                 wrong += 1;
                 let _ = writeln!(
                     table,
@@ -451,6 +522,42 @@ pub fn check(bytes: Vec<u8>) -> Result<(String, String), String> {
                 );
             }
         }
+        if uses_helpers {
+            for (_, address) in VALUES.into_iter().skip(1) {
+                let cell = Cell::parse(address).ok_or_else(|| address.to_owned())?;
+                let view = book.view(CellKey::new(sheet.id, cell));
+                if view.formula.is_none() || view.source != ValueSource::Cached {
+                    return Err(format!(
+                        "{}!{address}: потеряно значение для проверки",
+                        sheet.name
+                    ));
+                }
+            }
+        }
+        let cases = count - before;
+        let matches = cases - (wrong - previous_wrong);
+        let summary = |column| book.view(CellKey::new(first, Cell::new(summary_row, column)));
+        let verdict = summary(2);
+        if summary(0).value != Value::text(&sheet.name)
+            || summary(1).value != Value::Number(f64::from(cases))
+            || verdict.formula.is_none()
+            || verdict.source != ValueSource::Cached
+            || verdict.value != Value::Number(f64::from(matches))
+        {
+            return Err(format!("неполный или неверный итог листа {}", sheet.name));
+        }
+        summary_row += 1;
+    }
+    let expected = book.view(CellKey::new(first, Cell::new(1, 1))).value;
+    if count == 0 || expected != Value::Number(f64::from(count)) {
+        return Err(format!("неполная книга сверки, найдено проверок: {count}"));
+    }
+    let total = book.view(CellKey::new(first, Cell::new(2, 1)));
+    if total.formula.is_none()
+        || total.source != ValueSource::Cached
+        || total.value != Value::Number(f64::from(count - wrong))
+    {
+        return Err("итог Excel не совпадает с результатами строк, пересчитайте книгу".to_owned());
     }
     let full = by_name.values().filter(|(good, all)| good == all).count();
     let mut text = format!(
@@ -468,6 +575,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn required_ranges_survive_excel_import() {
+        for (formula, valid, invalid) in [
+            ("=COUNTIF(A1:A5,12)", "=COUNTIF(AZ2,12)", "=COUNTIF(0,12)"),
+            (
+                "=SUMIFS(A1:A5,B1:B5,2)",
+                "=SUMIFS(A1:A5,AZ2,2)",
+                "=SUMIFS(A1:A5,0,2)",
+            ),
+            ("=RANK(1,A1:A5)", "=RANK(1,AZ2)", "=RANK(1,0)"),
+            ("=SUBTOTAL(9,A1:A5)", "=SUBTOTAL(9,AZ2)", "=SUBTOTAL(9,0)"),
+        ] {
+            let all = variants(formula, &mut HashSet::new());
+            assert!(all.iter().any(|s| s == valid));
+            assert!(!all.iter().any(|s| s == invalid));
+        }
+        let all = variants("=COUNTIFS(A1:A5,12,B1:B5,3)", &mut HashSet::new());
+        assert!(all.iter().any(|s| s == "=COUNTIFS(A1:A5,0,B1:B5,3)"));
+        assert!(all.iter().any(|s| s == "=COUNTIFS(A1:A5,12,AZ2,3)"));
+    }
+
+    #[test]
     fn calls_are_split_at_their_own_commas() {
         let (name, arguments) = split("=IF(A1=\",\",{1,2},SUM(1,2))").unwrap();
         assert_eq!(name, "IF");
@@ -478,11 +606,28 @@ mod tests {
 
     #[test]
     fn own_answers_match_and_a_foreign_answer_is_reported() {
-        let text = |text: &str| Value::text(text);
-        assert!(same("s", &text("a"), &text("a")));
-        assert!(!same("s", &text("a"), &text("A")));
-        assert!(!same("n", &Value::Number(5.0), &text("5")));
-        assert!(!same("e", &Value::Number(7.0), &Value::Number(7.0)));
-        assert!(same("n", &Value::Number(1e20), &Value::Number(1e20 + 1e5)));
+        let mut book = ro_calc::Book::new();
+        let sheet = book.add_sheet("Data").unwrap();
+        let key = |at| CellKey::new(sheet, Cell::new(TOP, FIRST + at));
+        book.enter_formula(key(3), &verdict(TOP)).unwrap();
+        for (kind, own, excel, expected) in [
+            ("s", Value::text("a"), Value::text("a"), true),
+            ("s", Value::text("a"), Value::text("A"), false),
+            ("n", Value::Number(5.0), Value::text("5"), false),
+            ("e", Value::Number(7.0), Value::Number(7.0), false),
+            (
+                "e",
+                Value::Number(3.0),
+                Value::Error(ro_calc::ErrorKind::Na),
+                false,
+            ),
+            ("n", Value::Number(1e20), Value::Number(1e20 + 1e5), true),
+        ] {
+            book.set_value(key(1), Value::text(kind)).unwrap();
+            book.set_value(key(2), own).unwrap();
+            book.set_value(key(4), excel).unwrap();
+            book.recalculate();
+            assert_eq!(book.view(key(3)).value, Value::Bool(expected));
+        }
     }
 }
