@@ -18,7 +18,7 @@ use super::cell::file_value;
 use super::parts::{HEAD, append, free_part};
 use super::pivot_cache::{Cache, round_time};
 use super::{after, slicers, styles};
-use crate::read::pivots::{NEXT, PREVIOUS, VALUES, parts};
+use crate::read::pivots::{NEXT, PREVIOUS, SUBTOTALS, VALUES, parts};
 use crate::read::{SheetPart, number};
 use crate::text::escape_marks;
 use crate::{XlsxError, XlsxFile};
@@ -393,15 +393,33 @@ fn write_pivot(
     Ok(())
 }
 
+/// Имя функции итога группы в файле.
+fn subtotal(total: PivotTotal) -> &'static str {
+    let mut known = SUBTOTALS.into_iter();
+    known
+        .find(|(own, _)| *own == total)
+        .map_or("default", |(_, name)| name)
+}
+
+/// Свои функции итогов поля, если итоги показаны.
+fn totals(field: &PivotField) -> impl Iterator<Item = &'static str> {
+    let own = field.subtotals.iter().filter(|_| field.has_subtotal);
+    own.map(|total| subtotal(*total))
+}
+
 /// Свойства полей, незнакомые модели, по именам столбцов.
 fn extra(tree: &XmlTree, old: &PivotTable) -> HashMap<String, String> {
     let list = tree.child(tree.root(), ns::SHEET, "pivotFields");
     let nodes = list.into_iter().flat_map(|list| tree.elements(list));
     let attributes = |node: NodeId| -> String {
         let own = tree.attributes(node).into_iter();
-        own.filter(|own| own.namespace.is_empty() && !KNOWN.contains(&own.local))
-            .map(|own| format!(" {}=\"{}\"", own.local, escape_attribute(&own.value)))
-            .collect()
+        own.filter(|own| {
+            own.namespace.is_empty()
+                && !KNOWN.contains(&own.local)
+                && !own.local.ends_with("Subtotal")
+        })
+        .map(|own| format!(" {}=\"{}\"", own.local, escape_attribute(&own.value)))
+        .collect()
     };
     let fields = old.fields.iter().zip(nodes);
     fields
@@ -606,6 +624,9 @@ impl Writer<'_> {
         if !field.has_subtotal {
             set("defaultSubtotal", "0");
         }
+        for name in totals(field) {
+            set(&format!("{name}Subtotal"), "1");
+        }
         match self.extra.get(&field.name.to_lowercase()) {
             Some(extra) => output.push_str(extra),
             // Вычисляемое поле Excel пускает только в значения.
@@ -633,7 +654,9 @@ impl Writer<'_> {
         let p = self.p;
         // Единственное выбранное значение фильтра названо в самом фильтре.
         let has_choice = is_page && self.choice(field).is_some();
-        let count = field.items.len() + usize::from(field.has_subtotal);
+        let own: Vec<&str> = totals(field).collect();
+        let has_default = field.has_subtotal && own.is_empty();
+        let count = field.items.len() + own.len() + usize::from(has_default);
         output.push_str(&format!("<{p}items count=\"{count}\">"));
         let shared = self.shared.get(index).and_then(Option::as_ref);
         for item in &field.items {
@@ -650,8 +673,8 @@ impl Writer<'_> {
             let place = shared.and_then(|shared| shared.place(&item.value));
             output.push_str(&format!(" x=\"{}\"/>", place.unwrap_or_default()));
         }
-        if field.has_subtotal {
-            output.push_str(&format!("<{p}item t=\"default\"/>"));
+        for name in has_default.then_some("default").into_iter().chain(own) {
+            output.push_str(&format!("<{p}item t=\"{name}\"/>"));
         }
         output.push_str(&format!("</{p}items>"));
     }
@@ -674,9 +697,12 @@ impl Writer<'_> {
         for line in lines {
             let mut path = line.path.clone();
             let kind = match line.kind {
-                LineKind::Item => "",
-                LineKind::Subtotal => " t=\"default\"",
-                LineKind::Grand => " t=\"grand\"",
+                LineKind::Item => String::new(),
+                LineKind::Subtotal => {
+                    let name = line.total.map_or("default", subtotal);
+                    format!(" t=\"{name}\"")
+                }
+                LineKind::Grand => " t=\"grand\"".to_owned(),
             };
             match line.kind {
                 LineKind::Grand => path = vec![0],

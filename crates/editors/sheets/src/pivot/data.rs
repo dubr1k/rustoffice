@@ -3,6 +3,7 @@
 use ro_calc::{PivotData, PivotPlaceKey, SheetId, Value};
 use ro_i18n::Language;
 
+use super::subtotal::Measure;
 use super::{PivotField, PivotItem, PivotLine, PivotTable};
 use crate::Workbook;
 
@@ -33,8 +34,15 @@ impl PivotTable {
                 .collect()
         };
         let start = self.range.start;
+        // Функция берёт только обычные итоги. Группы, у которых их нет, она не
+        // находит.
+        let is_usual = |axis: &[usize], line: &PivotLine| {
+            line.total.is_none() && self.measure(axis, line) != Measure::Nothing
+        };
         let rows = (start.row + self.header_rows..).zip(&self.row_lines);
+        let rows = rows.filter(|(_, line)| is_usual(&self.rows, line));
         let columns = (start.column + self.label_columns..).zip(&self.column_lines);
+        let columns = columns.filter(|(_, line)| is_usual(&self.columns, line));
         let pages = self.pages.iter().filter_map(|field| {
             let field = self.fields.get(*field)?;
             let mut shown = field.items.iter().filter(|item| !item.is_hidden);

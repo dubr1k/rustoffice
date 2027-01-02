@@ -51,6 +51,10 @@ const NO_BASE: Phrase = Phrase::new(
     "выберите поле, с группами которого сравнивается значение",
     "choose the field whose groups the value is compared with",
 );
+const MODEL_TOTALS: Phrase = Phrase::new(
+    "итоги групп в сводной по модели считают её меры, другую функцию им не задать",
+    "the measures of the model compute the group totals, another function does not apply",
+);
 const NAME_TAKEN: Phrase = Phrase::new(
     "имя сводной или её значения пустое либо уже занято",
     "the name of the pivot table or of its value is empty or already taken",
@@ -132,6 +136,11 @@ pub enum PivotEdit {
         order: PivotOrder,
     },
     Subtotal(usize, bool),
+    /// Свои функции итогов групп. Пустой список возвращает обычный итог.
+    Subtotals {
+        field: usize,
+        totals: Vec<PivotTotal>,
+    },
     /// Годы, кварталы и месяцы столбца с датами. Пустой список снимает
     /// группировку.
     Group {
@@ -237,6 +246,12 @@ impl PivotTable {
             }
             PivotEdit::Order { field, order } => self.own_field(*field)?.order = *order,
             PivotEdit::Subtotal(field, shown) => self.own_field(*field)?.has_subtotal = *shown,
+            PivotEdit::Subtotals { field, totals } => {
+                if self.source == PivotSource::Model && !totals.is_empty() {
+                    return Err(EditError::Rule(MODEL_TOTALS));
+                }
+                self.own_field(*field)?.set_subtotals(totals);
+            }
             PivotEdit::Group { field, parts } => {
                 self.own_field(*field)?;
                 self.group(*field, parts, language)?;
@@ -632,7 +647,9 @@ impl Workbook {
         }
         pivot.check_names()?;
         let placed = pivot.arrange(data, self.pivot_words())?;
-        if placed.len() as u64 > MAX_CELLS {
+        // Пустые ячейки книгу не увеличивают, их в широкой сводной большинство.
+        let filled = placed.iter().filter(|own| !own.value.is_blank()).count();
+        if filled as u64 > MAX_CELLS {
             return Err(EditError::TooManyCells(pivot.range));
         }
         pivot.records = match data {

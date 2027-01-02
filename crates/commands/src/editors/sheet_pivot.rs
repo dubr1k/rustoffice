@@ -195,6 +195,19 @@ fn hidden(book: &Workbook, pivot: &PivotTable) -> Option<Value> {
     (!lists.is_empty()).then(|| lists.into())
 }
 
+/// Поля, у групп которых свои функции итогов.
+fn subtotals(pivot: &PivotTable) -> Option<Value> {
+    let own = pivot.fields.iter();
+    let own = own.filter(|field| field.has_subtotal && !field.subtotals.is_empty());
+    let lists = own.map(|field| {
+        let totals = field.subtotals.iter();
+        let totals: Vec<&str> = totals.map(|own| PivotFunction::name(*own)).collect();
+        (field.name.clone(), json!(totals))
+    });
+    let lists: serde_json::Map<String, Value> = lists.collect();
+    (!lists.is_empty()).then(|| lists.into())
+}
+
 /// Сводные книги для её оглавления.
 pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
     let list = |axis: Vec<String>| (!axis.is_empty()).then_some(axis);
@@ -211,6 +224,7 @@ pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
             .maybe("filters", list(names(pivot, &pivot.pages)))
             .with("values", values(book, pivot))
             .maybe("hidden", hidden(book, pivot))
+            .maybe("subtotals", subtotals(pivot))
             .maybe(
                 "layout",
                 (pivot.form != PivotForm::Compact).then(|| PivotLayout::name(pivot.form)),
@@ -438,6 +452,7 @@ fn details(
         || settings.sort.is_some()
         || settings.sort_by.is_some()
         || settings.subtotal.is_some()
+        || settings.subtotals.is_some()
         || settings.group.is_some();
     let Some(name) = &settings.field else {
         return match has_details {
@@ -497,6 +512,13 @@ fn details(
     edits.extend(order.map(|order| PivotEdit::Order {
         field: index,
         order,
+    }));
+    edits.extend(settings.subtotals.as_ref().map(|list| {
+        let totals = list.iter().map(|own| own.total()).collect();
+        PivotEdit::Subtotals {
+            field: index,
+            totals,
+        }
     }));
     edits.extend(settings.subtotal.map(|own| PivotEdit::Subtotal(index, own)));
     if let Some(list) = &settings.group {

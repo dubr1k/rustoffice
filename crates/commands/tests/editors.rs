@@ -2452,6 +2452,31 @@ fn pivot_dates_are_grouped_by_commands() {
     }
 }
 
+/// Итоги групп получают свои функции, а список без имён возвращает обычный.
+#[test]
+fn pivot_group_totals_take_functions_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["City","Year","Qty"],["Omsk",2025,10],["Omsk",2026,20],["Tver",2026,5]]},
+            {"op":"create_pivot","at":"A1","to":"F3","name":"P","rows":["City","Year"],"values":[{"field":"Qty"}]},
+            {"op":"set_pivot","at":"P","field":"City","subtotals":["average","sum"]},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "G7"), json!(30.0));
+        assert_eq!(value(&document, "G8"), json!(15.0));
+        let outline = overview(&document, language).outline;
+        let own = outline.iter().find(|item| item.kind == "pivot").unwrap();
+        assert_eq!(own.details["subtotals"], json!({"City":["sum","average"]}));
+        let reset = json!([{"op":"set_pivot","at":"P","field":"City","subtotals":[]}]);
+        run(&mut document, reset, language).unwrap();
+        assert_eq!(value(&document, "G4"), json!(30.0));
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]

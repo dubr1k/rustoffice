@@ -12,6 +12,9 @@ use super::records::update_items;
 use super::{LineKind, PivotField, PivotForm, PivotItem, PivotLine, PivotRecords, PivotTable};
 use crate::{EditError, NumberFormat, Workbook};
 
+/// Наибольшая область значений вместе с пустыми ячейками.
+const MAX_AREA: usize = 2_000_000;
+
 /// Язык подписей и счёт дат книги.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Words {
@@ -67,6 +70,10 @@ impl PivotTable {
             (PivotData::Model(model), None) => model.cube(self, &HashMap::new())?,
         };
         let (rows, columns) = (cube.row_lines(), cube.column_lines());
+        let area = rows.len().saturating_mul(columns.len());
+        if area > MAX_AREA {
+            return Err(EditError::TooManyCells(self.range));
+        }
         let cells = cube.cells(&rows, &columns);
         let sliced = (0..self.fields.len()).filter(|field| {
             let own = &self.fields[*field];
@@ -292,9 +299,13 @@ impl PivotTable {
                 let depth = line.path.len() - 1;
                 let field = &self.fields[self.columns[depth]];
                 let title = item_text(field, &field.items[line.path[depth]], words);
-                let title = match self.has_value_level() {
-                    true => format!("{title} {name}"),
-                    false => format!("{title} {}", words.pick("Итог", "Total")),
+                let title = match (line.total, self.has_value_level()) {
+                    (None, true) => format!("{title} {name}"),
+                    (None, false) => format!("{title} {}", words.pick("Итог", "Total")),
+                    (Some(own), true) => {
+                        format!("{title} {} {name}", own.word().get(words.language))
+                    }
+                    (Some(own), false) => format!("{title} {}", own.word().get(words.language)),
                 };
                 output.push(text(at(depth as u32 + 1), &title));
             }
@@ -344,8 +355,15 @@ impl PivotTable {
             if line.kind == LineKind::Subtotal {
                 let field = &self.fields[self.rows[depth]];
                 let title = item_text(field, &field.items[line.path[depth]], words);
-                let title = format!("{title} {}", words.pick("Итог", "Total"));
-                output.push(text(at(depth), &title));
+                let word = match line.total {
+                    Some(own) => own.word().get(words.language),
+                    None => words.pick("Итог", "Total"),
+                };
+                let column = match self.form {
+                    PivotForm::Compact => 0,
+                    _ => depth,
+                };
+                output.push(text(at(column), &format!("{title} {word}")));
                 known = &[];
                 continue;
             }

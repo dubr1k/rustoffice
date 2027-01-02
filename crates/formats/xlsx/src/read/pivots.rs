@@ -30,6 +30,27 @@ const OUTSIDE: Phrase = Phrase::new(
 /// Вместо номера значения: предыдущая и следующая группа.
 pub(crate) const PREVIOUS: usize = 1_048_828;
 pub(crate) const NEXT: usize = 1_048_829;
+/// Свои функции итогов групп: так их называют строки и атрибуты поля.
+pub(crate) const SUBTOTALS: [(PivotTotal, &str); 11] = [
+    (PivotTotal::Sum, "sum"),
+    (PivotTotal::Count, "countA"),
+    (PivotTotal::Average, "avg"),
+    (PivotTotal::Max, "max"),
+    (PivotTotal::Min, "min"),
+    (PivotTotal::Product, "product"),
+    (PivotTotal::Numbers, "count"),
+    (PivotTotal::Deviation, "stdDev"),
+    (PivotTotal::DeviationAll, "stdDevP"),
+    (PivotTotal::Variance, "var"),
+    (PivotTotal::VarianceAll, "varP"),
+];
+
+/// Функция итога группы по её имени в строке готовой области.
+fn subtotal(name: &str) -> Option<PivotTotal> {
+    let mut known = SUBTOTALS.into_iter();
+    known.find(|(_, own)| *own == name).map(|(total, _)| total)
+}
+
 const GROUPED: Phrase = Phrase::new(
     "сводная с группировкой или вычисляемым полем, она остаётся как есть",
     "a pivot table with grouping or a calculated field, it stays as it is",
@@ -525,7 +546,11 @@ impl Reader<'_> {
             let page = pages.iter().find(|(own, _)| *own == index);
             let caption = tree.attribute(node, "name");
             field.caption = caption.map(|name| crate::text::decode(&name).into_owned());
-            field.has_subtotal = is_on("defaultSubtotal");
+            let own = SUBTOTALS
+                .into_iter()
+                .filter(|(_, name)| flag(tree, node, &format!("{name}Subtotal")) == Some(true));
+            field.subtotals = own.map(|(total, _)| total).collect();
+            field.has_subtotal = is_on("defaultSubtotal") || !field.subtotals.is_empty();
             field.order = self.order(node);
             let title = field.name.to_lowercase();
             let mut slicers = self.slicers.iter();
@@ -536,13 +561,7 @@ impl Reader<'_> {
                 field.items = self.items(node, index, slicer);
             }
             if is_line || page.is_some() {
-                let has_totals = tree.attributes(node).iter().any(|own| {
-                    own.local.ends_with("Subtotal")
-                        && own.local != "defaultSubtotal"
-                        && matches!(own.value.as_ref(), "1" | "true")
-                });
-                let is_special = has_totals
-                    || is_line && is_on("showAll")
+                let is_special = is_line && is_on("showAll")
                     || flag(tree, node, "insertBlankRow") == Some(true)
                     || flag(tree, node, "hiddenLevel") == Some(true);
                 if is_special {
@@ -635,8 +654,10 @@ impl Reader<'_> {
             match tree.attribute(item, "t").as_deref() {
                 None | Some("data") => {}
                 Some("default") => continue,
-                Some(_) => {
-                    self.note(SPECIAL);
+                Some(name) => {
+                    if subtotal(name).is_none() {
+                        self.note(SPECIAL);
+                    }
                     continue;
                 }
             }
@@ -685,10 +706,13 @@ impl Reader<'_> {
         let mut output: Vec<PivotLine> = Vec::new();
         let mut before: Vec<usize> = Vec::new();
         for node in self.list(name).collect::<Vec<_>>() {
-            let kind = match tree.attribute(node, "t").as_deref() {
+            let kind = tree.attribute(node, "t");
+            let total = kind.as_deref().and_then(subtotal);
+            let kind = match kind.as_deref() {
                 None | Some("data") => LineKind::Item,
                 Some("default") => LineKind::Subtotal,
                 Some("grand") => LineKind::Grand,
+                Some(_) if total.is_some() => LineKind::Subtotal,
                 Some(_) => {
                     self.note(SPECIAL);
                     LineKind::Subtotal
@@ -710,6 +734,7 @@ impl Reader<'_> {
                 path,
                 kind,
                 value: number(tree, node, "i").unwrap_or(0),
+                total,
             });
         }
         output

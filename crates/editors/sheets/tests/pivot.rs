@@ -4,8 +4,8 @@ use ro_calc::{Cell, CellKey, Range, SheetId, Value};
 use ro_i18n::Language;
 use ro_session::Model as _;
 use ro_sheets::{
-    Content, DatePart, Operation, PivotEdit, PivotPlace, PivotSource, PivotSpec, PivotTable,
-    PivotValueSpec, SheetsTransaction, Workbook,
+    Content, DatePart, Operation, PivotEdit, PivotForm, PivotPlace, PivotSource, PivotSpec,
+    PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
 };
 
 fn apply(book: &mut Workbook, edit: &SheetsTransaction) {
@@ -526,4 +526,115 @@ fn values_are_compared_with_other_groups() {
         book.edit_pivot(own.id, &[PivotEdit::Values(vec![value])])
             .is_err()
     );
+}
+
+/// Несколько функций дают строку каждой под группой, одна стоит в заголовке.
+#[test]
+fn group_totals_use_their_own_functions() {
+    use ro_sheets::PivotTotal;
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City", "Date"]);
+    let (_, own) = pivot(&book, 0);
+    let (date, city) = (own.field("Date").unwrap(), own.field("City").unwrap());
+    let totals = |totals: &[PivotTotal]| PivotEdit::Subtotals {
+        field: city,
+        totals: totals.to_vec(),
+    };
+    // Порядок функций всегда как в Excel, повтор не нужен.
+    let chosen = [PivotTotal::Average, PivotTotal::Sum, PivotTotal::Average];
+    edit(&mut book, &[totals(&chosen)]);
+    let shown = lines(&book, 0);
+    assert!(shown.contains(&"Omsk|".to_owned()), "{shown:#?}");
+    let at = shown.iter().position(|line| line == "Omsk Sum|11").unwrap();
+    assert!(shown[at + 1].starts_with("Omsk Average|3.66"), "{shown:#?}");
+    assert!(shown.contains(&"Tver Average|10".to_owned()), "{shown:#?}");
+    assert_eq!(shown.last().unwrap(), "Grand Total|31");
+
+    // У группы без обычного итога функция листа его не находит.
+    let (home, own) = pivot(&book, 0);
+    let title = book.book.sheet(home).unwrap().name.clone();
+    let free = CellKey::new(sheet, Cell::new(20, 0));
+    let corner = own.range.start;
+    let formula = format!("=GETPIVOTDATA(\"Sum\",{title}!{corner},\"City\",\"Omsk\")");
+    book.book.enter_formula(free, &formula).expect("формула");
+    let found = |book: &mut Workbook| {
+        book.publish_pivots();
+        book.book.recalculate();
+        book.shown(free, Language::English).text
+    };
+    assert_eq!(found(&mut book), "#REF!");
+
+    edit(&mut book, &[totals(&[PivotTotal::Max])]);
+    let shown = lines(&book, 0);
+    assert!(shown.contains(&"Omsk|8".to_owned()), "{shown:#?}");
+    assert_eq!(found(&mut book), "8");
+    edit(&mut book, &[PivotEdit::Form(PivotForm::Tabular)]);
+    let shown = lines(&book, 0);
+    assert!(shown.contains(&"Omsk Max||8".to_owned()), "{shown:#?}");
+
+    // На столбцах у каждой функции свой столбец.
+    edit(
+        &mut book,
+        &[
+            PivotEdit::Axes {
+                rows: vec![],
+                columns: vec![city, date],
+                pages: vec![],
+            },
+            totals(&[PivotTotal::Min, PivotTotal::Count]),
+        ],
+    );
+    let shown = lines(&book, 0).join("\n");
+    assert!(shown.contains("Omsk Count|Omsk Min"), "{shown}");
+    edit(&mut book, &[totals(&[])]);
+    let shown = lines(&book, 0).join("\n");
+    assert!(shown.contains("Omsk Total"), "{shown}");
+}
+
+/// Разные функции строки и столбца вместе не считаются, одинаковые считаются.
+#[test]
+fn crossing_group_totals_need_the_same_function() {
+    use ro_sheets::PivotTotal;
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Date"]);
+    edit(
+        &mut book,
+        &[PivotEdit::Group {
+            field: 0,
+            parts: vec![DatePart::Years, DatePart::Quarters, DatePart::Months],
+        }],
+    );
+    let (_, own) = pivot(&book, 0);
+    let named = |name: &str| own.field(name).unwrap();
+    let (years, months) = (named("Years (Date)"), named("Months (Date)"));
+    let (quarters, city) = (named("Quarters (Date)"), named("City"));
+    let totals = |field: usize, total: PivotTotal| PivotEdit::Subtotals {
+        field,
+        totals: vec![total],
+    };
+    let mut check = |second: PivotTotal| {
+        edit(
+            &mut book,
+            &[
+                PivotEdit::Axes {
+                    rows: vec![city, quarters],
+                    columns: vec![years, months],
+                    pages: vec![],
+                },
+                totals(city, PivotTotal::Max),
+                totals(years, second),
+            ],
+        );
+        let shown = lines(&book, 0);
+        let title = format!("2024 {}", second.title().get(Language::English));
+        let column = shown.iter().find_map(|line| {
+            let mut cells = line.split('|');
+            cells.position(|cell| cell == title)
+        });
+        let line = shown.iter().find(|line| line.starts_with("Omsk|"));
+        let line = line.unwrap().split('|').nth(column.unwrap());
+        line.unwrap().to_owned()
+    };
+    assert_eq!(check(PivotTotal::Max), "2");
+    assert_eq!(check(PivotTotal::Min), "");
 }

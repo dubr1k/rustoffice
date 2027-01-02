@@ -12,6 +12,7 @@ mod look;
 mod model;
 mod records;
 mod relative;
+mod subtotal;
 mod total;
 
 use std::sync::Arc;
@@ -105,6 +106,9 @@ pub struct PivotField {
     pub items: Vec<PivotItem>,
     pub order: PivotOrder,
     pub has_subtotal: bool,
+    /// Свои функции итогов группы. Пусто — та же функция, что у значения.
+    #[serde(default)]
+    pub subtotals: Vec<PivotTotal>,
     pub is_date: bool,
     /// Отбор поля показывает срез. Он действует и вне осей.
     pub is_sliced: bool,
@@ -127,6 +131,7 @@ impl PivotField {
             items: Vec::new(),
             order: PivotOrder::default(),
             has_subtotal: true,
+            subtotals: Vec::new(),
             is_date: false,
             is_sliced: false,
             is_measure: false,

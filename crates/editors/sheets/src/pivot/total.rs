@@ -4,7 +4,9 @@ use ro_calc::numeric::Sum;
 use ro_calc::{ErrorKind, Value};
 use ro_i18n::Phrase;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 pub enum PivotTotal {
     #[default]
     Sum,
@@ -56,6 +58,14 @@ impl PivotTotal {
 
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|total| total.name() == name)
+    }
+
+    /// Слово в подписи итога группы: «Север Сумма».
+    pub(super) fn word(self) -> Phrase {
+        match self {
+            Self::Numbers => Self::Count.title(),
+            own => own.title(),
+        }
     }
 
     pub fn title(self) -> Phrase {

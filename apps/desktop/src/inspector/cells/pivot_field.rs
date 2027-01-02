@@ -1,8 +1,10 @@
 //! Одно поле сводной: порядок, итоги групп и отбор значений.
 
-use egui::{ComboBox, RichText, ScrollArea, Ui};
+use egui::{ComboBox, PopupCloseBehavior, RichText, ScrollArea, Ui};
 use ro_i18n::Language;
-use ro_sheets::{PivotEdit, PivotField, PivotItem, PivotOrder, PivotTable, Workbook};
+use ro_sheets::{
+    PivotEdit, PivotField, PivotItem, PivotOrder, PivotSource, PivotTable, PivotTotal, Workbook,
+};
 use ro_view_kit::Kit;
 
 /// Больше значений разом в списке не нужно: остальные находит поиск.
@@ -59,8 +61,56 @@ pub(super) fn show(
         if is_outer && ui.checkbox(&mut is_on, text).changed() {
             edits.push(PivotEdit::Subtotal(index, is_on));
         }
+        if is_outer && field.has_subtotal && own.source != PivotSource::Model {
+            totals(ui, language, field, index, edits);
+        }
     }
     items(ui, language, (book, field), index, &mut state.search, edits);
+}
+
+/// Функции итогов групп. Без выбора итог считается так же, как значение.
+fn totals(
+    ui: &mut Ui,
+    language: Language,
+    field: &PivotField,
+    index: usize,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let titles: Vec<&str> = field
+        .subtotals
+        .iter()
+        .map(|own| own.title().get(language))
+        .collect();
+    let shown = match titles.is_empty() {
+        true => language
+            .pick("Как у значения", "Same as the value")
+            .to_owned(),
+        false => titles.join(", "),
+    };
+    let label = ui.label(language.pick("Функции итогов", "Subtotal functions"));
+    let list = ComboBox::from_id_salt("pivot subtotals")
+        .selected_text(shown)
+        .width(ui.available_width())
+        .truncate()
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            for total in PivotTotal::ALL {
+                let mut is_on = field.subtotals.contains(&total);
+                let title = total.title().get(language);
+                if ui.checkbox(&mut is_on, title).changed() {
+                    let mut totals = field.subtotals.clone();
+                    match is_on {
+                        true => totals.push(total),
+                        false => totals.retain(|own| *own != total),
+                    }
+                    edits.push(PivotEdit::Subtotals {
+                        field: index,
+                        totals,
+                    });
+                }
+            }
+        });
+    list.response.labelled_by(label.id);
 }
 
 fn order(

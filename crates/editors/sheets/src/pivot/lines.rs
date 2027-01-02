@@ -11,6 +11,7 @@ use super::formula::Compiled;
 use super::group::View;
 use super::records::Key;
 use super::relative::{Place, Relative};
+use super::subtotal::Measure;
 use super::total::Running;
 use super::{PivotForm, PivotOrder, PivotShow, PivotTable, PivotTotal};
 use crate::EditError;
@@ -31,6 +32,9 @@ pub struct PivotLine {
     pub kind: LineKind,
     /// Номер значения. У строк всегда ноль.
     pub value: usize,
+    /// Своя функция итога группы.
+    #[serde(default)]
+    pub total: Option<PivotTotal>,
 }
 
 /// Записи, разложенные по значениям полей.
@@ -52,6 +56,9 @@ pub(super) type Pair = (Vec<usize>, Vec<usize>);
 
 /// Итог по пути строк, пути столбцов и номеру значения.
 pub(super) type TotalAt<'t> = &'t dyn Fn(&[usize], &[usize], usize) -> Option<Value>;
+
+/// То же для функции итога группы. `None` — функция самого значения.
+type GroupTotal<'t> = &'t dyn Fn(Option<PivotTotal>, &[usize], &[usize], usize) -> Option<Value>;
 
 /// Откуда берутся итоги.
 enum Totals<'a> {
@@ -179,21 +186,25 @@ impl<'a> Cube<'a> {
             &mut Vec::new(),
             &mut |path, place| {
                 let is_leaf = path.len() == self.pivot.rows.len() || self.is_collapsed(path);
-                let has_subtotal =
-                    || self.pivot.fields[self.pivot.rows[path.len() - 1]].has_subtotal;
-                let kind = match (place, self.pivot.form) {
-                    (Step::Before, _) if is_leaf => LineKind::Item,
-                    (Step::Before, PivotForm::Compact | PivotForm::Outline) => LineKind::Item,
-                    (Step::After, PivotForm::Tabular) if !is_leaf && has_subtotal() => {
-                        LineKind::Subtotal
-                    }
-                    _ => return,
+                let has_header = self.pivot.form != PivotForm::Tabular;
+                let mut push = |kind, total| {
+                    output.push(PivotLine {
+                        path: path.to_vec(),
+                        kind,
+                        value: 0,
+                        total,
+                    });
                 };
-                output.push(PivotLine {
-                    path: path.to_vec(),
-                    kind,
-                    value: 0,
-                });
+                match place {
+                    Step::Before if is_leaf || has_header => push(LineKind::Item, None),
+                    Step::After if !is_leaf => {
+                        let field = &self.pivot.fields[self.pivot.rows[path.len() - 1]];
+                        for total in field.totals_after(has_header) {
+                            push(LineKind::Subtotal, total);
+                        }
+                    }
+                    _ => {}
+                }
             },
         );
         if self.pivot.column_totals {
@@ -208,11 +219,12 @@ impl<'a> Cube<'a> {
     pub fn column_lines(&self) -> Vec<PivotLine> {
         let mut output = Vec::new();
         let count = self.pivot.values.len().max(1);
-        let push = |output: &mut Vec<PivotLine>, path: &[usize], kind| {
+        let push = |output: &mut Vec<PivotLine>, path: &[usize], kind, total| {
             output.extend((0..count).map(|value| PivotLine {
                 path: path.to_vec(),
                 kind,
                 value,
+                total,
             }));
         };
         let columns = &self.pivot.columns;
@@ -220,7 +232,7 @@ impl<'a> Cube<'a> {
             if self.pivot.values.is_empty() {
                 return output;
             }
-            push(&mut output, &[], LineKind::Item);
+            push(&mut output, &[], LineKind::Item, None);
             return output;
         }
         self.walk(
@@ -231,16 +243,18 @@ impl<'a> Cube<'a> {
                 let is_leaf = path.len() == columns.len() || self.is_folded(columns, path);
                 let field = &self.pivot.fields[columns[path.len() - 1]];
                 match place {
-                    Step::Before if is_leaf => push(&mut output, path, LineKind::Item),
-                    Step::After if !is_leaf && field.has_subtotal => {
-                        push(&mut output, path, LineKind::Subtotal)
+                    Step::Before if is_leaf => push(&mut output, path, LineKind::Item, None),
+                    Step::After if !is_leaf => {
+                        for total in field.totals_after(false) {
+                            push(&mut output, path, LineKind::Subtotal, total);
+                        }
                     }
                     _ => {}
                 }
             },
         );
         if self.pivot.row_totals {
-            push(&mut output, &[], LineKind::Grand);
+            push(&mut output, &[], LineKind::Grand, None);
         }
         output
     }
@@ -336,7 +350,7 @@ impl<'a> Cube<'a> {
         let source = match &self.totals {
             Totals::Records(source) => source,
             Totals::Ready(known) => {
-                return self.laid(rows, columns, &|down, over, value| {
+                return self.laid(rows, columns, &|_, down, over, value| {
                     let own = known.get(&(down.to_vec(), over.to_vec()))?;
                     own.get(value).cloned()
                 });
@@ -379,7 +393,21 @@ impl<'a> Cube<'a> {
                 }
             }
         }
-        let totals = self.computed(totals, &wanted);
+        let sides_of = [(&self.pivot.rows, rows), (&self.pivot.columns, columns)];
+        let lines = sides_of
+            .into_iter()
+            .flat_map(|(axis, lines)| lines.iter().map(|line| self.pivot.measure(axis, line)));
+        let own: HashSet<Option<PivotTotal>> = lines
+            .filter_map(|measure| match measure {
+                Measure::Own(total) => Some(Some(total)),
+                _ => None,
+            })
+            .chain([None])
+            .collect();
+        let totals: HashMap<Option<PivotTotal>, _> = own
+            .into_iter()
+            .map(|own| (own, self.computed(&totals, &wanted, own)))
+            .collect();
         // Без записей суммы равны нулю, и формула всё равно считается.
         let empty: Vec<Option<Value>> = self
             .formulas
@@ -390,29 +418,34 @@ impl<'a> Cube<'a> {
                     .pop()
             })
             .collect();
-        self.laid(rows, columns, &|down, over, value| {
+        self.laid(rows, columns, &|function, down, over, value| {
             let pair = (sides.0.find(down)?, sides.1.find(over)?);
-            let known = totals.get(&pair).and_then(|own| own.get(value));
+            let known = totals.get(&function)?.get(&pair);
+            let known = known.and_then(|own| own.get(value));
             known.or(empty[value].as_ref()).cloned()
         })
     }
 
     /// Итоги значений из накопленного по записям. Формула считается сразу для
-    /// всех пар групп.
+    /// всех пар групп, своя функция группы на неё не действует.
     fn computed(
         &self,
-        totals: HashMap<(usize, usize), Vec<Running>>,
+        totals: &HashMap<(usize, usize), Vec<Running>>,
         wanted: &[(usize, PivotTotal)],
+        function: Option<PivotTotal>,
     ) -> HashMap<(usize, usize), Vec<Value>> {
-        let (pairs, totals): (Vec<_>, Vec<_>) = totals.into_iter().unzip();
+        let (pairs, totals): (Vec<_>, Vec<_>) = totals.iter().unzip();
         let mut output = vec![Vec::with_capacity(self.formulas.len()); pairs.len()];
         let mut at = 0;
         for formula in &self.formulas {
             let count = formula.as_ref().map_or(1, |own| own.fields.len());
             let sums = totals.iter().map(|own| {
                 let own = own[at..at + count].iter().zip(&wanted[at..at + count]);
-                own.map(|(running, (_, total))| running.total(*total))
-                    .collect::<Vec<_>>()
+                own.map(|(running, (_, total))| match formula {
+                    Some(_) => running.total(*total),
+                    None => running.total(function.unwrap_or(*total)),
+                })
+                .collect::<Vec<_>>()
             });
             let values = match formula {
                 Some(formula) => formula.values(&sums.collect::<Vec<_>>()),
@@ -423,7 +456,7 @@ impl<'a> Cube<'a> {
             }
             at += count;
         }
-        pairs.into_iter().zip(output).collect()
+        pairs.into_iter().copied().zip(output).collect()
     }
 
     /// Раскладывает итоги по ячейкам. Доли берутся от итогов после отбора, даже
@@ -432,28 +465,23 @@ impl<'a> Cube<'a> {
         &self,
         rows: &[PivotLine],
         columns: &[PivotLine],
-        total: TotalAt<'_>,
+        totals: GroupTotal<'_>,
     ) -> Vec<Vec<Value>> {
         let values = &self.pivot.values;
-        let relative = Relative {
-            pivot: self.pivot,
-            rows,
-            columns,
-            total,
-        };
-        let shown = |row: &PivotLine, column: &PivotLine| -> Value {
-            let is_group = row.kind == LineKind::Item
-                && row.path.len() < self.pivot.rows.len()
-                && !self.is_collapsed(&row.path);
-            let is_blank = is_group
-                && row
-                    .path
-                    .len()
-                    .checked_sub(1)
-                    .is_some_and(|at| !self.pivot.fields[self.pivot.rows[at]].has_subtotal);
-            if is_blank {
+        let shown = |(row, by_row): (&PivotLine, Measure),
+                     (column, by_column): (&PivotLine, Measure)|
+         -> Value {
+            let Some(function) = by_row.cross(by_column) else {
                 return Value::Blank;
-            }
+            };
+            let total =
+                |down: &[usize], over: &[usize], value: usize| totals(function, down, over, value);
+            let relative = Relative {
+                pivot: self.pivot,
+                rows,
+                columns,
+                total: &total,
+            };
             let (down, over) = (row.path.as_slice(), column.path.as_slice());
             let place = Place {
                 down,
@@ -480,8 +508,18 @@ impl<'a> Cube<'a> {
             };
             share(own, whole)
         };
+        let measured = |axis: &[usize], lines: &[PivotLine]| -> Vec<Measure> {
+            let lines = lines.iter();
+            lines.map(|line| self.pivot.measure(axis, line)).collect()
+        };
+        let by_column = measured(&self.pivot.columns, columns);
+        let by_row = measured(&self.pivot.rows, rows);
         rows.iter()
-            .map(|row| columns.iter().map(|column| shown(row, column)).collect())
+            .zip(by_row)
+            .map(|row| {
+                let columns = columns.iter().zip(by_column.iter().copied());
+                columns.map(|column| shown(row, column)).collect()
+            })
             .collect()
     }
 }

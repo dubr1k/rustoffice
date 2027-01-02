@@ -459,3 +459,53 @@ fn comparisons_survive_saving() {
     assert_eq!(after.lock, None);
     assert_eq!(after.values, before.values);
 }
+
+/// Свои функции итогов записываются атрибутами поля, его пунктами и строками
+/// готовой области.
+#[test]
+fn own_group_totals_survive_saving() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let edits = [
+        PivotEdit::Axes {
+            rows: vec![0, 1],
+            columns: Vec::new(),
+            pages: Vec::new(),
+        },
+        PivotEdit::Subtotals {
+            field: 0,
+            totals: vec![PivotTotal::Sum, PivotTotal::Count, PivotTotal::Numbers],
+        },
+    ];
+    let edit = opened.session.model().edit_pivot(id, &edits).unwrap();
+    opened.session.commit(edit).unwrap();
+    let (package, mut again) = opened.save();
+    let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+    for text in [
+        " sumSubtotal=\"1\" countASubtotal=\"1\" countSubtotal=\"1\">",
+        "<items count=\"5\"><item x=\"",
+        "<item t=\"sum\"/><item t=\"countA\"/><item t=\"count\"/></items>",
+        "<i t=\"sum\"><x/></i><i t=\"countA\"><x/></i><i t=\"count\"><x/></i>",
+    ] {
+        assert!(xml.contains(text), "{text}\n{xml}");
+    }
+    let (before, after) = (pivot(&opened), pivot(&again));
+    assert_eq!(after.lock, None);
+    assert_eq!(after.fields[0].subtotals, before.fields[0].subtotals);
+    assert_eq!(after.row_lines, before.row_lines);
+
+    // Обычный итог возвращается без следов прежних функций.
+    let reset = PivotEdit::Subtotals {
+        field: 0,
+        totals: Vec::new(),
+    };
+    let edit = again.session.model().edit_pivot(after.id, &[reset]);
+    again.session.commit(edit.unwrap()).unwrap();
+    let (package, last) = again.save();
+    let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+    assert!(!xml.contains("Subtotal="), "{xml}");
+    assert!(xml.contains("<item t=\"default\"/>"), "{xml}");
+    assert_eq!(pivot(&last).lock, None);
+}

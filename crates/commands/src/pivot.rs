@@ -260,6 +260,9 @@ pub struct PivotSettings {
     pub sort_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtotal: Option<bool>,
+    /// Свои функции итогов групп. Пустой список возвращает обычный итог.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtotals: Option<Vec<PivotFunction>>,
     /// Части дат поля `field`: years, quarters, months. Пусто — без групп.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Vec<String>>,

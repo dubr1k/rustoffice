@@ -130,8 +130,8 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "field",
                 FieldType::Text,
                 false,
-                "поле для hidden, collapsed, sort и subtotal",
-                "the field for hidden, collapsed, sort and subtotal",
+                "поле для hidden, collapsed, sort, subtotal и subtotals",
+                "the field for hidden, collapsed, sort, subtotal and subtotals",
             ),
             field(
                 "hidden",
@@ -167,6 +167,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 false,
                 "итоги групп поля",
                 "subtotals of the field",
+            ),
+            field(
+                "subtotals",
+                FieldType::Names,
+                false,
+                "свои функции итогов групп, как total в values, пустой список убирает их",
+                "own functions of the group totals, same names as total in values, empty resets",
             ),
             field(
                 "group",
