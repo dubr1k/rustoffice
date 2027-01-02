@@ -160,6 +160,12 @@ pub enum PivotEdit {
         field: usize,
         parts: Vec<DatePart>,
     },
+    /// Диапазоны чисел столбца: начало, конец и шаг. Без начала и конца они
+    /// берутся по данным, `None` снимает диапазоны.
+    Ranges {
+        field: usize,
+        steps: Option<(Option<f64>, Option<f64>, f64)>,
+    },
     /// Вычисляемое поле. Без формулы оно убирается.
     Formula {
         name: String,
@@ -211,7 +217,7 @@ impl PivotTable {
                     return Err(EditError::Rule(NO_FIELD));
                 }
                 let mut fields = values.iter().map(|value| &self.fields[value.field]);
-                if fields.any(|own| own.group.is_some()) {
+                if fields.any(PivotField::is_derived) {
                     return Err(EditError::Rule(NOT_VALUE));
                 }
                 let known = |base: &PivotBase| self.field(&base.field).is_some();
@@ -287,6 +293,11 @@ impl PivotTable {
             PivotEdit::Group { field, parts } => {
                 self.own_field(*field)?;
                 self.group(*field, parts, language)?;
+            }
+            PivotEdit::Ranges { field, steps } => {
+                self.own_field(*field)?;
+                let records = self.records.clone();
+                self.split(*field, records.as_deref(), *steps)?;
             }
             PivotEdit::Formula {
                 name,
@@ -543,7 +554,10 @@ impl Workbook {
             // Новый источник относится ко всем сводным с этими данными.
             sources.insert(new.cache, new.source.clone());
             let is_group = |own: &PivotEdit| {
-                matches!(own, PivotEdit::Group { .. } | PivotEdit::Formula { .. })
+                matches!(
+                    own,
+                    PivotEdit::Group { .. } | PivotEdit::Ranges { .. } | PivotEdit::Formula { .. }
+                )
             };
             if edits.iter().any(is_group) {
                 grouped.insert(new.cache, new.clone());

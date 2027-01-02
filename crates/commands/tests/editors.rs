@@ -2575,6 +2575,29 @@ fn pivot_groups_are_filtered_by_commands() {
     }
 }
 
+/// Числа поля складываются в диапазоны, нулевой шаг их снимает.
+#[test]
+fn pivot_numbers_are_put_into_ranges_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["Age","Qty"],[21,1],[25,2],[34,4]]},
+            {"op":"create_pivot","at":"A1","to":"F3","name":"P","rows":["Age"],"values":[{"field":"Qty"}]},
+            {"op":"set_pivot","at":"P","field":"Age","ranges":{"step":10,"start":20,"end":40}},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "F4"), json!("20-29"));
+        assert_eq!(value(&document, "G4"), json!(3.0));
+        assert_eq!(value(&document, "F5"), json!("30-40"));
+        let none = json!([{"op":"set_pivot","at":"P","field":"Age","ranges":{"step":0}}]);
+        run(&mut document, none, language).unwrap();
+        assert_eq!(value(&document, "G5"), json!(2.0));
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]

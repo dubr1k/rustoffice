@@ -52,7 +52,7 @@ fn marked(name: &str) -> Option<usize> {
 fn numbered(text: &str, fields: &[PivotField]) -> String {
     let find = |name: &str| {
         let wanted = name.to_lowercase();
-        let known = |own: &PivotField| own.name.to_lowercase() == wanted && own.group.is_none();
+        let known = |own: &PivotField| own.name.to_lowercase() == wanted && !own.is_derived();
         fields.iter().position(known)
     };
     let letters: Vec<char> = text.chars().collect();

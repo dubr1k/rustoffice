@@ -629,6 +629,7 @@ fn details(
         || settings.subtotal.is_some()
         || settings.subtotals.is_some()
         || settings.filter.is_some()
+        || settings.ranges.is_some()
         || settings.group.is_some();
     let Some(name) = &settings.field else {
         return match has_details {
@@ -703,6 +704,12 @@ fn details(
         }
     }));
     edits.extend(settings.subtotal.map(|own| PivotEdit::Subtotal(index, own)));
+    if let Some(own) = &settings.ranges {
+        edits.push(PivotEdit::Ranges {
+            field: index,
+            steps: (own.step != 0.0).then_some((own.start, own.end, own.step)),
+        });
+    }
     if let Some(list) = &settings.group {
         let parts = list.iter().map(|name| {
             DatePart::from_name(name.trim()).ok_or_else(|| {

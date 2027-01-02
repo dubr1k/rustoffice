@@ -6,7 +6,9 @@ use ro_codecs::Patch;
 use ro_codecs::xml::{NodeId, XmlTree, escape_attribute};
 use ro_i18n::Language;
 use ro_opc::{Package, ns};
-use ro_sheets::{NumberFormat, PivotField, PivotRecords, PivotSource, SharedItems, Workbook};
+use ro_sheets::{
+    DatePart, GroupBy, NumberFormat, PivotField, PivotRecords, PivotSource, SharedItems, Workbook,
+};
 
 use super::cell::file_value;
 use super::parts::{HEAD, free_part};
@@ -165,43 +167,85 @@ impl Cache<'_> {
         let Some(base) = names.position(|own| own.to_lowercase() == wanted) else {
             return String::new();
         };
-        let dates = &self.records.columns[base];
-        let numbers = dates.iter().filter_map(|own| match own {
-            Value::Number(number) => Some(*number),
-            _ => None,
-        });
-        let (low, high) = numbers.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), own| {
-            (low.min(own), high.max(own))
-        });
-        let (low, high) = (low.floor(), high.floor() + 1.0);
-        let has_blank = dates.iter().any(|own| !matches!(own, Value::Number(_)));
-        let code = self.language.pick("dd.mm.yyyy", "m/d/yyyy");
-        let day = |serial: f64| {
-            let format = NumberFormat::new(code);
-            let value = Value::Number(serial);
-            format.render(&value, self.language, self.date_1904).text
+        let column = &self.records.columns[base];
+        let domain = group.domain(column, self.date_1904);
+        let described = match &group.by {
+            GroupBy::Date { part, bounds } => self.dates(p, column, *part, *bounds),
+            GroupBy::Numbers(steps) => {
+                let keeps = [
+                    ("autoStart", steps.keeps_start),
+                    ("autoEnd", steps.keeps_end),
+                ];
+                let keeps = keeps.into_iter().filter(|(_, keeps)| *keeps);
+                let keeps: String = keeps.map(|(name, _)| format!(" {name}=\"0\"")).collect();
+                format!(
+                    "<{p}rangePr{keeps} startNum=\"{}\" endNum=\"{}\" groupInterval=\"{}\"/>",
+                    steps.start, steps.end, steps.step
+                )
+            }
+            GroupBy::Items { .. } => {
+                let known = SharedItems::new(&domain);
+                let shared = self.shared[base].as_ref();
+                let shared = shared.map_or(&[][..], |own| own.values.as_slice());
+                let places = group.values(shared, self.date_1904).into_iter();
+                let places: String = places
+                    .map(|own| {
+                        let place = known.place(&own).unwrap_or_default();
+                        format!("<{p}x v=\"{place}\"/>")
+                    })
+                    .collect();
+                let count = shared.len();
+                format!("<{p}discretePr count=\"{count}\">{places}</{p}discretePr>")
+            }
         };
-        let domain = group.part.domain(dates, self.date_1904);
+        let (low, high) = span(column);
+        let has_blank = column.iter().any(|own| !matches!(own, Value::Number(_)));
         let items: String = domain
             .iter()
             .map(|own| {
-                let text = match own {
-                    Value::Blank if has_blank => "(blank)".to_owned(),
-                    Value::Blank => format!("<{}", day(low)),
-                    Value::Number(number) => group.part.label(*number, self.language),
-                    _ => format!(">{}", day(high)),
+                let label = group.label(own, self.language, self.date_1904);
+                let text = match (label, own, &group.by) {
+                    (_, _, GroupBy::Items { .. }) => return self.item(p, own, false),
+                    (Some(text), ..) => text,
+                    (None, Value::Blank, _) if has_blank => "(blank)".to_owned(),
+                    (None, Value::Blank, GroupBy::Numbers(steps)) => format!("<{}", steps.start),
+                    (None, Value::Blank, _) => format!("<{}", self.day(low)),
+                    _ => format!(">{}", self.day(high)),
                 };
                 format!("<{p}s v=\"{}\"/>", escape_attribute(&text))
             })
             .collect();
+        format!(
+            "<{p}fieldGroup{parent} base=\"{base}\">{described}<{p}groupItems count=\"{}\">{items}</{p}groupItems></{p}fieldGroup>",
+            domain.len(),
+        )
+    }
+
+    fn day(&self, serial: f64) -> String {
+        let code = self.language.pick("dd.mm.yyyy", "m/d/yyyy");
+        let format = NumberFormat::new(code);
+        let value = Value::Number(serial);
+        format.render(&value, self.language, self.date_1904).text
+    }
+
+    fn dates(
+        &self,
+        p: &str,
+        column: &[Value],
+        part: DatePart,
+        bounds: Option<(f64, f64)>,
+    ) -> String {
+        let keeps = match bounds {
+            Some(_) => " autoStart=\"0\" autoEnd=\"0\"",
+            None => "",
+        };
+        let (low, high) = bounds.unwrap_or_else(|| span(column));
         let edge = |serial| date(serial, self.date_1904).unwrap_or_default();
         format!(
-            "<{p}fieldGroup{parent} base=\"{base}\"><{p}rangePr groupBy=\"{}\" startDate=\"{}\" endDate=\"{}\"/>\
-             <{p}groupItems count=\"{}\">{items}</{p}groupItems></{p}fieldGroup>",
-            group.part.name(),
+            "<{p}rangePr{keeps} groupBy=\"{}\" startDate=\"{}\" endDate=\"{}\"/>",
+            part.name(),
             edge(low),
             edge(high),
-            domain.len(),
         )
     }
 
@@ -254,6 +298,18 @@ impl Cache<'_> {
         output.push_str("</pivotCacheRecords>");
         output
     }
+}
+
+/// Первый день столбца и день после последнего.
+fn span(column: &[Value]) -> (f64, f64) {
+    let numbers = column.iter().filter_map(|own| match own {
+        Value::Number(number) => Some(*number),
+        _ => None,
+    });
+    let (low, high) = numbers.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), own| {
+        (low.min(own), high.max(own))
+    });
+    (low.floor(), high.floor() + 1.0)
 }
 
 /// Имя поля и номер его числового формата.

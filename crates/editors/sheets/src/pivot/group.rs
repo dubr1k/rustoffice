@@ -2,12 +2,13 @@
 //! столбцами источника, как в Excel.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use ro_calc::Value;
 use ro_calc::datetime::{OFFSET_1904, from_serial};
 use ro_i18n::{Language, Phrase};
 
+use super::steps::GroupBy;
 use super::{PivotField, PivotRecords, PivotTable};
 use crate::EditError;
 
@@ -30,11 +31,11 @@ pub enum DatePart {
     Months,
 }
 
-/// Группа по датам столбца `base`.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// Группа по значениям столбца `base`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PivotGroup {
     pub base: String,
-    pub part: DatePart,
+    pub by: GroupBy,
 }
 
 impl DatePart {
@@ -85,7 +86,7 @@ impl DatePart {
     }
 
     /// Группа даты. У пустой ячейки и текста её нет.
-    fn of(self, value: &Value, date_1904: bool) -> Value {
+    pub(super) fn of(self, value: &Value, date_1904: bool) -> Value {
         let Value::Number(serial) = value else {
             return Value::Blank;
         };
@@ -135,6 +136,8 @@ pub(super) struct View<'a> {
     pub names: Vec<String>,
     pub dates: Vec<bool>,
     pub columns: Vec<Cow<'a, [Value]>>,
+    /// Сами значения столбцов, которые сложены в группы на своём же месте.
+    originals: HashMap<usize, &'a [Value]>,
 }
 
 impl<'a> View<'a> {
@@ -147,6 +150,15 @@ impl<'a> View<'a> {
                 .iter()
                 .map(|own| Cow::Borrowed(own.as_slice()))
                 .collect(),
+            originals: HashMap::new(),
+        }
+    }
+
+    /// Значение для итога: группа его не меняет.
+    pub fn value(&self, field: usize, record: usize) -> &Value {
+        match self.originals.get(&field) {
+            Some(own) => &own[record],
+            None => &self.columns[field][record],
         }
     }
 
@@ -175,7 +187,7 @@ impl PivotTable {
         let groups = self
             .groups()
             .filter(|(_, group)| same(&group.base, &own.name));
-        groups.map(|(_, group)| group.part).collect()
+        groups.filter_map(|(_, group)| group.part()).collect()
     }
 
     /// Поля вместе с группами, посчитанными по датам источника. Группа
@@ -197,10 +209,10 @@ impl PivotTable {
             let Some(base) = base else {
                 continue;
             };
-            let values = records.columns[base].iter();
-            let values = values.map(|own| group.part.of(own, date_1904)).collect();
+            let values = group.values(&records.columns[base], date_1904);
             if same(name, &group.base) {
                 // Прежние версии Excel группировали сам столбец.
+                output.originals.insert(base, &records.columns[base]);
                 output.columns[base] = Cow::Owned(values);
                 output.dates[base] = false;
             } else {
@@ -233,9 +245,10 @@ impl PivotTable {
         let places: Vec<Option<usize>> = {
             let mut next = 0;
             let keeps = self.fields.iter().map(|own| {
-                own.group
-                    .as_ref()
-                    .is_none_or(|group| !same(&group.base, &base) || wanted.contains(&group.part))
+                own.group.as_ref().is_none_or(|group| {
+                    let is_wanted = group.part().is_some_and(|own| wanted.contains(&own));
+                    !same(&group.base, &base) || is_wanted
+                })
             });
             keeps
                 .map(|keeps| {
@@ -267,10 +280,7 @@ impl PivotTable {
                 .chain((2..).map(|number: u32| format!("{name}{number}")));
             let name = names.find(free).unwrap_or(name);
             self.fields.push(PivotField {
-                group: Some(PivotGroup {
-                    base: base.clone(),
-                    part: *part,
-                }),
+                group: Some(PivotGroup::date(&base, *part)),
                 ..PivotField::new(&name)
             });
         }
@@ -280,7 +290,7 @@ impl PivotTable {
             all.position(|own| {
                 let group = own.group.as_ref();
                 group.is_some_and(|group| {
-                    group.part == part && same(&group.base, &self.fields[base].name)
+                    group.part() == Some(part) && same(&group.base, &self.fields[base].name)
                 })
             })
         };
@@ -301,7 +311,7 @@ impl PivotTable {
 
     /// Сводным с общими данными нужны одни и те же группы и вычисляемые поля.
     pub(super) fn adopt(&mut self, other: &Self) {
-        let is_made = |own: &PivotField| own.group.is_some() || own.formula.is_some();
+        let is_made = |own: &PivotField| own.is_derived() || own.formula.is_some();
         let wanted: Vec<&PivotField> = other.fields.iter().filter(|own| is_made(own)).collect();
         let mut places = Vec::with_capacity(self.fields.len());
         let mut fields = Vec::new();
@@ -310,10 +320,21 @@ impl PivotTable {
             let keeps = !is_made(own) || known.is_some();
             places.push(keeps.then_some(fields.len()));
             if keeps {
-                fields.push(PivotField {
+                let mut new = PivotField {
                     formula: known.and_then(|known| known.formula.clone()),
                     ..own.clone()
-                });
+                };
+                if !is_made(own) {
+                    // Диапазоны на месте самого столбца.
+                    let mut all = other.fields.iter();
+                    let same = all.find(|known| same(&known.name, &own.name));
+                    let group = same.and_then(|known| known.group.clone());
+                    if new.group != group {
+                        new.group = group;
+                        new.items.clear();
+                    }
+                }
+                fields.push(new);
             }
         }
         for made in wanted {

@@ -199,6 +199,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "date groups of the field: years, quarters, months, an empty list removes them. New fields are named like Years (Date)",
             ),
             field(
+                "ranges",
+                FieldType::PivotRanges,
+                false,
+                "складывает числа поля в диапазоны шириной step, 0 снимает их",
+                "puts the numbers of the field into ranges of width step, 0 removes them",
+            ),
+            field(
                 "formula",
                 FieldType::Text,
                 false,

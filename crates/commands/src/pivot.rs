@@ -252,6 +252,18 @@ pub(crate) const TESTS: &[&str] = &[
 
 pub(crate) const UNITS: &[&str] = &["items", "percent", "sum"];
 
+/// Диапазоны одной ширины. Без границ они берутся по данным, нулевой шаг снимает
+/// диапазоны.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PivotRanges {
+    pub step: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
+}
+
 /// Отбор групп: по подписи, по итогу или первые по итогу.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -325,6 +337,9 @@ pub struct PivotSettings {
     /// Части дат поля `field`: years, quarters, months. Пусто — без групп.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Vec<String>>,
+    /// Диапазоны чисел поля `field`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranges: Option<PivotRanges>,
     /// Формула вычисляемого поля `field` по-английски. Пусто убирает поле.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formula: Option<String>,

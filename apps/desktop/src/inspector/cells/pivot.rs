@@ -191,8 +191,7 @@ fn fields(
                 groups(ui, language, own, index, edits);
             }
             let hint = language.pick("Добавить в значения", "Add to values");
-            if field.group.is_none() && sign(ui, "Σ", &format!("{hint}: {}", field.title()), true)
-            {
+            if !field.is_derived() && sign(ui, "Σ", &format!("{hint}: {}", field.title()), true) {
                 let spec = PivotValueSpec {
                     field: field.name.clone(),
                     ..PivotValueSpec::default()

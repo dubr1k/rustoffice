@@ -788,3 +788,60 @@ fn groups_are_filtered_by_conditions() {
     let wrong = rule(city, top(1.0, false));
     assert!(book.edit_pivot(own.id, &[wrong]).is_err());
 }
+
+/// Числа складываются в диапазоны на месте своего столбца, а итог считается по
+/// самим числам.
+#[test]
+fn numbers_are_put_into_ranges() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Sum"]);
+    let (_, own) = pivot(&book, 0);
+    let sum = own.field("Sum").unwrap();
+    let ranges = |start: Option<f64>, end: Option<f64>, step: f64| PivotEdit::Ranges {
+        field: sum,
+        steps: Some((start, end, step)),
+    };
+    // 1, 2, 4, 8 и 16. Последний диапазон кончается на границе и включает её:
+    // так подписаны группы в книге Excel.
+    edit(&mut book, &[ranges(None, None, 5.0)]);
+    let wanted = ["1-5|7", "6-10|8", "11-16|16", "Grand Total|31"];
+    assert_eq!(lines(&book, 0)[1..], wanted);
+    edit(&mut book, &[ranges(Some(2.0), Some(10.0), 4.0)]);
+    let wanted = [
+        "<2 or (blank)|1",
+        "2-5|6",
+        "6-10|8",
+        ">10|16",
+        "Grand Total|31",
+    ];
+    assert_eq!(lines(&book, 0)[1..], wanted);
+
+    // Границы по данным следуют за новыми значениями.
+    edit(&mut book, &[ranges(None, None, 10.0)]);
+    let key = CellKey::new(sheet, Cell::new(5, 2));
+    let operation = Operation::SetCell {
+        key,
+        content: Content::Value(Value::Number(25.0)),
+    };
+    book.apply(&operation).unwrap();
+    edit(&mut book, &[PivotEdit::Refresh]);
+    assert_eq!(
+        lines(&book, 0)[1..],
+        ["1-10|15", "21-30|25", "Grand Total|40"]
+    );
+
+    let none = PivotEdit::Ranges {
+        field: sum,
+        steps: None,
+    };
+    edit(&mut book, &[none]);
+    assert_eq!(lines(&book, 0).len(), 7);
+    let (_, own) = pivot(&book, 0);
+    let wrong = |field: &str, step: f64| {
+        let field = own.field(field).unwrap();
+        let steps = Some((None, None, step));
+        book.edit_pivot(own.id, &[PivotEdit::Ranges { field, steps }])
+            .is_err()
+    };
+    assert!(wrong("City", 1.0) && wrong("Date", 1.0) && wrong("Sum", 0.0));
+}

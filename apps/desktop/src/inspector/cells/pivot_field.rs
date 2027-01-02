@@ -1,10 +1,11 @@
 //! Одно поле сводной: порядок, итоги групп и отбор значений.
 
 use egui::{ComboBox, PopupCloseBehavior, RichText, ScrollArea, Ui};
+use ro_calc::Value;
 use ro_i18n::Language;
 use ro_sheets::{
-    PivotEdit, PivotField, PivotItem, PivotOrder, PivotRule, PivotSource, PivotTable, PivotTotal,
-    Workbook,
+    GroupBy, PivotEdit, PivotField, PivotItem, PivotOrder, PivotRule, PivotSource, PivotTable,
+    PivotTotal, Workbook,
 };
 use ro_view_kit::Kit;
 
@@ -19,6 +20,8 @@ pub(super) struct State {
     name: String,
     search: String,
     rule: pivot_rule::Draft,
+    /// Ширина диапазона, которую набирают.
+    step: String,
     /// Условие, с которого начат набор: новое приходит и от отмены.
     known: Option<PivotRule>,
 }
@@ -55,6 +58,7 @@ pub(super) fn show(
         state.name.clone_from(&field.name);
         state.search.clear();
         state.known = None;
+        state.step = step_of(field, language);
         state.rule = pivot_rule::Draft::default();
     }
     if !own.pages.contains(&index) {
@@ -73,6 +77,7 @@ pub(super) fn show(
             totals(ui, language, field, index, edits);
         }
     }
+    ranges(ui, language, own, index, &mut state.step, edits);
     if !own.pages.contains(&index) {
         if state.known != field.rule {
             state.known.clone_from(&field.rule);
@@ -81,6 +86,64 @@ pub(super) fn show(
         pivot_rule::show(ui, kit, (book, own), index, &mut state.rule, edits);
     }
     items(ui, language, (book, field), index, &mut state.search, edits);
+}
+
+/// Ширина диапазонов поля, если они есть.
+fn step_of(field: &PivotField, language: Language) -> String {
+    match field.group.as_ref().map(|own| &own.by) {
+        Some(GroupBy::Numbers(steps)) => {
+            let text = steps.step.to_string();
+            text.replace('.', language.pick(",", "."))
+        }
+        _ => String::new(),
+    }
+}
+
+/// Складывает числа поля в диапазоны одной ширины.
+fn ranges(
+    ui: &mut Ui,
+    language: Language,
+    own: &PivotTable,
+    index: usize,
+    text: &mut String,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let field = &own.fields[index];
+    let is_number = |item: &PivotItem| matches!(item.value, Value::Number(_) | Value::Blank);
+    let is_known = match &field.group {
+        Some(group) => matches!(group.by, GroupBy::Numbers(_)),
+        None => !field.is_date && !field.items.is_empty() && field.items.iter().all(is_number),
+    };
+    if !is_known || own.source == PivotSource::Model {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label(language.pick("Диапазоны по", "Ranges of"));
+        ui.add(
+            ro_view_kit::singleline(text)
+                .hint_text("10")
+                .desired_width(56.0),
+        )
+        .labelled_by(label.id);
+        let step = text.trim().replace(',', ".").parse::<f64>();
+        let step = step.ok().filter(|own| *own > 0.0);
+        let title = language.pick("Сложить", "Group");
+        let button = ui.add_enabled(step.is_some(), egui::Button::new(title));
+        if button.clicked() {
+            edits.push(PivotEdit::Ranges {
+                field: index,
+                steps: step.map(|step| (None, None, step)),
+            });
+        }
+        let title = language.pick("Снять", "Ungroup");
+        if field.group.is_some() && ui.button(title).clicked() {
+            text.clear();
+            edits.push(PivotEdit::Ranges {
+                field: index,
+                steps: None,
+            });
+        }
+    });
 }
 
 /// Функции итогов групп. Без выбора итог считается так же, как значение.

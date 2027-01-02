@@ -51,6 +51,8 @@ pub enum FieldType {
     PivotValues,
     /// Отбор групп сводной по условию.
     PivotFilter,
+    /// Диапазоны чисел поля сводной.
+    PivotRanges,
     PictureFit,
     Transform,
     /// Поля, меры и отборы отчёта по модели.
@@ -150,6 +152,16 @@ impl FieldType {
                     "required": ["field"],
                     "additionalProperties": false,
                 },
+            }),
+            Self::PivotRanges => json!({
+                "type": "object",
+                "properties": {
+                    "step": {"type": "number", "minimum": 0},
+                    "start": {"type": "number"},
+                    "end": {"type": "number"},
+                },
+                "required": ["step"],
+                "additionalProperties": false,
             }),
             Self::PivotFilter => json!({
                 "type": "object",

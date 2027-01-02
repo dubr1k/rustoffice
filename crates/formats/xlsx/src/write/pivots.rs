@@ -322,7 +322,7 @@ fn write_cache(
             let mut names = records.names.iter();
             let base = names.position(|name| same(name, &own.base))?;
             return Some(SharedItems::new(
-                &own.part.domain(&records.columns[base], date_1904),
+                &own.domain(&records.columns[base], date_1904),
             ));
         };
         (is_base() || group.iter().any(is_on)).then(|| SharedItems::new(column))
@@ -340,7 +340,7 @@ fn write_cache(
         let own = fields.get(field).and_then(|own| own.group.as_ref());
         let column = records.columns.get(field);
         match (own, column) {
-            (Some(own), Some(dates)) => Some(SharedItems::new(&own.part.domain(dates, date_1904))),
+            (Some(own), Some(dates)) => Some(SharedItems::new(&own.domain(dates, date_1904))),
             _ => shared,
         }
     };

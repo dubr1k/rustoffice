@@ -1,6 +1,6 @@
 //! Карта готовых сводных для функции ПОЛУЧИТЬ.ДАННЫЕ.СВОДНОЙ.ТАБЛИЦЫ.
 
-use ro_calc::{PivotData, PivotPlaceKey, PivotSpot, SheetId, Value};
+use ro_calc::{PivotData, PivotPlaceKey, PivotSpot, SheetId};
 use ro_i18n::Language;
 
 use super::subtotal::Measure;
@@ -11,10 +11,7 @@ use crate::Workbook;
 fn caption(field: &PivotField, item: &PivotItem, language: Language) -> Option<String> {
     item.caption
         .clone()
-        .or_else(|| match (&field.group, &item.value) {
-            (Some(group), Value::Number(number)) => Some(group.part.label(*number, language)),
-            _ => None,
-        })
+        .or_else(|| field.group.as_ref()?.label(&item.value, language, false))
 }
 
 impl PivotTable {

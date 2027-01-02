@@ -221,7 +221,8 @@ pub(super) fn update_items(field: &mut PivotField, values: &[Value]) -> Result<(
         PivotOrder::Ascending | PivotOrder::ByValue { .. } => Some(false),
     };
     if let Some(descending) = descending {
-        if field.group.is_some() {
+        let is_ranged = |own: &super::PivotGroup| !matches!(own.by, super::GroupBy::Items { .. });
+        if field.group.as_ref().is_some_and(is_ranged) {
             // Порядок групп задаёт календарь: пустые даты идут перед первой.
             let place = |item: &PivotItem| match &item.value {
                 Value::Blank => f64::NEG_INFINITY,

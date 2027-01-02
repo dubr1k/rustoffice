@@ -13,6 +13,7 @@ mod look;
 mod model;
 mod records;
 mod relative;
+mod steps;
 mod subtotal;
 mod total;
 
@@ -26,6 +27,7 @@ pub use filter::{PivotRule, PivotTest, PivotTop};
 pub use group::{DatePart, PivotGroup};
 pub use lines::{LineKind, PivotLine};
 pub use records::{PivotRecords, SharedItems};
+pub use steps::{GroupBy, NumberSteps};
 pub use total::{PivotShow, PivotTotal};
 
 use crate::NumberFormat;
@@ -157,6 +159,12 @@ impl PivotField {
             PivotSource::Model => self.title(),
             _ => &self.name,
         }
+    }
+
+    /// Группа стоит отдельным полем рядом со своим столбцом.
+    pub fn is_derived(&self) -> bool {
+        let group = self.group.as_ref();
+        group.is_some_and(|own| own.base.to_lowercase() != self.name.to_lowercase())
     }
 
     /// Отобраны ли не все значения.

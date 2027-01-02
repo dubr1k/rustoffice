@@ -669,3 +669,46 @@ fn condition_filters_survive_saving() {
         assert_eq!(pivot(&last).fields[0].rule, None);
     }
 }
+
+/// Диапазоны чисел записываются как в Excel, вместе с подписями групп.
+#[test]
+fn number_ranges_survive_saving() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let edits = [
+        PivotEdit::Axes {
+            rows: vec![2],
+            columns: Vec::new(),
+            pages: Vec::new(),
+        },
+        PivotEdit::Ranges {
+            field: 2,
+            steps: Some((Some(0.0), None, 15.0)),
+        },
+    ];
+    let edit = opened.session.model().edit_pivot(id, &edits).unwrap();
+    opened.session.commit(edit).unwrap();
+    // 10, 20 и 30 по 15 от нуля.
+    assert_eq!(opened.value("Данные!L4"), Value::text("0-14"));
+    assert_eq!(opened.value("Данные!M5"), Value::Number(50.0));
+    let (package, mut again) = opened.save();
+    let cache = part(&package, "xl/pivotCache/pivotCacheDefinition1.xml");
+    for text in [
+        "<fieldGroup base=\"2\"><rangePr autoStart=\"0\" startNum=\"0\" endNum=\"30\" groupInterval=\"15\"/>",
+        "<groupItems count=\"4\"><s v=\"&lt;0 или (пусто)\"/><s v=\"0-14\"/><s v=\"15-30\"/><s v=\"&gt;30\"/>",
+    ] {
+        assert!(cache.contains(text), "{text}\n{cache}");
+    }
+    let own = pivot(&again);
+    assert_eq!(own.lock, None);
+    assert_eq!(own.fields[2].group, pivot(&opened).fields[2].group);
+    again.enter("Данные!J2", "50");
+    let edit = again
+        .session
+        .model()
+        .edit_pivot(own.id, &[PivotEdit::Refresh]);
+    again.session.commit(edit.unwrap()).unwrap();
+    assert_eq!(again.value("Данные!L4"), Value::text("15-29"));
+}

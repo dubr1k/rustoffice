@@ -374,7 +374,7 @@ impl<'a> Cube<'a> {
         let sum = |field: usize, total: PivotTotal| {
             let mut running = Running::default();
             for record in records {
-                running.add(&source.columns[field][*record]);
+                running.add(source.value(field, *record));
             }
             running.total(total)
         };
@@ -434,7 +434,7 @@ impl<'a> Cube<'a> {
                         .entry((down, *over))
                         .or_insert_with(|| vec![Running::default(); wanted.len()]);
                     for (running, (field, _)) in cell.iter_mut().zip(&wanted) {
-                        running.add(&source.columns[*field][*record]);
+                        running.add(source.value(*field, *record));
                     }
                 }
             }

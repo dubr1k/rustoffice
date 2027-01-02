@@ -9,9 +9,9 @@ use ro_codecs::xml::{NodeId, XmlTree};
 use ro_i18n::{Language, Phrase};
 use ro_opc::{Package, ns};
 use ro_sheets::{
-    DatePart, LineKind, NumberFormat, PivotBase, PivotCaptions, PivotField, PivotForm, PivotGroup,
-    PivotId, PivotItem, PivotLine, PivotNeighbour, PivotOrder, PivotShow, PivotSource, PivotTable,
-    PivotTotal, PivotValue, Workbook,
+    DatePart, GroupBy, LineKind, NumberFormat, NumberSteps, PivotBase, PivotCaptions, PivotField,
+    PivotForm, PivotGroup, PivotId, PivotItem, PivotLine, PivotNeighbour, PivotOrder, PivotShow,
+    PivotSource, PivotTable, PivotTotal, PivotValue, Workbook,
 };
 
 use super::slicers::{self, SlicerCache};
@@ -349,7 +349,7 @@ pub(crate) fn cache_fields(tree: &XmlTree, date_1904: bool) -> Vec<CacheField> {
             && tree.attribute(node, "formula").is_none()
             && flag(tree, node, "databaseField") != Some(false);
         let items = shared.into_iter().flat_map(|shared| tree.elements(shared));
-        if let Some(found) = date_group(tree, list, node) {
+        if let Some(found) = field_group(tree, list, node, date_1904) {
             return found;
         }
         // У столбца, чьи группы стоят отдельными полями, есть только ссылка.
@@ -387,15 +387,11 @@ fn is_plain_base(tree: &XmlTree, node: NodeId) -> bool {
         && flag(tree, node, "databaseField") != Some(false)
 }
 
-/// Группа дат по годам, кварталам или месяцам с обычными границами.
-fn date_group(tree: &XmlTree, list: NodeId, node: NodeId) -> Option<CacheField> {
+/// Группа поля: часть даты, диапазоны чисел или ручной набор. Незнакомый вид
+/// оставляет сводную прежней.
+fn field_group(tree: &XmlTree, list: NodeId, node: NodeId, date_1904: bool) -> Option<CacheField> {
     let group = tree.child(node, ns::SHEET, "fieldGroup")?;
-    let range = tree.child(group, ns::SHEET, "rangePr")?;
-    let part = DatePart::from_name(&tree.attribute(range, "groupBy")?)?;
-    let is_bounded = ["autoStart", "autoEnd"]
-        .into_iter()
-        .any(|name| flag(tree, range, name) == Some(false));
-    if is_bounded || tree.attribute(node, "formula").is_some() {
+    if tree.attribute(node, "formula").is_some() {
         return None;
     }
     let base = number::<usize>(tree, group, "base")?;
@@ -406,29 +402,105 @@ fn date_group(tree: &XmlTree, list: NodeId, node: NodeId) -> Option<CacheField> 
         let name = tree.attribute(node, "name").unwrap_or_default();
         crate::text::decode(&name).into_owned()
     };
+    let shared = tree.child(base, ns::SHEET, "sharedItems");
     let items = tree.child(group, ns::SHEET, "groupItems")?;
     let items: Vec<NodeId> = tree.elements(items).collect();
-    let last = items.len().checked_sub(1)?;
-    let values = items.iter().enumerate().map(|(at, item)| match at {
-        0 => Some(Value::Blank),
-        at if at == last => Some(Value::text(DatePart::LATE)),
-        _ if part == DatePart::Years => {
-            let text = tree.attribute(*item, "v")?;
-            text.trim().parse().ok().map(Value::Number)
+    let by = match tree.child(group, ns::SHEET, "rangePr") {
+        Some(range) => ranges(tree, range, shared, date_1904)?,
+        None => {
+            let places = tree.child(group, ns::SHEET, "discretePr")?;
+            let places = tree.elements(places).map(|own| number(tree, own, "v"));
+            let places: Vec<usize> = places.collect::<Option<_>>()?;
+            let known: Vec<Value> = tree
+                .elements(shared?)
+                .map(|own| value(tree, own, date_1904))
+                .collect();
+            if places.len() != known.len() || places.iter().any(|at| *at >= items.len()) {
+                return None;
+            }
+            GroupBy::Items {
+                groups: items
+                    .iter()
+                    .map(|own| value(tree, *own, date_1904))
+                    .collect(),
+                places: known.into_iter().zip(places).collect(),
+            }
         }
-        at => Some(Value::Number(at as f64)),
-    });
-    Some(CacheField {
+    };
+    let group = PivotGroup {
+        base: name(base),
+        by,
+    };
+    let values = match &group.by {
+        GroupBy::Items { groups, .. } => groups.clone(),
+        GroupBy::Numbers(_) => group.domain(&[], date_1904),
+        GroupBy::Date { part, .. } => {
+            // Годы названы в самом файле, остальные части всегда одни и те же.
+            let last = items.len().checked_sub(1)?;
+            let values = items.iter().enumerate().map(|(at, item)| match at {
+                0 => Some(Value::Blank),
+                at if at == last => Some(Value::text(DatePart::LATE)),
+                _ if *part == DatePart::Years => {
+                    let text = tree.attribute(*item, "v")?;
+                    text.trim().parse().ok().map(Value::Number)
+                }
+                at => Some(Value::Number(at as f64)),
+            });
+            values.collect::<Option<_>>()?
+        }
+    };
+    (values.len() == items.len()).then(|| CacheField {
         name: name(node),
-        items: values.collect::<Option<_>>()?,
+        items: values,
         is_date: false,
         lock: None,
-        group: Some(PivotGroup {
-            base: name(base),
-            part,
-        }),
+        group: Some(group),
         formula: None,
     })
+}
+
+/// Границы и шаг из описания диапазонов. По умолчанию границы берутся по данным.
+fn ranges(
+    tree: &XmlTree,
+    range: NodeId,
+    shared: Option<NodeId>,
+    date_1904: bool,
+) -> Option<GroupBy> {
+    let keeps = |name: &str| flag(tree, range, name) == Some(false);
+    let (keeps_start, keeps_end) = (keeps("autoStart"), keeps("autoEnd"));
+    let Some(part) = tree
+        .attribute(range, "groupBy")
+        .filter(|own| own != "range")
+    else {
+        let is_whole = shared.is_some_and(|own| {
+            let has = |name: &str| flag(tree, own, name) == Some(true);
+            has("containsInteger") && !has("containsNonInteger")
+        });
+        let step = number::<f64>(tree, range, "groupInterval").unwrap_or(1.0);
+        return (step > 0.0).then_some(GroupBy::Numbers(NumberSteps {
+            start: number(tree, range, "startNum")?,
+            end: number(tree, range, "endNum")?,
+            step,
+            keeps_start,
+            keeps_end,
+            is_whole: is_whole && step.fract() == 0.0,
+        }));
+    };
+    let part = DatePart::from_name(&part)?;
+    let day = |name: &str| {
+        let text = tree.attribute(range, name)?;
+        let serial = super::cells::iso_date(text.trim())?;
+        Some(if date_1904 {
+            serial - OFFSET_1904
+        } else {
+            serial
+        })
+    };
+    let bounds = match keeps_start || keeps_end {
+        true => Some((day("startDate")?, day("endDate")?)),
+        false => None,
+    };
+    Some(GroupBy::Date { part, bounds })
 }
 
 fn value(tree: &XmlTree, node: NodeId, date_1904: bool) -> Value {

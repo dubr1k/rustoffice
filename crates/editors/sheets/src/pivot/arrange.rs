@@ -49,6 +49,7 @@ impl PivotTable {
     ) -> Result<Vec<Placed>, EditError> {
         let model = match data {
             PivotData::Cells(records) => {
+                self.fit_groups(records);
                 let view = self.view(records, words.date_1904);
                 self.follow(&view, words.date_1904, Some(records))?;
                 None
@@ -195,7 +196,7 @@ impl PivotTable {
                 let names = &source.names;
                 let base = names.iter().position(|own| own.to_lowercase() == base);
                 let dates = base.map_or(&[][..], |at| &source.columns[at]);
-                let domain = group.part.domain(dates, date_1904);
+                let domain = group.domain(dates, date_1904);
                 update_items(&mut self.fields[index], &domain)?;
             } else if is_used || self.fields[index].is_sliced {
                 update_items(&mut self.fields[index], &records.columns[index])?;
@@ -487,8 +488,10 @@ fn label(field: &PivotField, item: &PivotItem, words: Words) -> (Value, Option<N
     if let Some(caption) = &item.caption {
         return (Value::text(caption), None);
     }
-    if let (Some(group), Value::Number(number)) = (&field.group, &item.value) {
-        return (Value::text(group.part.label(*number, words.language)), None);
+    let group = field.group.as_ref();
+    let text = group.and_then(|own| own.label(&item.value, words.language, words.date_1904));
+    if let Some(text) = text {
+        return (Value::text(text), None);
     }
     match &item.value {
         Value::Blank => (Value::text(words.pick("(пусто)", "(blank)")), None),
