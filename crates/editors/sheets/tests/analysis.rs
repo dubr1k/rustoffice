@@ -568,6 +568,7 @@ fn a_kpi_is_read_by_cube_functions_and_reports() {
         low,
         high,
         is_lower_better: false,
+        status: None,
     };
     assert!(book.set_kpi("Nope", Some(kpi(50, 100))).is_err());
     assert!(book.set_kpi("Revenue", Some(kpi(100, 50))).is_err());

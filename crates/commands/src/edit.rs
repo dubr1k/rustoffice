@@ -562,6 +562,8 @@ pub enum Edit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         date_column: Option<String>,
     },
+    /// Переносит модель Power Pivot этой книги в модель RustOffice.
+    UsePowerPivot,
     RemoveModelTable {
         at: String,
     },
@@ -1549,6 +1551,7 @@ impl Edit {
             Self::LoadQuery { .. } => "load_query",
             Self::RefreshQueries { .. } => "refresh_queries",
             Self::SetModelTable { .. } => "set_model_table",
+            Self::UsePowerPivot => "use_power_pivot",
             Self::RemoveModelTable { .. } => "remove_model_table",
             Self::SetModelColumn { .. } => "set_model_column",
             Self::SetMeasure { .. } => "set_measure",

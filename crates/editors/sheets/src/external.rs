@@ -60,11 +60,34 @@ pub struct ModelRelation {
     pub to: (String, String),
 }
 
+/// Таблицы, которые Power Pivot хранит в самой книге.
+pub trait StoredTables: std::fmt::Debug + Send + Sync {
+    /// Таблицы, связи, меры и показатели. Таблицы ссылаются на
+    /// [`ro_model::TableSource::Stored`].
+    fn model(&self) -> Result<ro_model::Model, ro_model::Fault>;
+
+    fn read(&self, table: &str) -> Result<Vec<ro_model::SourceColumn>, ro_model::Fault>;
+}
+
+/// Данные Power Pivot открытой книги. Другим участникам не передаются.
+#[derive(Debug, Clone)]
+pub struct StoredModel(pub std::sync::Arc<dyn StoredTables>);
+
+impl PartialEq for StoredModel {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for StoredModel {}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DataSources {
     pub connections: Vec<Connection>,
     pub queries: Vec<Query>,
     pub model: Option<DataModel>,
+    #[serde(skip)]
+    pub stored: Option<StoredModel>,
     /// Модель RustOffice: таблицы, связи, меры.
     pub definition: ro_model::Model,
     pub loads: Vec<QueryLoad>,

@@ -12,6 +12,8 @@ pub enum TableSource {
     Query(String),
     /// Вычисляемая таблица DAX.
     Formula(String),
+    /// Таблица, сохранённая в модели Power Pivot этой же книги.
+    Stored(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +59,10 @@ pub struct Kpi {
     /// Хорошо, когда значение меньше цели: границы читаются наоборот.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_lower_better: bool,
+    /// Своя формула статуса. С ней пороги не участвуют: так показатель приходит
+    /// из Power Pivot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
 }
 
 impl Kpi {
@@ -69,7 +75,10 @@ impl Kpi {
     }
 
     /// Статус: −1 плохо, 0 средне, 1 хорошо. Без значения или цели — пусто.
-    pub(crate) fn status(&self) -> String {
+    pub(crate) fn status_formula(&self) -> String {
+        if let Some(own) = &self.status {
+            return own.clone();
+        }
         let name = |own: &str| own.replace(']', "]]");
         let (low, high) = (f64::from(self.low) / 100.0, f64::from(self.high) / 100.0);
         let steps = if self.is_lower_better {

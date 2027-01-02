@@ -37,6 +37,7 @@ pub(crate) fn read(
         connections: connections.map_or(Vec::new(), |tree| connections_of(&tree)),
         queries: mashup::queries(package, main)?,
         model: model(package, tree),
+        stored: super::pivot_data::read(package, main),
         definition,
         loads,
     })

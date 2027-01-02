@@ -34,7 +34,6 @@ fn arithmetic(operator: Operator, left: &Scalar, right: &Scalar) -> Result<Scala
     let (a, b) = (left.number()?, right.number()?);
     if a.is_none() && b.is_none() {
         return Ok(match operator {
-            Operator::Divide => Scalar::Number(f64::NAN),
             Operator::Power => Scalar::Number(1.0),
             _ => Scalar::Blank,
         });
@@ -42,7 +41,7 @@ fn arithmetic(operator: Operator, left: &Scalar, right: &Scalar) -> Result<Scala
     if operator == Operator::Multiply && (a.is_none() || b.is_none()) {
         return Ok(Scalar::Blank);
     }
-    if operator == Operator::Divide && a.is_none() {
+    if matches!(operator, Operator::Divide | Operator::Power) && a.is_none() {
         return Ok(Scalar::Blank);
     }
     let (x, y) = (a.unwrap_or(0.0), b.unwrap_or(0.0));

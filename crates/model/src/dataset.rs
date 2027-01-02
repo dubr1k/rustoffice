@@ -219,6 +219,8 @@ pub struct Dataset {
 #[derive(Debug)]
 pub(crate) struct CompiledMeasure {
     pub name: Arc<str>,
+    /// Таблица меры: к ней относится столбец без имени таблицы.
+    pub table: String,
     pub format: String,
     pub expr: Result<crate::syntax::Expr, Fault>,
 }
@@ -243,6 +245,7 @@ impl Dataset {
                 .iter()
                 .map(|own| CompiledMeasure {
                     name: own.name.as_str().into(),
+                    table: own.table.clone(),
                     format: own.format.clone(),
                     expr: crate::syntax::expression(&own.formula),
                 })
@@ -257,16 +260,19 @@ impl Dataset {
                 continue;
             };
             let format = dataset.measures[at].format.clone();
+            let table = dataset.measures[at].table.clone();
             let next = dataset.measures.len();
             dataset.measures.push(CompiledMeasure {
                 name: own.goal_name().into(),
+                table: table.clone(),
                 format,
                 expr: crate::syntax::expression(&own.goal),
             });
             dataset.measures.push(CompiledMeasure {
                 name: own.status_name().into(),
+                table,
                 format: String::new(),
-                expr: crate::syntax::expression(&own.status()),
+                expr: crate::syntax::expression(&own.status_formula()),
             });
             let name = dataset.measures[at].name.clone();
             dataset.kpis.push((name, [at, next, next + 1]));

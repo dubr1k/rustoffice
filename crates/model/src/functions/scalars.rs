@@ -198,7 +198,16 @@ pub(super) static TABLE: &[Function] = &[
         let wanted = a.value(0, eval)?;
         let mut at = 1;
         while at + 1 < a.len() {
-            if a.value(at, eval)?.same(&wanted)? {
+            let own = a.value(at, eval)?;
+            // Пустое значение здесь не равно нулю и пустому тексту, только
+            // пустому и FALSE.
+            let is_found = match (&own, &wanted) {
+                (Scalar::Blank, other) | (other, Scalar::Blank) => {
+                    matches!(other, Scalar::Blank | Scalar::Logical(false))
+                }
+                _ => own.same(&wanted)?,
+            };
+            if is_found {
                 return answer(eval, a, at + 1);
             }
             at += 2;

@@ -99,6 +99,22 @@ pub(super) fn bind(data: &Dataset, extra: &[(Arc<str>, Expr)], expr: &Expr) -> R
     bind_with(data, extra, expr, &[])
 }
 
+/// Формула меры таблицы `home`: `SUM([Сумма])` берёт столбец этой таблицы.
+pub(super) fn bind_measure(
+    data: &Dataset,
+    extra: &[(Arc<str>, Expr)],
+    expr: &Expr,
+    home: Option<usize>,
+) -> Result<Node, Fault> {
+    Binder {
+        data,
+        extra,
+        variables: Vec::new(),
+        home,
+    }
+    .node(expr)
+}
+
 pub(super) fn bind_with(
     data: &Dataset,
     extra: &[(Arc<str>, Expr)],
@@ -109,6 +125,7 @@ pub(super) fn bind_with(
         data,
         extra,
         variables: variables.to_vec(),
+        home: None,
     }
     .node(expr)
 }
@@ -117,6 +134,7 @@ struct Binder<'a> {
     data: &'a Dataset,
     extra: &'a [(Arc<str>, Expr)],
     variables: Vec<Arc<str>>,
+    home: Option<usize>,
 }
 
 impl Binder<'_> {
@@ -155,10 +173,15 @@ impl Binder<'_> {
                         ),
                     ));
                 }
-                let arguments = arguments
+                let mut arguments: Vec<Option<Node>> = arguments
                     .iter()
                     .map(|own| own.as_ref().map(|own| self.node(own)).transpose())
                     .collect::<Result<_, _>>()?;
+                if let [Some(own)] = &mut arguments[..]
+                    && function.totals_column()
+                {
+                    self.settle(own);
+                }
                 Node::Call(function, arguments)
             }
             Expr::Negative(inner) => Node::Negative(self.node(inner)?.into()),
@@ -181,6 +204,18 @@ impl Binder<'_> {
                 Node::Variables(output, body.into())
             }
         })
+    }
+
+    /// Столбец без таблицы внутри итога ищется в таблице меры.
+    fn settle(&self, node: &mut Node) {
+        if let Node::Column { place, table, name } = node
+            && place.is_none()
+            && let Some(home) = self.home
+            && let Some(at) = self.data.tables[home].column(name)
+        {
+            *place = Some((home, at));
+            *table = Some(self.data.tables[home].name.clone());
+        }
     }
 
     fn nodes(&mut self, items: &[Expr]) -> Result<Vec<Node>, Fault> {

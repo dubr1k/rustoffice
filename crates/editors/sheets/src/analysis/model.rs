@@ -95,6 +95,58 @@ impl Workbook {
         Ok(self.change_sources(MODEL, |sources| sources.definition = model))
     }
 
+    fn stored(&self) -> Result<&Arc<dyn crate::StoredTables>, EditError> {
+        self.sources
+            .stored
+            .as_ref()
+            .map(|own| &own.0)
+            .ok_or_else(|| {
+                explained(
+                    "в книге нет данных Power Pivot",
+                    "the workbook has no Power Pivot data",
+                )
+            })
+    }
+
+    /// Есть ли в книге модель Power Pivot, которую ещё не взяли в модель
+    /// RustOffice.
+    pub fn has_unused_power_pivot(&self) -> bool {
+        let tables = &self.sources.definition.tables;
+        let is_stored = |own: &ModelTable| matches!(own.source, TableSource::Stored(_));
+        self.sources.stored.is_some() && !tables.iter().any(is_stored)
+    }
+
+    /// Переносит таблицы, связи, меры и показатели Power Pivot в модель
+    /// RustOffice. Данные остаются в модели Excel и читаются оттуда, сама она
+    /// не меняется.
+    pub fn use_power_pivot(&self) -> Result<SheetsTransaction, EditError> {
+        let stored = self.stored()?.model();
+        let stored = stored.map_err(|fault| model_error(&fault))?;
+        self.change_model(|model| {
+            for own in &stored.tables {
+                if model.table(&own.name).is_some() {
+                    return Err(explained(
+                        format!("таблица {} уже есть в модели", own.name),
+                        format!("the table {} is already in the model", own.name),
+                    ));
+                }
+            }
+            for own in &stored.measures {
+                if model.measure(&own.name).is_some() {
+                    return Err(explained(
+                        format!("мера {} уже есть в модели", own.name),
+                        format!("the measure {} is already in the model", own.name),
+                    ));
+                }
+            }
+            model.tables.extend(stored.tables);
+            model.relations.extend(stored.relations);
+            model.measures.extend(stored.measures);
+            model.kpis.extend(stored.kpis);
+            Ok(())
+        })
+    }
+
     /// Добавляет таблицу в модель или меняет её источник. Вычисляемые столбцы
     /// прежней таблицы остаются.
     pub fn set_model_table(
@@ -112,6 +164,9 @@ impl Workbook {
                 self.known_query(own)?;
             }
             TableSource::Formula(formula) => check_formula(name, formula)?,
+            TableSource::Stored(_) => {
+                self.stored()?;
+            }
         }
         self.change_model(|model| {
             let known = model.tables.iter_mut().find(|own| same(&own.name, name));
@@ -301,6 +356,10 @@ impl Workbook {
                     query_columns(&value.into_table())
                 }
                 TableSource::Formula(_) => continue,
+                TableSource::Stored(name) => {
+                    let read = self.stored()?.read(name);
+                    read.map_err(|fault| model_error(&fault))?
+                }
             };
             sources.push(SourceTable {
                 name: table.name.clone(),

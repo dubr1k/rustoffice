@@ -449,6 +449,7 @@ impl Surface for Workbook {
             | Edit::LoadQuery { .. }
             | Edit::RefreshQueries { .. }
             | Edit::SetModelTable { .. }
+            | Edit::UsePowerPivot
             | Edit::RemoveModelTable { .. }
             | Edit::SetModelColumn { .. }
             | Edit::SetMeasure { .. }

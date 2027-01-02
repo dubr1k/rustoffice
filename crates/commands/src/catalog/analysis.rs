@@ -149,6 +149,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     ),
     operation(
+        "use_power_pivot",
+        "Переносит таблицы, связи, меры и KPI модели Power Pivot этой книги в модель RustOffice. Сама модель Excel не меняется.",
+        "Brings the tables, relationships, measures and KPIs of the workbook Power Pivot model into the RustOffice model. The Excel model stays unchanged.",
+        &[],
+        Phrase::new(r#"{"op":"use_power_pivot"}"#, r#"{"op":"use_power_pivot"}"#),
+    ),
+    operation(
         "remove_model_table",
         "Убирает таблицу из модели вместе с её связями и мерами. Ячейки не меняются.",
         "Removes a table from the model with its relationships and measures. Cells do not change.",

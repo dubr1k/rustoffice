@@ -63,6 +63,7 @@ pub use conditional::{
 pub use error::EditError;
 pub use external::{
     Connection, ConnectionKind, DataModel, DataSources, ModelRelation, Query, QueryLoad,
+    StoredModel, StoredTables,
 };
 pub use figure::{FigureEdit, FigureId, SheetFigure};
 pub use filter::{

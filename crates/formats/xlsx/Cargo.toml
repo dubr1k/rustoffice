@@ -22,6 +22,7 @@ ro-opc.workspace = true
 ro-properties-format.workspace = true
 ro-sheets.workspace = true
 ro-vba.workspace = true
+ro-vertipaq.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

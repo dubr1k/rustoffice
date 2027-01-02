@@ -224,3 +224,30 @@ CALCULATE(RANK(DENSE, ALL(Product[Color], Product[Name]), ORDERBY(Product[Color]
 RANK(ALL(Customer[City]), ORDERBY([Total])) => blank
 ORDERBY(Customer[City]) => !only be used inside a window function
 OFFSET(1, ORDERBY(Customer[City], Product[Name])) => !different tables
+// Пустые значения: https://www.sqlbi.com/articles/blank-handling-in-dax/
+BLANK() = FALSE => true
+BLANK() == FALSE => false
+BLANK() == BLANK() => true
+BLANK() && TRUE => false
+BLANK() || TRUE => true
+BLANK() + BLANK() => blank
+BLANK() - 4 => -4
+BLANK() - BLANK() => blank
+4 / BLANK() => inf
+BLANK() / BLANK() => blank
+BLANK() * 4 => blank
+BLANK() / 4 => blank
+BLANK() ^ 1 => blank
+1 ^ BLANK() => 1
+INT(BLANK()) => blank
+CONVERT(BLANK(), INTEGER) => blank
+BLANK() = "" => true
+BLANK() == "" => false
+BLANK() & "A" => A
+BLANK() IN {0} => false
+BLANK() IN {BLANK()} => true
+SWITCH(BLANK(), 0, "zero", BLANK(), "blank", TRUE, "true", FALSE, "false") => blank
+SWITCH(COUNTROWS(FILTER(Product, FALSE)), 0, "zero", 1, "one", "other") => other
+SWITCH(COUNTROWS(FILTER(Product, FALSE)) + 0, BLANK(), "blank", 0, "zero", "other") => zero
+COUNTROWS(FILTER(Product, FALSE)) => blank
+SWITCH(BLANK(), 0, "zero", TRUE, "true", FALSE, "false", BLANK(), "blank") => false

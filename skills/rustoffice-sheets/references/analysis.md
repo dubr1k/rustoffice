@@ -14,6 +14,8 @@ Use these operations when a formula or `transform_range` is not enough: joining 
 
 ## Data model
 
+A workbook with an Excel Power Pivot model: `{"op":"use_power_pivot"}` brings its tables, relationships, measures and KPIs into the model. Skip steps 1–4 then. The Excel model stays unchanged, new measures live only in RustOffice.
+
 1. `set_model_table` adds a table from `sheet`, `query` or a DAX `formula`.
 2. `set_relation` goes from the column with repeats to the column with unique keys: `{"op":"set_relation","from":"Sales[Product]","to":"Products[Id]"}`.
 3. `set_measure` adds a DAX measure: `{"op":"set_measure","at":"Sales","name":"Total","formula":"SUM(Sales[Amount])"}`.
@@ -26,4 +28,4 @@ A report does not follow the data by itself. `{"op":"refresh_model"}` recalculat
 
 CUBE functions read single numbers from the model, so a sheet can have any layout: `=CUBEVALUE("ThisWorkbookDataModel","[Measures].[Total]","[Products].[Group].&[Tea]")`. Each column is a hierarchy: `[Table].[Column].&[Value]`, the whole column is `[Table].[Column].[All]`, its values are `[Table].[Column].Children`. `CUBESET` also accepts `TopCount`, `Order`, `Filter`, `NonEmpty`, `CrossJoin`, `Union`, `Except` and similar set functions. Enter the formulas, then run `refresh_model` in the same batch: before that they keep the saved value. The change text reports how many CUBE formulas ended in an error. `CUBEKPIMEMBER` returns the value (1), goal (2) or status (3) of a KPI.
 
-Excel opens the queries in its own editor. The RustOffice model is stored in the workbook, but Excel Power Pivot does not read it. An existing Excel model stays in the file unchanged and is not evaluated.
+Excel opens the queries in its own editor. The RustOffice model is stored in the workbook, but Excel Power Pivot does not read it. An existing Excel model stays in the file unchanged.

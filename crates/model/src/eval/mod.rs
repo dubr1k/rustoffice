@@ -468,15 +468,19 @@ impl<'a> Eval<'a> {
             return Ok(node.clone());
         }
         let known = self.data.measures.len();
-        let (name, expr) = if index < known {
+        let (name, expr, home) = if index < known {
             let own = &self.data.measures[index];
-            (own.name.clone(), own.expr.clone())
+            (
+                own.name.clone(),
+                own.expr.clone(),
+                self.data.find(&own.table),
+            )
         } else {
             let (name, expr) = &self.extra[index - known];
-            (name.clone(), Ok(expr.clone()))
+            (name.clone(), Ok(expr.clone()), None)
         };
         let node = expr
-            .and_then(|expr| self.bind(&expr))
+            .and_then(|expr| bind::bind_measure(self.data, &self.extra, &expr, home))
             .map_err(|fault| fault.at(&format!("[{name}]")))?;
         let node = Rc::new(node);
         self.measures.insert(index, node.clone());

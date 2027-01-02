@@ -5657,6 +5657,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ro-vertipaq"
+version = "0.1.4"
+dependencies = [
+ "ro-codecs",
+]
+
+[[package]]
 name = "ro-view-kit"
 version = "0.1.4"
 dependencies = [
@@ -5762,6 +5769,7 @@ dependencies = [
  "ro-properties-format",
  "ro-sheets",
  "ro-vba",
+ "ro-vertipaq",
  "serde",
  "serde_json",
 ]

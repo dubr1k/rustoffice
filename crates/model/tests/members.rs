@@ -266,6 +266,7 @@ fn a_kpi_adds_its_goal_and_status() {
             low: if is_lower_better { 60 } else { 50 },
             high: 100,
             is_lower_better,
+            status: None,
         }];
         let data = support::load(&model).expect("модель");
         let goal = data.kpi_member("total", KpiPart::Goal).unwrap();
@@ -280,4 +281,32 @@ fn a_kpi_adds_its_goal_and_status() {
         assert!(data.kpi_member("Orders", KpiPart::Goal).is_err());
         assert_eq!(names(&data, "[Measures].Members").len(), 4);
     }
+}
+
+#[test]
+fn measures_may_name_their_own_columns_without_the_table() {
+    let mut model = support::model();
+    let measure = |name: &str, formula: &str| ro_model::Measure {
+        name: name.to_owned(),
+        table: "Sales".to_owned(),
+        formula: formula.to_owned(),
+        format: String::new(),
+    };
+    model
+        .measures
+        .push(measure("Short", "SUM([Qty]) + COUNTROWS(VALUES([Big]))"));
+    model.measures.push(measure("Wrong", "SUM([Nope])"));
+    model.kpis = vec![Kpi {
+        measure: "Short".to_owned(),
+        goal: "MAX([Price])".to_owned(),
+        low: 0,
+        high: 0,
+        is_lower_better: false,
+        status: Some("IF([Short] > [Short Goal], 7, 8)".to_owned()),
+    }];
+    let data = support::load(&model).expect("модель");
+    // Штук 51, значений «yes» и «no» два, наибольшая цена 50.
+    assert_eq!(number(&data, &["[Measures].[Short]"]), 53.0);
+    assert_eq!(number(&data, &["[Measures].[Short Status]"]), 7.0);
+    assert!(value(&data, &["[Measures].[Wrong]"]).is_err());
 }

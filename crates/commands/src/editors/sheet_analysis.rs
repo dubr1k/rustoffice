@@ -299,6 +299,27 @@ pub(super) fn apply(
             let edit = done(book.set_model_table(name, source, date_column.clone()))?;
             (name.clone(), String::new(), after, edit)
         }
+        Edit::UsePowerPivot => {
+            let edit = done(book.use_power_pivot())?;
+            let after = edit.operations.iter().find_map(|own| match own {
+                ro_sheets::Operation::SetSources(sources) => {
+                    let model = &sources.definition;
+                    let (tables, measures) = (model.tables.len(), model.measures.len());
+                    Some(tr!(
+                        language,
+                        "Таблиц в модели: {tables}, мер: {measures}",
+                        "Tables in the model: {tables}, measures: {measures}"
+                    ))
+                }
+                _ => None,
+            });
+            (
+                String::new(),
+                String::new(),
+                after.unwrap_or_default(),
+                edit,
+            )
+        }
         Edit::RemoveModelTable { at } => (
             at.clone(),
             at.clone(),
@@ -349,6 +370,7 @@ pub(super) fn apply(
                 low: *low,
                 high: *high,
                 is_lower_better: *lower_is_better,
+                status: None,
             };
             let edit = done(book.set_kpi(at, Some(kpi)))?;
             (format!("[{at}]"), before, goal.clone(), edit)
@@ -435,6 +457,7 @@ pub(super) fn outline(book: &Workbook) -> Vec<Item> {
             TableSource::Sheet(own) => ("sheet", own),
             TableSource::Query(own) => ("query", own),
             TableSource::Formula(own) => ("formula", own),
+            TableSource::Stored(own) => ("power_pivot", own),
         };
         let columns: Vec<Json> = table
             .columns

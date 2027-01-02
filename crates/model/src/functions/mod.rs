@@ -36,6 +36,14 @@ impl std::fmt::Debug for Function {
 }
 
 impl Function {
+    /// Функция с одним аргументом-столбцом: итог или список значений.
+    pub fn totals_column(&self) -> bool {
+        matches!(
+            self.name,
+            "VALUES" | "DISTINCT" | "ALL" | "HASONEVALUE" | "SELECTEDVALUE" | "ISFILTERED"
+        ) || aggregate::TABLE.iter().any(|own| own.name == self.name)
+    }
+
     /// Столбец в аргументе относится к итогу, а не к текущей строке.
     pub fn reads_columns(&self, count: usize) -> bool {
         self.is_table

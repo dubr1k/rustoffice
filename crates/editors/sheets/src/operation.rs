@@ -315,7 +315,14 @@ impl Model for Workbook {
             }
             Operation::SetCube(cube) => Ok(Operation::SetCube(cube.apply(&mut self.book))),
             Operation::SetSources(sources) => {
-                let before = std::mem::replace(&mut self.sources, sources.clone());
+                let mut sources = Arc::clone(sources);
+                // Чужая правка приходит без данных Power Pivot.
+                if sources.stored.is_none() && self.sources.stored.is_some() {
+                    Arc::make_mut(&mut sources)
+                        .stored
+                        .clone_from(&self.sources.stored);
+                }
+                let before = std::mem::replace(&mut self.sources, sources);
                 // Меры изменились: ответы прежнего снимка уже не про эту модель.
                 if self.book.cube().is_some()
                     && !self.sources.definition.counts_as(&before.definition)

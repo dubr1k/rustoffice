@@ -62,6 +62,7 @@ members = [
     "crates/formats/pptx",
     "crates/formats/ptg",
     "crates/formats/vba",
+    "crates/formats/vertipaq",
     "crates/formats/xls",
     "crates/formats/xlsb",
     "crates/formats/properties",
@@ -175,6 +176,7 @@ ro-manuscript = { path = "crates/objects/manuscript" }
 ro-compound = { path = "crates/formats/compound" }
 ro-encryption = { path = "crates/formats/encryption" }
 ro-strict = { path = "crates/formats/strict" }
+ro-vertipaq = { path = "crates/formats/vertipaq" }
 ro-rtf = { path = "crates/formats/rtf" }
 ro-ledger = { path = "crates/formats/ledger" }
 ro-manuscript-docx = { path = "crates/formats/manuscript-docx" }

@@ -192,11 +192,28 @@ fn tables(
             TableSource::Sheet(source) => (language.pick("таблица листа", "sheet table"), source),
             TableSource::Query(source) => (language.pick("запрос", "query"), source),
             TableSource::Formula(source) => (language.pick("формула DAX", "DAX formula"), source),
+            TableSource::Stored(source) => ("Power Pivot", source),
         };
         let text = format!("{} · {kind}", own.name);
         if line(ui, language, at, &text, source) {
             panel.model.is_active = true;
             let edit = book.remove_model_table(&own.name);
+            panel.apply(session, edit, language, output);
+        }
+    }
+    if book.has_unused_power_pivot() {
+        ui.label(language.pick(
+            "В книге есть модель Power Pivot.",
+            "The workbook has a Power Pivot model.",
+        ));
+        let title = language.pick("Взять модель Power Pivot", "Use the Power Pivot model");
+        let button = ui.button(title).on_hover_text(language.pick(
+            "Таблицы, связи, меры и показатели появятся здесь. Модель в самом Excel не изменится.",
+            "Its tables, relationships, measures and KPIs appear here. The model in Excel does not change.",
+        ));
+        if button.clicked() {
+            panel.model.is_active = true;
+            let edit = book.use_power_pivot();
             panel.apply(session, edit, language, output);
         }
     }
@@ -210,7 +227,8 @@ fn tables(
             for source in sheets.chain(queries.map(TableSource::Query)) {
                 let (TableSource::Sheet(name)
                 | TableSource::Query(name)
-                | TableSource::Formula(name)) = &source;
+                | TableSource::Formula(name)
+                | TableSource::Stored(name)) = &source;
                 if model.table(name).is_some() {
                     continue;
                 }
@@ -453,7 +471,10 @@ fn kpis(
     let book = session.model();
     let model = book.data_model();
     for (at, own) in model.kpis.iter().enumerate() {
-        let text = format!("{} · {}–{} %", own.measure, own.low, own.high);
+        let text = match &own.status {
+            Some(_) => own.measure.clone(),
+            None => format!("{} · {}–{} %", own.measure, own.low, own.high),
+        };
         if line(ui, language, at, &text, &own.goal) {
             panel.model.is_active = true;
             let edit = book.set_kpi(&own.measure, None);
@@ -507,6 +528,7 @@ fn kpis(
             low: form.low,
             high: form.high,
             is_lower_better: form.is_lower_better,
+            status: None,
         };
         let edit = book.set_kpi(&kpi.measure.clone(), Some(kpi));
         panel.model.is_active = true;

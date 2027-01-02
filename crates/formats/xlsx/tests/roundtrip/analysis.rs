@@ -290,3 +290,72 @@ fn a_link_changed_by_excel_is_kept() {
     assert_eq!(crate::support::part(&package, name), text);
     assert_eq!(linked_parts(&package).len(), 2);
 }
+
+/// Книга с моделью, которую записал Excel: таблица `TheTable` из 500 строк.
+fn with_power_pivot() -> Opened {
+    let opened = open(Parts::default());
+    let mut package = Package::open(opened.bytes.clone(), Limits::default()).unwrap();
+    let part = "xl/model/item.data";
+    let kind = "application/vnd.openxmlformats-officedocument.model+data";
+    let data = include_bytes!("../../../vertipaq/tests/data/nulls.data");
+    package.add_part(part, kind, data.to_vec()).unwrap();
+    let relation =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/powerPivotData";
+    package
+        .add_relationship("xl/workbook.xml", relation, part)
+        .unwrap();
+    let bytes = package.to_bytes().unwrap();
+    let environment = ro_calc::Environment::default();
+    let (file, workbook) =
+        ro_xlsx::XlsxFile::open(bytes.clone(), Limits::default(), environment).unwrap();
+    Opened {
+        file,
+        session: ro_sheets::SheetsSession::new(workbook),
+        bytes,
+    }
+}
+
+#[test]
+fn a_power_pivot_model_is_used_and_stays_in_the_file() {
+    let mut opened = with_power_pivot();
+    let before = opened
+        .file
+        .package()
+        .part("xl/model/item.data")
+        .unwrap()
+        .to_vec();
+    assert!(opened.session.model().has_unused_power_pivot());
+    let edit = opened.session.model().use_power_pivot().unwrap();
+    commit(&mut opened, edit);
+    let model = opened.session.model();
+    assert!(!model.has_unused_power_pivot());
+    assert!(model.use_power_pivot().is_err());
+    // N — утроенный номер на строках, которые не делятся на семь.
+    let wanted: f64 = (1..=500)
+        .filter(|own| own % 7 != 0)
+        .map(|own| f64::from(own * 3))
+        .sum();
+    let sum = |book: &ro_sheets::Workbook| {
+        let grid = book
+            .run_dax("{SUM(TheTable[N])}", &NoAccess, &|| false)
+            .unwrap();
+        grid.rows[0][0].0.clone()
+    };
+    assert_eq!(sum(model), ro_calc::Value::Number(wanted));
+    let (package, again) = opened.save();
+    assert_eq!(package.part("xl/model/item.data").unwrap(), before);
+    assert_eq!(sum(again.session.model()), ro_calc::Value::Number(wanted));
+}
+
+#[test]
+fn a_damaged_power_pivot_model_does_not_stop_opening() {
+    let opened = with_power_pivot();
+    let mut package = Package::open(opened.bytes.clone(), Limits::default()).unwrap();
+    package
+        .replace("xl/model/item.data", b"broken".to_vec())
+        .unwrap();
+    let bytes = package.to_bytes().unwrap();
+    let environment = ro_calc::Environment::default();
+    let (_, workbook) = ro_xlsx::XlsxFile::open(bytes, Limits::default(), environment).unwrap();
+    assert!(workbook.use_power_pivot().is_err());
+}
