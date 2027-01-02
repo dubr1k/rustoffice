@@ -23,8 +23,8 @@ pub use culture::Culture;
 pub use document::{Document, Failure, Limits};
 pub use fault::Fault;
 pub use host::{
-    Closed, CurrentItem, DatabaseRequest, FileEntry, Host, PageNode, PageTable, SheetItem,
-    WebRequest,
+    Closed, CurrentItem, DatabaseRequest, FileEntry, Host, PageNode, PageTable, PdfRequest,
+    PdfTable, SheetItem, WebRequest,
 };
 pub use kind::{Base, Kind};
 pub use library::names as function_names;

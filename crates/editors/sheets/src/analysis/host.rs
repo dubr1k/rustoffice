@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use ro_calc::{CellKey, ErrorKind, Range, SheetId, Value};
 use ro_mashup::{
     CurrentItem, DatabaseRequest, EXCEL_EPOCH, Fault, FileEntry, Host, Names, PageNode, PageTable,
-    SheetItem, TICKS_PER_DAY, Table, Value as QueryValue, WebRequest,
+    PdfRequest, PdfTable, SheetItem, TICKS_PER_DAY, Table, Value as QueryValue, WebRequest,
 };
 
 use crate::{SheetVisibility, Workbook};
@@ -53,6 +53,11 @@ pub trait QueryAccess: Sync {
     ) -> Result<Vec<Vec<Option<PageNode>>>, Fault> {
         let _ = (data, row, columns);
         Err(denied("Html.Table"))
+    }
+
+    fn read_pdf(&self, data: &[u8], request: &PdfRequest) -> Result<Vec<PdfTable>, Fault> {
+        let _ = (data, request);
+        Err(denied("Pdf.Tables"))
     }
 
     /// Открывает книгу, прочитанную из файла или сети.
@@ -141,6 +146,10 @@ impl Host for BookHost<'_> {
         columns: &[&str],
     ) -> Result<Vec<Vec<Option<PageNode>>>, Fault> {
         self.access.select_page(data, row, columns)
+    }
+
+    fn read_pdf(&self, data: &[u8], request: &PdfRequest) -> Result<Vec<PdfTable>, Fault> {
+        self.access.read_pdf(data, request)
     }
 
     fn open_workbook(&self, data: &[u8]) -> Result<Vec<SheetItem>, Fault> {

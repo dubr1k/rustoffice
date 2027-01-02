@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
-use ro_mashup::{Fault, FileEntry, PageNode, PageTable};
+use ro_mashup::{Fault, FileEntry, PageNode, PageTable, PdfRequest, PdfTable};
 use ro_model::{
     Kpi, Measure, Relation, Report, ReportField, ReportFilter, ReportValue, TableSource,
 };
@@ -86,6 +86,10 @@ impl QueryAccess for Inputs<'_> {
         select_page(data, row, columns)
     }
 
+    fn read_pdf(&self, data: &[u8], request: &PdfRequest) -> Result<Vec<PdfTable>, Fault> {
+        pdf_tables(data, request)
+    }
+
     fn open(&self, data: &[u8]) -> Result<Workbook, Fault> {
         let opened = OpenDocument::open(data.to_vec(), &OpenOptions::default());
         match opened {
@@ -111,6 +115,31 @@ pub fn page_tables(data: &[u8]) -> Vec<PageTable> {
             has_header: own.has_header,
         })
         .collect()
+}
+
+/// Таблицы файла PDF для запроса.
+pub fn pdf_tables(data: &[u8], request: &PdfRequest) -> Result<Vec<PdfTable>, Fault> {
+    let options = ro_pdf_format::TableOptions {
+        first: request.first,
+        last: request.last,
+        joins_pages: request.joins_pages,
+        needs_borders: request.needs_borders,
+    };
+    let opened = ro_pdf_format::PdfFile::open(data, Default::default());
+    let found = opened.and_then(|(file, _)| file.tables(&options));
+    let found = found.map_err(|error| {
+        Fault::format(
+            error.localize(Language::Russian),
+            error.localize(Language::English),
+        )
+    })?;
+    let table = |own: ro_pdf_format::FoundTable| PdfTable {
+        first: own.first,
+        last: own.last,
+        is_page: own.is_page,
+        rows: own.rows,
+    };
+    Ok(found.into_iter().map(table).collect())
 }
 
 /// Элементы веб-страницы по селекторам CSS для запроса.

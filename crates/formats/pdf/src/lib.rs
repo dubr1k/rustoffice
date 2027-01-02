@@ -14,6 +14,7 @@ mod picture;
 mod properties;
 mod read;
 mod syntax;
+mod tables;
 mod write;
 
 pub use compose::{Standard, compose};
@@ -21,4 +22,5 @@ pub use content::Obstacle;
 pub use error::PdfError;
 pub use file::PdfFile;
 pub use picture::read_picture;
+pub use tables::{FoundTable, TableOptions};
 pub use write::PageFrame;

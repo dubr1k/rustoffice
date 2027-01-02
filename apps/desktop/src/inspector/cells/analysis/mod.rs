@@ -318,7 +318,8 @@ impl App {
                 .add_filter(
                     language.pick("Данные", "Data"),
                     &[
-                        "csv", "txt", "tsv", "json", "xlsx", "xlsm", "xls", "xlsb", "ods",
+                        "csv", "txt", "tsv", "json", "xlsx", "xlsm", "xls", "xlsb", "ods", "pdf",
+                        "htm", "html",
                     ],
                 );
             let picked = dialog.pick_file();

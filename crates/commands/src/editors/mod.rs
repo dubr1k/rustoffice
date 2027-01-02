@@ -52,7 +52,7 @@ mod writer_table;
 
 pub use pdf::{PdfImage, ocr_doubts, pdf_image};
 pub(crate) use pdf::{check_content, duplicate_pages};
-pub use sheet_analysis::{QueryInput, page_tables, select_page};
+pub use sheet_analysis::{QueryInput, page_tables, pdf_tables, select_page};
 
 use std::ops::Range;
 

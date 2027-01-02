@@ -8,7 +8,7 @@ Use these operations when a formula or `transform_range` is not enough: joining 
 
 `{"op":"load_query","at":"Totals","sheet":"Totals"}` evaluates the query and writes a table to a new sheet. Without `sheet` a repeated call refreshes the existing table in place. `refresh_queries` refreshes every loaded query in order.
 
-- A query sees workbook tables and names. To read a file, list it in `files`; the path must be in an allowed folder and match the text in the query. The network and databases are not available: `PostgreSQL.Database` works only in the RustOffice window, where the user enters the password.
+- A query sees workbook tables and names. To read a file, list it in `files`; the path must be in an allowed folder and match the text in the query. Tables of a PDF are listed by `Pdf.Tables(File.Contents(path))`: pick a row by `Id`, such as `{[Id="Table001"]}[Data]`. A saved web page is read with `Web.Page` or `Html.Table`. The network and databases are not available: `Web.Contents`, `OData.Feed` and `PostgreSQL.Database` work only in the RustOffice window, where the user gives consent.
 - The change text shows the first rows and the number of cells with errors. Error cells are left blank on the sheet, so check that number before trusting the result.
 - Cells below or beside the table are never overwritten. The operation fails and names the cell.
 

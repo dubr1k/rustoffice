@@ -67,6 +67,25 @@ pub struct PageNode {
     pub attributes: Vec<(String, String)>,
 }
 
+/// Какие таблицы файла PDF нужны запросу.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PdfRequest {
+    /// Страницы с нуля, последняя не входит.
+    pub first: usize,
+    pub last: usize,
+    pub joins_pages: bool,
+    pub needs_borders: bool,
+}
+
+/// Таблица файла PDF или весь текст его страницы.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PdfTable {
+    pub first: usize,
+    pub last: usize,
+    pub is_page: bool,
+    pub rows: Vec<Vec<String>>,
+}
+
 /// Всё, что запрос может получить извне. По умолчанию закрыто.
 pub trait Host: Sync {
     fn current_workbook(&self) -> Result<Vec<CurrentItem>, Fault> {
@@ -120,6 +139,14 @@ pub trait Host: Sync {
         Err(Fault::source(
             "чтение веб-страниц здесь недоступно",
             "reading web pages is not available here",
+        ))
+    }
+
+    fn read_pdf(&self, data: &[u8], request: &PdfRequest) -> Result<Vec<PdfTable>, Fault> {
+        let _ = (data, request);
+        Err(Fault::source(
+            "чтение PDF здесь недоступно",
+            "reading PDF files is not available here",
         ))
     }
 

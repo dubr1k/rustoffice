@@ -9,7 +9,9 @@ use std::time::Duration;
 use egui::{Button, ComboBox, TextEdit, Ui};
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
-use ro_mashup::{DatabaseRequest, Fault, FileEntry, PageNode, PageTable, Table, WebRequest};
+use ro_mashup::{
+    DatabaseRequest, Fault, FileEntry, PageNode, PageTable, PdfRequest, PdfTable, Table, WebRequest,
+};
 use ro_sheets::{QueryAccess, Workbook};
 use ro_tasks::Cancel;
 use ureq::Agent;
@@ -232,6 +234,10 @@ impl QueryAccess for Access {
         ro_commands::select_page(data, row, columns)
     }
 
+    fn read_pdf(&self, data: &[u8], request: &PdfRequest) -> Result<Vec<PdfTable>, Fault> {
+        ro_commands::pdf_tables(data, request)
+    }
+
     fn open(&self, data: &[u8]) -> Result<Workbook, Fault> {
         match OpenDocument::open(data.to_vec(), &self.options) {
             Ok(OpenDocument::Sheets(opened)) => Ok(opened.session.model().clone()),
@@ -252,16 +258,18 @@ pub(super) enum Content {
     Csv,
     Json,
     Workbook,
+    Pdf,
     /// Веб-служба OData.
     Service,
 }
 
 impl Content {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Page,
         Self::Csv,
         Self::Json,
         Self::Workbook,
+        Self::Pdf,
         Self::Service,
     ];
 
@@ -271,6 +279,7 @@ impl Content {
             Self::Csv => "CSV",
             Self::Json => "JSON",
             Self::Workbook => language.pick("книгу Excel", "an Excel workbook"),
+            Self::Pdf => language.pick("таблицу PDF", "a PDF table"),
             Self::Service => language.pick("службу OData", "an OData service"),
         }
     }
@@ -282,6 +291,7 @@ impl Content {
             "csv" | "txt" | "tsv" => Self::Csv,
             "json" => Self::Json,
             "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => Self::Workbook,
+            "pdf" => Self::Pdf,
             "htm" | "html" => Self::Page,
             _ => return None,
         })
@@ -335,6 +345,14 @@ fn steps(contents: &str, kind: Content, start: &[u8], language: Language) -> Str
             format!(
                 "let\n    {source} = Excel.Workbook({contents}),\n    {sheet} = {source}{{0}}[Data],\n    {header} = {}\nin\n    {header}",
                 promoted(sheet)
+            )
+        }
+        Content::Pdf => {
+            // Без таблиц остаётся текст первой страницы.
+            let (found, table) = language.pick(("Таблицы", "Таблица"), ("Tables", "Table"));
+            format!(
+                "let\n    {source} = Pdf.Tables({contents}),\n    {found} = Table.SelectRows({source}, each [Kind] = \"Table\"),\n    {table} = if Table.IsEmpty({found}) then {source}{{0}}[Data] else {found}{{0}}[Data],\n    {header} = {}\nin\n    {header}",
+                promoted(table)
             )
         }
         Content::Service => {
@@ -642,6 +660,41 @@ mod tests {
         assert_eq!(text(0, 2), ro_calc::Value::text("/1"));
         assert_eq!(text(1, 1), ro_calc::Value::Blank);
         assert!(run("{{\"Имя\", \"a:hover\"}}").is_err());
+    }
+
+    #[test]
+    fn a_pdf_table_becomes_a_query() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/formats/pdf/tests/samples/tables.pdf"
+        );
+        let path = PathBuf::from(path);
+        let (name, text) = query_over(&path, Language::Russian).unwrap();
+        assert_eq!(name, "tables");
+        let access = Access {
+            allowed: vec![Outside::File(path)],
+            asked: Mutex::default(),
+            options: OpenOptions::default(),
+            cancel: Cancel::new(),
+            bases: Bases::default(),
+        };
+        let book = Workbook::with_sheet("S").unwrap();
+        let run = |text: &str| {
+            book.try_query("Q", text, None, &access, &|| false)
+                .unwrap()
+                .grid
+        };
+        assert_eq!(run(&text).columns, ["Item", "Price", "Column3"]);
+        let source = text.lines().nth(1).unwrap().trim().trim_end_matches(',');
+        let (_, source) = source.split_once('=').unwrap();
+        let names = run(&format!("Table.FromList({source}[Name], each {{_}})"));
+        let names: Vec<String> = names
+            .rows
+            .iter()
+            .map(|row| format!("{:?}", row[0].0))
+            .collect();
+        assert_eq!(names.len(), 5);
+        assert!(names[3].contains("Table002 (Page 2-3)"), "{names:?}");
     }
 
     #[test]

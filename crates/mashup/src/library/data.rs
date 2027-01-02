@@ -7,7 +7,7 @@ use ro_codecs::charset;
 use super::{Arguments, Row, json, option, pairs_of, tables, wrong_type};
 use crate::eval::{Eval, contained};
 use crate::fault::Fault;
-use crate::host::{FileEntry, WebRequest};
+use crate::host::{FileEntry, PdfRequest, WebRequest};
 use crate::table::{Names, Table};
 use crate::value::{Cell, Record, Value};
 
@@ -74,6 +74,7 @@ pub(super) const TABLE: &[Row] = &[
         Ok(Value::Binary(united(a)?.into_bytes().into()))
     }),
     ("Lines.ToText", 1, 2, |_, a| united(a).map(Value::text)),
+    ("Pdf.Tables", 1, 2, pdf),
     ("Text.FromBinary", 1, 2, |_, a| {
         if !a.has(0) {
             return Ok(Value::Null);
@@ -215,6 +216,49 @@ fn html(eval: &mut Eval<'_>, a: &[Value]) -> Cell {
         rows.push(cells.into());
     }
     Ok(Value::Table(Table::new(Names::new(names)?, rows)))
+}
+
+/// Таблицы файла PDF: `Page001` — весь текст страницы, `Table001` — таблица.
+fn pdf(eval: &mut Eval<'_>, a: &[Value]) -> Cell {
+    let options = a.at(1);
+    let page = |name: &str| -> Result<Option<usize>, Fault> {
+        option(options, name)?
+            .map(|own| std::slice::from_ref(own).count(0))
+            .transpose()
+    };
+    let flag = |name: &str, other: bool| -> Result<bool, Fault> {
+        option(options, name)?.map_or(Ok(other), crate::eval::logical)
+    };
+    let request = PdfRequest {
+        first: page("StartPage")?.unwrap_or(1).saturating_sub(1),
+        last: page("EndPage")?.unwrap_or(usize::MAX),
+        joins_pages: flag("MultiPageTables", true)?,
+        needs_borders: flag("EnforceBorderLines", false)?,
+    };
+    let (mut pages, mut tables) = (0, 0);
+    let mut rows = Vec::new();
+    for own in eval.host.read_pdf(a.binary(0)?, &request)? {
+        let width = own.rows.first().map_or(0, Vec::len);
+        eval.spend(own.rows.len() * width)?;
+        let (kind, count) = match own.is_page {
+            true => ("Page", &mut pages),
+            false => ("Table", &mut tables),
+        };
+        *count += 1;
+        let id = format!("{kind}{count:03}");
+        let name = match (own.is_page, own.first == own.last) {
+            (true, _) => id.clone(),
+            (false, true) => format!("{id} (Page {})", own.first + 1),
+            (false, false) => format!("{id} (Page {}-{})", own.first + 1, own.last + 1),
+        };
+        rows.push(Arc::from([
+            Ok(Value::text(id)),
+            Ok(Value::text(name)),
+            Ok(Value::text(kind)),
+            page_table(eval, own.rows, false),
+        ]));
+    }
+    named(&["Id", "Name", "Kind", "Data"], rows)
 }
 
 /// Таблица страницы. Повторные и пустые заголовки получают номер.

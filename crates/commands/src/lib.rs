@@ -47,7 +47,9 @@ pub use edit::{
     PlanValue, RecognizedWord, ReferenceShow, ReportPlan, Restriction, SCHEMA_VERSION, Series,
     SortBy, TextStep,
 };
-pub use editors::{PdfImage, QueryInput, ocr_doubts, page_tables, pdf_image, select_page};
+pub use editors::{
+    PdfImage, QueryInput, ocr_doubts, page_tables, pdf_image, pdf_tables, select_page,
+};
 pub use effects::ShapeEffects;
 pub use error::{CommandError, ErrorCode};
 pub use example::operation_example;
