@@ -560,15 +560,14 @@ fn condition(column: &str, test: Test, value: &Literal) -> String {
     }
 }
 
-/// Внешний `let`: где кончается последний шаг, где стоит `in` и что после него.
+/// Внешний `let`: места шагов, слова `in` и выражения после него.
 struct Frame {
-    /// Конец последнего шага без замечаний после него.
-    steps: usize,
+    /// Начало имени и конец выражения каждого шага.
+    steps: Vec<std::ops::Range<usize>>,
     /// Место слова `in`.
     close: usize,
     body: std::ops::Range<usize>,
-    /// Начала шагов: имя каждого стоит первым.
-    starts: Vec<usize>,
+    tokens: Vec<crate::syntax::Token>,
 }
 
 fn frame(text: &str) -> Result<Option<Frame>, Fault> {
@@ -577,35 +576,98 @@ fn frame(text: &str) -> Result<Option<Frame>, Fault> {
         return Ok(None);
     }
     let (mut depth, mut nested) = (0usize, 0usize);
-    let mut starts = Vec::new();
+    let mut steps = Vec::new();
+    let mut start = 0;
     for (at, token) in all.iter().enumerate() {
         match token.kind {
             Token::Word("let") => {
                 depth += 1;
                 if depth == 1 {
-                    starts.push(all[at + 1].start);
+                    start = all[at + 1].start;
                 }
             }
             Token::Word("in") => {
                 depth -= usize::from(depth > 0);
                 if depth == 0 {
+                    steps.push(start..all[at - 1].end);
                     let end = all.iter().rev().find(|own| own.kind != Token::End);
                     let end = end.map_or(text.len(), |own| own.end);
                     return Ok(Some(Frame {
-                        steps: all[at - 1].end,
+                        steps,
                         close: token.start,
                         body: all[at + 1].start..end,
-                        starts,
+                        tokens: all,
                     }));
                 }
             }
             Token::Sign("(" | "[" | "{") => nested += 1,
             Token::Sign(")" | "]" | "}") => nested = nested.saturating_sub(1),
-            Token::Sign(",") if depth == 1 && nested == 0 => starts.push(all[at + 1].start),
+            Token::Sign(",") if depth == 1 && nested == 0 => {
+                steps.push(start..all[at - 1].end);
+                start = all[at + 1].start;
+            }
             _ => {}
         }
     }
     Ok(None)
+}
+
+impl Frame {
+    /// Места, где после `from` названо это имя. Поле строки `[Имя]` и имя
+    /// поля записи `[Имя = 1]` к шагу не относятся.
+    fn mentions(&self, name: &str, from: usize) -> Vec<std::ops::Range<usize>> {
+        let all = &self.tokens;
+        let sign = |at: Option<usize>, wanted: &str| {
+            let token = at.and_then(|at| all.get(at));
+            matches!(token.map(|own| &own.kind), Some(Token::Sign(own)) if *own == wanted)
+        };
+        let named = all.iter().enumerate().filter(|(_, own)| {
+            let is_name = match &own.kind {
+                Token::Name(own) | Token::Quoted(own) => **own == *name,
+                _ => false,
+            };
+            is_name && own.start >= from
+        });
+        named
+            .filter(|(at, _)| {
+                let is_field = sign(at.checked_sub(1), "[") && sign(Some(at + 1), "]");
+                !is_field && !sign(Some(at + 1), "=")
+            })
+            .map(|(_, own)| own.start..own.end)
+            .collect()
+    }
+}
+
+/// Заменяет участки текста. Они не пересекаются.
+fn edited(text: &str, mut edits: Vec<(std::ops::Range<usize>, String)>) -> String {
+    edits.sort_by_key(|(range, _)| (range.start, range.end));
+    let mut output = String::with_capacity(text.len());
+    let mut at = 0;
+    for (range, new) in edits {
+        output.push_str(&text[at..range.start]);
+        output.push_str(&new);
+        at = range.end;
+    }
+    output.push_str(&text[at..]);
+    output
+}
+
+fn no_step(name: &str) -> Fault {
+    Fault::expression(
+        format!("в запросе нет шага {name}"),
+        format!("the query has no step {name}"),
+    )
+}
+
+/// Запрос, его шаги и номер нужного шага.
+fn located(text: &str, name: &str) -> Result<(Frame, Vec<String>, usize), Fault> {
+    let steps = Document::steps(text)?;
+    let at = steps.iter().position(|own| own == name);
+    let frame = frame(text)?.filter(|own| own.steps.len() == steps.len());
+    match (frame, at) {
+        (Some(frame), Some(at)) => Ok((frame, steps, at)),
+        _ => Err(no_step(name)),
+    }
 }
 
 /// Имя, которого среди шагов ещё нет: `Сортированные строки1`.
@@ -645,10 +707,11 @@ pub fn append(text: &str, step: &Step, language: Language) -> Result<String, Fau
             (format!(",\n    {own} = {body}"), own)
         }
     };
-    let notes = text[frame.steps..frame.close].trim_end();
+    let last = frame.steps.last().map_or(0, |own| own.end);
+    let notes = text[last..frame.close].trim_end();
     let output = format!(
         "{}{extra},{notes}\n    {name} = {}\nin\n    {name}",
-        &text[..frame.steps],
+        &text[..last],
         step.code(&from, language)
     );
     // Своя формула пользователя может оказаться с ошибкой.
@@ -656,22 +719,77 @@ pub fn append(text: &str, step: &Step, language: Language) -> Result<String, Fau
     Ok(output)
 }
 
-/// Убирает последний шаг. Ответом становится предыдущий. `None` — в запросе
-/// остался один шаг или ответ не совпадает с последним шагом.
-pub fn without_last(text: &str) -> Result<Option<String>, Fault> {
-    let steps = Document::steps(text)?;
+/// Ставит шаг сразу после `after`. Всё, что опиралось на `after`, берёт теперь
+/// новый шаг.
+pub fn insert(text: &str, after: &str, step: &Step, language: Language) -> Result<String, Fault> {
     let text = text.trim();
-    let (Some(frame), [.., before, last]) = (frame(text)?, steps.as_slice()) else {
-        return Ok(None);
-    };
-    let body = &text[frame.body.clone()];
-    let is_last = quote_name(last) == body || last == body;
-    let Some(start) = frame.starts.last().filter(|_| is_last) else {
-        return Ok(None);
-    };
-    let head = text[..*start].trim_end();
-    let head = head.strip_suffix(',').unwrap_or(head);
-    let output = format!("{head}\nin\n    {}", quote_name(before));
+    let (frame, steps, at) = located(text, after)?;
+    let name = quote_name(&free(&steps, step.title().get(language)));
+    let end = frame.steps[at].end;
+    let mentions = frame.mentions(after, end).into_iter();
+    let mut edits: Vec<_> = mentions.map(|own| (own, name.clone())).collect();
+    let code = step.code(&quote_name(after), language);
+    edits.push((end..end, format!(",\n    {name} = {code}")));
+    let output = edited(text, edits);
     Document::steps(&output)?;
-    Ok(Some(output))
+    Ok(output)
+}
+
+/// Убирает шаг. Следующие берут таблицу у шага перед ним.
+pub fn remove(text: &str, name: &str) -> Result<String, Fault> {
+    let text = text.trim();
+    let (frame, steps, at) = located(text, name)?;
+    let Some(before) = at.checked_sub(1) else {
+        return Err(Fault::expression(
+            "первый шаг убрать нельзя: на нём держится запрос",
+            "the first step cannot be removed: the query rests on it",
+        ));
+    };
+    let own = frame.steps[at].clone();
+    let link = quote_name(&steps[before]);
+    let mentions = frame.mentions(name, own.end).into_iter();
+    let mut edits: Vec<_> = mentions.map(|own| (own, link.clone())).collect();
+    match frame.steps.get(at + 1) {
+        Some(next) => edits.push((own.start..next.start, String::new())),
+        None => {
+            // Запятая перед последним шагом уходит вместе с ним.
+            let end = frame.steps[before].end;
+            let comma = frame.tokens.iter().find(|own| own.start >= end);
+            edits.extend(comma.map(|own| (own.start..own.end, String::new())));
+            let start = text[..own.start].trim_end().len();
+            // Замечание до конца строки не должно поглотить `in`.
+            let rest = text[own.end..].trim_start_matches([' ', '\t']);
+            let gap = match rest.starts_with(['\n', '\r']) {
+                true => "",
+                false => "\n",
+            };
+            edits.push((start..own.end, gap.to_owned()));
+        }
+    }
+    let output = edited(text, edits);
+    Document::steps(&output)?;
+    Ok(output)
+}
+
+/// Переименовывает шаг вместе со ссылками на него.
+pub fn rename(text: &str, name: &str, new: &str) -> Result<String, Fault> {
+    let text = text.trim();
+    let new = new.trim();
+    let (frame, steps, at) = located(text, name)?;
+    if new.is_empty() || steps.iter().any(|own| own == new) {
+        return Err(Fault::expression(
+            "имя шага пустое или уже занято",
+            "the step name is empty or already taken",
+        ));
+    }
+    let own = &frame.steps[at];
+    let title = frame.tokens.iter().find(|token| token.start == own.start);
+    let title = title.ok_or_else(|| no_step(name))?;
+    let code = quote_name(new);
+    let mentions = frame.mentions(name, title.end).into_iter();
+    let mut edits: Vec<_> = mentions.map(|own| (own, code.clone())).collect();
+    edits.push((title.start..title.end, code));
+    let output = edited(text, edits);
+    Document::steps(&output)?;
+    Ok(output)
 }

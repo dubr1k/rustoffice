@@ -539,14 +539,18 @@ impl Builder {
         self.chosen.clear();
     }
 
-    /// Дописывает шаг в текст запроса.
+    /// Дописывает шаг в текст запроса: после `after` или в конец.
     pub fn add(
         &mut self,
         text: &str,
+        after: Option<&str>,
         step: &Step,
         language: Language,
     ) -> Result<String, ro_mashup::Fault> {
-        let text = steps::append(text, step, language)?;
+        let text = match after {
+            Some(after) => steps::insert(text, after, step, language)?,
+            None => steps::append(text, step, language)?,
+        };
         self.clear();
         Ok(text)
     }

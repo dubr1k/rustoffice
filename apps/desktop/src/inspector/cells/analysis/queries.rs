@@ -1,8 +1,9 @@
 //! Раздел «Запросы Power Query»: список, текст, шаги и загрузка.
 
 use egui::{Button, TextEdit, Ui};
-use ro_i18n::{Language, Phrase};
-use ro_mashup::{Document, steps};
+use ro_i18n::{Language, Phrase, tr};
+use ro_mashup::steps::{self, Step};
+use ro_mashup::{Document, Fault};
 use ro_sheets::SheetsSession;
 use ro_view_kit::Kit;
 
@@ -25,6 +26,10 @@ pub(super) struct Form {
     is_removing: bool,
     base: Source,
     pub builder: Builder,
+    /// Шаг, который смотрят и правят. Без него — ответ запроса.
+    current: Option<String>,
+    /// Новое имя этого шага.
+    title: String,
 }
 
 impl Form {
@@ -207,18 +212,16 @@ fn editor(
     let (name, text) = (form.name.trim().to_owned(), form.text.clone());
     let known = form.known.clone();
     let mut work = None;
-    if let Ok(steps) = Document::steps(&text)
-        && steps.len() > 1
-    {
+    let steps = Document::steps(&text).unwrap_or_default();
+    if steps.len() > 1 {
         ui.label(language.pick("Показать шаг", "Show a step"));
         ui.horizontal_wrapped(|ui| {
-            for step in steps {
-                if ui.add_enabled(is_free, pill(&step)).clicked() {
-                    work = Some(Work::TryQuery {
-                        name: name.clone(),
-                        text: text.clone(),
-                        step: Some(step),
-                    });
+            for step in &steps {
+                let is_current = form.current.as_ref() == Some(step);
+                let button = pill(step).selected(is_current);
+                if ui.add_enabled(is_free, button).clicked() {
+                    form.choose((!is_current).then(|| step.clone()));
+                    work = Some(form.preview());
                 }
             }
         });
@@ -227,11 +230,8 @@ fn editor(
     ui.horizontal_wrapped(|ui| {
         let title = language.pick("Показать результат", "Show the result");
         if ui.add_enabled(is_free, Button::new(title)).clicked() {
-            work = Some(Work::TryQuery {
-                name: name.clone(),
-                text: text.clone(),
-                step: None,
-            });
+            panel.queries.choose(None);
+            work = Some(panel.queries.preview());
         }
         let is_loaded = session.model().load_of(&name).is_some();
         let title = if is_loaded {
@@ -286,32 +286,32 @@ fn build(
         .map(|query| query.name.clone())
         .filter(|name| name.to_lowercase() != own)
         .collect();
+    let steps = Document::steps(&form.text).unwrap_or_default();
+    form.current = form.current.take().filter(|own| steps.contains(own));
     let mut changed = None;
     egui::CollapsingHeader::new(language.pick("Шаги без кода", "Steps without code"))
         .id_salt("query steps")
         .default_open(true)
         .show(ui, |ui| {
             ui.add_enabled_ui(is_free, |ui| {
+                if let Some(own) = &form.current {
+                    let text = tr!(
+                        language,
+                        "Новый шаг встанет после «{own}».",
+                        "The new step goes after {own}."
+                    );
+                    ui.small(text);
+                }
                 if let Some(step) = form.builder.show(ui, language, &others) {
-                    changed = Some(form.builder.add(&form.text, &step, language));
+                    changed = Some(form.add(&step, &steps, language));
+                }
+                if let Some(result) = form.step(ui, language, &steps) {
+                    changed = Some(result);
                 }
             });
-            if let Ok(Some(shorter)) = steps::without_last(&form.text) {
-                let title = language.pick("Убрать последний шаг", "Remove the last step");
-                if ui.add_enabled(is_free, Button::new(title)).clicked() {
-                    changed = Some(Ok(shorter));
-                }
-            }
         });
     match changed {
-        Some(Ok(text)) => {
-            form.text.clone_from(&text);
-            *work = Some(Work::TryQuery {
-                name: form.name.trim().to_owned(),
-                text,
-                step: None,
-            });
-        }
+        Some(Ok(())) => *work = Some(form.preview()),
         Some(Err(fault)) => {
             panel.model.is_active = false;
             panel.last = None;
@@ -319,6 +319,76 @@ fn build(
             panel.problem = Some(fault.message(language).to_owned());
         }
         None => {}
+    }
+}
+
+impl Form {
+    fn choose(&mut self, step: Option<String>) {
+        self.title = step.clone().unwrap_or_default();
+        self.current = step;
+    }
+
+    fn preview(&self) -> Work {
+        Work::TryQuery {
+            name: self.name.trim().to_owned(),
+            text: self.text.clone(),
+            step: self.current.clone(),
+        }
+    }
+
+    /// Ставит шаг после выбранного или в конец запроса.
+    fn add(&mut self, step: &Step, known: &[String], language: Language) -> Result<(), Fault> {
+        let after = self.current.clone();
+        let text = self
+            .builder
+            .add(&self.text, after.as_deref(), step, language)?;
+        if after.is_some() {
+            // Дальше смотрят на то, что дал новый шаг.
+            let steps = Document::steps(&text)?;
+            self.choose(steps.into_iter().find(|own| !known.contains(own)));
+        }
+        self.text = text;
+        Ok(())
+    }
+
+    /// Имя выбранного шага и удаление его или последнего.
+    fn step(
+        &mut self,
+        ui: &mut Ui,
+        language: Language,
+        steps: &[String],
+    ) -> Option<Result<(), Fault>> {
+        let mut changed = None;
+        if let Some(own) = self.current.clone() {
+            let label = ui.label(language.pick("Имя шага", "Step name"));
+            ui.add(TextEdit::singleline(&mut self.title).desired_width(f32::INFINITY))
+                .labelled_by(label.id);
+            let new = self.title.trim().to_owned();
+            let title = language.pick("Переименовать шаг", "Rename the step");
+            let is_ready = !new.is_empty() && new != own;
+            if ui.add_enabled(is_ready, Button::new(title)).clicked() {
+                changed = Some(steps::rename(&self.text, &own, &new).map(|text| {
+                    self.text = text;
+                    self.choose(Some(new));
+                }));
+            }
+        }
+        let (title, own) = match &self.current {
+            Some(own) => (language.pick("Убрать этот шаг", "Remove this step"), own),
+            None => (
+                language.pick("Убрать последний шаг", "Remove the last step"),
+                steps.last()?,
+            ),
+        };
+        let is_first = steps.first() == Some(own);
+        let own = own.clone();
+        if !is_first && ui.button(title).clicked() {
+            changed = Some(steps::remove(&self.text, &own).map(|text| {
+                self.text = text;
+                self.choose(None);
+            }));
+        }
+        changed
     }
 }
 

@@ -1,7 +1,9 @@
 //! Шаги, которые добавляют кнопками: каждый даёт верный текст и верный ответ.
 
 use ro_i18n::Language;
-use ro_mashup::steps::{ColumnType, Join, Literal, Step, Test, Total, append, without_last};
+use ro_mashup::steps::{
+    ColumnType, Join, Literal, Step, Test, Total, append, insert, remove, rename,
+};
 use ro_mashup::{Closed, Document, Value};
 
 const TABLE: &str = r##"#table({"Город", "Товар №", "Сумма"}, {{"Омск", " чай ", 5}, {"Тверь", "кофе", 7}, {"Омск", "Чай", 1}, {null, null, null}})"##;
@@ -219,15 +221,16 @@ fn a_step_joins_a_hand_written_query() {
     assert!(two.contains("#\"Сохраненные первые строки1\""));
     assert_eq!(run(&two), ["n", "3"]);
 
-    // Последний шаг снимается вместе со своим именем.
-    let back = without_last(&two).unwrap().expect("шаг снят");
+    // Последний шаг снимается вместе со своим именем, замечания остаются.
+    let back = remove(&two, "Сохраненные первые строки1").unwrap();
     assert_eq!(
         Document::steps(&back).unwrap(),
         Document::steps(&one).unwrap()
     );
+    assert!(back.contains("// второй") && back.contains("// первый, in"));
     assert_eq!(run(&back), ["n", "3"]);
-    assert_eq!(without_last(&text).unwrap(), None);
-    assert_eq!(without_last(TABLE).unwrap(), None);
+    assert!(remove(&text, "A").is_err());
+    assert!(remove(TABLE, "A").is_err());
 
     // Ошибка в своей формуле не портит запрос.
     let step = Step::Custom {
@@ -235,4 +238,41 @@ fn a_step_joins_a_hand_written_query() {
         formula: own("[a"),
     };
     assert!(append(&text, &step, Language::Russian).is_err());
+}
+
+/// Шаг в середине меняется вместе со ссылками на него. Столбец и поле записи с
+/// тем же именем остаются прежними.
+#[test]
+fn steps_in_the_middle_are_edited() {
+    let text = "let
+    Источник = #table({\"Сумма\", \"B\"}, {{3, 1}, {1, 2}, {2, 3}}),
+    Сумма = Table.Sort(Источник, {{\"Сумма\", Order.Ascending}}), // порядок
+    #\"Два шага\" = Table.AddColumn(Сумма, \"C\", each [Сумма] + [Сумма = 1][Сумма]),
+    Итог = Table.FirstN(#\"Два шага\", 2)
+in
+    Итог";
+    assert_eq!(run(text), ["Сумма,B,C", "1,2,2", "2,3,3"]);
+    let filter = Step::Filter {
+        column: own("B"),
+        test: Test::Different,
+        value: Literal::Number(2.0),
+    };
+    let wider = insert(text, "Сумма", &filter, Language::Russian).unwrap();
+    assert_eq!(
+        Document::steps(&wider).unwrap()[2],
+        "Строки с примененным фильтром"
+    );
+    assert_eq!(run(&wider), ["Сумма,B,C", "2,3,3", "3,1,4"]);
+    assert!(wider.contains("// порядок") && wider.contains("[Сумма] + [Сумма = 1][Сумма]"));
+
+    let shorter = remove(text, "Сумма").unwrap();
+    assert_eq!(run(&shorter), ["Сумма,B,C", "3,1,4", "1,2,2"]);
+    let shorter = remove(&wider, "Итог").unwrap();
+    assert_eq!(run(&shorter).len(), 3);
+
+    let named = rename(text, "Сумма", "По порядку").unwrap();
+    assert_eq!(run(&named), run(text));
+    assert!(named.contains("#\"По порядку\" = Table.Sort(") && named.contains("each [Сумма]"));
+    assert!(rename(text, "Сумма", "Итог").is_err());
+    assert!(rename(text, "Нет", "Да").is_err());
 }

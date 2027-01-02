@@ -446,10 +446,8 @@ impl Panel {
         self.last = Some(done.task);
         match done.result {
             Ok(Outcome::Shown(shown)) => {
-                // Новый шаг встаёт после последнего, столбцы нужны от него.
-                if let Some(Work::TryQuery { step: None, .. }) =
-                    self.last.as_ref().map(|task| &task.work)
-                {
+                // Новый шаг встаёт после показанного, столбцы нужны от него.
+                if let Some(Work::TryQuery { .. }) = self.last.as_ref().map(|task| &task.work) {
                     self.queries.builder.columns(shown.columns.clone());
                 }
                 self.shown = Some(shown);

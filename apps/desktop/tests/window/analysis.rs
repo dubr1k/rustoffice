@@ -123,8 +123,25 @@ fn a_query_is_built_without_code() {
         desk.sees("Строк: 1") && desk.sees("17")
     });
 
+    // Шаг в середине: без отбора группировка видит все строки.
+    desk.choose("Строки с примененным фильтром");
+    desk.wait("шаг не показан", |desk| desk.sees("Строк: 2"));
+    desk.choose("Убрать этот шаг");
+    desk.wait(
+        "группировка не пересчитана",
+        |desk| desk.sees("Строк: 2") && desk.sees("Казань") && desk.sees("17"),
+    );
     desk.choose("Убрать последний шаг");
-    desk.wait("шаг не снят", |desk| desk.sees("Строк: 2"));
+    desk.wait("шаг не снят", |desk| desk.sees("Строк: 3"));
+    desk.open_list("Новый шаг");
+    desk.choose("Отобрать строки");
+    desk.open_list("Столбец шага");
+    desk.choose("Сумма");
+    fill(&mut desk, "Значение", "5,5");
+    desk.choose("Добавить шаг");
+    desk.wait("строки не отобраны снова", |desk| {
+        desk.sees("Строк: 2")
+    });
     desk.choose("Загрузить на лист");
     desk.wait("нет таблицы", |desk| {
         sheets(desk).sources.queries.len() == 1
