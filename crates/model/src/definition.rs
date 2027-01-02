@@ -42,6 +42,50 @@ pub struct Measure {
     pub format: String,
 }
 
+/// Показатель KPI: цель для меры и пороги в процентах от цели.
+///
+/// Цель и статус доступны как меры `[Мера Goal]` и `[Мера Status]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kpi {
+    pub measure: String,
+    /// Формула DAX или число.
+    pub goal: String,
+    /// Граница между плохим и средним значением.
+    pub low: u32,
+    /// Граница между средним и хорошим значением.
+    pub high: u32,
+    /// Хорошо, когда значение меньше цели: границы читаются наоборот.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_lower_better: bool,
+}
+
+impl Kpi {
+    pub fn goal_name(&self) -> String {
+        format!("{} Goal", self.measure)
+    }
+
+    pub fn status_name(&self) -> String {
+        format!("{} Status", self.measure)
+    }
+
+    /// Статус: −1 плохо, 0 средне, 1 хорошо. Без значения или цели — пусто.
+    pub(crate) fn status(&self) -> String {
+        let name = |own: &str| own.replace(']', "]]");
+        let (low, high) = (f64::from(self.low) / 100.0, f64::from(self.high) / 100.0);
+        let steps = if self.is_lower_better {
+            format!("IF(r > {high}, -1, IF(r > {low}, 0, 1))")
+        } else {
+            format!("IF(r < {low}, -1, IF(r < {high}, 0, 1))")
+        };
+        format!(
+            "VAR v = [{}] VAR g = [{}] VAR r = DIVIDE(v, g) \
+             RETURN IF(ISBLANK(v) || ISBLANK(r), BLANK(), {steps})",
+            name(&self.measure),
+            name(&self.goal_name())
+        )
+    }
+}
+
 /// Связь «многие к одному»: `from` повторяется, `to` уникален.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Relation {
@@ -76,6 +120,8 @@ pub struct Model {
     #[serde(default)]
     pub measures: Vec<Measure>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kpis: Vec<Kpi>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reports: Vec<PlacedReport>,
 }
 
@@ -96,10 +142,15 @@ impl Model {
         self.tables == other.tables
             && self.relations == other.relations
             && self.measures == other.measures
+            && self.kpis == other.kpis
     }
 
     pub fn table(&self, name: &str) -> Option<&ModelTable> {
         self.tables.iter().find(|own| same(&own.name, name))
+    }
+
+    pub fn kpi(&self, measure: &str) -> Option<&Kpi> {
+        self.kpis.iter().find(|own| same(&own.measure, measure))
     }
 
     pub fn measure(&self, name: &str) -> Option<&Measure> {

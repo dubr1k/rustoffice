@@ -5,7 +5,7 @@
 
 mod support;
 
-use ro_model::{Dataset, MemberFault, MemberOrder, Scalar};
+use ro_model::{Dataset, Kpi, KpiPart, MemberFault, MemberOrder, Scalar};
 
 fn data() -> Dataset {
     support::load(&support::model()).expect("модель")
@@ -250,4 +250,34 @@ fn only_common_properties_are_known() {
         Scalar::Number(2.0)
     );
     assert!(data.member_property(red, "Weight").is_err());
+}
+
+#[test]
+fn a_kpi_adds_its_goal_and_status() {
+    let mut model = support::model();
+    let red = "[Product].[Color].&[Red]";
+    let blue = "[Product].[Color].&[Blue]";
+    let green = "[Product].[Color].&[Green]";
+    for (is_lower_better, statuses) in [(false, [1.0, 0.0]), (true, [-1.0, 1.0])] {
+        // Красные 338 — это 169 % цели, синие 110 — 55 %.
+        model.kpis = vec![Kpi {
+            measure: "Total".to_owned(),
+            goal: "100 * 2".to_owned(),
+            low: if is_lower_better { 60 } else { 50 },
+            high: 100,
+            is_lower_better,
+        }];
+        let data = support::load(&model).expect("модель");
+        let goal = data.kpi_member("total", KpiPart::Goal).unwrap();
+        assert_eq!(&*goal.name, "[Measures].[Total Goal]");
+        assert_eq!(number(&data, &[&goal.name, blue]), 200.0);
+        let status = data.kpi_member("Total", KpiPart::Status).unwrap();
+        assert_eq!(number(&data, &[&status.name, red]), statuses[0]);
+        assert_eq!(number(&data, &[&status.name, blue]), statuses[1]);
+        assert_eq!(value(&data, &[&status.name, green]), Ok(Scalar::Blank));
+        let value = data.kpi_member("Total", KpiPart::Value).unwrap();
+        assert_eq!(&*value.name, TOTAL);
+        assert!(data.kpi_member("Orders", KpiPart::Goal).is_err());
+        assert_eq!(names(&data, "[Measures].Members").len(), 4);
+    }
 }

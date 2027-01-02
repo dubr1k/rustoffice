@@ -1,6 +1,6 @@
 name	russian	english
 CALL	нужен вызов процедуры внешней библиотеки, исполнение кода из книги запрещено	requires a native library call, workbook code execution is disabled
-CUBEKPIMEMBER	нужны показатели KPI, в модели книги их нет	requires KPIs, the workbook model has none
+CUBEKPIMEMBER	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
 CUBEMEMBER	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
 CUBEMEMBERPROPERTY	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
 CUBERANKEDMEMBER	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected

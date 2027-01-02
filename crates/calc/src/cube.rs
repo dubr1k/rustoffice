@@ -53,5 +53,9 @@ pub trait Cube: std::fmt::Debug + Send + Sync {
     /// Значение меры. Пустое значение — `Value::Blank`.
     fn value(&self, parts: &[CubeArgument]) -> Result<Value, ErrorKind>;
 
+    /// Часть показателя KPI: 1 — значение, 2 — цель, 3 — статус, 4 — тренд,
+    /// 5 — вес, 6 — текущий период.
+    fn kpi(&self, name: &str, part: i64) -> Result<CubeMember, ErrorKind>;
+
     fn property(&self, member: &CubeArgument, name: &str) -> Result<Value, ErrorKind>;
 }

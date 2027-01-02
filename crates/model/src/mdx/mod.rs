@@ -64,6 +64,14 @@ pub enum MemberOrder {
     },
 }
 
+/// Часть показателя KPI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KpiPart {
+    Value,
+    Goal,
+    Status,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Coordinate {
     /// Весь столбец без отбора.
@@ -261,6 +269,13 @@ impl Dataset {
             }
         });
         answer.map_err(MemberFault::Failed)?
+    }
+
+    /// Мера показателя KPI: само значение, цель или статус.
+    pub fn kpi_member(&self, name: &str, part: KpiPart) -> Result<Member, MemberFault> {
+        let own = self.kpis.iter().find(|(own, _)| same(own, name.trim()));
+        let (_, measures) = own.ok_or_else(|| unknown(name))?;
+        Ok(self.described(&vec![Coordinate::Measure(measures[part as usize])]))
     }
 
     /// Свойство члена. Своих свойств у столбцов модели нет, есть только общие.

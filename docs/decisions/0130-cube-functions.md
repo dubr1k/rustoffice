@@ -4,7 +4,7 @@
 
 ## Решение
 
-CUBEVALUE, CUBEMEMBER, CUBESET, CUBESETCOUNT, CUBERANKEDMEMBER и CUBEMEMBERPROPERTY читают модель данных RustOffice. Новых зависимостей нет.
+CUBEVALUE, CUBEMEMBER, CUBESET, CUBESETCOUNT, CUBERANKEDMEMBER, CUBEMEMBERPROPERTY и CUBEKPIMEMBER читают модель данных RustOffice. Новых зависимостей нет.
 
 - **[ro-model](../../crates/model/src/mdx/mod.rs)** разбирает адреса и наборы MDX. Каждый столбец — иерархия из одного уровня: `[Товары].[Группа].&[Чай]`. Меры лежат в `[Measures]`.
 - **[ro-calc](../../crates/calc/src/cube.rs)** знает только интерфейс `Cube`. Аргумент-ячейка читается вместе с формулой: в ней видна подпись члена, а соседней функции нужен его адрес.
@@ -15,6 +15,10 @@ CUBEVALUE, CUBEMEMBER, CUBESET, CUBESETCOUNT, CUBERANKEDMEMBER и CUBEMEMBERPROP
 Открытие файла модель не читает, ячейки показывают сохранённые значения. Снимок создаёт команда «Обновить модель», в CLI и MCP — `refresh_model`. Она же пересчитывает отчёты. После неё формулы CUBE отвечают сразу, в том числе при смене ячеек-параметров. Новые данные листа видны после следующего обновления, как в Excel. Правка таблиц, связей или мер отключает снимок: значения остаются, но помечены как не пересчитанные.
 
 Снимок живёт только в памяти. Участникам совместной работы он не передаётся, каждый обновляет модель у себя.
+
+## Показатели KPI
+
+Мере задают цель и два порога в процентах от цели. Появляются меры `[Имя Goal]` и `[Имя Status]` со значениями −1, 0 и 1, доступные в отчётах, DAX и CUBE. CUBEKPIMEMBER отдаёт значение, цель и статус. Тренда, веса и периода у показателя нет, для них ответ #Н/Д.
 
 ## Ошибки
 
@@ -31,7 +35,7 @@ CUBEVALUE, CUBEMEMBER, CUBESET, CUBESETCOUNT, CUBERANKEDMEMBER и CUBEMEMBERPROP
 ## Ограничения
 
 - Функции наборов: TopCount, BottomCount, TopSum, BottomSum, TopPercent, BottomPercent, Order, Filter, NonEmpty, Head, Tail, CrossJoin, Union, Except, Intersect, Distinct, Hierarchize. Остальной MDX даёт #Н/Д.
-- Нет иерархий из нескольких уровней и показателей KPI, CUBEKPIMEMBER возвращает #Н/Д. CUBEMEMBERPROPERTY знает только общие свойства: подпись, адрес и ключ.
+- Нет иерархий из нескольких уровней. CUBEMEMBERPROPERTY знает только общие свойства: подпись, адрес и ключ.
 - Срез в аргументе CUBEVALUE не поддерживается.
 - Excel не видит модель RustOffice. При пересчёте в Excel такие формулы вернут ошибку, если в книге нет модели Power Pivot с теми же именами.
 - В наборе до 200 000 членов.

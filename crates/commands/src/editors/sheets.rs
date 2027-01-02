@@ -453,6 +453,8 @@ impl Surface for Workbook {
             | Edit::SetModelColumn { .. }
             | Edit::SetMeasure { .. }
             | Edit::RemoveMeasure { .. }
+            | Edit::SetKpi { .. }
+            | Edit::RemoveKpi { .. }
             | Edit::SetRelation { .. }
             | Edit::RemoveRelation { .. }
             | Edit::ModelReport { .. }

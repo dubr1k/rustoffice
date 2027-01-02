@@ -169,4 +169,15 @@ fn a_measure_builds_a_report() {
         model.book.view(key).value == Value::Number(44.0)
     });
     assert_eq!(sheets(&desk).layouts.len(), 2);
+
+    desk.choose("Показатели KPI");
+    fill(&mut desk, "Цель: число или формула DAX", "40");
+    desk.choose("Сохранить показатель");
+    desk.wait("показатель не сохранён", |desk| {
+        sheets(desk).data_model().kpi("Итого").is_some()
+    });
+    desk.wait(
+        "статуса нет среди полей отчёта",
+        |desk| desk.sees("Итого Status"),
+    );
 }

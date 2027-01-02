@@ -5,7 +5,7 @@ use std::hash::Hash;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ro_calc::{Cube, CubeArgument, CubeMember, CubeOrder, ErrorKind, Value};
-use ro_model::{Dataset, Member, MemberFault, MemberOrder};
+use ro_model::{Dataset, KpiPart, Member, MemberFault, MemberOrder};
 
 /// Сколько готовых ответов помнить. Потом память начинается заново.
 const MAX_KNOWN: usize = 50_000;
@@ -173,6 +173,17 @@ impl Cube for ModelCube {
             let value = self.data.member_value(&parts, &|| false).map_err(kind)?;
             Ok(super::grid::scalar(&value, self.date_1904).0)
         })
+    }
+
+    fn kpi(&self, name: &str, part: i64) -> Result<CubeMember, ErrorKind> {
+        let part = match part {
+            1 => KpiPart::Value,
+            2 => KpiPart::Goal,
+            3 => KpiPart::Status,
+            // Тренда, веса и периода у показателей модели нет.
+            _ => return Err(ErrorKind::Na),
+        };
+        self.data.kpi_member(name, part).map(member).map_err(kind)
     }
 
     fn property(&self, part: &CubeArgument, name: &str) -> Result<Value, ErrorKind> {

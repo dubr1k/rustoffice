@@ -33,7 +33,10 @@ fn plain(expr: &Expr) -> &Expr {
 
 /// Функция, результат которой — члены, а не просто текст.
 fn gives_members(name: &str) -> bool {
-    matches!(name, "CUBEMEMBER" | "CUBESET" | "CUBERANKEDMEMBER")
+    matches!(
+        name,
+        "CUBEMEMBER" | "CUBESET" | "CUBERANKEDMEMBER" | "CUBEKPIMEMBER"
+    )
 }
 
 fn order(number: i64) -> Result<CubeOrder, ErrorKind> {
@@ -111,7 +114,12 @@ impl Evaluator<'_> {
                 };
                 cube.property(part, &property).map(Found::Value)
             }
-            // Показателей KPI в модели нет.
+            "CUBEKPIMEMBER" => {
+                let kpi = self.cube_text(&arguments[1])?;
+                let part = self.cube_number(&arguments[2])?;
+                let member = cube.kpi(&kpi, part)?;
+                self.cube_member(member, arguments.get(3))
+            }
             _ => Err(ErrorKind::Na),
         }
     }

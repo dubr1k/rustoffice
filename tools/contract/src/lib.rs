@@ -296,7 +296,7 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
     let analysis = json!({
         "path": book, "revision": revision(&book),
         "output": copy("Модель.xlsx"), "key": "запросы и модель",
-        "expect": ["Отчёт!D1=17"],
+        "expect": ["Отчёт!D1=17", "Отчёт!E1=0"],
         "edits": [
             {"op":"set_query","name":"Группы","text":"#table({\"Код\", \"Группа\"}, {{1, \"А\"}, {2, \"Б\"}})"},
             {"op":"set_query","name":"Продажи","text":"#table({\"Код\", \"Сумма\"}, {{1, 10}, {2, 5}, {1, 7}})"},
@@ -306,9 +306,10 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
             {"op":"set_model_table","name":"Группы","query":"Группы"},
             {"op":"set_relation","from":"Продажи[Код]","to":"Группы[Код]"},
             {"op":"set_measure","at":"Продажи","name":"Итого","formula":"SUM(Продажи[Сумма])"},
+            {"op":"set_kpi","at":"Итого","goal":"20","low":80,"high":100},
             {"op":"model_report","name":"Отчёт","plan":{"rows":["Группы[Группа]"],"values":[{"name":"Итого"}]}},
             {"op":"refresh_queries"},
-            {"op":"set_cells","at":"Отчёт!D1","values":[["=CUBEVALUE(\"ThisWorkbookDataModel\",\"[Measures].[Итого]\",\"[Группы].[Группа].&[А]\")"]]},
+            {"op":"set_cells","at":"Отчёт!D1","values":[["=CUBEVALUE(\"ThisWorkbookDataModel\",\"[Measures].[Итого]\",\"[Группы].[Группа].&[А]\")","=CUBEVALUE(\"ThisWorkbookDataModel\",CUBEKPIMEMBER(\"ThisWorkbookDataModel\",\"Итого\",3),\"[Группы].[Группа].&[А]\")"]]},
             {"op":"refresh_model"},
         ],
     });

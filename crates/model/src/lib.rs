@@ -17,11 +17,11 @@ pub mod syntax;
 
 pub use dataset::{Dataset, Limits, SourceColumn, SourceTable};
 pub use definition::{
-    CalculatedColumn, Measure, Model, ModelTable, PlacedReport, Relation, TableSource,
+    CalculatedColumn, Kpi, Measure, Model, ModelTable, PlacedReport, Relation, TableSource,
 };
 pub use eval::{Answer, AnswerColumn};
 pub use fault::Fault;
 pub use functions::names as function_names;
-pub use mdx::{Member, MemberFault, MemberOrder};
+pub use mdx::{KpiPart, Member, MemberFault, MemberOrder};
 pub use report::{Grid, Report, ReportField, ReportFilter, ReportValue};
 pub use scalar::{Kind, Scalar};

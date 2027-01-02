@@ -2,7 +2,7 @@
 
 use ro_calc::{Cell, CellKey, Range, SheetId, Value};
 use ro_i18n::{Language, Localize};
-use ro_model::{Measure, Relation, Report, ReportField, ReportValue, TableSource};
+use ro_model::{Kpi, Measure, Relation, Report, ReportField, ReportValue, TableSource};
 use ro_session::{Model as _, Session};
 use ro_sheets::{
     Content, NoAccess, Operation, QueryAccess, Selection, SheetsTransaction, TableEdit, Workbook,
@@ -556,4 +556,49 @@ fn cube_functions_read_the_model_and_survive_undo() {
         view.state,
         ro_calc::CalculationState::Unsupported(_)
     ));
+}
+
+#[test]
+fn a_kpi_is_read_by_cube_functions_and_reports() {
+    let (mut book, sheet) = sample();
+    with_model(&mut book);
+    let kpi = |low, high| Kpi {
+        measure: "revenue".to_owned(),
+        goal: "20".to_owned(),
+        low,
+        high,
+        is_lower_better: false,
+    };
+    assert!(book.set_kpi("Nope", Some(kpi(50, 100))).is_err());
+    assert!(book.set_kpi("Revenue", Some(kpi(100, 50))).is_err());
+    let edit = book.set_kpi("Revenue", Some(kpi(50, 100))).expect("KPI");
+    apply(&mut book, &edit);
+    let member = "\"[Products].[Name].&[Box]\"";
+    for (address, formula) in [
+        ("H1", format!("=CUBEKPIMEMBER(\"{SOURCE}\",\"Revenue\",3)")),
+        ("H2", format!("=CUBEVALUE(\"{SOURCE}\",H1,{member})")),
+        (
+            "H3",
+            format!("=CUBEVALUE(\"{SOURCE}\",CUBEKPIMEMBER(\"{SOURCE}\",\"Revenue\",2))"),
+        ),
+        ("H4", format!("=CUBEKPIMEMBER(\"{SOURCE}\",\"Revenue\",4)")),
+    ] {
+        let edit = book
+            .enter(key(sheet, address), &formula, Language::English)
+            .expect("формула");
+        apply(&mut book, &edit);
+    }
+    let (edit, done) = book.refresh_model(&NoAccess, &|| false).expect("модель");
+    apply(&mut book, &edit);
+    assert_eq!((done.formulas, done.errors), (4, 1));
+    let shown = |address: &str| book.book.view(key(sheet, address)).value.clone();
+    assert_eq!(shown("H1"), text("Revenue Status"));
+    // Выручка коробок 15 — это 75 % цели.
+    assert_eq!(shown("H2"), number(0.0));
+    assert_eq!(shown("H3"), number(20.0));
+    assert_eq!(shown("H4"), Value::Error(ro_calc::ErrorKind::Na));
+
+    let edit = book.set_measure("Revenue", None).expect("мера");
+    apply(&mut book, &edit);
+    assert!(book.data_model().kpis.is_empty());
 }

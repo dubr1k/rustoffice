@@ -83,7 +83,9 @@ impl Dataset {
                 match word.as_str() {
                     "children" | "members" | "allmembers" if is_list => {
                         if same(&head[0].text, "Measures") && head.len() == 1 {
-                            return Ok((0..self.measures.len())
+                            // Цели и статусы показателей в общий список не входят.
+                            let count = self.measures.len() - self.kpis.len() * 2;
+                            return Ok((0..count)
                                 .map(|at| vec![Coordinate::Measure(at)])
                                 .collect());
                         }

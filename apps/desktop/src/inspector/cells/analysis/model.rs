@@ -2,7 +2,7 @@
 
 use egui::{Button, CollapsingHeader, ComboBox, TextEdit, Ui};
 use ro_i18n::{Language, Phrase};
-use ro_model::{Measure, Relation, Report, ReportField, ReportValue, TableSource};
+use ro_model::{Kpi, Measure, Relation, Report, ReportField, ReportValue, TableSource};
 use ro_sheets::SheetsSession;
 use ro_view_kit::Kit;
 
@@ -21,6 +21,7 @@ pub(super) struct Form {
     measure: Named,
     column: Named,
     format: String,
+    kpi: Target,
     report: Plan,
     dax: String,
 }
@@ -31,6 +32,27 @@ struct Named {
     table: String,
     name: String,
     formula: String,
+}
+
+/// Цель меры и пороги в процентах от неё.
+struct Target {
+    measure: String,
+    goal: String,
+    low: u32,
+    high: u32,
+    is_lower_better: bool,
+}
+
+impl Default for Target {
+    fn default() -> Self {
+        Self {
+            measure: String::new(),
+            goal: String::new(),
+            low: 80,
+            high: 100,
+            is_lower_better: false,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -82,6 +104,12 @@ pub(super) fn show(
             part(ui, language, "measures", ("Меры", "Measures"), |ui| {
                 measures(panel, ui, kit, session, output);
             });
+            if !session.model().data_model().measures.is_empty() {
+                let title = ("Показатели KPI", "KPIs");
+                part(ui, language, "kpis", title, |ui| {
+                    kpis(panel, ui, kit, session, output);
+                });
+            }
             let title = ("Вычисляемые столбцы", "Calculated columns");
             part(ui, language, "columns", title, |ui| {
                 columns(panel, ui, kit, session, output);
@@ -414,6 +442,80 @@ fn measures(
     }
 }
 
+fn kpis(
+    panel: &mut Panel,
+    ui: &mut Ui,
+    kit: &Kit,
+    session: &SheetsSession,
+    output: &mut Vec<Request>,
+) {
+    let language = kit.language;
+    let book = session.model();
+    let model = book.data_model();
+    for (at, own) in model.kpis.iter().enumerate() {
+        let text = format!("{} · {}–{} %", own.measure, own.low, own.high);
+        if line(ui, language, at, &text, &own.goal) {
+            panel.model.is_active = true;
+            let edit = book.set_kpi(&own.measure, None);
+            panel.apply(session, edit, language, output);
+        }
+    }
+    let form = &mut panel.model.kpi;
+    if model.measure(&form.measure).is_none() {
+        form.measure = model
+            .measures
+            .first()
+            .map_or_else(String::new, |own| own.name.clone());
+    }
+    let label = ui.label(language.pick("Мера", "Measure"));
+    ComboBox::from_id_salt("kpi measure")
+        .selected_text(form.measure.as_str())
+        .show_ui(ui, |ui| {
+            for own in &model.measures {
+                ui.selectable_value(&mut form.measure, own.name.clone(), &own.name);
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    let title = language.pick(
+        "Цель: число или формула DAX",
+        "Goal: a number or a DAX formula",
+    );
+    field(ui, title, &mut form.goal, "100000");
+    for (title, value) in [
+        (
+            language.pick("Первый порог, % цели", "First threshold, % of the goal"),
+            &mut form.low,
+        ),
+        (
+            language.pick("Второй порог, % цели", "Second threshold, % of the goal"),
+            &mut form.high,
+        ),
+    ] {
+        let label = ui.label(title);
+        ui.add(egui::DragValue::new(value).range(0..=10_000))
+            .labelled_by(label.id);
+    }
+    let title = language.pick("Меньше — лучше", "Lower is better");
+    ui.checkbox(&mut form.is_lower_better, title);
+    let is_ready = !form.goal.trim().is_empty() && form.low <= form.high;
+    let title = language.pick("Сохранить показатель", "Save the KPI");
+    if ui.add_enabled(is_ready, Button::new(title)).clicked() {
+        let kpi = Kpi {
+            measure: form.measure.clone(),
+            goal: form.goal.trim().to_owned(),
+            low: form.low,
+            high: form.high,
+            is_lower_better: form.is_lower_better,
+        };
+        let edit = book.set_kpi(&kpi.measure.clone(), Some(kpi));
+        panel.model.is_active = true;
+        if panel.apply(session, edit, language, output) {
+            panel.model.kpi = Target::default();
+        }
+    }
+}
+
 fn columns(
     panel: &mut Panel,
     ui: &mut Ui,
@@ -466,7 +568,14 @@ fn report(
     output: &mut Vec<Request>,
 ) {
     let language = kit.language;
-    let measures = &session.model().data_model().measures;
+    let model = session.model().data_model();
+    let mut measures: Vec<String> = Vec::new();
+    for own in &model.measures {
+        measures.push(own.name.clone());
+        if let Some(kpi) = model.kpi(&own.name) {
+            measures.extend([kpi.goal_name(), kpi.status_name()]);
+        }
+    }
     if measures.is_empty() {
         ui.label(language.pick("Сначала создайте меру.", "Create a measure first."));
         return;
@@ -487,13 +596,13 @@ fn report(
         &mut plan.columns,
         hint,
     );
-    for own in measures {
-        let mut is_used = !plan.skipped.contains(&own.name);
-        if ui.checkbox(&mut is_used, &own.name).changed() {
+    for own in &measures {
+        let mut is_used = !plan.skipped.contains(own);
+        if ui.checkbox(&mut is_used, own).changed() {
             if is_used {
-                plan.skipped.retain(|name| *name != own.name);
+                plan.skipped.retain(|name| name != own);
             } else {
-                plan.skipped.push(own.name.clone());
+                plan.skipped.push(own.clone());
             }
         }
     }
@@ -505,9 +614,9 @@ fn report(
     );
     let values: Vec<ReportValue> = measures
         .iter()
-        .filter(|own| !plan.skipped.contains(&own.name))
+        .filter(|own| !plan.skipped.contains(own))
         .map(|own| ReportValue {
-            name: own.name.clone(),
+            name: own.clone(),
             formula: String::new(),
         })
         .collect();

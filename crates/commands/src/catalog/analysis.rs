@@ -228,6 +228,62 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     ),
     operation(
+        "set_kpi",
+        "Задаёт мере цель и пороги KPI. Появляются меры [Имя Goal] и [Имя Status] со значениями -1, 0, 1.",
+        "Gives a measure a KPI goal and thresholds. Adds the measures [Name Goal] and [Name Status] with -1, 0 or 1.",
+        &[
+            field("at", FieldType::Text, true, "имя меры", "measure name"),
+            field(
+                "goal",
+                FieldType::Text,
+                true,
+                "цель: число или формула DAX",
+                "goal: a number or a DAX formula",
+            ),
+            field(
+                "low",
+                FieldType::Integer,
+                true,
+                "первый порог, % цели",
+                "first threshold, % of the goal",
+            ),
+            field(
+                "high",
+                FieldType::Integer,
+                true,
+                "второй порог, % цели",
+                "second threshold, % of the goal",
+            ),
+            field(
+                "lower_is_better",
+                FieldType::Flag,
+                false,
+                "хорошо, когда значение меньше",
+                "a smaller value is better",
+            ),
+        ],
+        Phrase::new(
+            r#"{"op":"set_kpi","at":"Итого","goal":"100000","low":80,"high":100}"#,
+            r#"{"op":"set_kpi","at":"Total","goal":"100000","low":80,"high":100}"#,
+        ),
+    ),
+    operation(
+        "remove_kpi",
+        "Убирает показатель KPI, мера остаётся.",
+        "Removes the KPI, the measure stays.",
+        &[field(
+            "at",
+            FieldType::Text,
+            true,
+            "имя меры",
+            "measure name",
+        )],
+        Phrase::new(
+            r#"{"op":"remove_kpi","at":"Итого"}"#,
+            r#"{"op":"remove_kpi","at":"Total"}"#,
+        ),
+    ),
+    operation(
         "set_relation",
         "Связывает столбец с повторами и столбец уникальных ключей справочника.",
         "Relates a column with repeats to a lookup column with unique keys.",

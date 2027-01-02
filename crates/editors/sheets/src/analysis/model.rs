@@ -6,8 +6,8 @@ use ro_calc::{CellKey, Range, SheetId, Value};
 use ro_i18n::{Language, Localize, Phrase, tr};
 use ro_mashup::{EXCEL_EPOCH, TICKS_PER_DAY, Value as QueryValue};
 use ro_model::{
-    CalculatedColumn, Dataset, Kind, Limits, Measure, Model, ModelTable, PlacedReport, Relation,
-    Report, Scalar, SourceColumn, SourceTable, TableSource,
+    CalculatedColumn, Dataset, Kind, Kpi, Limits, Measure, Model, ModelTable, PlacedReport,
+    Relation, Report, Scalar, SourceColumn, SourceTable, TableSource,
 };
 
 use super::cube::{CubeLink, ModelCube};
@@ -142,6 +142,9 @@ impl Workbook {
                 .relations
                 .retain(|own| !same(&own.from.0, name) && !same(&own.to.0, name));
             model.measures.retain(|own| !same(&own.table, name));
+            let measures = &model.measures;
+            let has = |name: &str| measures.iter().any(|own| same(&own.name, name));
+            model.kpis.retain(|own| has(&own.measure));
             Ok(())
         })
     }
@@ -192,10 +195,47 @@ impl Workbook {
                 (Some(at), Some(measure)) => model.measures[at] = measure,
                 (None, Some(measure)) => model.measures.push(measure),
                 (Some(at), None) => {
+                    model.kpis.retain(|own| !same(&own.measure, name));
                     model.measures.remove(at);
                 }
                 (None, None) => return Err(missing(("меры", "the measure"), name)),
             }
+            Ok(())
+        })
+    }
+
+    /// Показатель KPI у меры. `None` удаляет его.
+    pub fn set_kpi(&self, measure: &str, kpi: Option<Kpi>) -> Result<SheetsTransaction, EditError> {
+        self.change_model(|model| {
+            let own = model
+                .measure(measure)
+                .ok_or_else(|| missing(("меры", "the measure"), measure))?;
+            let name = own.name.clone();
+            let Some(mut kpi) = kpi else {
+                if model.kpi(&name).is_none() {
+                    return Err(missing(("показателя", "the KPI"), measure));
+                }
+                model.kpis.retain(|own| !same(&own.measure, &name));
+                return Ok(());
+            };
+            kpi.measure = name;
+            check_formula(&format!("[{}]", kpi.goal_name()), &kpi.goal)?;
+            if kpi.low > kpi.high {
+                return Err(explained(
+                    "первый порог больше второго",
+                    "the first threshold is above the second",
+                ));
+            }
+            for name in [kpi.goal_name(), kpi.status_name()] {
+                if model.measure(&name).is_some() {
+                    return Err(explained(
+                        format!("мера {name} уже есть, переименуйте её"),
+                        format!("the measure {name} already exists, rename it"),
+                    ));
+                }
+            }
+            model.kpis.retain(|own| !same(&own.measure, &kpi.measure));
+            model.kpis.push(kpi);
             Ok(())
         })
     }

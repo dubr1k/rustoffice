@@ -206,7 +206,10 @@ pub(crate) struct Link {
 pub struct Dataset {
     pub(crate) tables: Vec<Table>,
     pub(crate) links: Vec<Link>,
+    /// Меры модели, за ними цели и статусы показателей.
     pub(crate) measures: Vec<CompiledMeasure>,
+    /// Имя показателя и номера мер: значение, цель, статус.
+    pub(crate) kpis: Vec<(Arc<str>, [usize; 3])>,
     pub(crate) limits: Limits,
     pub(crate) now: f64,
     /// Язык названий месяцев и ошибок в тексте формата.
@@ -244,10 +247,30 @@ impl Dataset {
                     expr: crate::syntax::expression(&own.formula),
                 })
                 .collect(),
+            kpis: Vec::new(),
             limits,
             now,
             language,
         };
+        for own in &model.kpis {
+            let Some(at) = dataset.measure(&own.measure) else {
+                continue;
+            };
+            let format = dataset.measures[at].format.clone();
+            let next = dataset.measures.len();
+            dataset.measures.push(CompiledMeasure {
+                name: own.goal_name().into(),
+                format,
+                expr: crate::syntax::expression(&own.goal),
+            });
+            dataset.measures.push(CompiledMeasure {
+                name: own.status_name().into(),
+                format: String::new(),
+                expr: crate::syntax::expression(&own.status()),
+            });
+            let name = dataset.measures[at].name.clone();
+            dataset.kpis.push((name, [at, next, next + 1]));
+        }
         for source in sources {
             dataset.add(source)?;
         }

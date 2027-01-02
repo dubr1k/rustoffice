@@ -582,6 +582,18 @@ pub enum Edit {
     RemoveMeasure {
         at: String,
     },
+    /// Цель и пороги показателя KPI. Пороги в процентах от цели.
+    SetKpi {
+        at: String,
+        goal: String,
+        low: u32,
+        high: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        lower_is_better: bool,
+    },
+    RemoveKpi {
+        at: String,
+    },
     SetRelation {
         from: String,
         to: String,
@@ -1541,6 +1553,8 @@ impl Edit {
             Self::SetModelColumn { .. } => "set_model_column",
             Self::SetMeasure { .. } => "set_measure",
             Self::RemoveMeasure { .. } => "remove_measure",
+            Self::SetKpi { .. } => "set_kpi",
+            Self::RemoveKpi { .. } => "remove_kpi",
             Self::SetRelation { .. } => "set_relation",
             Self::RemoveRelation { .. } => "remove_relation",
             Self::ModelReport { .. } => "model_report",

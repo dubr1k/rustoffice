@@ -5,7 +5,9 @@ use std::sync::Arc;
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
 use ro_mashup::{Fault, FileEntry};
-use ro_model::{Measure, Relation, Report, ReportField, ReportFilter, ReportValue, TableSource};
+use ro_model::{
+    Kpi, Measure, Relation, Report, ReportField, ReportFilter, ReportValue, TableSource,
+};
 use ro_sheets::{Loaded, QueryAccess, QueryGrid, SheetsTransaction, Workbook};
 use serde_json::{Value as Json, json};
 
@@ -332,6 +334,31 @@ pub(super) fn apply(
             let edit = done(book.set_measure(at, None))?;
             (format!("[{at}]"), before, String::new(), edit)
         }
+        Edit::SetKpi {
+            at,
+            goal,
+            low,
+            high,
+            lower_is_better,
+        } => {
+            let known = book.data_model().kpi(at);
+            let before = known.map_or_else(String::new, |own| own.goal.clone());
+            let kpi = Kpi {
+                measure: at.clone(),
+                goal: goal.clone(),
+                low: *low,
+                high: *high,
+                is_lower_better: *lower_is_better,
+            };
+            let edit = done(book.set_kpi(at, Some(kpi)))?;
+            (format!("[{at}]"), before, goal.clone(), edit)
+        }
+        Edit::RemoveKpi { at } => {
+            let known = book.data_model().kpi(at);
+            let before = known.map_or_else(String::new, |own| own.goal.clone());
+            let edit = done(book.set_kpi(at, None))?;
+            (format!("[{at}]"), before, String::new(), edit)
+        }
         Edit::SetRelation {
             from,
             to,
@@ -438,6 +465,15 @@ pub(super) fn outline(book: &Workbook) -> Vec<Item> {
                     "format",
                     (!own.format.is_empty()).then(|| own.format.clone()),
                 ),
+        );
+    }
+    for own in &model.kpis {
+        output.push(
+            Item::new(format!("[{}]", own.measure), "kpi", &own.measure)
+                .with("goal", own.goal.as_str())
+                .with("low", own.low)
+                .with("high", own.high)
+                .maybe("lower_is_better", own.is_lower_better.then_some(true)),
         );
     }
     for own in &model.reports {
