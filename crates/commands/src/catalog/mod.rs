@@ -1,6 +1,7 @@
 //! Каталог операций. По нему строятся справка, перечень возможностей и схемы
 //! инструментов, поэтому описание живёт в одном месте.
 
+mod analysis;
 mod charts;
 mod figures;
 mod macros;
@@ -50,6 +51,8 @@ pub enum FieldType {
     PivotValues,
     PictureFit,
     Transform,
+    /// Поля, меры и отборы отчёта по модели.
+    ModelReport,
     /// Номера страниц PDF с единицы.
     Pages,
     /// Ширина и высота в пунктах.
@@ -83,6 +86,7 @@ impl FieldType {
             Self::Flag => json!({"type": "boolean"}),
             Self::PictureFit => json!({"type":"string","enum":["keep","fit","fill"]}),
             Self::Transform => transform::schema(),
+            Self::ModelReport => analysis::report_schema(),
             Self::Rect => json!({
                 "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
             }),
@@ -346,6 +350,7 @@ static OPERATIONS: LazyLock<Vec<OperationInfo>> = LazyLock::new(|| {
         protection::OPERATIONS,
         what_if::OPERATIONS,
         transform::OPERATIONS,
+        analysis::OPERATIONS,
         sources::OPERATIONS,
         charts::OPERATIONS,
         figures::OPERATIONS,

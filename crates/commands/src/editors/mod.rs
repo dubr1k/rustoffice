@@ -8,6 +8,7 @@ mod filter;
 mod latex;
 pub(crate) mod look;
 mod pdf;
+mod sheet_analysis;
 mod sheet_cells;
 mod sheet_chart;
 mod sheet_comment;
@@ -51,6 +52,7 @@ mod writer_table;
 
 pub use pdf::{PdfImage, ocr_doubts, pdf_image};
 pub(crate) use pdf::{check_content, duplicate_pages};
+pub use sheet_analysis::QueryInput;
 
 use std::ops::Range;
 

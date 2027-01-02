@@ -4462,6 +4462,8 @@ dependencies = [
  "ro-latex",
  "ro-macros",
  "ro-markdown",
+ "ro-mashup",
+ "ro-model",
  "ro-pdf",
  "ro-pdf-format",
  "ro-properties",

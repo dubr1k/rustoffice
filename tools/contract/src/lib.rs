@@ -292,6 +292,23 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         "before": ["C2=37.5"], "expect": ["C2=50"],
         "edits": [{"op": "set_cells", "at": "A2", "values": [[4]]}],
     });
+    // Запрос, загрузка, модель и отчёт должны давать один ответ в CLI и MCP.
+    let analysis = json!({
+        "path": book, "revision": revision(&book),
+        "output": copy("Модель.xlsx"), "key": "запросы и модель",
+        "edits": [
+            {"op":"set_query","name":"Группы","text":"#table({\"Код\", \"Группа\"}, {{1, \"А\"}, {2, \"Б\"}})"},
+            {"op":"set_query","name":"Продажи","text":"#table({\"Код\", \"Сумма\"}, {{1, 10}, {2, 5}, {1, 7}})"},
+            {"op":"load_query","at":"Группы"},
+            {"op":"load_query","at":"Продажи","sheet":"Ввод"},
+            {"op":"set_model_table","name":"Продажи","sheet":"Продажи"},
+            {"op":"set_model_table","name":"Группы","query":"Группы"},
+            {"op":"set_relation","from":"Продажи[Код]","to":"Группы[Код]"},
+            {"op":"set_measure","at":"Продажи","name":"Итого","formula":"SUM(Продажи[Сумма])"},
+            {"op":"model_report","name":"Отчёт","plan":{"rows":["Группы[Группа]"],"values":[{"name":"Итого"}]}},
+            {"op":"refresh_queries"},
+        ],
+    });
     let transform = json!({
         "path":book, "revision":revision(&book), "output":copy("Результат.xlsx"),
         "key":"преобразование", "expect":["Итоги!A2=3","Итоги!B2=1","Итоги!C2=37.5"],
@@ -561,6 +578,9 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
         edit("preview", group.clone()),
         edit("apply", group.clone()),
         edit("apply", group),
+        edit("preview", analysis.clone()),
+        edit("apply", analysis.clone()),
+        edit("apply", analysis),
         edit("preview", transform.clone()),
         edit("apply", transform.clone()),
         edit("apply", transform),

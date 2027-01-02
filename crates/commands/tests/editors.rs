@@ -2398,3 +2398,45 @@ fn pdf_renumber_preview_reports_the_old_and_new_values() {
     assert!(plan(&document, &missing, LABEL, RU).is_err());
     assert!(!document.is_dirty());
 }
+
+#[test]
+fn queries_and_the_model_answer_in_both_languages() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["Id","Qty"],[1,10],[2,5],[1,7]]},
+            {"op":"create_table","at":"A1:B4","name":"Sales","header":true},
+            {"op":"set_query","name":"Source","over":"Sales"},
+            {"op":"set_query","name":"Totals","text":
+                "Table.Group(Source, {\"Id\"}, {{\"Qty\", each List.Sum([Qty]), type number}})"},
+            {"op":"load_query","at":"Totals","sheet":"Result"},
+            {"op":"set_model_table","name":"Sales","sheet":"Sales"},
+            {"op":"set_measure","at":"Sales","name":"All","formula":"SUM(Sales[Qty])"},
+            {"op":"load_dax","name":"Dax","text":"ROW(\"x\", [All] * 2)"},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "Result!B2"), json!(17.0));
+        assert_eq!(value(&document, "Dax!A2"), json!(44.0));
+        let outline = overview(&document, language).outline;
+        let kinds: Vec<&str> = outline.iter().map(|own| own.kind.as_ref()).collect();
+        assert!(kinds.contains(&"query") && kinds.contains(&"measure"));
+
+        for (bad, part) in [
+            (json!([{"op":"set_query","name":"x","text":"let"}]), "1"),
+            (json!([{"op":"set_query","name":"x"}]), "text"),
+            (json!([{"op":"remove_query","at":"Source"}]), "Totals"),
+            (json!([{"op":"set_model_table","name":"x"}]), "sheet"),
+            (
+                json!([{"op":"set_relation","from":"Sales","to":"Sales[Id]"}]),
+                "Sales",
+            ),
+        ] {
+            let error = plan(&document, &edits(bad), LABEL, language).err().unwrap();
+            let message = ro_i18n::Localize::localize(&error, language);
+            assert!(message.contains(part), "{message}");
+        }
+    }
+}

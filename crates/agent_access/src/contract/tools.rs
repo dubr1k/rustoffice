@@ -62,7 +62,7 @@ static TOOLS: [Tool; 16] = [
         name: "inspect",
         title: Phrase::new("Обзор документа", "Inspect a document"),
         about: Phrase::new(
-            "Начните здесь. Возвращает тип, структуру документа, адреса и revision для правок.",
+            "Начните здесь. Возвращает тип, структуру, адреса и revision для правок.",
             "Kind, revision and outline of a DOCX, XLSX, PPTX, PDF or Markdown file. Start here: it gives addresses and the revision needed for edits.",
         ),
         writes: false,
@@ -73,7 +73,7 @@ static TOOLS: [Tool; 16] = [
         name: "read",
         title: Phrase::new("Чтение", "Read"),
         about: Phrase::new(
-            "Читает абзацы, ячейки с формулами и значениями, слайды, строки и страницы по адресу. Продолжение по next_cursor.",
+            "Читает абзацы, ячейки, формулы, слайды, строки и страницы по адресу. Продолжение по next_cursor.",
             "Content at an address: paragraphs, cells with formulas and values, slides, lines, pages. Large answers continue with next_cursor.",
         ),
         writes: false,
@@ -95,7 +95,7 @@ static TOOLS: [Tool; 16] = [
         name: "spelling",
         title: Phrase::new("Правописание", "Spelling"),
         about: Phrase::new(
-            "Проверяет русский и английский текст, кроме кода Markdown и итогов формул. Даёт адреса и подсказки для replace_text.",
+            "Проверяет русский и английский текст, кроме кода и итогов формул. Даёт адреса и подсказки для replace_text.",
             "Mistakes in Russian and English words with addresses and suggestions. Skips Markdown code and formula results. Fix them with replace_text.",
         ),
         writes: false,
@@ -117,7 +117,7 @@ static TOOLS: [Tool; 16] = [
         name: "apply",
         title: Phrase::new("Запись копии", "Apply edits"),
         about: Phrase::new(
-            "Применяет те же правки, что preview, и записывает новую проверенную копию в output. Исходник не меняется, существующий файл не заменяется.",
+            "Применяет правки из preview и пишет новую проверенную копию в output. Исходник и существующие файлы не меняются.",
             "Applies the same edits as preview and writes a new verified copy to output. The source is never modified and an existing file is never replaced.",
         ),
         writes: true,
@@ -198,7 +198,7 @@ static TOOLS: [Tool; 16] = [
         name: "folder",
         title: Phrase::new("Вся папка", "Whole folder"),
         about: Phrase::new(
-            "Одна работа для всех документов папки. Без edits и format — перечень файлов. С ними пишет новые файлы в output, статус у каждого файла свой.",
+            "Одна работа для папки. Без edits и format — перечень файлов, с ними — новые файлы в output и статус каждого.",
             "One job for every document of a folder. Without edits and format it lists the files. With them it writes new files to output, each file has its own status.",
         ),
         writes: true,
@@ -209,7 +209,7 @@ static TOOLS: [Tool; 16] = [
         name: "tabs",
         title: Phrase::new("Открытые вкладки", "Open tabs"),
         about: Phrase::new(
-            "Вкладки окна RustOffice, которые пользователь открыл агенту. Их path понимают inspect, read, search, spelling, snapshot, preview и propose.",
+            "Вкладки, которые пользователь открыл агенту. Их path понимают inspect, read, search, spelling, snapshot, preview, propose.",
             "Tabs of the RustOffice window the user has opened to the agent. Their path works in inspect, read, search, spelling, snapshot, preview and propose.",
         ),
         writes: false,
@@ -220,7 +220,7 @@ static TOOLS: [Tool; 16] = [
         name: "propose",
         title: Phrase::new("Предложить правки", "Suggest edits"),
         about: Phrase::new(
-            "Показывает правки открытой вкладки пользователю и ждёт решения. Применяет их он сам, одним шагом отмены. На waiting повторите тот же запрос.",
+            "Показывает правки пользователю в открытой вкладке. Он применяет их сам. На waiting повторите запрос.",
             "Shows edits of an open tab to the user and waits for the decision. The user applies them, as one undo step. On waiting repeat the same request.",
         ),
         writes: true,

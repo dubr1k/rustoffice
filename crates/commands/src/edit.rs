@@ -22,6 +22,37 @@ pub enum Series {
     Years,
 }
 
+/// Отчёт по модели данных. Поля записаны как `Таблица[Столбец]`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportPlan {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<String>,
+    pub values: Vec<PlanValue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filters: Vec<PlanFilter>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_totals: bool,
+}
+
+/// Мера модели или формула DAX с подписью.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanValue {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formula: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanFilter {
+    pub column: String,
+    pub values: Vec<String>,
+}
+
 /// Какие границы диапазона меняются.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -485,6 +516,101 @@ pub enum Edit {
         at: String,
         name: String,
         plan: Box<ro_sheets::Transform>,
+    },
+    /// Создаёт запрос Power Query или заменяет его текст.
+    SetQuery {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        /// Таблица или имя книги, которые запрос прочитает.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        over: Option<String>,
+    },
+    RenameQuery {
+        at: String,
+        name: String,
+    },
+    RemoveQuery {
+        at: String,
+    },
+    /// Вычисляет запрос и загружает ответ таблицей. Файлы из `files` читает
+    /// тот, кто принимает запрос.
+    LoadQuery {
+        at: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sheet: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+        #[serde(skip)]
+        inputs: Vec<crate::QueryInput>,
+    },
+    RefreshQueries {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+        #[serde(skip)]
+        inputs: Vec<crate::QueryInput>,
+    },
+    /// Таблица модели данных. Источник ровно один.
+    SetModelTable {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sheet: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        query: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        formula: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        date_column: Option<String>,
+    },
+    RemoveModelTable {
+        at: String,
+    },
+    /// Вычисляемый столбец. Без формулы удаляется.
+    SetModelColumn {
+        at: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        formula: Option<String>,
+    },
+    SetMeasure {
+        at: String,
+        name: String,
+        formula: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        format: Option<String>,
+    },
+    RemoveMeasure {
+        at: String,
+    },
+    SetRelation {
+        from: String,
+        to: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        inactive: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        both_ways: bool,
+    },
+    RemoveRelation {
+        from: String,
+        to: String,
+    },
+    /// Сводный отчёт по модели на новом листе.
+    ModelReport {
+        name: String,
+        plan: Box<ReportPlan>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+        #[serde(skip)]
+        inputs: Vec<crate::QueryInput>,
+    },
+    /// Ответ DAX на новом листе.
+    LoadDax {
+        name: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+        #[serde(skip)]
+        inputs: Vec<crate::QueryInput>,
     },
     /// Вставляет диапазон другой книги. Файл читает тот, кто принимает запрос.
     ImportCells {
@@ -1398,6 +1524,20 @@ impl Edit {
             Self::Protect { .. } => "protect",
             Self::Unprotect { .. } => "unprotect",
             Self::GoalSeek { .. } => "goal_seek",
+            Self::SetQuery { .. } => "set_query",
+            Self::RenameQuery { .. } => "rename_query",
+            Self::RemoveQuery { .. } => "remove_query",
+            Self::LoadQuery { .. } => "load_query",
+            Self::RefreshQueries { .. } => "refresh_queries",
+            Self::SetModelTable { .. } => "set_model_table",
+            Self::RemoveModelTable { .. } => "remove_model_table",
+            Self::SetModelColumn { .. } => "set_model_column",
+            Self::SetMeasure { .. } => "set_measure",
+            Self::RemoveMeasure { .. } => "remove_measure",
+            Self::SetRelation { .. } => "set_relation",
+            Self::RemoveRelation { .. } => "remove_relation",
+            Self::ModelReport { .. } => "model_report",
+            Self::LoadDax { .. } => "load_dax",
             Self::ImportCells { .. } => "import_cells",
             Self::UpdateLink { .. } => "update_link",
             Self::BreakLink { .. } => "break_link",

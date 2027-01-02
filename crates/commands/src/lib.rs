@@ -43,10 +43,11 @@ pub use control::{ControlFields, ControlType};
 pub use details::{PropertyEdit, details, hidden, signatures};
 pub use draft::{AnyDraft, Draft, draft};
 pub use edit::{
-    AnnotationShape, Edit, EffectStart, FieldValue, FilterBy, FilterTest, LayerOrder,
-    RecognizedWord, ReferenceShow, Restriction, SCHEMA_VERSION, Series, SortBy, TextStep,
+    AnnotationShape, Edit, EffectStart, FieldValue, FilterBy, FilterTest, LayerOrder, PlanFilter,
+    PlanValue, RecognizedWord, ReferenceShow, ReportPlan, Restriction, SCHEMA_VERSION, Series,
+    SortBy, TextStep,
 };
-pub use editors::{PdfImage, ocr_doubts, pdf_image};
+pub use editors::{PdfImage, QueryInput, ocr_doubts, pdf_image};
 pub use effects::ShapeEffects;
 pub use error::{CommandError, ErrorCode};
 pub use example::operation_example;

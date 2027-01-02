@@ -9,10 +9,10 @@ use ro_sheets::{
 use serde_json::{Map, json};
 
 use super::{
-    conditional, fill, filter, message, sheet_chart, sheet_comment, sheet_doubts, sheet_figure,
-    sheet_lines, sheet_link, sheet_list, sheet_picture, sheet_pivot, sheet_protection,
-    sheet_slicer, sheet_sources, sheet_table, sheet_what_if, sort, structure, unsuitable,
-    validation,
+    conditional, fill, filter, message, sheet_analysis, sheet_chart, sheet_comment, sheet_doubts,
+    sheet_figure, sheet_lines, sheet_link, sheet_list, sheet_picture, sheet_pivot,
+    sheet_protection, sheet_slicer, sheet_sources, sheet_table, sheet_what_if, sort, structure,
+    unsuitable, validation,
 };
 use crate::scratch::Scratch;
 use crate::surface::Surface;
@@ -406,6 +406,7 @@ impl Surface for Workbook {
         );
         outline.extend(sheet_protection::describe(self));
         outline.extend(sheet_sources::outline(self));
+        outline.extend(sheet_analysis::outline(self));
         outline.extend(sheet_comment::outline(self));
         outline.extend(sheet_table::outline(self));
         outline.extend(sheet_pivot::outline(self, language));
@@ -442,6 +443,20 @@ impl Surface for Workbook {
             | Edit::ShowScenario { .. }
             | Edit::RemoveScenario { .. }
             | Edit::ScenarioReport { .. } => sheet_what_if::apply(scratch, edit, language),
+            Edit::SetQuery { .. }
+            | Edit::RenameQuery { .. }
+            | Edit::RemoveQuery { .. }
+            | Edit::LoadQuery { .. }
+            | Edit::RefreshQueries { .. }
+            | Edit::SetModelTable { .. }
+            | Edit::RemoveModelTable { .. }
+            | Edit::SetModelColumn { .. }
+            | Edit::SetMeasure { .. }
+            | Edit::RemoveMeasure { .. }
+            | Edit::SetRelation { .. }
+            | Edit::RemoveRelation { .. }
+            | Edit::ModelReport { .. }
+            | Edit::LoadDax { .. } => sheet_analysis::apply(scratch, edit, language),
             Edit::TransformRange { at, name, plan } => {
                 let (sheet, range) = resolve(scratch.model(), at)?;
                 let area = ro_calc::Area::new(sheet, range);

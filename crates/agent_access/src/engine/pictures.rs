@@ -1,6 +1,6 @@
 //! Разрешённые исходники вставок и их ревизии для проверки повторных запросов.
 
-use ro_commands::Edit;
+use ro_commands::{Edit, QueryInput};
 use ro_documents::{read_picture, read_recording};
 use ro_storage::{Fingerprint, read};
 
@@ -77,6 +77,27 @@ impl Engine {
                 edit.attach_book(&source.path.to_string_lossy(), &source.document)
                     .map_err(|e| Failure::from(e).in_edit(index))?;
                 revisions.push(source.revision);
+                continue;
+            }
+            if let Edit::LoadQuery { files, inputs, .. }
+            | Edit::RefreshQueries { files, inputs }
+            | Edit::ModelReport { files, inputs, .. }
+            | Edit::LoadDax { files, inputs, .. } = edit
+            {
+                // Запрос видит файл под тем именем, которым его назвали.
+                for name in files.iter() {
+                    call.cancel.check()?;
+                    let load = || -> Result<_, Failure> {
+                        let path = self.settings.access.readable(name)?;
+                        Ok(read(&path, self.settings.limits.max_file_bytes)?)
+                    };
+                    let bytes = load().map_err(|failure: Failure| failure.in_edit(index))?;
+                    revisions.push(Fingerprint::of(&bytes));
+                    inputs.push(QueryInput {
+                        path: name.clone(),
+                        bytes: bytes.into(),
+                    });
+                }
                 continue;
             }
             if let Edit::EditBand { edits, .. } = edit {
