@@ -201,12 +201,16 @@ impl ModelData<'_> {
                 .enumerate()
                 .map(|(place, own)| (Key::new(&self.value(own)), place))
                 .collect();
-            field
-                .items
-                .sort_by_key(|item| places.get(&Key::new(&item.value)).copied());
-            if is_descending {
-                field.items.reverse();
-            }
+            // Пустое значение стоит последним при любом порядке.
+            field.items.sort_by_key(|item| {
+                let place = places.get(&Key::new(&item.value)).copied();
+                let place = place.unwrap_or(places.len());
+                let place = match is_descending {
+                    true => places.len() - place,
+                    false => place,
+                };
+                (item.value.is_blank(), place)
+            });
         }
     }
 
