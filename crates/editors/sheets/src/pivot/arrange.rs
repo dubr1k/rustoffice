@@ -1,9 +1,12 @@
 //! Расстановка готовой сводной по ячейкам: заголовки, подписи и значения.
 
+use std::collections::HashMap;
+
 use ro_calc::{Cell, Range, Value};
 use ro_i18n::Language;
 
 use super::lines::Cube;
+use super::model::PivotData;
 use super::records::update_items;
 use super::{LineKind, PivotField, PivotForm, PivotItem, PivotLine, PivotRecords, PivotTable};
 use crate::{EditError, NumberFormat, Workbook};
@@ -35,11 +38,26 @@ impl PivotTable {
     /// ним хватает места.
     pub(super) fn arrange(
         &mut self,
-        records: &PivotRecords,
+        data: &PivotData<'_>,
         words: Words,
     ) -> Result<Vec<Placed>, EditError> {
-        self.follow(records)?;
-        let cube = Cube::new(self, records);
+        let model = match data {
+            PivotData::Cells(records) => {
+                self.follow(records)?;
+                None
+            }
+            PivotData::Model(model) => {
+                let (records, members) = model.records(self)?;
+                self.follow(&records)?;
+                model.describe(self);
+                Some((model, members))
+            }
+        };
+        let cube = match (data, &model) {
+            (PivotData::Cells(records), _) => Cube::new(self, records),
+            (_, Some((model, members))) => model.cube(self, members)?,
+            (PivotData::Model(model), None) => model.cube(self, &HashMap::new())?,
+        };
         let (rows, columns) = (cube.row_lines(), cube.column_lines());
         let cells = cube.cells(&rows, &columns);
         let sliced = (0..self.fields.len()).filter(|field| self.fields[*field].is_sliced);

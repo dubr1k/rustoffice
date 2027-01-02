@@ -182,6 +182,57 @@ fn a_measure_builds_a_report() {
     );
 }
 
+/// Сводная по модели: поля и меры расставляются в панели, итоги считает мера.
+#[test]
+fn a_pivot_table_is_built_from_the_model() {
+    let root = folder("analysis-pivot");
+    let path = book(&root);
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    desk.wait("книга не открылась", |desk| {
+        desk.sees("Модель данных")
+    });
+    desk.choose("Модель данных");
+    desk.choose("Добавить таблицу");
+    desk.choose("Продажи");
+    desk.wait("таблица не добавлена", |desk| {
+        !sheets(desk).data_model().tables.is_empty()
+    });
+    desk.choose("Меры");
+    fill(&mut desk, "Имя меры", "Средний чек");
+    fill(&mut desk, "Формула DAX", "AVERAGE(Продажи[Сумма])");
+    desk.choose("Сохранить меру");
+    desk.wait("мера не сохранена", |desk| {
+        sheets(desk).data_model().measure("Средний чек").is_some()
+    });
+    desk.choose("Сводная по модели");
+    desk.wait("сводной нет", |desk| {
+        sheets(desk).pivots().count() == 1
+    });
+    let pivot = |desk: &Desk| sheets(desk).pivots().next().unwrap().1.clone();
+    desk.wait("панели нет", |desk| desk.sees("Имя сводной"));
+    desk.open_list("Город");
+    desk.choose("Строки");
+    desk.wait("поле не встало", |desk| {
+        pivot(desk).rows.len() == 1
+    });
+    desk.choose("Добавить в значения: Средний чек");
+    desk.wait("мера не встала", |desk| {
+        pivot(desk).values.len() == 1
+    });
+    let own = pivot(&desk);
+    assert_eq!(own.values[0].name, "Средний чек");
+    let sheet = sheets(&desk).pivots().next().unwrap().0;
+    let value = |row| {
+        let key = CellKey::new(sheet, Cell::new(own.range.start.row + row, 1));
+        sheets(&desk).book.view(key).value
+    };
+    assert_eq!(value(2), Value::Number(8.5));
+    let Value::Number(total) = value(3) else {
+        panic!("нет общего итога");
+    };
+    assert!((total - 22.0 / 3.0).abs() < 1e-12);
+}
+
 /// Создаёт запрос к базе и доходит до вопроса о доступе.
 fn ask_for_a_base(desk: &mut Desk, server: &str) {
     desk.wait("книга не открылась", |desk| {

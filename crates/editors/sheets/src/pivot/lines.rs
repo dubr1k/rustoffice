@@ -32,11 +32,26 @@ pub struct PivotLine {
 /// Записи, разложенные по значениям полей.
 pub(super) struct Cube<'a> {
     pivot: &'a PivotTable,
-    records: &'a PivotRecords,
+    totals: Totals<'a>,
     /// Номер значения поля у каждой записи. Пусто у полей вне осей.
     places: Vec<Vec<usize>>,
     /// Записи, которые прошли отбор.
     passed: Vec<usize>,
+    /// Записи столбцов, если они свои.
+    across: Option<Vec<usize>>,
+}
+
+/// Путь группы строк и путь группы столбцов.
+pub(super) type Pair = (Vec<usize>, Vec<usize>);
+
+/// Итог по пути строк, пути столбцов и номеру значения.
+type TotalAt<'t> = &'t dyn Fn(&[usize], &[usize], usize) -> Option<Value>;
+
+/// Откуда берутся итоги.
+enum Totals<'a> {
+    Records(&'a PivotRecords),
+    /// Готовые ответы модели для каждой пары групп.
+    Ready(HashMap<Pair, Vec<Value>>),
 }
 
 impl<'a> Cube<'a> {
@@ -59,12 +74,43 @@ impl<'a> Cube<'a> {
             .collect();
         let mut output = Self {
             pivot,
-            records,
+            totals: Totals::Records(records),
             places,
             passed: Vec::new(),
+            across: None,
         };
         output.passed = output.filtered(None);
         output
+    }
+
+    /// Группы, которые уже посчитала модель. Отбор в них учтён.
+    pub fn ready(
+        pivot: &'a PivotTable,
+        rows: &[Vec<usize>],
+        columns: &[Vec<usize>],
+        totals: HashMap<Pair, Vec<Value>>,
+    ) -> Self {
+        let count = rows.len() + columns.len();
+        let mut places = vec![Vec::new(); pivot.fields.len()];
+        for (axis, paths, start) in [
+            (&pivot.rows, rows, 0),
+            (&pivot.columns, columns, rows.len()),
+        ] {
+            for (depth, field) in axis.iter().enumerate() {
+                let own: &mut Vec<usize> = &mut places[*field];
+                own.resize(count, 0);
+                for (at, path) in paths.iter().enumerate() {
+                    own[start + at] = path[depth];
+                }
+            }
+        }
+        Self {
+            pivot,
+            totals: Totals::Ready(totals),
+            places,
+            passed: (0..rows.len()).collect(),
+            across: Some((rows.len()..count).collect()),
+        }
     }
 
     /// Записи, которые прошли отбор всех полей, кроме `spared`.
@@ -80,11 +126,18 @@ impl<'a> Cube<'a> {
                 item.is_none_or(|item| !item.is_hidden)
             })
         };
-        (0..self.records.len()).filter(is_shown).collect()
+        let count = match &self.totals {
+            Totals::Records(records) => records.len(),
+            Totals::Ready(_) => 0,
+        };
+        (0..count).filter(is_shown).collect()
     }
 
     /// Значения поля, у которых остались записи после отбора других полей.
     pub fn present(&self, field: usize) -> HashSet<usize> {
+        if matches!(self.totals, Totals::Ready(_)) {
+            return (0..self.pivot.fields[field].items.len()).collect();
+        }
         let records = self.filtered(Some(field)).into_iter();
         let place = |record: usize| self.places[field].get(record).copied();
         records.filter_map(place).collect()
@@ -153,7 +206,7 @@ impl<'a> Cube<'a> {
         }
         self.walk(
             columns,
-            &self.passed,
+            self.across.as_ref().unwrap_or(&self.passed),
             &mut Vec::new(),
             &mut |path, place| {
                 let is_leaf = path.len() == columns.len() || self.is_folded(columns, path);
@@ -204,10 +257,13 @@ impl<'a> Cube<'a> {
         if let PivotOrder::ByValue { value, descending } = self.pivot.fields[*field].order
             && value < self.pivot.values.len()
         {
-            let totals: Vec<Rank> = groups
-                .iter()
-                .map(|records| Rank::new(&self.total(records, value)))
-                .collect();
+            let is_rows = axis == self.pivot.rows;
+            let mut totals: Vec<Rank> = Vec::with_capacity(groups.len());
+            for (item, records) in groups.iter().enumerate() {
+                path.push(item);
+                totals.push(Rank::new(&self.total(is_rows, path, records, value)));
+                path.pop();
+            }
             order.sort_by(|a, b| {
                 let known = totals[*a].compare(&totals[*b], descending);
                 known.then(Ordering::Equal)
@@ -224,11 +280,22 @@ impl<'a> Cube<'a> {
         }
     }
 
-    fn total(&self, records: &[usize], value: usize) -> Value {
+    fn total(&self, is_rows: bool, path: &[usize], records: &[usize], value: usize) -> Value {
+        let source = match &self.totals {
+            Totals::Records(source) => source,
+            Totals::Ready(known) => {
+                let pair = match is_rows {
+                    true => (path.to_vec(), Vec::new()),
+                    false => (Vec::new(), path.to_vec()),
+                };
+                let own = known.get(&pair).and_then(|own| own.get(value));
+                return own.cloned().unwrap_or(Value::Blank);
+            }
+        };
         let value = &self.pivot.values[value];
         let mut running = Running::default();
         for record in records {
-            running.add(&self.records.columns[value.field][*record]);
+            running.add(&source.columns[value.field][*record]);
         }
         running.total(value.total)
     }
@@ -239,6 +306,15 @@ impl<'a> Cube<'a> {
         if values.is_empty() {
             return vec![vec![Value::Blank; columns.len()]; rows.len()];
         }
+        let source = match &self.totals {
+            Totals::Records(source) => source,
+            Totals::Ready(known) => {
+                return self.laid(rows, columns, &|down, over, value| {
+                    let own = known.get(&(down.to_vec(), over.to_vec()))?;
+                    own.get(value).cloned()
+                });
+            }
+        };
         let sides = (Side::new(rows), Side::new(columns));
         let mut totals: HashMap<(usize, usize), Vec<Running>> = HashMap::new();
         // Обе оси имеют постоянную глубину. Буферы нужны только на время
@@ -259,15 +335,26 @@ impl<'a> Cube<'a> {
                         .entry((down, *over))
                         .or_insert_with(|| vec![Running::default(); values.len()]);
                     for (running, value) in cell.iter_mut().zip(values) {
-                        running.add(&self.records.columns[value.field][*record]);
+                        running.add(&source.columns[value.field][*record]);
                     }
                 }
             }
         }
-        let total = |row: usize, column: usize, value: usize| {
-            let cell = totals.get(&(row, column))?;
-            Some(cell[value].total(values[value].total))
-        };
+        self.laid(rows, columns, &|down, over, value| {
+            let pair = (sides.0.find(down)?, sides.1.find(over)?);
+            Some(totals.get(&pair)?[value].total(values[value].total))
+        })
+    }
+
+    /// Раскладывает итоги по ячейкам. Доли берутся от итогов после отбора, даже
+    /// если итоговые строки скрыты.
+    fn laid(
+        &self,
+        rows: &[PivotLine],
+        columns: &[PivotLine],
+        total: TotalAt<'_>,
+    ) -> Vec<Vec<Value>> {
+        let values = &self.pivot.values;
         let shown = |row: &PivotLine, column: &PivotLine| -> Value {
             let is_group = row.kind == LineKind::Item
                 && row.path.len() < self.pivot.rows.len()
@@ -281,22 +368,21 @@ impl<'a> Cube<'a> {
             if is_blank {
                 return Value::Blank;
             }
-            let (Some(down), Some(over)) = (sides.0.find(&row.path), sides.1.find(&column.path))
-            else {
-                return Value::Blank;
-            };
+            let (down, over) = (row.path.as_slice(), column.path.as_slice());
             let Some(own) = total(down, over, column.value) else {
                 return Value::Blank;
             };
             let whole = match values[column.value].show {
                 PivotShow::Value => return own,
                 PivotShow::Index => {
-                    let get = |r, c| total(r, c, column.value).unwrap_or(Value::Blank);
-                    return index(own, get(0, 0), get(down, 0), get(0, over));
+                    let get = |r: &[usize], c: &[usize]| {
+                        total(r, c, column.value).unwrap_or(Value::Blank)
+                    };
+                    return index(own, get(&[], &[]), get(down, &[]), get(&[], over));
                 }
-                PivotShow::PercentOfTotal => total(0, 0, column.value),
-                PivotShow::PercentOfColumn => total(0, over, column.value),
-                PivotShow::PercentOfRow => total(down, 0, column.value),
+                PivotShow::PercentOfTotal => total(&[], &[], column.value),
+                PivotShow::PercentOfColumn => total(&[], over, column.value),
+                PivotShow::PercentOfRow => total(down, &[], column.value),
             };
             share(own, whole)
         };

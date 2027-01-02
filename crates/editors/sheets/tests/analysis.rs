@@ -603,3 +603,119 @@ fn a_kpi_is_read_by_cube_functions_and_reports() {
     apply(&mut book, &edit);
     assert!(book.data_model().kpis.is_empty());
 }
+
+fn model_pivot(book: &Workbook) -> (SheetId, ro_sheets::PivotTable) {
+    let (sheet, own) = book.pivots().next().expect("сводная");
+    (sheet, own.clone())
+}
+
+fn rows_of(book: &Workbook, sheet: SheetId, range: Range) -> Vec<String> {
+    (range.start.row..=range.end.row)
+        .map(|row| {
+            let cells = (range.start.column..=range.end.column).map(|column| {
+                let at = CellKey::new(sheet, Cell::new(row, column));
+                book.shown(at, Language::English).text
+            });
+            cells.collect::<Vec<_>>().join("|")
+        })
+        .collect()
+}
+
+/// Сводная по модели: итоги считает мера, отбор и порядок работают как в
+/// обычной, место отмечено именем книги.
+#[test]
+fn a_pivot_table_over_the_model_is_arranged_filtered_and_refreshed() {
+    use ro_sheets::{PivotEdit, PivotOrder, PivotPlace, PivotSource, PivotSpec, PivotValueSpec};
+    let (mut book, data) = sample();
+    with_model(&mut book);
+    let value = |field: &str| PivotValueSpec {
+        field: field.to_owned(),
+        ..PivotValueSpec::default()
+    };
+    let spec = PivotSpec {
+        rows: vec!["Products[Name]".to_owned()],
+        values: vec![value("[Revenue]"), value("Qty")],
+        ..PivotSpec::default()
+    };
+    let add = |book: &Workbook| book.add_pivot(PivotSource::Model, PivotPlace::NewSheet, &spec);
+    let error = add(&book).expect_err("данные не прочитаны");
+    assert!(
+        error
+            .localize(Language::English)
+            .contains("Refresh the model")
+    );
+    let (edit, _) = book.refresh_model(&NoAccess, &|| false).expect("модель");
+    apply(&mut book, &edit);
+    let edit = add(&book).expect("сводная");
+    apply(&mut book, &edit);
+    let (sheet, own) = model_pivot(&book);
+    assert_eq!(
+        rows_of(&book, sheet, own.range),
+        [
+            "Row Labels|Revenue|Sum of Qty",
+            "Apple|34.00|17",
+            "Box|15.00|5",
+            "Grand Total|49.00|22"
+        ]
+    );
+    let area = own.area.clone().expect("имя");
+    assert_eq!(book.report_area(&area), Some((sheet, own.range)));
+
+    // Меру нельзя поставить на ось, столбец — можно.
+    let measure = own.field("[Revenue]").expect("мера");
+    let axes = PivotEdit::Axes {
+        rows: vec![measure],
+        columns: vec![],
+        pages: vec![],
+    };
+    assert!(book.edit_pivot(own.id, &[axes]).is_err());
+
+    // Порядок по значению и отбор одного товара. Итог тоже только по нему.
+    let order = PivotEdit::Order {
+        field: own.rows[0],
+        order: PivotOrder::ByValue {
+            value: 0,
+            descending: false,
+        },
+    };
+    let edit = book.edit_pivot(own.id, &[order]).expect("порядок");
+    apply(&mut book, &edit);
+    let (_, own) = model_pivot(&book);
+    assert_eq!(rows_of(&book, sheet, own.range)[1], "Box|15.00|5");
+    let hide = PivotEdit::Hide {
+        field: own.rows[0],
+        hidden: vec![0],
+    };
+    let full = book.clone();
+    let edit = book.edit_pivot(own.id, &[hide]).expect("отбор");
+    apply(&mut book, &edit);
+    let (_, own) = model_pivot(&book);
+    assert_eq!(
+        rows_of(&book, sheet, own.range)[1..],
+        ["Box|15.00|5", "Grand Total|15.00|5"]
+    );
+    assert_eq!(book.report_area(&area), Some((sheet, own.range)));
+    let below = CellKey::new(sheet, Cell::new(own.range.end.row + 1, 0));
+    assert_eq!(book.book.value(below), Value::Blank);
+
+    // Новые данные листа приходят вместе с обновлением модели.
+    let mut book = full;
+    let edit = book.set_value(key(data, "B2"), number(20.0));
+    apply(&mut book, &edit);
+    let (edit, done) = book.refresh_model(&NoAccess, &|| false).expect("модель");
+    apply(&mut book, &edit);
+    assert_eq!(done.pivots, 1);
+    let (_, own) = model_pivot(&book);
+    assert_eq!(rows_of(&book, sheet, own.range)[3], "Grand Total|69.00|32");
+
+    // Правка меры снимает снимок: сводная ждёт обновления, но не портится.
+    let edit = book.set_measure("Revenue", None).expect("мера");
+    apply(&mut book, &edit);
+    assert!(!book.has_model_data());
+    let (_, skipped) = book.refresh_pivots().expect("обновление");
+    assert_eq!(skipped, 1);
+    let edit = book.remove_pivot(own.id).expect("удаление");
+    apply(&mut book, &edit);
+    assert_eq!(book.report_area(&area), None);
+    assert_eq!(book.pivots().count(), 0);
+}

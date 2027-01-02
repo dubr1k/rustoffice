@@ -121,7 +121,7 @@ impl Workbook {
                 range.end.row -= u32::from(table.has_totals);
                 Some((table.sheet, range))
             }
-            PivotSource::Outside => None,
+            PivotSource::Model | PivotSource::Outside => None,
         }
     }
 

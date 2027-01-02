@@ -269,7 +269,7 @@ fn report_cell(
 }
 
 /// Имя книги на месте отчёта.
-fn mark(area: &str, sheet: &str, range: Range) -> Operation {
+pub(crate) fn mark(area: &str, sheet: &str, range: Range) -> Operation {
     let corner = |cell: Cell| format!("${}${}", ro_calc::column_name(cell.column), cell.row + 1);
     Operation::SetName {
         name: area.to_owned(),
@@ -684,7 +684,7 @@ impl Workbook {
     }
 
     /// Имя таблицы из имени запроса.
-    fn free_table(&self, wanted: &str) -> String {
+    pub(crate) fn free_table(&self, wanted: &str) -> String {
         let mut clean: String = wanted
             .chars()
             .map(|letter| {

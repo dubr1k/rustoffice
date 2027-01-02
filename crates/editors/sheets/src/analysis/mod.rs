@@ -12,9 +12,12 @@ mod model;
 mod query;
 
 pub use cube::CubeLink;
+pub(crate) use cube::ModelCube;
+pub(crate) use grid::scalar as model_value;
 pub use grid::{Look, QueryGrid};
 pub use host::{NoAccess, QueryAccess};
 pub use load::Loaded;
+pub(crate) use load::mark;
 pub use model::ModelRefresh;
 pub use query::QueryRun;
 

@@ -135,10 +135,18 @@ pub(crate) fn verify(expected: &Workbook, actual: &Workbook) -> Result<(), XlsxE
             let name = sheet_name(expected, layout.id);
             return different(format!("{name}!comments"));
         }
-        let mut pairs = layout.pivots.iter().zip(&other.pivots);
-        if layout.pivots.len() != other.pivots.len()
-            || !pairs.all(|(a, b)| super::pivots::looks_same(a, b))
-        {
+        let is_same = |is_model: bool| {
+            let own = |layout: &'_ SheetLayout| -> Vec<ro_sheets::PivotTable> {
+                let own = layout.pivots.iter();
+                own.filter(|own| (own.source == ro_sheets::PivotSource::Model) == is_model)
+                    .cloned()
+                    .collect()
+            };
+            let (known, written) = (own(layout), own(other));
+            let mut pairs = known.iter().zip(&written);
+            known.len() == written.len() && pairs.all(|(a, b)| super::pivots::looks_same(a, b))
+        };
+        if !is_same(false) || !is_same(true) {
             let name = sheet_name(expected, layout.id);
             return different(format!("{name}!pivotTables"));
         }

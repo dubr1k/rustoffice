@@ -114,6 +114,7 @@ pub(super) fn show(
             part(ui, language, "columns", title, |ui| {
                 columns(panel, ui, kit, session, output);
             });
+            pivot(panel, ui, kit, session, output);
             part(ui, language, "report", ("Отчёт", "Report"), |ui| {
                 report(panel, ui, kit, session, output);
             });
@@ -299,6 +300,29 @@ fn refresh(
     if button.clicked() {
         panel.model.is_active = true;
         let task = panel.task(session, Work::RefreshModel);
+        panel.start(task, output);
+    }
+}
+
+/// Сводная с полями модели. Поля расставляются в разделе «Сводная таблица».
+fn pivot(
+    panel: &mut Panel,
+    ui: &mut Ui,
+    kit: &Kit,
+    session: &SheetsSession,
+    output: &mut Vec<Request>,
+) {
+    let language = kit.language;
+    let title = language.pick("Сводная по модели", "Model pivot table");
+    let button = ui
+        .add_enabled(panel.pending.is_none(), Button::new(title))
+        .on_hover_text(language.pick(
+            "Новый лист со сводной таблицей: поля всех таблиц модели и меры.",
+            "A new sheet with a pivot table: fields of all model tables and measures.",
+        ));
+    if button.clicked() {
+        panel.model.is_active = true;
+        let task = panel.task(session, Work::AddPivot);
         panel.start(task, output);
     }
 }

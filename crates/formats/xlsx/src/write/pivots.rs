@@ -10,7 +10,7 @@ use ro_i18n::Phrase;
 use ro_opc::{Package, ns};
 use ro_sheets::{
     LineKind, NumberFormat, PivotField, PivotForm, PivotId, PivotLine, PivotOrder, PivotShow,
-    PivotTable, PivotTotal, SharedItems, StructureChange, Workbook,
+    PivotSource, PivotTable, PivotTotal, SharedItems, StructureChange, Workbook,
 };
 
 use super::cell::file_value;
@@ -135,6 +135,8 @@ pub(super) fn write(
                 has_gone = true;
             }
         }
+        // Сводную по модели хранит часть RustOffice: Excel такой не знает.
+        let wanted = wanted.iter().filter(|own| own.source != PivotSource::Model);
         for new in wanted {
             let old = sheet
                 .pivots

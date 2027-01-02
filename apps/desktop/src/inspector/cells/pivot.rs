@@ -6,13 +6,13 @@ use ro_i18n::Language;
 use ro_session::{DocumentId, Revision};
 use ro_sheets::charts::ChartKind;
 use ro_sheets::{
-    PivotEdit, PivotForm, PivotId, PivotShow, PivotTable, PivotTotal, PivotValue, PivotValueSpec,
-    SheetsSession, Workbook,
+    PivotEdit, PivotForm, PivotId, PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue,
+    PivotValueSpec, SheetsSession, Workbook,
 };
 use ro_shell::actions::{Action, CellAction, ChartAction};
 use ro_view_kit::Kit;
 
-use super::pivot_field;
+use super::{analysis, pivot_field};
 use crate::inspector::heading;
 use crate::request::Request;
 
@@ -61,7 +61,7 @@ pub(super) fn show(
     ui: &mut Ui,
     kit: &Kit,
     session: &SheetsSession,
-    panel: &mut Panel,
+    (panel, analysis): (&mut Panel, &mut analysis::Panel),
     output: &mut Vec<Request>,
 ) {
     let language = kit.language;
@@ -80,6 +80,10 @@ pub(super) fn show(
         ui.add(egui::Label::new(text).wrap());
         return;
     }
+    let is_model = own.source == PivotSource::Model;
+    if is_model {
+        analysis.pivot_answer(ui, kit, session, output);
+    }
     let mut edits = Vec::new();
     let label = ui.label(language.pick("Имя сводной", "Pivot table name"));
     let field = ui.add(ro_view_kit::singleline(&mut panel.name).desired_width(f32::INFINITY));
@@ -94,15 +98,17 @@ pub(super) fn show(
             let action = ChartAction::Add(ChartKind::Column);
             output.push(Request::Commit(Action::Chart(action)));
         }
-        ui.menu_button(language.pick("Срез", "Slicer"), |ui| {
-            for (index, field) in own.fields.iter().enumerate() {
-                if ui.button(field.title()).clicked() {
-                    let action = CellAction::AddSlicer(own.id, index);
-                    output.push(Request::Commit(action.into()));
-                    ui.close();
+        if !is_model {
+            ui.menu_button(language.pick("Срез", "Slicer"), |ui| {
+                for (index, field) in own.fields.iter().enumerate() {
+                    if ui.button(field.title()).clicked() {
+                        let action = CellAction::AddSlicer(own.id, index);
+                        output.push(Request::Commit(action.into()));
+                        ui.close();
+                    }
                 }
-            }
-        });
+            });
+        }
         if ui.button(language.pick("Удалить", "Remove")).clicked() {
             let action = CellAction::RemovePivot(own.id);
             output.push(Request::Commit(action.into()));
@@ -112,6 +118,10 @@ pub(super) fn show(
     values(ui, language, own, &mut edits);
     pivot_field::show(ui, kit, (book, own), &mut panel.field, &mut edits);
     look(ui, language, own, &mut edits);
+    if is_model {
+        analysis.edit_pivot(session, own.id, edits, output);
+        return;
+    }
     for edit in edits {
         let action = CellAction::Pivot(own.id, edit);
         output.push(Request::Commit(action.into()));
@@ -121,6 +131,7 @@ pub(super) fn show(
 /// Кнопка со знаком и подсказкой.
 fn sign(ui: &mut Ui, text: &str, hint: &str, is_enabled: bool) -> bool {
     let button = ui.add_enabled(is_enabled, pill(text));
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, is_enabled, hint));
     button.on_hover_text(hint).clicked()
 }
 
@@ -132,21 +143,38 @@ fn fields(
     edits: &mut Vec<PivotEdit>,
 ) {
     ui.label(RichText::new(language.pick("Поля", "Fields")).weak());
+    let mut group = "";
     for (index, field) in own.fields.iter().enumerate() {
+        if own.source == PivotSource::Model {
+            // Поля модели идут по таблицам, меры стоят последними.
+            let table = field.name.rsplit_once('[').map_or("", |(table, _)| table);
+            let table = match field.is_measure {
+                true => language.pick("Меры модели", "Model measures"),
+                false => table,
+            };
+            if table != group {
+                ui.label(RichText::new(table).strong());
+                group = table;
+            }
+        }
         let known = Axis::of(own, index);
         let mut chosen = known;
         ui.horizontal_wrapped(|ui| {
             let label = ui.add(egui::Label::new(field.title()).truncate());
-            let list = ComboBox::from_id_salt(("pivot axis", index))
-                .selected_text(chosen.title(language))
-                .show_ui(ui, |ui| {
-                    for axis in Axis::ALL {
-                        ui.selectable_value(&mut chosen, axis, axis.title(language));
-                    }
-                });
-            list.response.labelled_by(label.id);
+            if field.is_measure {
+                label.on_hover_text(language.pick("Мера модели", "Model measure"));
+            } else {
+                let list = ComboBox::from_id_salt(("pivot axis", index))
+                    .selected_text(chosen.title(language))
+                    .show_ui(ui, |ui| {
+                        for axis in Axis::ALL {
+                            ui.selectable_value(&mut chosen, axis, axis.title(language));
+                        }
+                    });
+                list.response.labelled_by(label.id);
+            }
             let hint = language.pick("Добавить в значения", "Add to values");
-            if sign(ui, "Σ", hint, true) {
+            if sign(ui, "Σ", &format!("{hint}: {}", field.title()), true) {
                 let spec = PivotValueSpec {
                     field: field.name.clone(),
                     ..PivotValueSpec::default()
@@ -235,14 +263,20 @@ fn values(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<Piv
             ui.add(egui::Label::new(&value.name).truncate());
         });
         ui.horizontal_wrapped(|ui| {
-            ComboBox::from_id_salt(("pivot total", index))
-                .selected_text(value.total.title().get(language))
-                .show_ui(ui, |ui| {
-                    for total in PivotTotal::ALL {
-                        let title = total.title().get(language);
-                        ui.selectable_value(&mut new.total, total, title);
-                    }
-                });
+            let is_measure = own
+                .fields
+                .get(value.field)
+                .is_some_and(|own| own.is_measure);
+            if !is_measure {
+                ComboBox::from_id_salt(("pivot total", index))
+                    .selected_text(value.total.title().get(language))
+                    .show_ui(ui, |ui| {
+                        for total in PivotTotal::ALL {
+                            let title = total.title().get(language);
+                            ui.selectable_value(&mut new.total, total, title);
+                        }
+                    });
+            }
             ComboBox::from_id_salt(("pivot show", index))
                 .selected_text(value.show.title().get(language))
                 .show_ui(ui, |ui| {
@@ -266,14 +300,7 @@ fn values(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<Piv
 
 /// Имя, составленное приложением, следует за функцией. Своё остаётся.
 fn rename(own: &PivotTable, language: Language, old: &PivotValue, new: &mut PivotValue) {
-    let Some(field) = own.fields.get(new.field) else {
-        return;
-    };
-    let name = |total: PivotTotal| {
-        let title = total.title().get(language);
-        let of = language.pick("по полю", "of");
-        format!("{title} {of} {}", field.name)
-    };
+    let name = |total: PivotTotal| own.value_name(new.field, total, language);
     let wanted = name(new.total);
     let is_free = own.values.iter().all(|value| value.name != wanted);
     if old.total != new.total && old.name == name(old.total) && is_free {

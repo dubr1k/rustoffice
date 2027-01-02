@@ -114,7 +114,7 @@ impl QueryGrid {
     }
 }
 
-pub(super) fn scalar(value: &Scalar, date_1904: bool) -> (Value, Look) {
+pub(crate) fn scalar(value: &Scalar, date_1904: bool) -> (Value, Look) {
     let shift = if date_1904 { 1_462.0 } else { 0.0 };
     match value {
         Scalar::Blank => (Value::Blank, Look::General),

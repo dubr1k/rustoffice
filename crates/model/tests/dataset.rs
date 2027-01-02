@@ -4,8 +4,8 @@ mod support;
 
 use ro_i18n::Language;
 use ro_model::{
-    Dataset, Kind, Limits, Measure, Model, ModelTable, Relation, Report, ReportField, ReportFilter,
-    ReportValue, Scalar, SourceColumn, SourceTable, TableSource,
+    Dataset, Kind, Limits, Measure, Model, ModelField, ModelTable, PivotQuery, Relation, Report,
+    ReportField, ReportFilter, ReportValue, Scalar, SourceColumn, SourceTable, TableSource,
 };
 
 fn message(model: &Model) -> String {
@@ -198,4 +198,69 @@ fn malformed_text_never_panics() {
         let _ = ro_model::syntax::query(&source[at..]);
         let _ = ro_model::syntax::expression(&source[at..]);
     }
+}
+
+/// Группы каждого уровня считает сама мера, а не сумма вложенных групп.
+#[test]
+fn a_pivot_counts_every_level_by_the_measure() {
+    let field = |table: &str, column: &str| ReportField {
+        table: table.to_owned(),
+        column: column.to_owned(),
+    };
+    let data = support::load(&support::model()).expect("модель");
+    let query = PivotQuery {
+        rows: vec![field("Product", "Color"), field("Product", "Name")],
+        columns: vec![field("Calendar", "Year")],
+        filters: vec![(field("Customer", "City"), vec![Scalar::text("Moscow")])],
+        values: vec![
+            "[Total]".to_owned(),
+            "DISTINCTCOUNT(Sales[CustomerId])".to_owned(),
+        ],
+    };
+    let answer = data.pivot(&query, &|| false).expect("сводная");
+    let name = |key: &Vec<Scalar>| {
+        let parts = key.iter().map(|own| match own {
+            Scalar::Blank => "(пусто)".to_owned(),
+            Scalar::Number(number) => number.to_string(),
+            Scalar::Text(text) => text.to_string(),
+            other => format!("{other:?}"),
+        });
+        parts.collect::<Vec<_>>().join("/")
+    };
+    let rows: Vec<String> = answer.rows.iter().map(name).collect();
+    assert_eq!(
+        rows,
+        [
+            "",
+            "(пусто)",
+            "(пусто)/(пусто)",
+            "Blue",
+            "Blue/Box",
+            "Red",
+            "Red/Apple",
+            "Red/Chair"
+        ]
+    );
+    let columns: Vec<String> = answer.columns.iter().map(name).collect();
+    assert_eq!(columns, ["", "2025", "2026"]);
+    let number = |value| Scalar::Number(value);
+    assert_eq!(answer.cells[0][0], [number(347.0), number(2.0)]);
+    assert_eq!(answer.cells[5][2], [number(210.0), number(1.0)]);
+    // Яблоки покупал один человек в оба года: два года не дают двух покупателей.
+    assert_eq!(answer.cells[6][0], [number(80.0), number(1.0)]);
+    // Отбор, при котором продаж нет, оставляет только пустые оси.
+    let none = PivotQuery {
+        filters: vec![(field("Customer", "City"), vec![Scalar::text("Omsk")])],
+        ..query
+    };
+    let answer = data.pivot(&none, &|| false).expect("сводная");
+    assert_eq!((answer.rows.len(), answer.columns.len()), (1, 1));
+    assert_eq!(
+        data.pivot_fields().len(),
+        data.pivot_fields()
+            .iter()
+            .filter(|own| matches!(own, ModelField::Column { .. }))
+            .count()
+            + support::model().measures.len()
+    );
 }

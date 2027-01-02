@@ -194,6 +194,7 @@ fn read(
         records: None,
         lock: None,
         origin: None,
+        area: None,
     };
     let has_values = |axis: &[i64]| axis.contains(&VALUES);
     let (rows, columns) = (reader.axis("rowFields"), reader.axis("colFields"));

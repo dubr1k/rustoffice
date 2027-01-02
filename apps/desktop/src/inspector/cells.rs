@@ -170,7 +170,8 @@ pub fn show(
     }
     format::show(ui, kit, session, output);
     table::show(ui, kit, session, &mut state.table, output);
-    pivot::show(ui, kit, session, &mut state.pivot, output);
+    let panels = (&mut state.pivot, &mut state.analysis);
+    pivot::show(ui, kit, session, panels, output);
     link::show(ui, kit, session, &mut state.link, output);
     filter::show(ui, kit, session, &mut state.filter, output);
     validation::show(ui, kit, session, &mut state.validation, output);

@@ -7,13 +7,14 @@ mod data;
 mod guard;
 mod lines;
 mod look;
+mod model;
 mod records;
 mod total;
 
 use std::sync::Arc;
 
 use ro_calc::{Cell, Range, SheetId, Value};
-use ro_i18n::Phrase;
+use ro_i18n::{Language, Phrase};
 
 pub use commands::{PivotEdit, PivotPlace, PivotSpec, PivotValueSpec};
 pub use lines::{LineKind, PivotLine};
@@ -57,6 +58,8 @@ pub enum PivotSource {
     },
     /// Таблица Excel по имени.
     Table(String),
+    /// Модель данных RustOffice. Итоги считают меры и формулы DAX.
+    Model,
     /// Другая книга, куб или запрос.
     Outside,
 }
@@ -101,6 +104,9 @@ pub struct PivotField {
     pub is_date: bool,
     /// Отбор поля показывает срез. Он действует и вне осей.
     pub is_sliced: bool,
+    /// Мера модели: её можно поставить только в значения.
+    #[serde(default)]
+    pub is_measure: bool,
 }
 
 impl PivotField {
@@ -113,11 +119,20 @@ impl PivotField {
             has_subtotal: true,
             is_date: false,
             is_sliced: false,
+            is_measure: false,
         }
     }
 
     pub fn title(&self) -> &str {
         self.caption.as_deref().unwrap_or(&self.name)
+    }
+
+    /// Имя в подписи значения: «Сумма по полю Цена».
+    fn short(&self, source: &PivotSource) -> &str {
+        match source {
+            PivotSource::Model => self.title(),
+            _ => &self.name,
+        }
     }
 
     /// Отобраны ли не все значения.
@@ -189,6 +204,10 @@ pub struct PivotTable {
     pub lock: Option<Phrase>,
     /// Номер сводной на листе исходного файла.
     pub origin: Option<usize>,
+    /// Имя книги на месте сводной по модели. Excel такую сводную не знает, а имя
+    /// сдвигает вместе с ячейками.
+    #[serde(default)]
+    pub area: Option<String>,
 }
 
 impl PivotTable {
@@ -205,6 +224,19 @@ impl PivotTable {
                 Cell::new(row + count - 1, start.column + 1),
             )
         })
+    }
+
+    /// Обычное имя значения.
+    pub fn value_name(&self, field: usize, total: PivotTotal, language: Language) -> String {
+        let Some(field) = self.fields.get(field) else {
+            return String::new();
+        };
+        if field.is_measure {
+            return field.title().to_owned();
+        }
+        let title = total.title().get(language);
+        let of = language.pick("по полю", "of");
+        format!("{title} {of} {}", field.short(&self.source))
     }
 
     pub fn contains(&self, cell: Cell) -> bool {

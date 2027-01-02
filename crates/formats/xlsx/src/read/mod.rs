@@ -212,6 +212,9 @@ pub(crate) fn read(
         part.pivots.clone_from(&layout.pivots);
         part.slicers.clone_from(&layout.slicers);
     }
+    // Своих частей в файле у этих сводных нет, поэтому в состав листа они не
+    // входят.
+    crate::external::analysis::attach(package, main, &mut workbook)?;
     for (index, tables) in loaded {
         sheets[index].tables = tables;
     }

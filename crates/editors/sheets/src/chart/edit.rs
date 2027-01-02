@@ -56,7 +56,9 @@ impl Workbook {
     ) -> Result<SheetsTransaction, EditError> {
         let kind = change.kind.unwrap_or_default();
         // По ячейкам сводной строится сводная диаграмма.
+        // В файле Excel нет сводной по модели, и диаграмме не на что сослаться.
         let pivot = self.pivot_at(CellKey::new(source, range.start));
+        let pivot = pivot.filter(|own| own.source != crate::PivotSource::Model);
         let series = match pivot {
             Some(own) => self.pivot_series(source, own, &[])?,
             None => self.chart_series(source, range, by, kind)?,
@@ -154,7 +156,9 @@ impl Workbook {
                 None
             }
             ChartEdit::Data { sheet, range, .. }
-                if let Some(pivot) = self.pivot_at(CellKey::new(*sheet, range.start)) =>
+                if let Some(pivot) = self
+                    .pivot_at(CellKey::new(*sheet, range.start))
+                    .filter(|own| own.source != crate::PivotSource::Model) =>
             {
                 self.plot_pivot(&mut own.chart, *sheet, pivot)?;
                 own.pivot = Some(pivot.id);

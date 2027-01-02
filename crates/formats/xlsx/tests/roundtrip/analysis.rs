@@ -2,6 +2,7 @@
 
 use ro_codecs::xml::XmlTree;
 use ro_codecs::{Limits, base64};
+use ro_i18n::{Language, Localize};
 use ro_model::{Measure, Report, ReportField, ReportValue, TableSource};
 use ro_opc::Package;
 use ro_sheets::NoAccess;
@@ -358,4 +359,83 @@ fn a_damaged_power_pivot_model_does_not_stop_opening() {
     let environment = ro_calc::Environment::default();
     let (_, workbook) = ro_xlsx::XlsxFile::open(bytes, Limits::default(), environment).unwrap();
     assert!(workbook.use_power_pivot().is_err());
+}
+
+/// Сводная по модели возвращается после сохранения вместе с отбором. Строки,
+/// вставленные над ней другой программой, её не сбивают.
+#[test]
+fn a_model_pivot_table_survives_saving_and_moved_rows() {
+    use ro_sheets::{PivotEdit, PivotPlace, PivotSource, PivotSpec, PivotTable, PivotValueSpec};
+    fn pivot(book: &ro_sheets::Workbook) -> PivotTable {
+        book.pivots().next().expect("сводная").1.clone()
+    }
+    let mut opened = with_power_pivot();
+    let edit = opened.session.model().use_power_pivot().unwrap();
+    commit(&mut opened, edit);
+    let (edit, _) = opened
+        .session
+        .model()
+        .refresh_model(&NoAccess, &|| false)
+        .unwrap();
+    commit(&mut opened, edit);
+    let spec = PivotSpec {
+        name: Some("Итоги".into()),
+        rows: vec!["TheTable[N]".into()],
+        values: vec![PivotValueSpec {
+            field: "TheTable[N]".into(),
+            ..PivotValueSpec::default()
+        }],
+        ..PivotSpec::default()
+    };
+    let model = opened.session.model();
+    let edit = model.add_pivot(PivotSource::Model, PivotPlace::NewSheet, &spec);
+    commit(&mut opened, edit.unwrap());
+    let own = pivot(opened.session.model());
+    let hide = PivotEdit::Hide {
+        field: own.rows[0],
+        hidden: (3..own.fields[own.rows[0]].items.len()).collect(),
+    };
+    let edit = opened.session.model().edit_pivot(own.id, &[hide]).unwrap();
+    commit(&mut opened, edit);
+    let before = pivot(opened.session.model());
+    assert_eq!(before.range.to_string(), "A3:B7");
+
+    let (package, mut again) = opened.save();
+    // Excel получает обычные ячейки: частей сводной в файле нет.
+    assert!(!package.part_names().any(|name| name.contains("pivot")));
+    let own = pivot(again.session.model());
+    assert_eq!((own.range, own.lock), (before.range, None));
+    assert_eq!(own.fields, before.fields);
+    let error = again.session.model().edit_pivot(own.id, &[]).unwrap_err();
+    assert!(
+        error
+            .localize(Language::Russian)
+            .contains("Обновить модель")
+    );
+    let (edit, done) = again
+        .session
+        .model()
+        .refresh_model(&NoAccess, &|| false)
+        .unwrap();
+    commit(&mut again, edit);
+    assert_eq!(done.pivots, 1);
+    assert_eq!(pivot(again.session.model()).range, before.range);
+
+    // Так выглядит имя после вставки двух строк над сводной и строки внутри.
+    let moved = |to: &str| {
+        let mut package = Package::open(package.to_bytes().unwrap(), Limits::default()).unwrap();
+        let text = crate::support::part(&package, "xl/workbook.xml");
+        assert!(text.contains("$A$3:$B$7"), "{text}");
+        let text = text.replace("$A$3:$B$7", to);
+        package
+            .replace("xl/workbook.xml", text.into_bytes())
+            .unwrap();
+        let bytes = package.to_bytes().unwrap();
+        let environment = ro_calc::Environment::default();
+        let (_, book) = ro_xlsx::XlsxFile::open(bytes, Limits::default(), environment).unwrap();
+        pivot(&book)
+    };
+    let own = moved("$A$5:$B$9");
+    assert_eq!((own.range.to_string().as_str(), own.lock), ("A5:B9", None));
+    assert!(moved("$A$5:$B$10").lock.is_some());
 }

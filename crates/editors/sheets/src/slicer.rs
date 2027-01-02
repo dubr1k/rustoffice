@@ -16,6 +16,10 @@ const SIZE: (f64, f64) = (144.0, 187.2);
 const MAX_COLUMNS: u32 = 20_000;
 
 const UNKNOWN: Phrase = Phrase::new("такого среза нет", "no such slicer");
+const MODEL: Phrase = Phrase::new(
+    "срез работает со сводной по листу, в сводной по модели поставьте поле в фильтр",
+    "slicers work with sheet pivot tables, put the field in the filter of a model pivot table",
+);
 const NO_FIELD: Phrase = Phrase::new(
     "в сводной нет такого поля",
     "the pivot table has no such field",
@@ -172,6 +176,9 @@ impl Workbook {
     ) -> Result<SheetsTransaction, EditError> {
         let (home, own) = self.pivot(pivot).ok_or(EditError::Rule(NO_FIELD))?;
         let known = own.fields.get(field).ok_or(EditError::Rule(NO_FIELD))?;
+        if own.source == crate::PivotSource::Model {
+            return Err(EditError::Rule(MODEL));
+        }
         let edits = [PivotEdit::Slicer(field, true)];
         let mut operations = self.edit_pivot(pivot, &edits)?.operations;
         let at = at.unwrap_or_else(|| {
@@ -322,7 +329,7 @@ impl Workbook {
             let field = field_in(pivot, name).ok_or(EditError::Rule(NO_FIELD))?;
             changes.push((*id, vec![edit(field)]));
         }
-        self.edit_pivots(&changes)
+        self.edit_pivots(&changes, &|| false)
     }
 
     fn pick(&self, own: &Slicer, values: &[Value]) -> Result<SheetsTransaction, EditError> {
@@ -365,7 +372,7 @@ impl Workbook {
                     items,
                 },
             ];
-            self.edit_pivots(&[(pivot, edits)])?
+            self.edit_pivots(&[(pivot, edits)], &|| false)?
         } else {
             if pivots.is_empty() {
                 return Err(EditError::Rule(LAST));

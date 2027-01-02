@@ -21,6 +21,7 @@ A workbook with an Excel Power Pivot model: `{"op":"use_power_pivot"}` brings it
 3. `set_measure` adds a DAX measure: `{"op":"set_measure","at":"Sales","name":"Total","formula":"SUM(Sales[Amount])"}`.
 4. `set_kpi` gives a measure a goal and two thresholds in percent of it: `{"op":"set_kpi","at":"Total","goal":"100000","low":80,"high":100}`. It adds the measures `[Total Goal]` and `[Total Status]` with -1, 0 or 1.
 5. `model_report` builds a pivot report with totals, `load_dax` loads any DAX table expression.
+6. `create_pivot` with `"at":"ThisWorkbookDataModel"` makes a live pivot table on the model: `{"op":"create_pivot","at":"ThisWorkbookDataModel","rows":["Products[Group]"],"values":[{"field":"[Total]"}]}`. `set_pivot` changes fields, hidden items and order. `refresh_pivots` and `refresh_model` read the data again. If a model query reads files, run `refresh_model` with `files` first in the same batch. Slicers do not work with it. Excel sees plain cells.
 
 `{"op":"model_report","name":"Report","plan":{"rows":["Products[Group]"],"columns":["Calendar[Year]"],"values":[{"name":"Total"}]}}`
 

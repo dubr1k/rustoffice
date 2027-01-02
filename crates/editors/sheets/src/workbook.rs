@@ -155,6 +155,8 @@ pub struct Workbook {
     pub protection: Option<crate::BookProtection>,
     /// Подключения, запросы и модель данных.
     pub sources: Arc<crate::DataSources>,
+    /// Прочитанные данные модели. Живут только в памяти.
+    pub(crate) snapshot: Option<Arc<crate::analysis::ModelCube>>,
     pub(crate) structure: Vec<StructureChange>,
     /// Откуда берутся номера новых листов, объектов и примечаний.
     pub(crate) lane: ro_session::Lane,
@@ -175,6 +177,7 @@ impl Default for Workbook {
             macros: None,
             protection: None,
             sources: Arc::default(),
+            snapshot: None,
             structure: Vec::new(),
             lane: ro_session::Lane::HOST,
         }

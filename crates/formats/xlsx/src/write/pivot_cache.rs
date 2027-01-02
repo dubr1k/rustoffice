@@ -189,7 +189,7 @@ fn source(source: &PivotSource, workbook: &Workbook, p: &str) -> String {
         PivotSource::Table(name) => {
             format!("<{p}worksheetSource name=\"{}\"/>", escape_attribute(name))
         }
-        PivotSource::Outside => format!("<{p}worksheetSource/>"),
+        PivotSource::Model | PivotSource::Outside => format!("<{p}worksheetSource/>"),
     }
 }
 

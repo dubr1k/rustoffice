@@ -22,6 +22,7 @@ use crate::{EditError, Operation, SheetsTransaction, Workbook};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ModelRefresh {
     pub reports: usize,
+    pub pivots: usize,
     /// Ячейки с функциями CUBE и сколько из них дали ошибку.
     pub formulas: usize,
     pub errors: usize,
@@ -31,13 +32,14 @@ impl Localize for ModelRefresh {
     fn localize(&self, language: Language) -> String {
         let Self {
             reports,
+            pivots,
             formulas,
             errors,
         } = self;
         let mut text = tr!(
             language,
-            "Отчётов обновлено: {reports}, формул CUBE: {formulas}",
-            "Reports refreshed: {reports}, CUBE formulas: {formulas}"
+            "Отчётов обновлено: {reports}, сводных: {pivots}, формул CUBE: {formulas}",
+            "Reports refreshed: {reports}, pivot tables: {pivots}, CUBE formulas: {formulas}"
         );
         if *errors > 0 {
             text.push_str(&tr!(
@@ -449,7 +451,16 @@ impl Workbook {
         let cube = ModelCube::new(data, self.book.settings.date_1904);
         let cells = self.book.cube_cells();
         done.formulas = cells.len();
-        let mut edit = vec![Operation::SetCube(CubeLink::new(Some(Arc::new(cube))))];
+        let link = Operation::SetCube(CubeLink::new(Some(Arc::new(cube))));
+        draft.apply(&link)?;
+        operations.push(link);
+        let (pivots, count) = draft.refresh_model_pivots(stop)?;
+        for operation in &pivots {
+            draft.apply(operation)?;
+        }
+        operations.extend(pivots);
+        done.pivots = count;
+        let mut edit = Vec::new();
         if !cells.is_empty() {
             edit.push(Operation::Calculate {
                 all: false,

@@ -3,8 +3,8 @@
 use ro_calc::{CellKey, Range, SheetId};
 use ro_i18n::{Language, Phrase, tr};
 use ro_sheets::{
-    NumberFormat, Operation, PivotEdit, PivotField, PivotForm, PivotOrder, PivotPlace, PivotSource,
-    PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
+    NoAccess, NumberFormat, Operation, PivotEdit, PivotField, PivotForm, PivotOrder, PivotPlace,
+    PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
 };
 use serde_json::{Value, json};
 
@@ -34,9 +34,15 @@ pub(super) fn find<'a>(
     })
 }
 
+/// Так подключение к модели данных называется в Excel.
+const MODEL: &str = "ThisWorkbookDataModel";
+
 /// Источник: имя таблицы Excel, ячейка в ней, диапазон или одна ячейка
 /// заполненной области.
 fn source(book: &Workbook, at: &str) -> Result<PivotSource, CommandError> {
+    if at.trim().eq_ignore_ascii_case(MODEL) {
+        return Ok(PivotSource::Model);
+    }
     if let Some(table) = book.table(at.trim()) {
         return Ok(PivotSource::Table(table.table.name));
     }
@@ -82,8 +88,17 @@ fn source_name(book: &Workbook, pivot: &PivotTable) -> Option<String> {
     match &pivot.source {
         PivotSource::Cells { sheet, range } => Some(area(book, *sheet, *range)),
         PivotSource::Table(name) => Some(name.clone()),
+        PivotSource::Model => Some(MODEL.to_owned()),
         PivotSource::Outside => None,
     }
+}
+
+/// Читает данные модели. Запросам, которым нужны файлы, их передаёт отдельная
+/// операция refresh_model перед этой.
+fn read_model(scratch: &mut Scratch<Workbook>) -> Result<(), CommandError> {
+    let done = scratch.model().refresh_model(&NoAccess, &|| false);
+    let (edit, _) = done.map_err(|error| message(&error))?;
+    scratch.commit(edit)
 }
 
 fn names(pivot: &PivotTable, axis: &[usize]) -> Vec<String> {
@@ -97,8 +112,10 @@ fn values(pivot: &PivotTable) -> Vec<Value> {
         let mut value = json!({
             "name": own.name,
             "field": field.map(|field| field.name.as_str()),
-            "total": PivotFunction::name(own.total),
         });
+        if field.is_none_or(|field| !field.is_measure) {
+            value["total"] = PivotFunction::name(own.total).into();
+        }
         if own.show != Default::default() {
             value["show"] = PivotShare::name(own.show).into();
         }
@@ -412,8 +429,15 @@ fn set(
     settings: &PivotSettings,
     language: Language,
 ) -> Result<Vec<Change>, CommandError> {
-    let (sheet, own) = find(scratch.model(), &settings.at)?;
+    let (_, own) = find(scratch.model(), &settings.at)?;
     let id = own.id;
+    if own.source == PivotSource::Model && !scratch.model().has_model_data() {
+        read_model(scratch)?;
+    }
+    let (sheet, own) = scratch
+        .model()
+        .pivot(id)
+        .ok_or_else(|| unknown_field(&settings.at))?;
     let before = summary(scratch.model(), sheet, own, language);
     let mut is_changed = false;
     // Каждый шаг опирается на поля и значения, которые дал предыдущий.
@@ -465,6 +489,15 @@ fn refresh(
             .collect()
     };
     let before = state(book);
+    let is_model = |own: &PivotTable| own.source == PivotSource::Model;
+    let wanted = match at {
+        Some(at) => is_model(find(book, at)?.1),
+        None => book.pivots().any(|(_, own)| is_model(own)),
+    };
+    if wanted {
+        read_model(scratch)?;
+    }
+    let book = scratch.model();
     let done = match at {
         Some(at) => {
             let (_, own) = find(book, at)?;
@@ -483,7 +516,7 @@ fn refresh(
             _ => None,
         })
         .flatten()
-        .filter(|own| own.records.is_some())
+        .filter(|own| own.records.is_some() || is_model(own))
         .map(|own| own.name.clone())
         .collect();
     scratch.commit(done)?;
@@ -506,6 +539,10 @@ pub(super) fn apply(
 ) -> Result<Vec<Change>, CommandError> {
     match edit {
         Edit::CreatePivot(fields) => {
+            let is_model = source(scratch.model(), &fields.at)? == PivotSource::Model;
+            if is_model && !scratch.model().has_model_data() {
+                read_model(scratch)?;
+            }
             let made = create(scratch.model(), fields)?;
             scratch.commit(made)?;
             let book = scratch.model();

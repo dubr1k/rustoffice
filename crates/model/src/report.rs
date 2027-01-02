@@ -157,7 +157,11 @@ impl Dataset {
     }
 
     /// Существующие сочетания полей по порядку значений.
-    fn members(&self, eval: &mut Eval<'_>, places: &[Place]) -> Result<Vec<Vec<Scalar>>, Fault> {
+    pub(crate) fn members(
+        &self,
+        eval: &mut Eval<'_>,
+        places: &[Place],
+    ) -> Result<Vec<Vec<Scalar>>, Fault> {
         let mut output: Vec<Vec<Scalar>> = vec![Vec::new()];
         let mut at = 0;
         while at < places.len() {

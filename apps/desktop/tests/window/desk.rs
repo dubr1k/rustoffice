@@ -84,13 +84,34 @@ impl Desk {
     /// Нажимает элемент по его имени для программ чтения с экрана: у кнопок со
     /// значком текста нет.
     pub fn choose(&mut self, name: &str) {
+        self.click(name, |_, node| {
+            node.label().is_some_and(|label| label.starts_with(name))
+        });
+    }
+
+    /// Открывает список с подписью.
+    pub fn open_list(&mut self, title: &str) {
+        self.click(title, |tree, node| {
+            let is_title = |id: &egui::accesskit::NodeId| {
+                let own = tree.nodes.iter().find(|(known, _)| known == id);
+                own.is_some_and(|(_, own)| own.label().or(own.value()) == Some(title))
+            };
+            node.role() == egui::accesskit::Role::ComboBox
+                && node.labelled_by().iter().any(is_title)
+        });
+    }
+
+    fn click(
+        &mut self,
+        name: &str,
+        is_wanted: impl Fn(&egui::accesskit::TreeUpdate, &egui::accesskit::Node) -> bool,
+    ) {
         self.stage.ctx.enable_accesskit();
         self.send(Vec::new());
         let tree = self.stage.accessibility().expect("нет дерева AccessKit");
         let mut nodes = tree.nodes.iter();
         let found = nodes.find(|(_, node)| {
-            let is_named = node.label().is_some_and(|label| label.starts_with(name));
-            is_named && node.supports_action(egui::accesskit::Action::Click)
+            node.supports_action(egui::accesskit::Action::Click) && is_wanted(tree, node)
         });
         let (id, _) = found.unwrap_or_else(|| panic!("нет элемента «{name}»"));
         let event = egui::accesskit::ActionRequest {

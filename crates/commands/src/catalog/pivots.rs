@@ -47,16 +47,16 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         name: "create_pivot",
         kinds: &[Sheets],
         about: Phrase::new(
-            "Строит сводную таблицу по таблице Excel или диапазону с заголовками. Занятые ячейки она не закрывает.",
-            "Builds a pivot table from an Excel table or a range with headings. It never covers filled cells.",
+            "Строит сводную таблицу по таблице Excel, диапазону с заголовками или модели данных. Занятые ячейки она не закрывает. Поля модели пишутся как Таблица[Столбец] и [Мера].",
+            "Builds a pivot table from an Excel table, a range with headings or the data model. It never covers filled cells. Model fields are written as Table[Column] and [Measure].",
         ),
         fields: &[
             field(
                 "at",
                 FieldType::Text,
                 true,
-                "источник: имя таблицы, диапазон или ячейка заполненной области",
-                "the source: a table name, a range or a cell of a filled area",
+                "источник: имя таблицы, диапазон, ячейка заполненной области или ThisWorkbookDataModel",
+                "the source: a table name, a range, a cell of a filled area or ThisWorkbookDataModel",
             ),
             field(
                 "to",

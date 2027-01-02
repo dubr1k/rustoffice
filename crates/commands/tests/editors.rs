@@ -2399,6 +2399,50 @@ fn pdf_renumber_preview_reports_the_old_and_new_values() {
     assert!(!document.is_dirty());
 }
 
+/// Сводная по модели строится, меняется и обновляется без отдельного чтения
+/// модели.
+#[test]
+fn a_model_pivot_table_is_built_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["City","Qty"],["Omsk",10],["Tver",5],["Omsk",7]]},
+            {"op":"create_table","at":"A1:B4","name":"Sales","header":true},
+            {"op":"set_model_table","name":"Sales","sheet":"Sales"},
+            {"op":"set_measure","at":"Sales","name":"Mean","formula":"AVERAGE(Sales[Qty])"},
+            {"op":"create_pivot","at":"ThisWorkbookDataModel","to":"E3","name":"P",
+             "rows":["Sales[City]"],"values":[{"field":"[Mean]"}]},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "F4"), json!(8.5));
+        let outline = overview(&document, language).outline;
+        let pivot = outline.iter().find(|own| own.kind == "pivot").unwrap();
+        assert_eq!(pivot.details["source"], "ThisWorkbookDataModel");
+        assert_eq!(
+            pivot.details["values"][0],
+            json!({"name":"Mean","field":"[Mean]"})
+        );
+
+        let data = json!([
+            {"op":"set_cells","at":"B3","values":[[1]]},
+            {"op":"refresh_pivots","at":"P"},
+            {"op":"set_pivot","at":"P","values":[{"field":"Sales[Qty]","total":"max","name":"Top"}]},
+            {"op":"set_pivot","at":"P","field":"Sales[City]","hidden":["Omsk"]},
+        ]);
+        run(&mut document, data, language).unwrap();
+        assert_eq!(value(&document, "E4"), json!("Tver"));
+        assert_eq!(value(&document, "F4"), json!(1.0));
+        assert_eq!(value(&document, "F5"), json!(1.0));
+        let bad = json!([{"op":"set_pivot","at":"P","rows":["[Mean]"]}]);
+        assert!(plan(&document, &edits(bad), LABEL, language).is_err());
+        let bad = json!([{"op":"set_pivot","at":"P","source":"Sales"}]);
+        assert!(plan(&document, &edits(bad), LABEL, language).is_err());
+    }
+}
+
 #[test]
 fn queries_and_the_model_answer_in_both_languages() {
     for language in Language::ALL {

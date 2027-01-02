@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ro_calc::{Cube, CubeArgument, CubeMember, CubeOrder, ErrorKind, Value};
 use ro_model::{Dataset, KpiPart, Member, MemberFault, MemberOrder};
 
+use crate::Workbook;
+
 /// Сколько готовых ответов помнить. Потом память начинается заново.
 const MAX_KNOWN: usize = 50_000;
 
@@ -22,19 +24,19 @@ enum Change {
     /// Чужая операция без данных.
     #[default]
     Foreign,
-    Set(Option<Arc<dyn Cube>>),
+    Set(Option<Arc<ModelCube>>),
 }
 
 impl CubeLink {
-    pub(crate) fn new(cube: Option<Arc<dyn Cube>>) -> Self {
+    pub(crate) fn new(cube: Option<Arc<ModelCube>>) -> Self {
         Self(Change::Set(cube))
     }
 
     /// Подключает модель к книге и возвращает обратную операцию.
-    pub(crate) fn apply(&self, book: &mut ro_calc::Book) -> Self {
+    pub(crate) fn apply(&self, book: &mut Workbook) -> Self {
         match &self.0 {
             Change::Foreign => Self::default(),
-            Change::Set(cube) => Self::new(book.set_cube(cube.clone())),
+            Change::Set(cube) => Self::new(book.set_snapshot(cube.clone())),
         }
     }
 }
@@ -67,7 +69,7 @@ type Key = Vec<Vec<Arc<str>>>;
 /// Ответы запоминаются: снимок не меняется, а отчёт из сотен CUBEVALUE
 /// пересчитывается при каждой правке среза.
 #[derive(Debug)]
-pub(super) struct ModelCube {
+pub(crate) struct ModelCube {
     data: Dataset,
     date_1904: bool,
     sets: Known<(Key, CubeOrder, Key), Arc<[CubeMember]>>,
@@ -82,6 +84,28 @@ impl ModelCube {
             sets: Mutex::default(),
             values: Mutex::default(),
         }
+    }
+
+    pub fn data(&self) -> &Dataset {
+        &self.data
+    }
+
+    pub fn date_1904(&self) -> bool {
+        self.date_1904
+    }
+}
+
+impl Workbook {
+    /// Меняет снимок модели, который видят функции CUBE и сводные.
+    pub(crate) fn set_snapshot(&mut self, cube: Option<Arc<ModelCube>>) -> Option<Arc<ModelCube>> {
+        self.book
+            .set_cube(cube.clone().map(|own| own as Arc<dyn Cube>));
+        std::mem::replace(&mut self.snapshot, cube)
+    }
+
+    /// Прочитаны ли данные модели после последней её правки.
+    pub fn has_model_data(&self) -> bool {
+        self.snapshot.is_some()
     }
 }
 

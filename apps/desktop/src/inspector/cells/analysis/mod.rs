@@ -19,7 +19,10 @@ use ro_documents::OpenDocument;
 use ro_i18n::{Language, Localize, Phrase, tr};
 use ro_postgres::Login;
 use ro_session::{DocumentId, Model as _, Revision};
-use ro_sheets::{EditError, Loaded, QueryGrid, SheetsSession, SheetsTransaction, Workbook};
+use ro_sheets::{
+    EditError, Loaded, Operation, PivotEdit, PivotId, PivotPlace, PivotSource, PivotSpec,
+    QueryGrid, SheetsSession, SheetsTransaction, Workbook,
+};
 use ro_shell::Target;
 use ro_tasks::Cancel;
 use ro_view_kit::Kit;
@@ -59,6 +62,10 @@ pub(crate) enum Work {
         plan: Box<ro_model::Report>,
     },
     RefreshModel,
+    /// Пустая сводная по модели на новом листе.
+    AddPivot,
+    /// Правки сводной по модели: меры могут считаться долго.
+    EditPivot(PivotId, Vec<PivotEdit>),
 }
 
 impl Work {
@@ -66,7 +73,12 @@ impl Work {
     fn is_model(&self) -> bool {
         matches!(
             self,
-            Self::RunDax(_) | Self::LoadDax { .. } | Self::Report { .. } | Self::RefreshModel
+            Self::RunDax(_)
+                | Self::LoadDax { .. }
+                | Self::Report { .. }
+                | Self::RefreshModel
+                | Self::AddPivot
+                | Self::EditPivot(..)
         )
     }
 }
@@ -188,8 +200,62 @@ fn run(
             let (edit, done) = book.refresh_model(access, &stop)?;
             Outcome::Edit(Box::new(edit), done.localize(language))
         }
+        Work::AddPivot => {
+            let read = read_model(&mut book, access, &stop)?;
+            let spec = PivotSpec::default();
+            let edit =
+                book.add_pivot_until(PivotSource::Model, PivotPlace::NewSheet, &spec, &stop)?;
+            let text = language.pick(
+                "Сводная создана. Расставьте поля в разделе «Сводная таблица»",
+                "The pivot table is ready. Place its fields in the Pivot table section",
+            );
+            joined(read, edit, text)
+        }
+        Work::EditPivot(id, edits) => {
+            let names = |book: &Workbook| -> Vec<String> {
+                let own = book.pivot(*id).into_iter();
+                own.flat_map(|(_, own)| own.fields.iter().map(|field| field.name.clone()))
+                    .collect()
+            };
+            let before = names(&book);
+            let read = read_model(&mut book, access, &stop)?;
+            // Номера полей в правках относятся к прежнему составу.
+            if names(&book) != before {
+                let text = language.pick(
+                    "Поля модели изменились. Сводная обновлена, повторите правку",
+                    "The model fields have changed. The pivot table is refreshed, repeat the edit",
+                );
+                let label = Phrase::new("Обновление модели", "Refresh the model");
+                let edit = SheetsTransaction::new(label, read);
+                return Ok(Outcome::Edit(Box::new(edit), text.to_owned()));
+            }
+            joined(read, book.edit_pivot_until(*id, edits, &stop)?, "")
+        }
         Work::Apply(_) | Work::PickFile => Outcome::Nothing,
     })
+}
+
+/// Читает модель, если её данных ещё нет в памяти, и возвращает сделанные
+/// правки.
+fn read_model(
+    book: &mut Workbook,
+    access: &Access,
+    stop: &(dyn Fn() -> bool + Sync),
+) -> Result<Vec<Operation>, EditError> {
+    if book.has_model_data() {
+        return Ok(Vec::new());
+    }
+    let (edit, _) = book.refresh_model(access, stop)?;
+    for operation in &edit.operations {
+        book.apply(operation)?;
+    }
+    Ok(edit.operations)
+}
+
+/// Чтение модели и правка сводной одним шагом отмены.
+fn joined(read: Vec<Operation>, mut edit: SheetsTransaction, text: &str) -> Outcome {
+    edit.operations.splice(0..0, read);
+    Outcome::Edit(Box::new(edit), text.to_owned())
 }
 
 impl App {
@@ -267,7 +333,9 @@ impl App {
             return;
         };
         self.sheet_edited(&target, Ok(edit));
-        self.say(ctx, text);
+        if !text.is_empty() {
+            self.say(ctx, text);
+        }
     }
 }
 
@@ -379,6 +447,39 @@ impl Panel {
         self.problem = None;
         self.asked.clear();
         output.push(Request::Analyze(Box::new(task)));
+    }
+
+    /// Расставляет поля сводной по модели. Обновление читает источники заново.
+    pub(super) fn edit_pivot(
+        &mut self,
+        session: &SheetsSession,
+        pivot: PivotId,
+        edits: Vec<PivotEdit>,
+        output: &mut Vec<Request>,
+    ) {
+        if self.pending.is_some() || edits.is_empty() {
+            return;
+        }
+        self.model.is_active = true;
+        let work = match edits.as_slice() {
+            [PivotEdit::Refresh] => Work::RefreshModel,
+            _ => Work::EditPivot(pivot, edits),
+        };
+        let task = self.task(session, work);
+        self.start(task, output);
+    }
+
+    /// Ход расчёта сводной по модели, вопрос о доступе или ошибка.
+    pub(super) fn pivot_answer(
+        &mut self,
+        ui: &mut Ui,
+        kit: &Kit,
+        session: &SheetsSession,
+        output: &mut Vec<Request>,
+    ) {
+        ui.push_id("pivot answer", |ui| {
+            self.answer(ui, kit, session, true, output)
+        });
     }
 
     /// Правка определений без расчёта.
