@@ -15,68 +15,6 @@ use crate::value::{Cell, Value};
 const MAX_COLUMNS: usize = 16_384;
 
 pub(super) const TABLE: &[Row] = &[
-    ("Binary.Buffer", 1, 1, |_, a| Ok(a.at(0).clone())),
-    ("Binary.Combine", 1, 1, |_, a| {
-        let mut output = Vec::new();
-        for item in super::values_of(a.list(0)?)? {
-            match item {
-                Value::Binary(bytes) => output.extend_from_slice(&bytes),
-                other => return Err(wrong_type(&other, "binary")),
-            }
-        }
-        Ok(Value::Binary(output.into()))
-    }),
-    ("Binary.FromList", 1, 1, |_, a| {
-        let items = super::values_of(a.list(0)?)?;
-        let bytes: Result<Vec<u8>, Fault> = (0..items.len())
-            .map(|at| items.count(at).map(|own| own as u8))
-            .collect();
-        Ok(Value::Binary(bytes?.into()))
-    }),
-    ("Binary.FromText", 1, 2, |_, a| {
-        if !a.has(0) {
-            return Ok(Value::Null);
-        }
-        let text = a.text(0)?;
-        let bytes = if a.number_or(1, 0.0)? == 1.0 {
-            (0..text.len() / 2)
-                .map(|at| {
-                    let pair = text.get(at * 2..at * 2 + 2)?;
-                    u8::from_str_radix(pair, 16).ok()
-                })
-                .collect()
-        } else {
-            ro_codecs::base64::decode(text)
-        };
-        bytes
-            .map(|own: Vec<u8>| Value::Binary(own.into()))
-            .ok_or_else(|| {
-                Fault::format(
-                    "двоичные данные записаны с ошибкой",
-                    "invalid binary encoding",
-                )
-            })
-    }),
-    ("Binary.Length", 1, 1, |_, a| {
-        Ok(Value::Number(a.binary(0)?.len() as f64))
-    }),
-    ("Binary.ToList", 1, 1, |_, a| {
-        Ok(Value::list(
-            a.binary(0)?
-                .iter()
-                .map(|own| Value::Number(f64::from(*own))),
-        ))
-    }),
-    ("Binary.ToText", 1, 2, |e, a| {
-        if !a.has(0) {
-            return Ok(Value::Null);
-        }
-        if a.number_or(1, 0.0)? == 1.0 {
-            let digits = a.binary(0)?.iter().map(|own| format!("{own:02x}"));
-            return Ok(Value::text(digits.collect::<String>()));
-        }
-        super::convert::to_text(a.at(0), e.culture).map(Value::text)
-    }),
     ("Csv.Document", 1, 5, csv),
     ("Excel.CurrentWorkbook", 0, 0, |e, _| {
         let rows = e
@@ -223,12 +161,9 @@ pub(super) const TABLE: &[Row] = &[
         }
         named(&["Caption", "Source", "ClassName", "Id", "Data"], rows)
     }),
-    ("Xml.Document", 1, 2, |_, a| {
-        xml(&decoded(a.at(0), a.at(1))?)
-    }),
 ];
 
-fn named(names: &[&str], rows: Vec<Arc<[Cell]>>) -> Cell {
+pub(super) fn named(names: &[&str], rows: Vec<Arc<[Cell]>>) -> Cell {
     let names = Names::new(names.iter().map(|own| Arc::from(*own)).collect())?;
     Ok(Value::Table(Table::new(names, rows)))
 }
@@ -305,7 +240,7 @@ fn unknown_page(page: u32) -> Fault {
 }
 
 /// Текст из двоичных данных. Без явной кодировки её определяет начало файла.
-fn decoded(value: &Value, encoding: &Value) -> Result<String, Fault> {
+pub(super) fn decoded(value: &Value, encoding: &Value) -> Result<String, Fault> {
     let bytes = match value {
         Value::Text(text) => return Ok(text.to_string()),
         Value::Binary(bytes) => bytes,
@@ -438,49 +373,4 @@ fn split(text: &str, delimiter: char, multiline: bool) -> Vec<Vec<String>> {
         rows.push(row);
     }
     rows
-}
-
-/// Дерево XML в виде вложенных таблиц `Name, Namespace, Value, Attributes`.
-fn xml(text: &str) -> Cell {
-    use ro_codecs::Limits;
-    use ro_codecs::xml::XmlTree;
-    let wrong = |_| Fault::format("XML записан с ошибкой", "invalid XML input");
-    let tree = XmlTree::parse("xml", text.as_bytes(), &Limits::default()).map_err(wrong)?;
-    fn element(tree: &ro_codecs::xml::XmlTree, node: ro_codecs::xml::NodeId) -> Cell {
-        let children: Result<Vec<_>, Fault> = tree
-            .elements(node)
-            .map(|child| match element(tree, child)? {
-                Value::List(row) => Ok(row),
-                other => Err(wrong_type(&other, "list")),
-            })
-            .collect();
-        let children = children?;
-        let names = ["Name", "Namespace", "Value", "Attributes"];
-        let value = if children.is_empty() {
-            Value::text(tree.text(node))
-        } else {
-            named(&names, children)?
-        };
-        let attributes = tree
-            .attributes(node)
-            .into_iter()
-            .map(|own| {
-                Arc::from([
-                    Ok(Value::text(own.local)),
-                    Ok(Value::text(own.namespace)),
-                    Ok(Value::text(own.value)),
-                ])
-            })
-            .collect();
-        Ok(Value::list([
-            Value::text(tree.local_name(node)),
-            Value::text(tree.namespace(node)),
-            value,
-            named(&["Name", "Namespace", "Value"], attributes)?,
-        ]))
-    }
-    match element(&tree, tree.root())? {
-        Value::List(row) => named(&["Name", "Namespace", "Value", "Attributes"], vec![row]),
-        other => Ok(other),
-    }
 }

@@ -34,6 +34,8 @@ pub struct Eval<'a> {
     /// Сколько ячеек ещё можно создать.
     cells: u64,
     kept: Vec<Weak<Scope>>,
+    /// Данные, которые читает формат `BinaryFormat.*`.
+    pub(crate) reader: Option<library::Reader>,
 }
 
 impl<'a> Eval<'a> {
@@ -53,6 +55,7 @@ impl<'a> Eval<'a> {
             depth: 0,
             cells,
             kept: Vec::new(),
+            reader: None,
         }
     }
 
@@ -227,6 +230,9 @@ impl<'a> Eval<'a> {
         if name == "#shared" {
             return library::all();
         }
+        if name == "Culture.Current" {
+            return Ok(Value::text(self.culture.tag));
+        }
         library::find(name).ok_or_else(|| {
             if name.contains('.') {
                 return Fault::expression(
@@ -387,7 +393,17 @@ impl<'a> Eval<'a> {
                 self.tick()?;
                 call(self, arguments)
             }
+            Function::Format(call) => {
+                check_count("function", arguments.len(), 1, 1)?;
+                self.tick()?;
+                call(self, arguments)
+            }
         }
+    }
+
+    /// Тип функции, написанной в запросе.
+    pub(crate) fn signature(&mut self, lambda: &Lambda, env: &Env) -> Result<Kind, Fault> {
+        types::signature(self, lambda, env)
     }
 
     fn apply(&mut self, lambda: &Arc<Lambda>, env: &Env, arguments: &[Value]) -> Cell {

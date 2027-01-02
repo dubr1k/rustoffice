@@ -12,8 +12,20 @@ const NUMBERS: &[(&str, f64)] = &[
     ("Number.PositiveInfinity", f64::INFINITY),
     ("BinaryEncoding.Base64", 0.0),
     ("BinaryEncoding.Hex", 1.0),
+    ("BinaryOccurrence.Optional", 0.0),
+    ("BinaryOccurrence.Repeating", 2.0),
+    ("BinaryOccurrence.Required", 1.0),
+    ("BufferMode.Delayed", 2.0),
+    ("BufferMode.Eager", 1.0),
     ("ByteOrder.BigEndian", 1.0),
     ("ByteOrder.LittleEndian", 0.0),
+    ("Compression.Brotli", 3.0),
+    ("Compression.Deflate", 1.0),
+    ("Compression.GZip", 0.0),
+    ("Compression.LZ4", 4.0),
+    ("Compression.None", -1.0),
+    ("Compression.Snappy", 2.0),
+    ("Compression.Zstandard", 5.0),
     ("CsvStyle.QuoteAfterDelimiter", 0.0),
     ("CsvStyle.QuoteAlways", 1.0),
     ("Day.Friday", 5.0),
@@ -80,6 +92,11 @@ const NUMBERS: &[(&str, f64)] = &[
     ("TextEncoding.Utf16", 1200.0),
     ("TextEncoding.Utf8", 65001.0),
     ("TextEncoding.Windows", 1252.0),
+    ("TraceLevel.Critical", 1.0),
+    ("TraceLevel.Error", 2.0),
+    ("TraceLevel.Information", 8.0),
+    ("TraceLevel.Verbose", 16.0),
+    ("TraceLevel.Warning", 4.0),
 ];
 
 const KINDS: &[(&str, Base)] = &[
@@ -115,6 +132,42 @@ const KINDS: &[(&str, Base)] = &[
     ("Uri.Type", Base::Text),
 ];
 
+/// Перечисления. Их значения — обычные числа.
+const ENUMS: &[&str] = &[
+    "BinaryEncoding.Type",
+    "BinaryOccurrence.Type",
+    "BufferMode.Type",
+    "ByteOrder.Type",
+    "Compression.Type",
+    "CsvStyle.Type",
+    "Day.Type",
+    "ExtraValues.Type",
+    "GroupKind.Type",
+    "JoinAlgorithm.Type",
+    "JoinKind.Type",
+    "JoinSide.Type",
+    "MissingField.Type",
+    "Occurrence.Type",
+    "Order.Type",
+    "PercentileMode.Type",
+    "Precision.Type",
+    "QuoteStyle.Type",
+    "RankKind.Type",
+    "RelativePosition.Type",
+    "RoundingMode.Type",
+    "TextEncoding.Type",
+    "TraceLevel.Type",
+];
+
+const METHODS: &[(&str, &str)] = &[
+    ("WebMethod.Delete", "DELETE"),
+    ("WebMethod.Get", "GET"),
+    ("WebMethod.Head", "HEAD"),
+    ("WebMethod.Patch", "PATCH"),
+    ("WebMethod.Post", "POST"),
+    ("WebMethod.Put", "PUT"),
+];
+
 pub(super) fn all() -> impl Iterator<Item = (&'static str, Value)> {
     let numbers = NUMBERS
         .iter()
@@ -122,5 +175,16 @@ pub(super) fn all() -> impl Iterator<Item = (&'static str, Value)> {
     let kinds = KINDS
         .iter()
         .map(|(name, base)| (*name, Value::Type(Kind::new(*base))));
-    numbers.chain(kinds)
+    let enums = ENUMS
+        .iter()
+        .map(|name| (*name, Value::Type(Kind::new(Base::Number))));
+    let methods = METHODS
+        .iter()
+        .map(|(name, value)| (*name, Value::text(value)));
+    let method = ("WebMethod.Type", Value::Type(Kind::new(Base::Text)));
+    numbers
+        .chain(kinds)
+        .chain(enums)
+        .chain(methods)
+        .chain([method])
 }

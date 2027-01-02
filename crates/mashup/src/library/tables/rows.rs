@@ -59,6 +59,9 @@ pub(in crate::library) const TABLE: &[Row] = &[
             Ok(at < offset || (at - offset) % cycle >= skip)
         })
     }),
+    ("Table.ApproximateRowCount", 1, 1, |_, a| {
+        Ok(Value::Number(a.table(0)?.rows.len() as f64))
+    }),
     ("Table.Buffer", 1, 2, |_, a| {
         table_value(a.table(0)?.clone())
     }),
@@ -193,12 +196,22 @@ pub(in crate::library) const TABLE: &[Row] = &[
                 found.push(at);
             }
         }
-        let one = |at: Option<&usize>| Value::Number(at.map_or(-1.0, |at| *at as f64));
-        Ok(match a.number_or(2, 0.0)? as i32 {
-            0 => one(found.first()),
-            1 => one(found.last()),
-            _ => Value::list(found.iter().map(|at| Value::Number(*at as f64))),
-        })
+        Ok(occurrence(&found, a.number_or(2, 0.0)?))
+    }),
+    ("Table.PositionOfAny", 2, 4, |_, a| {
+        let table = a.table(0)?;
+        let wanted = values_of(a.list(1)?)?;
+        let mut found = Vec::new();
+        for (at, row) in table.rows.iter().enumerate() {
+            let mut fits = false;
+            for value in &wanted {
+                fits = fits || matches(table, row, value)?;
+            }
+            if fits {
+                found.push(at);
+            }
+        }
+        Ok(occurrence(&found, a.number_or(2, 0.0)?))
     }),
     ("Table.Range", 2, 3, |_, a| {
         let table = a.table(0)?;
@@ -492,6 +505,16 @@ fn error_places(table: &Table, a: &[Value]) -> Result<Vec<usize>, Fault> {
 }
 
 /// Строка содержит все поля записи с теми же значениями.
+/// Первое место, последнее или все. Без находок — минус один.
+fn occurrence(found: &[usize], which: f64) -> Value {
+    let one = |at: Option<&usize>| Value::Number(at.map_or(-1.0, |at| *at as f64));
+    match which as i32 {
+        0 => one(found.first()),
+        1 => one(found.last()),
+        _ => Value::list(found.iter().map(|at| Value::Number(*at as f64))),
+    }
+}
+
 fn matches(table: &Table, row: &Line, wanted: &Value) -> Result<bool, Fault> {
     let Value::Record(wanted) = wanted else {
         return Err(wrong_type(wanted, "record"));

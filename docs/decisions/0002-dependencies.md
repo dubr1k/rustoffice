@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | quick-xml 0.42.0 | Поток событий XML с позициями в исходнике | без дополнительных | С 2016 года, 104 выпуска, 3425 зависимых пакетов, проверка на случайных входах | MIT |
 | zip 9.9.0 | Контейнер DOCX, XLSX, PPTX | `deflate-flate2` | С 2014 года, 162 выпуска, 5267 зависимых пакетов | MIT |
-| flate2 1.1.11 | DEFLATE для ZIP и потоков PDF | `rust_backend` (miniz_oxide) | С 2014 года, сопровождает rust-lang, 10212 зависимых пакетов | MIT или Apache-2.0 |
+| flate2 1.1.11 | DEFLATE для ZIP, потоков PDF и `Binary.Decompress` в запросах | `rust_backend` (miniz_oxide) | С 2014 года, сопровождает rust-lang, 10212 зависимых пакетов | MIT или Apache-2.0 |
 | pulldown-cmark 0.13.6 | Дерево предпросмотра Markdown с диапазонами исходника | без дополнительных | С 2015 года, 57 выпусков, 2396 зависимых пакетов, используется в rustdoc и mdBook | MIT |
 | fancy-regex 0.21.0 | REGEXTEST, REGEXEXTRACT, REGEXREPLACE и режим 3 в XLOOKUP | `std`, `unicode` | С 2017 года, 34 выпуска, 804 зависимых пакета, опирается на regex-automata проекта Rust | MIT |
 | hayro-interpret 0.9.0 | Объекты, страницы и текстовый слой PDF | `embed-fonts`, `embed-cmaps` | Выпуски с 2025 года, 8 стабильных до этой версии, свой корпус повреждённых файлов, сопровождает автор krilla и участник Typst | MIT или Apache-2.0 |

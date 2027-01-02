@@ -145,10 +145,11 @@ fn name_length(rest: &str) -> usize {
             .map(char::len_utf8)
             .sum();
         at += part;
-        // Точка продолжает имя, только если за ней стоит новая часть.
+        // Точка продолжает имя, только если за ней стоит новая часть. Она
+        // может начинаться с цифры: `BinaryFormat.7BitEncodedSignedInteger`.
         let follows = rest[at..]
             .strip_prefix('.')
-            .is_some_and(|rest| part > 0 && rest.starts_with(|letter: char| is_start(letter)));
+            .is_some_and(|rest| part > 0 && rest.starts_with(is_part));
         if !follows {
             return at;
         }

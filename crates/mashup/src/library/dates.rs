@@ -273,6 +273,65 @@ const OTHER: &[Row] = &[
     ("DateTime.FixedLocalNow", 0, 0, |e, _| {
         Ok(Value::DateTime(e.host.now().0))
     }),
+    ("DateTime.IsInCurrentHour", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_HOUR, 0, 0)
+    }),
+    ("DateTime.IsInNextHour", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_HOUR, 1, 1)
+    }),
+    ("DateTime.IsInNextNHours", 2, 2, |e, a| {
+        let count = a.count(1)? as i64;
+        close(e, a, TICKS_PER_HOUR, 1, count)
+    }),
+    ("DateTime.IsInPreviousHour", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_HOUR, -1, -1)
+    }),
+    ("DateTime.IsInPreviousNHours", 2, 2, |e, a| {
+        let count = a.count(1)? as i64;
+        close(e, a, TICKS_PER_HOUR, -count, -1)
+    }),
+    ("DateTime.IsInCurrentMinute", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_MINUTE, 0, 0)
+    }),
+    ("DateTime.IsInNextMinute", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_MINUTE, 1, 1)
+    }),
+    ("DateTime.IsInNextNMinutes", 2, 2, |e, a| {
+        let count = a.count(1)? as i64;
+        close(e, a, TICKS_PER_MINUTE, 1, count)
+    }),
+    ("DateTime.IsInPreviousMinute", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_MINUTE, -1, -1)
+    }),
+    ("DateTime.IsInPreviousNMinutes", 2, 2, |e, a| {
+        let count = a.count(1)? as i64;
+        close(e, a, TICKS_PER_MINUTE, -count, -1)
+    }),
+    ("DateTime.IsInCurrentSecond", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_SECOND, 0, 0)
+    }),
+    ("DateTime.IsInNextSecond", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_SECOND, 1, 1)
+    }),
+    ("DateTime.IsInNextNSeconds", 2, 2, |e, a| {
+        let count = a.count(1)? as i64;
+        close(e, a, TICKS_PER_SECOND, 1, count)
+    }),
+    ("DateTime.IsInPreviousSecond", 1, 1, |e, a| {
+        close(e, a, TICKS_PER_SECOND, -1, -1)
+    }),
+    ("DateTime.IsInPreviousNSeconds", 2, 2, |e, a| {
+        let count = a.count(1)? as i64;
+        close(e, a, TICKS_PER_SECOND, -count, -1)
+    }),
+    ("DateTimeZone.FromFileTime", 1, 1, |e, a| {
+        if !a.has(0) {
+            return Ok(Value::Null);
+        }
+        let epoch = start_of(day_number(1601, 1, 1).unwrap_or(0));
+        let utc = Value::DateTimeZone(epoch + a.number(0)? as i64, 0);
+        switched(&utc, e.host.now().1)
+    }),
     ("DateTime.FromFileTime", 1, 1, |_, a| {
         if !a.has(0) {
             return Ok(Value::Null);
@@ -524,6 +583,22 @@ fn near(eval: &mut Eval<'_>, a: &[Value], unit: Unit, from: i64, to: i64) -> Cel
     let low = add(unit, current, from).ok_or_else(out_of_range)?;
     let high = add(unit, current, to + 1).ok_or_else(out_of_range)?;
     Ok(Value::Logical((low..high).contains(&day)))
+}
+
+/// Попадает ли момент в часы, минуты или секунды с `from` по `to` от текущих.
+fn close(eval: &mut Eval<'_>, a: &[Value], unit: i64, from: i64, to: i64) -> Cell {
+    let (now, offset) = eval.host.now();
+    let ticks = match a.at(0) {
+        Value::Null => return Ok(Value::Null),
+        Value::Date(day) => start_of(*day),
+        Value::DateTime(ticks) => *ticks,
+        value => match switched(value, offset)? {
+            Value::DateTimeZone(ticks, _) => ticks,
+            _ => return Ok(Value::Null),
+        },
+    };
+    let far = ticks.div_euclid(unit) - now.div_euclid(unit);
+    Ok(Value::Logical((from..=to).contains(&far)))
 }
 
 fn zone(a: &[Value], at: usize) -> Result<i32, Fault> {

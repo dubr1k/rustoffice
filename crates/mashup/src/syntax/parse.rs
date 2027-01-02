@@ -585,11 +585,12 @@ impl Parser<'_> {
             Kind::Name(name) if &*name == "function" => {
                 self.step();
                 if *self.kind() == Kind::Sign("(") {
-                    self.skip_parentheses()?;
+                    let parameters = self.parameter_types()?;
                     self.expect_word("as")?;
-                    self.full_type()?;
+                    let result = self.full_type()?;
+                    return Ok(TypeExpr::Function(Some(Box::new((parameters, result)))));
                 }
-                Ok(TypeExpr::Function)
+                Ok(TypeExpr::Function(None))
             }
             Kind::Word("type") => {
                 self.step();
@@ -599,20 +600,40 @@ impl Parser<'_> {
         }
     }
 
-    fn skip_parentheses(&mut self) -> Result<(), Fault> {
-        let mut depth = 0;
-        loop {
-            match self.kind() {
-                Kind::Sign("(") => depth += 1,
-                Kind::Sign(")") => depth -= 1,
-                Kind::End => return Err(self.unexpected()),
-                _ => {}
+    /// `(x as number, optional y as text)` в типе функции.
+    fn parameter_types(&mut self) -> Result<Vec<FieldType>, Fault> {
+        self.expect("(")?;
+        let mut output: Vec<FieldType> = Vec::new();
+        while !self.take(")") {
+            if !output.is_empty() {
+                self.expect(",")?;
             }
+            let is_optional = self.optional();
+            let (Kind::Name(name) | Kind::Quoted(name)) = self.kind().clone() else {
+                return Err(self.unexpected());
+            };
             self.step();
-            if depth == 0 {
-                return Ok(());
-            }
+            let kind = match self.word("as") {
+                true => self.full_type()?,
+                false => TypeExpr::Named("any".into()),
+            };
+            output.push(FieldType {
+                name,
+                is_optional,
+                kind,
+            });
         }
+        Ok(output)
+    }
+
+    /// Слово `optional` перед именем.
+    fn optional(&mut self) -> bool {
+        let found = matches!(self.kind(), Kind::Name(name) if &**name == "optional")
+            && matches!(self.ahead(1), Kind::Name(_) | Kind::Quoted(_));
+        if found {
+            self.step();
+        }
+        found
     }
 
     fn field_types(&mut self) -> Result<(Vec<FieldType>, bool), Fault> {
@@ -628,11 +649,7 @@ impl Parser<'_> {
                 self.expect("]")?;
                 break;
             }
-            let is_optional = matches!(self.kind(), Kind::Name(name) if &**name == "optional")
-                && matches!(self.ahead(1), Kind::Name(_) | Kind::Quoted(_));
-            if is_optional {
-                self.step();
-            }
+            let is_optional = self.optional();
             let name = self.field_name()?;
             let kind = if self.take("=") {
                 self.full_type()?

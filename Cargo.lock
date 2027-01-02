@@ -5094,6 +5094,7 @@ dependencies = [
 name = "ro-mashup"
 version = "0.1.4"
 dependencies = [
+ "flate2",
  "ro-codecs",
  "ro-i18n",
 ]

@@ -327,3 +327,105 @@ Table.RowCount(Table.FuzzyNestedJoin(#table({"a"}, {{"Сидров"}}), "a", #ta
 Table.FuzzyNestedJoin(#table({"a"}, {{"СПб"}}), "a", #table({"b"}, {{"Санкт-Петербург"}}), "b", "N", JoinKind.Inner, [TransformationTable=#table({"From", "To"}, {{"спб", "Санкт-Петербург"}}), SimilarityColumnName="s"]){0}[N]{0}[s] => 1
 Table.FuzzyNestedJoin(#table({"a"}, {{1}}), "a", #table({"b"}, {{"1"}}), "b", "N") => !compares text only
 Table.AddFuzzyClusterColumn(#table({"c"}, {{"Москва"}, {"Масква"}, {"Тверь"}, {"москва"}}), "c", "k")[k] => {"Москва", "Москва", "Тверь", "Москва"}
+
+// Типы
+Record.FieldNames(Type.RecordFields(type [A = text, optional B = number])) => {"A", "B"}
+Type.RecordFields(type [A = text, optional B = number])[B][Optional] => true
+Type.RecordFields(type [A = text])[A][Type] = type text => true
+Type.IsOpenRecord(type [A = text, ...]) => true
+Type.IsOpenRecord(type [A = text]) => false
+Type.IsOpenRecord(Type.OpenRecord(type [A = text])) => true
+Type.IsOpenRecord(Type.ClosedRecord(type [A = text, ...])) => false
+Type.ForRecord([A = [Type = type text, Optional = false]], false) = type [A = text] => true
+Type.FunctionParameters(type function (x as number, optional y as text) as any) = [x = type number, y = type text] => true
+Type.FunctionRequiredParameters(type function (x as number, optional y as text) as any) => 1
+Type.FunctionReturn(type function (x as number) as text) = type text => true
+Type.ForFunction([ReturnType = type number, Parameters = [X = type number]], 1) = type function (X as number) as number => true
+Type.FunctionReturn(Value.Type((x as number) as text => "a")) = type text => true
+Record.FieldNames(Type.FunctionParameters(Value.Type((x, y as number) => x))) => {"x", "y"}
+Type.FunctionRequiredParameters(Value.Type((x, optional y) => x)) => 1
+Type.TableRow(type table [A = text, B = number]) = type [A = text, B = number] => true
+Type.TableKeys(Type.AddTableKey(type table [A = text, B = number], {"A"}, true)) => {[Columns = {"A"}, Primary = true]}
+Type.TableKeys(Type.ReplaceTableKeys(type table [A = text], {[Columns = {"A"}, Primary = false]})) => {[Columns = {"A"}, Primary = false]}
+Type.AddTableKey(type table [A = text], {"Z"}, true) => !the column Z
+Type.TablePartitionKey(Type.ReplaceTablePartitionKey(type table [A = text], {"A"})) => {"A"}
+Type.Facets(Type.ReplaceFacets(type text, [MaxLength = 20]))[MaxLength] => 20
+Type.Facets(type text)[NumericScale] => null
+Type.FunctionReturn(type text) => !expected a function type
+JoinKind.Type = type number => true
+Value.Is(Day.Monday, Day.Type) => true
+
+// Двоичные данные
+Binary.ToList(#binary({1, 2, 255})) => {1, 2, 255}
+Binary.ToText(#binary("AQID"), BinaryEncoding.Hex) => "010203"
+Binary.FromList({256}) => !from 0 to 255
+Binary.ToList(Binary.Range(#binary({0, 1, 2, 3, 4}), 2)) => {2, 3, 4}
+Binary.ToList(Binary.Range(#binary({0, 1, 2, 3, 4}), 1, 2)) => {1, 2}
+List.Transform(Binary.Split(#binary({1, 2, 3}), 2), Binary.ToList) => {{1, 2}, {3}}
+Text.FromBinary(Binary.Decompress(Binary.Compress(Text.ToBinary("привет"), Compression.GZip), Compression.GZip)) => "привет"
+Text.FromBinary(Binary.Decompress(Binary.Compress(Text.ToBinary("привет"), Compression.Deflate), Compression.Deflate)) => "привет"
+Text.FromBinary(Binary.Decompress(#binary("80jNyclXCM8vyklRBAA="), Compression.Deflate)) => "Hello World!"
+Binary.Decompress(#binary({1, 2, 3}), Compression.GZip) => !damaged
+
+// Двоичные форматы
+BinaryFormat.Byte(#binary({7})) => 7
+BinaryFormat.UnsignedInteger16(#binary({1, 2})) => 258
+BinaryFormat.ByteOrder(BinaryFormat.UnsignedInteger16, ByteOrder.LittleEndian)(#binary({1, 2})) => 513
+BinaryFormat.SignedInteger16(#binary({255, 254})) => -2
+BinaryFormat.SignedInteger32(#binary({255, 255, 255, 254})) => -2
+BinaryFormat.Double(#binary({63, 248, 0, 0, 0, 0, 0, 0})) => 1.5
+BinaryFormat.Single(#binary({63, 192, 0, 0})) => 1.5
+BinaryFormat.ByteOrder(BinaryFormat.Decimal, ByteOrder.LittleEndian)(#binary({57, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 128})) => -123.45
+BinaryFormat.7BitEncodedUnsignedInteger(#binary({172, 2})) => 300
+BinaryFormat.Text(2)(#binary({65, 66, 67})) => "AB"
+BinaryFormat.Text(BinaryFormat.Byte)(#binary({2, 65, 66, 67})) => "AB"
+BinaryFormat.List(BinaryFormat.Byte)(#binary({1, 2, 3})) => {1, 2, 3}
+BinaryFormat.List(BinaryFormat.Byte, 2)(#binary({1, 2, 3})) => {1, 2}
+BinaryFormat.List(BinaryFormat.Byte, BinaryFormat.Byte)(#binary({2, 8, 9, 7})) => {8, 9}
+BinaryFormat.List(BinaryFormat.Byte, (x) => x < 2)(#binary({1, 2, 3})) => {1, 2}
+BinaryFormat.Record([A = BinaryFormat.UnsignedInteger16, B = BinaryFormat.Byte, C = "x"])(#binary({0, 1, 5})) => [A = 1, B = 5, C = "x"]
+BinaryFormat.Length(BinaryFormat.List(BinaryFormat.Byte), 2)(#binary({1, 2, 3})) => {1, 2}
+BinaryFormat.List(BinaryFormat.Length(BinaryFormat.Text(1), BinaryFormat.Byte))(#binary({2, 65, 66, 1, 67})) => {"A", "C"}
+BinaryFormat.Transform(BinaryFormat.Byte, (x) => x + 1)(#binary({1})) => 2
+BinaryFormat.Choice(BinaryFormat.Byte, (n) => BinaryFormat.Text(n))(#binary({2, 65, 66, 67})) => "AB"
+BinaryFormat.Choice(BinaryFormat.Byte, (n) => BinaryFormat.Byte, type any, (a, b) => {a, b})(#binary({2, 9})) => {2, 9}
+BinaryFormat.Group(BinaryFormat.Byte, {{1, BinaryFormat.Byte}, {2, BinaryFormat.Byte, BinaryOccurrence.Repeating}, {3, BinaryFormat.Byte, BinaryOccurrence.Optional, 0}})(#binary({2, 20, 1, 10, 2, 21})) => {10, {20, 21}, 0}
+BinaryFormat.UnsignedInteger32(#binary({1, 2})) => !ended before
+Binary.Length(BinaryFormat.Binary()(#binary({1, 2, 3}))) => 3
+
+// Адреса, строки и культура
+Uri.Parts("https://User:p%40ss@Site.ru:8080/a/b?x=1&y=%D0%90&x=2#top") => [Scheme = "https", Host = "site.ru", Port = 8080, Path = "/a/b", Query = [x = {"1", "2"}, y = "А"], Fragment = "top", UserName = "User", Password = "p@ss"]
+Uri.Parts("http://site.ru")[[Port], [Path], [Query]] => [Port = 80, Path = "/", Query = []]
+Uri.Parts("site.ru") => !absolute address
+Combiner.CombineTextByPositions({0, 5, 10})({"abc", "def", "ghi"}) => "abc  def  ghi"
+Combiner.CombineTextByRanges({{0, 1}, {3, 2}, {6, null}})({"abc", "def", "ghi"}) => "a  de ghi"
+Culture.Current => "en-US"
+WebMethod.Post => "POST"
+
+// Строки таблиц
+Table.PositionOfAny(#table({"A"}, {{1}, {2}, {3}}), {[A = 3], [A = 2]}) => 1
+Table.PositionOfAny(#table({"A"}, {{1}, {2}, {3}}), {[A = 3], [A = 2]}, Occurrence.All) => {1, 2}
+Table.ApproximateRowCount(#table({"A"}, {{1}, {2}})) => 2
+Table.FromPartitions("Year", {{2025, #table({"A"}, {{1}, {2}})}, {2026, #table({"A"}, {{3}})}}) => #table({"A", "Year"}, {{1, 2025}, {2, 2025}, {3, 2026}})
+Table.FuzzyJoin(#table({"A"}, {{"Москва"}, {"Тверь"}}), "A", #table({"B", "N"}, {{"Масква", 1}}), "B") => #table({"A", "B", "N"}, {{"Москва", "Масква", 1}})
+Table.FuzzyJoin(#table({"A"}, {{"Москва"}, {"Тверь"}}), "A", #table({"B"}, {{"Масква"}}), "B", JoinKind.LeftOuter) => #table({"A", "B"}, {{"Москва", "Масква"}, {"Тверь", null}})
+Table.FuzzyGroup(#table({"A", "N"}, {{"Москва", 1}, {"Тверь", 2}, {"москва", 4}, {"Масква", 8}}), "A", {{"S", each List.Sum([N]), type number}}) => #table({"A", "S"}, {{"Москва", 13}, {"Тверь", 2}})
+
+// Таблицы XML
+Xml.Tables("<shop><p id='1'><t>A</t></p><p id='2'><t>B</t><n>5</n></p></shop>"){0}[Table] => #table({"t", "n", "Attribute:id"}, {{"A", null, "1"}, {"B", "5", "2"}})
+Xml.Tables("<shop><p id='1'><t>A</t></p><p id='2'/></shop>")[Name] => {"p"}
+Xml.Tables("<r v='2'><c><i>1</i><i>2</i></c></r>"){0}[c] => #table({"i"}, {{#table({"Element:Text"}, {{"1"}, {"2"}})}})
+Xml.Tables("<r v='2'><c>x</c></r>") => #table({"c", "Attribute:v"}, {{"x", "2"}})
+Xml.Tables("<r") => !invalid XML
+{1..3} => {1, 2, 3}
+let x = 1, y = 3 in {x..y} => {1, 2, 3}
+
+// Часы проверок стоят на полуночи 1 января 1 года
+DateTime.IsInCurrentHour(#datetime(1, 1, 1, 0, 59, 59)) => true
+DateTime.IsInCurrentHour(#datetime(1, 1, 1, 1, 0, 0)) => false
+DateTime.IsInNextHour(#datetime(1, 1, 1, 1, 0, 0)) => true
+DateTime.IsInNextNMinutes(#datetime(1, 1, 1, 0, 5, 59), 5) => true
+DateTime.IsInNextNMinutes(#datetime(1, 1, 1, 0, 0, 30), 5) => false
+DateTime.IsInCurrentSecond(#datetimezone(1, 1, 1, 3, 0, 0, 3, 0)) => true
+DateTime.IsInPreviousNSeconds(null, 2) => null
+DateTimeZone.FromFileTime(0) = #datetimezone(1601, 1, 1, 0, 0, 0, 0, 0) => true

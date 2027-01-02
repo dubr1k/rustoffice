@@ -5,10 +5,13 @@ use std::sync::Arc;
 use super::{ANY, Arguments, Row, bound, names_of, pairs_of, values_of, wrong_type};
 use crate::eval::{Eval, arithmetic, ascribed};
 use crate::fault::Fault;
-use crate::kind::{Base, Kind};
+use crate::kind::Base;
 use crate::syntax::{Binary, quote_name};
 use crate::table::{Names, Table};
 use crate::value::{Cell, Record, Value};
+
+/// Предел строки, которую собирают по местам.
+const MAX_LINE: usize = 1_000_000;
 
 macro_rules! operator {
     ($name:literal, $operator:ident) => {
@@ -47,6 +50,22 @@ pub(super) const TABLE: &[Row] = &[
             }
             Ok(Value::text(output))
         }))
+    }),
+    ("Combiner.CombineTextByPositions", 1, 2, |_, a| {
+        let places = counts(a.at(0))?;
+        Ok(placed(places.into_iter().map(|at| (at, None)).collect()))
+    }),
+    ("Combiner.CombineTextByRanges", 1, 2, |_, a| {
+        let mut places = Vec::new();
+        for pair in pairs_of(a.at(0))? {
+            let length = if pair.has(1) {
+                Some(pair.count(1)?)
+            } else {
+                None
+            };
+            places.push((pair.count(0)?, length));
+        }
+        Ok(placed(places))
     }),
     ("Comparer.Equals", 3, 3, |e, a| {
         let answer = e.call(a.at(0), &[a.at(1).clone(), a.at(2).clone()])?;
@@ -264,77 +283,6 @@ pub(super) const TABLE: &[Row] = &[
             text.split_whitespace().map(str::to_owned).collect()
         }))
     }),
-    ("Type.Is", 2, 2, |_, a| {
-        let (own, wanted) = (a.kind(0)?, a.kind(1)?);
-        let fits = matches!(wanted.base, Base::Any) || own.name() == wanted.name();
-        Ok(Value::Logical(
-            fits && (wanted.is_nullable || !own.is_nullable),
-        ))
-    }),
-    ("Type.IsNullable", 1, 1, |_, a| {
-        Ok(Value::Logical(a.kind(0)?.is_nullable))
-    }),
-    ("Type.ListItem", 1, 1, |_, a| {
-        let item = a
-            .kind(0)?
-            .parts
-            .as_ref()
-            .and_then(|own| own.first().cloned());
-        Ok(Value::Type(item.map_or(Kind::ANY, |(_, kind)| kind)))
-    }),
-    ("Type.NonNullable", 1, 1, |_, a| {
-        let mut kind = a.kind(0)?.clone();
-        kind.is_nullable = false;
-        if kind.base == Base::Any {
-            kind.base = Base::AnyNonNull;
-        }
-        Ok(Value::Type(kind))
-    }),
-    ("Type.TableColumn", 2, 2, |_, a| {
-        let name = a.text(1)?;
-        a.kind(0)?
-            .parts
-            .iter()
-            .flat_map(|parts| parts.iter())
-            .find(|(own, _)| own == name)
-            .map(|(_, kind)| Value::Type(kind.clone()))
-            .ok_or_else(|| {
-                Fault::expression(
-                    format!("столбец {name} не найден"),
-                    format!("the column {name} wasn't found"),
-                )
-            })
-    }),
-    ("Type.TableSchema", 1, 1, |e, a| {
-        let Value::Type(kind) = a.at(0) else {
-            return Err(wrong_type(a.at(0), "type"));
-        };
-        let parts = kind.parts.clone().unwrap_or_default();
-        let (names, kinds): (Vec<_>, Vec<_>) = parts.iter().cloned().unzip();
-        let table = Table::typed(Names::new(names)?, kinds.into(), Vec::new());
-        let schema = super::find("Table.Schema").ok_or_else(unsupported)?;
-        e.call(&schema, &[Value::Table(table)])
-    }),
-    ("Type.Union", 1, 1, |_, a| {
-        let mut output: Option<Kind> = None;
-        for value in values_of(a.list(0)?)? {
-            let Value::Type(kind) = value else {
-                return Err(wrong_type(&value, "type"));
-            };
-            output = Some(match output {
-                None => kind,
-                Some(own) if own == kind => own,
-                Some(own) if own.name() == kind.name() => {
-                    let is_nullable = own.is_nullable || kind.is_nullable;
-                    let mut plain = Kind::named(own.name()).unwrap_or(Kind::ANY);
-                    plain.is_nullable |= is_nullable;
-                    plain
-                }
-                Some(_) => Kind::ANY,
-            });
-        }
-        Ok(Value::Type(output.unwrap_or(Kind::new(Base::None))))
-    }),
     operator!("Value.Add", Add),
     ("Value.As", 2, 2, |_, a| {
         ascribed(a.at(0).clone(), a.kind(1)?)
@@ -401,41 +349,6 @@ pub(super) const TABLE: &[Row] = &[
         }
     }),
     operator!("Value.Subtract", Subtract),
-    ("Value.Type", 1, 1, |_, a| {
-        Ok(Value::Type(match a.at(0) {
-            Value::Table(table) => Kind {
-                parts: Some(
-                    table
-                        .names
-                        .list()
-                        .iter()
-                        .cloned()
-                        .zip(table.kinds.iter().cloned())
-                        .collect(),
-                ),
-                ..Kind::new(Base::Table)
-            },
-            other => Kind::named(other.type_name()).unwrap_or(Kind::ANY),
-        }))
-    }),
-    ("Uri.BuildQueryString", 1, 1, |e, a| {
-        let mut parts = Vec::new();
-        for (name, cell) in a.record(0)?.fields() {
-            let text = super::convert::to_text(&cell.clone()?, e.culture)?;
-            parts.push(format!("{}={}", escaped(name), escaped(&text)));
-        }
-        Ok(Value::text(parts.join("&")))
-    }),
-    ("Uri.Combine", 2, 2, |_, a| {
-        let base = a.text(0)?.trim_end_matches('/');
-        Ok(Value::text(format!(
-            "{base}/{}",
-            a.text(1)?.trim_start_matches('/')
-        )))
-    }),
-    ("Uri.EscapeDataString", 1, 1, |_, a| {
-        Ok(Value::text(escaped(a.text(0)?)))
-    }),
 ];
 
 fn unsupported() -> Fault {
@@ -444,18 +357,6 @@ fn unsupported() -> Fault {
 
 fn number(order: std::cmp::Ordering) -> Value {
     Value::Number(f64::from(order as i8))
-}
-
-fn escaped(text: &str) -> String {
-    let mut output = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            output.push(char::from(byte));
-        } else {
-            output.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    output
 }
 
 fn counts(value: &Value) -> Result<Vec<usize>, Fault> {
@@ -479,6 +380,32 @@ fn combine<'s>(eval: &mut Eval<'_>, a: &[Value], separator: impl Fn(usize) -> &'
         count += 1;
     }
     Ok(Value::text(output))
+}
+
+/// Ставит части с заданных мест строки, промежутки заполняет пробелами.
+fn placed(places: Vec<(usize, Option<usize>)>) -> Value {
+    bound(1, 1, move |eval, a| {
+        let mut output: Vec<char> = Vec::new();
+        for (item, (start, length)) in values_of(a.list(0)?)?.iter().zip(&places) {
+            let text = match item {
+                Value::Null => String::new(),
+                item => super::convert::to_text(item, eval.culture)?,
+            };
+            let count = length.unwrap_or(text.chars().count());
+            let end = start.checked_add(count).filter(|end| *end <= MAX_LINE);
+            let end = end.ok_or_else(|| {
+                Fault::expression("строка слишком длинная", "the line is too long")
+            })?;
+            if output.len() < end {
+                output.resize(end, ' ');
+            }
+            let letters = text.chars().chain(std::iter::repeat(' '));
+            for (place, letter) in output[*start..end].iter_mut().zip(letters) {
+                *place = letter;
+            }
+        }
+        Ok(Value::text(output.into_iter().collect::<String>()))
+    })
 }
 
 fn splitter(split: impl Fn(&str) -> Vec<String> + Send + Sync + 'static) -> Value {

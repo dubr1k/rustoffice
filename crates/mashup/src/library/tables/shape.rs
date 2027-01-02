@@ -3,11 +3,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::{places, row_key, rows, schema, table_value};
+use super::{appended, places, row_key, rows, schema, table_value};
 use crate::eval::{Eval, contained};
 use crate::fault::Fault;
 use crate::kind::{Base, Kind};
-use crate::library::{Arguments, Missing, Row, lists, missing, names_of, values_of, wrong_type};
+use crate::library::{
+    Arguments, Missing, Row, lists, missing, names_of, pairs_of, values_of, wrong_type,
+};
 use crate::table::{Names, Row as Line, Table};
 use crate::value::{Cell, Record, Value};
 
@@ -38,6 +40,21 @@ pub(in crate::library) const TABLE: &[Row] = &[
         table_value(Table::typed(names, kinds, rows))
     }),
     ("Table.FromList", 1, 5, from_list),
+    ("Table.FromPartitions", 2, 3, |e, a| {
+        let name = a.text(0)?;
+        let kind = if a.has(2) {
+            a.kind(2)?.clone()
+        } else {
+            Kind::ANY
+        };
+        let mut tables = Vec::new();
+        for pair in pairs_of(a.at(1))? {
+            let table = pair.table(1)?;
+            let cells = vec![Ok(pair.at(0).clone()); table.rows.len()];
+            tables.push(appended(table, name, kind.clone(), cells)?);
+        }
+        table_value(crate::eval::appended_tables(&tables, e)?)
+    }),
     ("Table.FromRecords", 1, 3, |_, a| {
         let fills = missing(a, 2)? != Missing::Error;
         table_value(rows::from_records(a.list(0)?, a.at(1), fills)?)

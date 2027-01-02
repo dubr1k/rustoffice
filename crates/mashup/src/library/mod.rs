@@ -1,12 +1,14 @@
 //! Библиотека функций M. Каждый модуль отдаёт таблицу «имя, число аргументов,
 //! функция», а доступ к аргументам общий.
 
+mod binary;
 mod constants;
 mod convert;
 mod criteria;
 mod data;
 mod database;
 mod dates;
+mod formats;
 mod functional;
 mod json;
 mod lists;
@@ -15,6 +17,12 @@ mod records;
 mod tables;
 mod text;
 mod time_text;
+mod types;
+mod uri;
+mod xml;
+
+pub(crate) use formats::Reader;
+pub(crate) use types::function;
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -33,10 +41,12 @@ const ANY: usize = usize::MAX;
 
 static LIBRARY: LazyLock<HashMap<&'static str, Value>> = LazyLock::new(|| {
     let groups = [
+        binary::TABLE,
         convert::TABLE,
         data::TABLE,
         database::TABLE,
         dates::TABLE,
+        formats::TABLE,
         functional::TABLE,
         lists::TABLE,
         numbers::TABLE,
@@ -47,6 +57,9 @@ static LIBRARY: LazyLock<HashMap<&'static str, Value>> = LazyLock::new(|| {
         tables::rows::TABLE,
         tables::shape::TABLE,
         text::TABLE,
+        types::TABLE,
+        uri::TABLE,
+        xml::TABLE,
     ];
     let functions = groups
         .into_iter()
@@ -80,6 +93,8 @@ pub(crate) fn all() -> Cell {
 /// Имена функций и постоянных для подсказок и проверки охвата.
 pub fn names() -> Vec<&'static str> {
     let mut names: Vec<_> = LIBRARY.keys().copied().collect();
+    // Это имя вычислитель отвечает сам: оно зависит от языка книги.
+    names.push("Culture.Current");
     names.sort_unstable();
     names
 }
@@ -262,6 +277,7 @@ fn arity(function: &Value) -> usize {
             .count(),
         Value::Function(Function::Native(native)) => native.least,
         Value::Function(Function::Bound(least, ..)) => *least,
+        Value::Function(Function::Format(_)) => 1,
         _ => 0,
     }
 }

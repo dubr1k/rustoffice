@@ -46,6 +46,9 @@ pub enum Function {
     Native(NativeFunction),
     #[doc(hidden)]
     Bound(usize, usize, Arc<Bound>),
+    /// Формат двоичных данных.
+    #[doc(hidden)]
+    Format(Arc<Bound>),
 }
 
 #[derive(Clone, Copy)]
@@ -62,6 +65,7 @@ impl fmt::Debug for Function {
             Self::Closure(lambda, _) => write!(f, "function/{}", lambda.parameters.len()),
             Self::Native(native) => f.write_str(native.name),
             Self::Bound(least, ..) => write!(f, "function/{least}"),
+            Self::Format(_) => f.write_str("function/1"),
         }
     }
 }

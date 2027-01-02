@@ -87,7 +87,8 @@ pub enum TypeExpr {
         is_open: bool,
     },
     Table(Vec<FieldType>),
-    Function,
+    /// Аргументы и итог. `None` — просто `type function`.
+    Function(Option<Box<(Vec<FieldType>, TypeExpr)>>),
     Value(Box<Expr>),
 }
 

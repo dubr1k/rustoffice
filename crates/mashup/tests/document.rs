@@ -190,5 +190,5 @@ fn library_is_wide_and_has_no_empty_names() {
             Ok(Value::Logical(true))
         )
     });
-    assert!(functions.count() >= 469);
+    assert!(functions.count() >= 530);
 }
