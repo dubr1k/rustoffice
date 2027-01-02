@@ -66,6 +66,8 @@ pub(crate) enum Work {
     RefreshModel,
     /// Пустая сводная по модели на новом листе.
     AddPivot,
+    /// Такая же сводная, как построил Excel по модели Power Pivot.
+    CopyPivot(PivotId),
     /// Правки сводной по модели: меры могут считаться долго.
     EditPivot(PivotId, Vec<PivotEdit>),
 }
@@ -80,6 +82,7 @@ impl Work {
                 | Self::Report { .. }
                 | Self::RefreshModel
                 | Self::AddPivot
+                | Self::CopyPivot(_)
                 | Self::EditPivot(..)
         )
     }
@@ -243,6 +246,22 @@ fn run(
                 "The pivot table is ready. Place its fields in the Pivot table section",
             );
             joined(read, edit, text)
+        }
+        Work::CopyPivot(id) => {
+            let mut done = Vec::new();
+            if book.has_unused_power_pivot() {
+                done = book.use_power_pivot()?.operations;
+                for operation in &done {
+                    book.apply(operation)?;
+                }
+            }
+            done.extend(read_model(&mut book, access, &stop)?);
+            let edit = book.copy_cube_pivot(*id, &stop)?;
+            let text = language.pick(
+                "Такая же сводная построена на новом листе. Исходная не изменилась",
+                "The same pivot table is built on a new sheet. The original stays",
+            );
+            joined(done, edit, text)
         }
         Work::EditPivot(id, edits) => {
             let names = |book: &Workbook| -> Vec<String> {
@@ -532,6 +551,20 @@ impl Panel {
         };
         let task = self.task(session, work);
         self.start(task, output);
+    }
+
+    /// Строит такую же сводную по модели RustOffice.
+    pub(super) fn copy_pivot(
+        &mut self,
+        session: &SheetsSession,
+        pivot: PivotId,
+        output: &mut Vec<Request>,
+    ) {
+        if self.pending.is_none() {
+            self.model.is_active = true;
+            let task = self.task(session, Work::CopyPivot(pivot));
+            self.start(task, output);
+        }
     }
 
     /// Ход расчёта сводной по модели, вопрос о доступе или ошибка.

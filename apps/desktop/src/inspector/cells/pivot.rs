@@ -21,6 +21,8 @@ pub struct Panel {
     key: Option<(DocumentId, Revision, PivotId)>,
     name: String,
     field: pivot_field::State,
+    /// Что стоит в пустых итогах.
+    blank: String,
     /// Имя группы, которую собирают.
     group: String,
     formula: Formula,
@@ -83,12 +85,22 @@ pub(super) fn show(
     let key = (session.id(), session.revision(), own.id);
     if panel.key != Some(key) {
         panel.name.clone_from(&own.name);
+        panel.blank = own.captions.blank.clone().unwrap_or_default();
         panel.key = Some(key);
     }
     heading(ui, language.pick("Сводная таблица", "Pivot table"));
     if let Some(reason) = own.lock {
         let text = RichText::new(reason.get(language)).color(kit.colors.warning);
         ui.add(egui::Label::new(text).wrap());
+        if own.cube.is_some() {
+            if ui
+                .button(language.pick("Построить такую же", "Build the same one"))
+                .clicked()
+            {
+                analysis.copy_pivot(session, own.id, output);
+            }
+            analysis.pivot_answer(ui, kit, session, output);
+        }
         return;
     }
     let is_apart = own.source == PivotSource::Outside;
@@ -142,7 +154,7 @@ pub(super) fn show(
     let area = session.selection().range();
     pivot_join::show(ui, kit, (own, area), &mut panel.group, &mut edits);
     pivot_field::show(ui, kit, (book, own), &mut panel.field, &mut edits);
-    look(ui, language, own, &mut edits);
+    look(ui, language, own, &mut panel.blank, &mut edits);
     if is_model {
         analysis.edit_pivot(session, own.id, edits, output);
         return;
@@ -533,7 +545,13 @@ fn rename(own: &PivotTable, language: Language, old: &PivotValue, new: &mut Pivo
     }
 }
 
-fn look(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<PivotEdit>) {
+fn look(
+    ui: &mut Ui,
+    language: Language,
+    own: &PivotTable,
+    blank: &mut String,
+    edits: &mut Vec<PivotEdit>,
+) {
     let title = |form: PivotForm| match form {
         PivotForm::Compact => language.pick("Сжатая", "Compact"),
         PivotForm::Outline => language.pick("Структура", "Outline"),
@@ -563,6 +581,17 @@ fn look(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<Pivot
     if ui.checkbox(&mut is_on, text).changed() {
         edits.push(PivotEdit::ColumnTotals(is_on));
     }
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label(language.pick("В пустых итогах", "Empty totals show"));
+        let text = ro_view_kit::singleline(blank)
+            .hint_text("0")
+            .desired_width(56.0);
+        let field = ui.add(text).labelled_by(label.id);
+        let known = own.captions.blank.as_deref().unwrap_or_default();
+        if field.lost_focus() && blank.trim() != known {
+            edits.push(PivotEdit::Blank(Some(blank.trim().to_owned())));
+        }
+    });
     let has_groups = own.form == PivotForm::Tabular && own.rows.len() > 1;
     let has_heads = own.columns.len() + usize::from(own.splits_columns()) > 1;
     let mut is_on = own.merges_labels;

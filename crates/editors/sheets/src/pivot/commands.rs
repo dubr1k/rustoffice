@@ -52,10 +52,6 @@ const NO_BASE: Phrase = Phrase::new(
     "выберите поле, с группами которого сравнивается значение",
     "choose the field whose groups the value is compared with",
 );
-const MODEL_RULE: Phrase = Phrase::new(
-    "отбор по условию в сводной по модели не поддерживается, отберите значения списком",
-    "a condition filter is not supported in a model pivot table, pick the items in the list",
-);
 const MODEL_TOTALS: Phrase = Phrase::new(
     "итоги групп в сводной по модели считают её меры, другую функцию им не задать",
     "the measures of the model compute the group totals, another function does not apply",
@@ -188,6 +184,10 @@ pub enum PivotEdit {
     RowTotals(bool),
     /// Итоги групп строк стоят под группами, а не в их заголовках.
     SubtotalsBelow(bool),
+    /// Что стоит на месте пустых итогов. `None` оставляет их пустыми.
+    Blank(Option<String>),
+    /// Заголовки и подписи общих итогов.
+    Captions(PivotCaptions),
     /// Подписи групп занимают объединённые ячейки.
     MergeLabels(bool),
     /// Подписи внешних групп повторяются в каждой строке.
@@ -291,9 +291,6 @@ impl PivotTable {
             }
             PivotEdit::Order { field, order } => self.own_field(*field)?.order = *order,
             PivotEdit::Rule { field, rule } => {
-                if self.source == PivotSource::Model && rule.is_some() {
-                    return Err(EditError::Rule(MODEL_RULE));
-                }
                 let values = self.values.len();
                 let field = self.own_field(*field)?;
                 if let Some(rule) = rule {
@@ -338,6 +335,11 @@ impl PivotTable {
                     field.subtotal_below = *on;
                 }
             }
+            PivotEdit::Blank(text) => {
+                let text = text.as_deref().map(str::trim).filter(|own| !own.is_empty());
+                self.captions.blank = text.map(str::to_owned);
+            }
+            PivotEdit::Captions(own) => self.captions = own.clone(),
             PivotEdit::MergeLabels(on) => self.merges_labels = *on,
             PivotEdit::RepeatLabels(on) => {
                 for field in &mut self.fields {
@@ -504,6 +506,7 @@ impl Workbook {
             is_classic: false,
             merges_labels: false,
             values_row: false,
+            ignores_lists: false,
             row_totals: true,
             column_totals: true,
             style: Some(PivotTable::STYLE.to_owned()),
@@ -517,6 +520,7 @@ impl Workbook {
             lock: None,
             origin: None,
             area: None,
+            cube: None,
         };
         if pivot.source == PivotSource::Model {
             pivot.area = Some(self.free_table(&pivot.name));

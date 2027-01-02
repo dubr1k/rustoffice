@@ -76,6 +76,32 @@ pub(crate) fn read(tree: &XmlTree, output: &mut PivotTable) -> bool {
     is_known
 }
 
+/// Условия сводной по кубу: поле и условие. `is_live` отбирает поля, условия
+/// которых действуют, `measure` находит значение сводной по номеру иерархии
+/// меры. `None` — среди условий есть незнакомое.
+pub(crate) fn of_cube(
+    tree: &XmlTree,
+    is_live: impl Fn(usize) -> bool,
+    measure: impl Fn(usize) -> Option<usize>,
+) -> Option<Vec<(usize, PivotRule)>> {
+    let Some(list) = tree.child(tree.root(), ns::SHEET, "filters") else {
+        return Some(Vec::new());
+    };
+    let mut output = Vec::new();
+    for node in tree.children_named(list, ns::SHEET, "filter") {
+        let field = number::<usize>(tree, node, "fld")?;
+        if !is_live(field) {
+            continue;
+        }
+        let mut own = rule(tree, node)?;
+        if let PivotRule::Value { value, .. } | PivotRule::Top { value, .. } = &mut own {
+            *value = measure(number::<usize>(tree, node, "iMeasureHier")?)?;
+        }
+        output.push((field, own));
+    }
+    Some(output)
+}
+
 fn rule(tree: &XmlTree, node: NodeId) -> Option<PivotRule> {
     let kind = tree.attribute(node, "type")?;
     if let Some(period) = PivotPeriod::all().find(|own| period_name(*own) == *kind) {

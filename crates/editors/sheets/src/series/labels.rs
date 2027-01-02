@@ -146,6 +146,15 @@ fn position(list: &[&str], text: &str) -> Option<i64> {
     Some(found as i64)
 }
 
+/// Места текстов в списке месяцев или дней недели, если все они из одного.
+pub(crate) fn places(texts: &[&str]) -> Option<Vec<i64>> {
+    lists().into_iter().find_map(|list| {
+        let own = texts.iter().map(|text| position(&list, text));
+        own.collect::<Option<Vec<_>>>()
+            .filter(|own| !own.is_empty())
+    })
+}
+
 /// Сколько первых текстов входят в один список месяцев или дней.
 pub(super) fn common_names(texts: &[&str]) -> usize {
     let length = |list: Vec<&str>| {

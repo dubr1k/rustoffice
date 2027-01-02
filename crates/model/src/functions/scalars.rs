@@ -92,8 +92,9 @@ pub(super) static TABLE: &[Function] = &[
     plain("DIVIDE", 2, 3, |eval, a| {
         let (top, bottom) = (a.number(0, eval)?, a.number(1, eval)?);
         match (top, bottom) {
-            (_, None | Some(0.0)) => Ok(a.value(2, eval)?.into()),
+            // Без числителя нет и запасного ответа.
             (None, _) => blank(),
+            (_, None | Some(0.0)) => Ok(a.value(2, eval)?.into()),
             (Some(top), Some(bottom)) => number(top / bottom),
         }
     }),

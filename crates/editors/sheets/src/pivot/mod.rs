@@ -4,6 +4,7 @@
 mod arrange;
 mod collect;
 mod commands;
+mod cube_copy;
 mod data;
 mod filter;
 mod formula;
@@ -27,6 +28,7 @@ use ro_calc::{Cell, Range, SheetId, Value};
 use ro_i18n::{Language, Phrase};
 
 pub use commands::{PivotEdit, PivotPlace, PivotSpec, PivotValueSpec};
+pub use cube_copy::PivotCube;
 pub use filter::{PivotRule, PivotTest, PivotTop};
 pub use group::{DatePart, PivotGroup};
 pub use lines::{LineKind, PivotLine};
@@ -236,6 +238,12 @@ pub struct PivotCaptions {
     /// Заголовок над именами значений.
     #[serde(default)]
     pub values: Option<String>,
+    /// Что показывать вместо пустого итога и вместо ошибки. Число остаётся
+    /// числом.
+    #[serde(default)]
+    pub blank: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -273,6 +281,9 @@ pub struct PivotTable {
     /// Строка «Значения» над именами нескольких значений.
     #[serde(default)]
     pub values_row: bool,
+    /// Месяцы и дни недели стоят по алфавиту, а не по календарю.
+    #[serde(default)]
+    pub ignores_lists: bool,
     /// Общий итог справа, по каждой строке.
     pub row_totals: bool,
     /// Общий итог снизу, по каждому столбцу.
@@ -295,6 +306,9 @@ pub struct PivotTable {
     /// сдвигает вместе с ячейками.
     #[serde(default)]
     pub area: Option<String>,
+    /// Сводную построил Excel по модели Power Pivot этой книги.
+    #[serde(default)]
+    pub cube: Option<PivotCube>,
 }
 
 impl PivotTable {

@@ -11,6 +11,7 @@ pub(crate) mod links;
 pub(crate) mod metadata;
 pub(crate) mod pictures;
 mod pivot_copy;
+mod pivot_cube;
 pub(crate) mod pivots;
 pub(crate) mod print;
 mod rich;

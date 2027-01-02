@@ -85,7 +85,10 @@ pub fn outline(document: &OpenDocument, language: Language) -> Vec<OutlineItem> 
                     items.push(OutlineItem::new(1, title, jump));
                 }
             }
-            items.extend(book.book.names().iter().filter_map(|name| {
+            // Имена, которые Excel завёл для модели данных, он сам не показывает.
+            let names = book.book.names().iter();
+            let names = names.filter(|name| !name.name.starts_with("_xlcn."));
+            items.extend(names.filter_map(|name| {
                 let first = book.first_sheet()?;
                 let (sheet, range) = book.parse_range(&name.source.replace('$', ""), first)?;
                 let key = CellKey::new(sheet, range.start);

@@ -62,7 +62,7 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "at",
                 FieldType::Text,
                 true,
-                "источник: имя таблицы или диапазона, диапазон, ячейка заполненной области или ThisWorkbookDataModel",
+                "источник: имя таблицы или диапазона, диапазон, ячейка заполненной области, ThisWorkbookDataModel или имя сводной Excel по модели: по ней строится такая же",
                 "the source: a table name, a range, a cell of a filled area or ThisWorkbookDataModel",
             ),
             field(
@@ -127,6 +127,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 false,
                 "итоги групп под ними, а не в заголовках",
                 "subtotals below the groups instead of in their headers",
+            ),
+            field(
+                "empty_as",
+                FieldType::Text,
+                false,
+                "что стоит в пустых итогах, например 0",
+                "what empty totals show, such as 0",
             ),
             field(
                 "merge_labels",

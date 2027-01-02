@@ -165,7 +165,11 @@ impl Workbook {
 
 /// Значения поля после обновления: прежние остаются на местах вместе с
 /// отбором, исчезнувшие уходят, новые добавляются.
-pub(super) fn update_items(field: &mut PivotField, values: &[Value]) -> Result<(), EditError> {
+pub(super) fn update_items(
+    field: &mut PivotField,
+    values: &[Value],
+    by_lists: bool,
+) -> Result<(), EditError> {
     let mut wanted = HashMap::new();
     let mut fresh = Vec::new();
     for value in values {
@@ -223,10 +227,38 @@ pub(super) fn update_items(field: &mut PivotField, values: &[Value]) -> Result<(
             }
         } else {
             items.sort_by_cached_key(|item| Ordered(Rank::new(&item.value), descending));
+            if by_lists {
+                sort_by_list(&mut items, descending);
+            }
         }
     }
     field.items = items;
     Ok(())
+}
+
+/// Ставит месяцы и дни недели по календарю, как Excel. Если среди подписей
+/// есть посторонняя, остаётся алфавит.
+pub(super) fn sort_by_list(items: &mut [PivotItem], descending: bool) {
+    let texts: Option<Vec<&str>> = items
+        .iter()
+        .filter(|item| !item.value.is_blank())
+        .map(|item| match &item.value {
+            Value::Text(text) => Some(&**text),
+            _ => None,
+        })
+        .collect();
+    let Some(places) = texts.and_then(|texts| crate::series::labels::places(&texts)) else {
+        return;
+    };
+    // Пустые подписи уже последние, поэтому места идут подряд с начала.
+    let count = places.len();
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by_key(|at| match descending {
+        true => -places[*at],
+        false => places[*at],
+    });
+    let sorted: Vec<PivotItem> = order.iter().map(|at| items[*at].clone()).collect();
+    items[..count].clone_from_slice(&sorted);
 }
 
 struct Ordered(Rank, bool);

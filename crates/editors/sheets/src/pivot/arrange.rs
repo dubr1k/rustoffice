@@ -9,7 +9,10 @@ use super::group::View;
 use super::lines::Cube;
 use super::model::PivotData;
 use super::records::update_items;
-use super::{LineKind, PivotField, PivotForm, PivotItem, PivotLine, PivotRecords, PivotTable};
+use super::subtotal::Measure;
+use super::{
+    LineKind, PivotCaptions, PivotField, PivotForm, PivotItem, PivotLine, PivotRecords, PivotTable,
+};
 use crate::{EditError, NumberFormat, Workbook};
 
 /// Наибольшая область значений вместе с пустыми ячейками.
@@ -38,6 +41,25 @@ pub(super) struct Placed {
     pub number: Option<NumberFormat>,
     /// Отступ подписи строки. У остальных ячеек он не меняется.
     pub indent: Option<u8>,
+}
+
+impl PivotCaptions {
+    /// Итог с подписью вместо пустого места или ошибки.
+    fn shown(&self, value: Value) -> Value {
+        let text = match &value {
+            Value::Blank => &self.blank,
+            Value::Error(_) => &self.error,
+            _ => return value,
+        };
+        let Some(text) = text else {
+            return value;
+        };
+        let number = text.trim().replace(',', ".").parse::<f64>().ok();
+        match number.filter(|own| own.is_finite()) {
+            Some(number) => Value::Number(number),
+            None => Value::text(text),
+        }
+    }
 }
 
 impl PivotTable {
@@ -69,13 +91,13 @@ impl PivotTable {
             PivotData::Cells(records) => Some(self.view(records, words.date_1904)),
             PivotData::Model(_) => None,
         };
+        let rejected = self.rejected(|field, item| item_text(field, item, words), words);
         let cube = match (data, &model) {
             (PivotData::Cells(_), _) => {
-                let rejected = self.rejected(|field, item| item_text(field, item, words), words);
                 Cube::new(self, view.as_ref().ok_or(EditError::PastEdge)?, rejected)?
             }
-            (_, Some((model, members))) => model.cube(self, members)?,
-            (PivotData::Model(model), None) => model.cube(self, &HashMap::new())?,
+            (_, Some((model, members))) => model.cube(self, members, &rejected)?,
+            (PivotData::Model(model), None) => model.cube(self, &HashMap::new(), &rejected)?,
         };
         let (rows, columns) = (cube.row_lines(), cube.column_lines());
         let area = rows.len().saturating_mul(columns.len());
@@ -101,7 +123,13 @@ impl PivotTable {
         };
         self.label_columns = match self.form {
             // Одни итоги без групп подписей слева не имеют.
-            _ if self.rows.is_empty() && self.columns.is_empty() && !self.values.is_empty() => 0,
+            _ if self.rows.is_empty()
+                && self.columns.is_empty()
+                && !self.values.is_empty()
+                && !self.splits_rows() =>
+            {
+                0
+            }
             PivotForm::Compact => 1,
             _ => (self.rows.len() + usize::from(self.splits_rows())).max(1) as u32,
         };
@@ -129,8 +157,13 @@ impl PivotTable {
             start.column + self.label_columns,
         );
         for (down, line) in cells.into_iter().enumerate() {
+            let is_header = self.measure(&self.rows, &self.row_lines[down]) == Measure::Nothing;
             for (over, value) in line.into_iter().enumerate() {
                 let own = self.value_at(&self.row_lines[down], &self.column_lines[over]);
+                let value = match is_header || self.values.is_empty() {
+                    true => value,
+                    false => self.captions.shown(value),
+                };
                 output.push(Placed {
                     cell: Cell::new(corner.row + down as u32, corner.column + over as u32),
                     value,
@@ -199,6 +232,7 @@ impl PivotTable {
         for index in 0..self.fields.len() {
             let axes = [&self.rows, &self.columns, &self.pages];
             let is_used = axes.iter().any(|axis| axis.contains(&index));
+            let by_lists = !self.ignores_lists;
             let group = self.fields[index].group.clone().filter(|_| is_used);
             if let (Some(group), Some(source)) = (group, source) {
                 // Excel перечисляет все месяцы, даже без записей.
@@ -207,9 +241,9 @@ impl PivotTable {
                 let base = names.iter().position(|own| own.to_lowercase() == base);
                 let dates = base.map_or(&[][..], |at| &source.columns[at]);
                 let domain = group.domain(dates, date_1904);
-                update_items(&mut self.fields[index], &domain)?;
+                update_items(&mut self.fields[index], &domain, by_lists)?;
             } else if is_used || self.fields[index].is_sliced {
-                update_items(&mut self.fields[index], &records.columns[index])?;
+                update_items(&mut self.fields[index], &records.columns[index], by_lists)?;
             } else {
                 self.fields[index].items.clear();
             }
@@ -261,6 +295,7 @@ impl PivotTable {
             let is_empty = self.columns.is_empty() && self.values.is_empty();
             let title = match self.rows.is_empty() {
                 true if is_empty => &self.name,
+                true if self.splits_rows() => self.values_title(words),
                 true => "",
                 false => title,
             };

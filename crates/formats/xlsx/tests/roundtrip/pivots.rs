@@ -901,6 +901,7 @@ fn classic_layout_is_kept() {
         },
         PivotEdit::SubtotalsBelow(true),
         PivotEdit::RepeatLabels(true),
+        PivotEdit::Blank(Some("0".into())),
     ];
     let edit = opened.session.model().edit_pivot(id, &axes).unwrap();
     opened.session.commit(edit).unwrap();
@@ -913,7 +914,11 @@ fn classic_layout_is_kept() {
     );
     assert!(xml.contains("<location ref=\"L3:M6\""), "{xml}");
     let classic = xml
-        .replacen(" name=", " gridDropZones=\"1\" name=", 1)
+        .replacen(
+            " name=",
+            " gridDropZones=\"1\" customListSort=\"0\" name=",
+            1,
+        )
         .replace("ref=\"L3:M6\"", "ref=\"L3:M7\"")
         .replace("firstDataRow=\"1\"", "firstDataRow=\"2\"");
     package.replace(PART, classic.into_bytes()).unwrap();
@@ -921,6 +926,8 @@ fn classic_layout_is_kept() {
     let own = again.session.model().pivots().next().unwrap().1.clone();
     assert_eq!(own.lock, None);
     assert!(own.is_classic && own.fields[0].subtotal_below && own.fields[0].repeats_label);
+    assert_eq!(own.captions.blank.as_deref(), Some("0"));
+    assert!(own.ignores_lists);
     let edit = again
         .session
         .model()

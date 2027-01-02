@@ -719,3 +719,107 @@ fn a_pivot_table_over_the_model_is_arranged_filtered_and_refreshed() {
     assert_eq!(book.report_area(&area), None);
     assert_eq!(book.pivots().count(), 0);
 }
+
+/// Сводная, которую Excel построил по модели, повторяется рядом вместе
+/// с отбором срезов и порядком. Исходная остаётся прежней.
+#[test]
+fn an_excel_model_pivot_is_built_again() {
+    use ro_sheets::{PivotCube, PivotEdit, PivotPlace, PivotSource, PivotSpec, PivotValueSpec};
+    let (mut book, _) = sample();
+    with_model(&mut book);
+    let (edit, _) = book.refresh_model(&NoAccess, &|| false).expect("модель");
+    apply(&mut book, &edit);
+    let spec = PivotSpec {
+        rows: vec!["Products[Name]".to_owned()],
+        values: vec![PivotValueSpec {
+            field: "[Revenue]".to_owned(),
+            ..PivotValueSpec::default()
+        }],
+        ..PivotSpec::default()
+    };
+    let edit = book.add_pivot(PivotSource::Model, PivotPlace::NewSheet, &spec);
+    apply(&mut book, &edit.expect("сводная"));
+    // Так сводная Excel выглядит после чтения: полные имена, замок и отбор.
+    let (home, mut own) = model_pivot(&book);
+    let reason = ro_i18n::Phrase::new("только Excel", "Excel only");
+    for field in &mut own.fields {
+        field.name = match field.name.split_once('[') {
+            Some(("", name)) => format!("[Measures].[{name}"),
+            Some((table, name)) => format!("[{table}].[{name}.[{name}"),
+            None => field.name.clone(),
+        };
+    }
+    let name = own
+        .fields
+        .iter()
+        .position(|own| own.name.ends_with("[Name]"))
+        .expect("поле");
+    (own.source, own.lock, own.area) = (PivotSource::Outside, Some(reason), None);
+    own.captions.rows = Some("Goods".to_owned());
+    own.cube = Some(PivotCube {
+        members: vec![(name, vec!["Box".to_owned()])],
+        ..PivotCube::default()
+    });
+    let replace = |book: &mut Workbook, own: &ro_sheets::PivotTable| {
+        let operation = Operation::SetPivots {
+            sheet: home,
+            pivots: vec![own.clone()],
+        };
+        book.apply(&operation).expect("описание");
+    };
+    replace(&mut book, &own);
+    assert!(book.edit_pivot(own.id, &[PivotEdit::Refresh]).is_err());
+    let edit = book.copy_cube_pivot(own.id, &|| false).expect("копия");
+    apply(&mut book, &edit);
+    assert_eq!(book.pivot(own.id).map(|(_, own)| own), Some(&own));
+    let (sheet, made) = book
+        .pivots()
+        .find(|(_, made)| made.id != own.id)
+        .map(|(sheet, made)| (sheet, made.clone()))
+        .expect("новая сводная");
+    assert!(made.lock.is_none() && made.source == PivotSource::Model && made.cube.is_none());
+    let shown = rows_of(&book, sheet, made.range);
+    assert!(shown[0].starts_with("Goods|"), "{shown:?}");
+    assert_eq!(shown[1..], ["Box|15.00", "Grand Total|15.00"]);
+
+    // Условие «первые» переходит вместе с мерой.
+    let mut top = own.clone();
+    top.cube = Some(PivotCube {
+        rules: vec![(
+            name,
+            ro_sheets::PivotRule::Top {
+                value: 0,
+                count: 1.0,
+                unit: ro_sheets::PivotTop::Items,
+                is_bottom: false,
+            },
+        )],
+        ..PivotCube::default()
+    });
+    let mut draft = book.clone();
+    replace(&mut draft, &top);
+    let edit = draft.copy_cube_pivot(own.id, &|| false).expect("первые");
+    apply(&mut draft, &edit);
+    let (sheet, made) = draft
+        .pivots()
+        .max_by_key(|(_, made)| made.id)
+        .map(|(sheet, made)| (sheet, made.clone()))
+        .expect("сводная");
+    let shown = rows_of(&draft, sheet, made.range);
+    assert_eq!(shown[1..], ["Apple|34.00", "Grand Total|34.00"]);
+
+    // Отбор по условию молча не теряется, пропавшее значение — тоже.
+    let mut wrong = own.clone();
+    wrong.cube = Some(PivotCube {
+        members: vec![(name, vec!["Нет такого".to_owned()])],
+        ..PivotCube::default()
+    });
+    replace(&mut book, &wrong);
+    assert!(book.copy_cube_pivot(own.id, &|| false).is_err());
+    wrong.cube = Some(PivotCube {
+        has_unknown: true,
+        ..PivotCube::default()
+    });
+    replace(&mut book, &wrong);
+    assert!(book.copy_cube_pivot(own.id, &|| false).is_err());
+}

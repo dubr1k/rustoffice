@@ -15,6 +15,7 @@ use ro_sheets::{
     PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue, Workbook,
 };
 
+use super::pivot_cube::{self, Timeline};
 use super::slicers::{self, SlicerCache};
 use super::{SheetPart, flag, number, pivot_copy, related, styles};
 use crate::XlsxError;
@@ -52,6 +53,10 @@ fn subtotal(name: &str) -> Option<PivotTotal> {
     known.find(|(_, own)| *own == name).map(|(total, _)| total)
 }
 
+const CUBE: Phrase = Phrase::new(
+    "сводную по модели Power Pivot меняет только Excel, в RustOffice можно построить такую же",
+    "only Excel changes a pivot table on the Power Pivot model, RustOffice can build the same one",
+);
 const GROUPED: Phrase = Phrase::new(
     "сводная с группировкой или вычисляемым полем, она остаётся как есть",
     "a pivot table with grouping or a calculated field, it stays as it is",
@@ -80,22 +85,6 @@ pub(crate) fn parts(package: &Package, sheet: &str) -> Result<Vec<(String, Strin
     Ok(own.map(|known| (known.id, known.target)).collect())
 }
 
-/// Имена сводных, к которым привязаны временные шкалы.
-fn timed(package: &Package) -> Result<Vec<String>, XlsxError> {
-    let is_cache = |name: &&str| name.starts_with("xl/timelineCaches/") && name.ends_with(".xml");
-    let mut output = Vec::new();
-    for part in package.part_names().filter(is_cache) {
-        let tree = package.xml(part)?;
-        for node in tree.descendants(tree.root()) {
-            if tree.local_name(node) == "pivotTable" {
-                let name = tree.attribute(node, "name").unwrap_or_default();
-                output.push(crate::text::decode(&name).to_lowercase());
-            }
-        }
-    }
-    Ok(output)
-}
-
 /// Поле копии данных: имя, общие значения и что мешает его пересчитать.
 pub(crate) struct CacheField {
     name: String,
@@ -106,8 +95,8 @@ pub(crate) struct CacheField {
     formula: Option<String>,
 }
 
-/// Отборы срезов книги и номер листа сводной.
-type Sliced<'a> = (&'a [SlicerCache], Option<u32>);
+/// Срезы и временные шкалы книги и номер листа сводной.
+type Linked<'a> = (&'a [SlicerCache], &'a [Timeline], Option<u32>);
 
 struct Reader<'a> {
     tree: &'a XmlTree,
@@ -127,7 +116,7 @@ pub(super) fn load(
 ) -> Result<(), XlsxError> {
     let mut codes = None;
     let mut next = 0;
-    let timed = timed(package)?;
+    let timelines = pivot_cube::timelines(package)?;
     let mut copies: HashMap<String, Option<Arc<PivotRecords>>> = HashMap::new();
     let slicers = slicers::caches(package, main)?;
     let tabs = slicers::tabs(&package.xml(main)?);
@@ -157,18 +146,18 @@ pub(super) fn load(
             };
             let codes = codes.as_ref().into_iter();
             for codes in codes {
-                let slicers = (slicers.as_slice(), tab);
+                let linked = (slicers.as_slice(), timelines.as_slice(), tab);
                 let read = read(
                     &tree,
                     &cache,
-                    (codes, slicers),
+                    (codes, linked),
                     (workbook, sheets),
                     copy.clone(),
                 );
                 found.extend(read.map(|pivot| PivotTable {
                     lock: pivot.lock.or_else(|| {
-                        let is_timed = timed.contains(&pivot.name.to_lowercase());
-                        is_timed.then_some(TIMED)
+                        let mut own = timelines.iter().filter(|own| own.is_for(tab, &pivot.name));
+                        own.any(|own| own.is_active).then_some(TIMED)
                     }),
                     id: PivotId(next),
                     origin: Some(index),
@@ -189,7 +178,7 @@ pub(super) fn load(
 fn read(
     tree: &XmlTree,
     cache: &XmlTree,
-    (codes, (slicers, tab)): (&HashMap<u32, String>, Sliced<'_>),
+    (codes, (slicers, timelines, tab)): (&HashMap<u32, String>, Linked<'_>),
     (workbook, sheets): (&Workbook, &[SheetPart]),
     copy: Option<Arc<PivotRecords>>,
 ) -> Option<PivotTable> {
@@ -197,15 +186,22 @@ fn read(
     let name = tree.attribute(root, "name")?;
     let name = crate::text::decode(&name);
     let slicers = slicers.iter().filter(|own| own.is_for(tab, &name));
+    let slicers: Vec<&SlicerCache> = slicers.collect();
     let location = tree.child(root, ns::SHEET, "location")?;
     let range = Range::parse(&tree.attribute(location, "ref")?)?;
     let source = source(cache, workbook, sheets);
+    let timelines = timelines.iter().filter(|own| own.is_for(tab, &name));
+    let cube = pivot_cube::read(tree, cache, &slicers, &timelines.collect::<Vec<_>>());
     let mut reader = Reader {
         tree,
         fields: cache_fields(cache, workbook.book.settings.date_1904),
         codes,
-        slicers: slicers.collect(),
-        lock: (source == PivotSource::Outside && copy.is_none()).then_some(OUTSIDE),
+        slicers,
+        lock: match (&cube, source == PivotSource::Outside && copy.is_none()) {
+            (Some(_), _) => Some(CUBE),
+            (None, true) => Some(OUTSIDE),
+            (None, false) => None,
+        },
     };
     let text = |name: &str| {
         let text = tree.attribute(root, name)?;
@@ -229,6 +225,7 @@ fn read(
         merges_labels: flag(tree, root, "mergeItem") == Some(true),
         is_classic: flag(tree, root, "gridDropZones") == Some(true),
         values_row: !hides_values_row(tree),
+        ignores_lists: flag(tree, root, "customListSort") == Some(false),
         fits_columns: flag(tree, root, "useAutoFormatting") == Some(true),
         // Правый столбец итогов выключает colGrandTotals, нижнюю строку —
         // rowGrandTotals. Так ведут себя книги, сохранённые Excel.
@@ -240,6 +237,12 @@ fn read(
             columns: text("colHeaderCaption"),
             total: text("grandTotalCaption"),
             // Excel пишет английское имя по умолчанию и показывает своё.
+            // Выключенный показ пустых Excel заменяет нулём.
+            blank: match flag(tree, root, "showMissing") {
+                Some(false) => Some("0".to_owned()),
+                _ => text("missingCaption").filter(|own| !own.is_empty()),
+            },
+            error: text("errorCaption").filter(|_| flag(tree, root, "showError") == Some(true)),
             values: text("dataCaption").filter(|own| !own.is_empty() && own != "Values"),
         },
         range,
@@ -251,6 +254,7 @@ fn read(
         lock: None,
         origin: None,
         area: None,
+        cube: cube.clone(),
     };
     let has_values = |axis: &[i64]| axis.contains(&VALUES);
     let (rows, columns) = (reader.axis("rowFields"), reader.axis("colFields"));
@@ -288,7 +292,7 @@ fn read(
     if output.splits_rows() {
         mark_titles(&mut output);
     }
-    if !crate::pivot_rules::read(tree, &mut output) {
+    if output.cube.is_none() && !crate::pivot_rules::read(tree, &mut output) {
         reader.note(FILTERED);
     }
     reader.check(&output, location);
@@ -644,8 +648,13 @@ impl Reader<'_> {
             };
             // Имя может отсутствовать, тогда Excel составляет его сам.
             let name = tree.attribute(node, "name").unwrap_or_else(|| {
+                let field = &self.fields[field].name;
+                let measure = field.strip_prefix("[Measures].[");
+                if let Some(measure) = measure.and_then(|own| own.strip_suffix(']')) {
+                    return measure.replace("]]", "]").into();
+                }
                 let title = total.unwrap_or_default().title().get(Language::English);
-                format!("{title} of {}", self.fields[field].name).into()
+                format!("{title} of {field}").into()
             });
             output.push(PivotValue {
                 field,
@@ -938,7 +947,7 @@ impl Reader<'_> {
         };
         let has_labels = !(output.rows.is_empty() && output.columns.is_empty());
         let labels = match output.form {
-            _ if !has_labels && !output.values.is_empty() => 0,
+            _ if !has_labels && !output.values.is_empty() && !output.splits_rows() => 0,
             PivotForm::Compact => 1,
             _ => (output.rows.len() + usize::from(output.splits_rows())).max(1),
         };

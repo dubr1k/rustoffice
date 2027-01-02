@@ -4,11 +4,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ro_calc::Value;
+use ro_calc::order::Rank;
 use ro_i18n::Phrase;
 use ro_model::{ModelField, PivotQuery, ReportField, Scalar};
 
 use super::lines::{Cube, Pair};
-use super::records::{Key, PivotRecords};
+use super::records::{Key, PivotRecords, sort_by_list};
 use super::{PivotField, PivotOrder, PivotSource, PivotTable, PivotTotal};
 use crate::analysis::{ModelCube, model_error, model_value};
 use crate::{EditError, NumberFormat, Workbook};
@@ -16,6 +17,10 @@ use crate::{EditError, NumberFormat, Workbook};
 pub(super) const NOT_READ: Phrase = Phrase::new(
     "данные модели ещё не прочитаны, нажмите «Обновить модель»",
     "the model data has not been read yet, choose Refresh the model",
+);
+const INNER_RULE: Phrase = Phrase::new(
+    "отбор по итогу в сводной по модели работает только у внешнего поля строк или столбцов",
+    "in a model pivot table the filter by total works only on the outer row or column field",
 );
 pub(super) const ONLY_VALUE: Phrase = Phrase::new(
     "меру модели можно поставить только в значения",
@@ -211,7 +216,96 @@ impl ModelData<'_> {
                 };
                 (item.value.is_blank(), place)
             });
+            // Порядок, который задан в модели, важнее списков месяцев.
+            let values = known.iter().map(|own| self.value(own));
+            let values = values.filter(|own| !own.is_blank());
+            let ranks: Vec<Rank> = values.map(|own| Rank::new(&own)).collect();
+            let is_plain = ranks.is_sorted_by(|a, b| a.compare(b, false).is_le());
+            if is_plain && !pivot.ignores_lists {
+                sort_by_list(&mut field.items, is_descending);
+            }
         }
+    }
+
+    /// Видимые значения полей для запроса.
+    fn filters(
+        &self,
+        pivot: &PivotTable,
+        members: &Members,
+        shown: &HashMap<usize, HashSet<usize>>,
+    ) -> Vec<(ReportField, Vec<Scalar>)> {
+        let mut output = Vec::new();
+        for (index, items) in shown {
+            let (Some(place), Some(known)) = (place(&self.fields[*index]), members.get(index))
+            else {
+                continue;
+            };
+            let items: HashSet<Key> = items
+                .iter()
+                .map(|at| Key::new(&pivot.fields[*index].items[*at].value))
+                .collect();
+            let values = known
+                .iter()
+                .filter(|own| items.contains(&Key::new(&self.value(own))))
+                .cloned()
+                .collect();
+            output.push((place, values));
+        }
+        output
+    }
+
+    /// Отбирает группы по итогу меры: сначала мера считается по одному полю,
+    /// затем прошедшие группы становятся обычным отбором.
+    fn pick(
+        &self,
+        pivot: &PivotTable,
+        members: &Members,
+        shown: &mut HashMap<usize, HashSet<usize>>,
+    ) -> Result<(), EditError> {
+        for axis in [&pivot.rows, &pivot.columns] {
+            for (depth, index) in axis.iter().enumerate() {
+                let field = &pivot.fields[*index];
+                let rule = field.rule.as_ref();
+                let Some((rule, value)) = rule.and_then(|own| Some((own, own.value()?))) else {
+                    continue;
+                };
+                let (Some(value), Some(place)) =
+                    (pivot.values.get(value), place(&self.fields[*index]))
+                else {
+                    continue;
+                };
+                if depth > 0 {
+                    return Err(EditError::Rule(INNER_RULE));
+                }
+                let query = PivotQuery {
+                    rows: vec![place],
+                    columns: Vec::new(),
+                    filters: self.filters(pivot, members, shown),
+                    values: vec![formula(&self.fields[value.field], value.total)],
+                };
+                let answer = self.cube.data().pivot(&query, self.stop);
+                let answer = answer.map_err(|fault| model_error(&fault))?;
+                let places: HashMap<Key, usize> = (0..)
+                    .zip(&field.items)
+                    .map(|(at, item)| (Key::new(&item.value), at))
+                    .collect();
+                let totals: Vec<(usize, Option<f64>)> = answer
+                    .rows
+                    .iter()
+                    .zip(&answer.cells)
+                    .filter_map(|(key, line)| {
+                        let item = places.get(&Key::new(&self.value(key.first()?)))?;
+                        let total = line.first().and_then(|cell| cell.first());
+                        match total.map(|own| self.value(own)) {
+                            Some(Value::Number(number)) => Some((*item, Some(number))),
+                            _ => Some((*item, None)),
+                        }
+                    })
+                    .collect();
+                shown.insert(*index, rule.chosen(&totals));
+            }
+        }
+        Ok(())
     }
 
     /// Считает группы на осях и меры в них.
@@ -219,30 +313,25 @@ impl ModelData<'_> {
         &self,
         pivot: &'p PivotTable,
         members: &Members,
+        rejected: &[Vec<bool>],
     ) -> Result<Cube<'p>, EditError> {
         let fields = |axis: &[usize]| -> Vec<ReportField> {
             axis.iter()
                 .filter_map(|field| place(&self.fields[*field]))
                 .collect()
         };
-        let mut filters = Vec::new();
+        let mut shown: HashMap<usize, HashSet<usize>> = HashMap::new();
         for (index, field) in pivot.fields.iter().enumerate() {
-            if !field.is_filtered() {
-                continue;
+            let rejected = rejected.get(index).map_or(&[][..], Vec::as_slice);
+            if field.is_filtered() || rejected.contains(&true) {
+                let items = field.items.iter().enumerate();
+                let items =
+                    items.filter(|(at, item)| !item.is_hidden && rejected.get(*at) != Some(&true));
+                shown.insert(index, items.map(|(at, _)| at).collect());
             }
-            let (Some(place), Some(known)) = (place(&self.fields[index]), members.get(&index))
-            else {
-                continue;
-            };
-            let shown = field.items.iter().filter(|item| !item.is_hidden);
-            let shown: HashSet<Key> = shown.map(|item| Key::new(&item.value)).collect();
-            let values = known
-                .iter()
-                .filter(|own| shown.contains(&Key::new(&self.value(own))))
-                .cloned()
-                .collect();
-            filters.push((place, values));
         }
+        self.pick(pivot, members, &mut shown)?;
+        let filters = self.filters(pivot, members, &shown);
         let query = PivotQuery {
             rows: fields(&pivot.rows),
             columns: fields(&pivot.columns),

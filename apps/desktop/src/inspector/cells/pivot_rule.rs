@@ -3,8 +3,7 @@
 use egui::{ComboBox, RichText, Ui};
 use ro_i18n::Language;
 use ro_sheets::{
-    PivotEdit, PivotField, PivotPeriod, PivotRule, PivotSource, PivotTable, PivotTest, PivotTop,
-    Workbook,
+    PivotEdit, PivotField, PivotPeriod, PivotRule, PivotTable, PivotTest, PivotTop, Workbook,
 };
 use ro_view_kit::Kit;
 
@@ -210,9 +209,6 @@ pub(super) fn show(
 ) {
     let language = kit.language;
     let field = &own.fields[index];
-    if own.source == PivotSource::Model {
-        return;
-    }
     let label = ui.label(language.pick("Условие отбора", "Filter condition"));
     let list = ComboBox::from_id_salt("pivot rule")
         .selected_text(draft.kind.title(language))

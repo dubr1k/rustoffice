@@ -27,6 +27,8 @@ pub(crate) struct SlicerCache {
     pub pivots: Vec<(u32, String)>,
     /// Выбрано ли значение с этим номером и пусто ли оно.
     pub items: HashMap<usize, (bool, bool)>,
+    /// Полные имена членов, выбранных в сводной по кубу.
+    pub chosen: Vec<String>,
     /// Отбор обычной сводной, а не таблицы или куба.
     pub is_plain: bool,
 }
@@ -67,6 +69,10 @@ pub(crate) fn caches(package: &Package, main: &str) -> Result<Vec<SlicerCache>, 
             let name = decode(&name).into_owned();
             Some((number(&tree, node, "tabId")?, name))
         });
+        let cube = child(root, "data").and_then(|data| child(data, "olap"));
+        let chosen = cube.and_then(|cube| child(cube, "selections"));
+        let chosen = chosen.into_iter().flat_map(|list| tree.elements(list));
+        let chosen = chosen.filter_map(|node| Some(decode(&tree.attribute(node, "n")?).into()));
         let table = child(root, "data").and_then(|data| child(data, "tabular"));
         let items = table.and_then(|table| child(table, "items"));
         let items = items.into_iter().flat_map(|list| tree.elements(list));
@@ -79,6 +85,7 @@ pub(crate) fn caches(package: &Package, main: &str) -> Result<Vec<SlicerCache>, 
             field: text("sourceName"),
             pivots: pivots.collect(),
             items: items.collect(),
+            chosen: chosen.collect(),
             is_plain: table.is_some(),
             relation: known.id,
             part: known.target,

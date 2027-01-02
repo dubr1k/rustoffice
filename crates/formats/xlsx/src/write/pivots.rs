@@ -459,6 +459,7 @@ impl Writer<'_> {
             ("rowGrandTotals", set(own.column_totals, true)),
             ("colGrandTotals", set(own.row_totals, true)),
             ("mergeItem", set(own.merges_labels, false)),
+            ("customListSort", set(!own.ignores_lists, true)),
             ("dataOnRows", set(own.splits_rows(), false)),
             ("compact", set(is_compact, true)),
             ("compactData", set(is_compact, true)),
@@ -467,6 +468,8 @@ impl Writer<'_> {
             ("rowHeaderCaption", caption(&own.captions.rows)),
             ("colHeaderCaption", caption(&own.captions.columns)),
             ("grandTotalCaption", caption(&own.captions.total)),
+            ("missingCaption", caption(&own.captions.blank)),
+            ("showMissing", None),
         ]
     }
 

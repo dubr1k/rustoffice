@@ -135,6 +135,37 @@ fn read_model(scratch: &mut Scratch<Workbook>) -> Result<(), CommandError> {
     scratch.commit(edit)
 }
 
+/// Названа ли сводная, которую Excel построил по модели Power Pivot.
+fn is_cube(book: &Workbook, at: &str) -> bool {
+    find(book, at).is_ok_and(|(_, own)| own.cube.is_some())
+}
+
+/// Строит по модели RustOffice такую же сводную на новом листе.
+fn copy(
+    scratch: &mut Scratch<Workbook>,
+    at: &str,
+    language: Language,
+) -> Result<Vec<Change>, CommandError> {
+    if scratch.model().has_unused_power_pivot() {
+        let taken = scratch.model().use_power_pivot();
+        scratch.commit(taken.map_err(|error| message(&error))?)?;
+    }
+    if !scratch.model().has_model_data() {
+        read_model(scratch)?;
+    }
+    let (_, own) = find(scratch.model(), at)?;
+    let made = scratch.model().copy_cube_pivot(own.id, &|| false);
+    scratch.commit(made.map_err(|error| message(&error))?)?;
+    let book = scratch.model();
+    let made = book.pivots().max_by_key(|(_, own)| own.id);
+    let change = made.map(|(sheet, own)| Change {
+        at: own.name.clone(),
+        after: summary(book, sheet, own, language),
+        ..Change::default()
+    });
+    Ok(change.into_iter().collect())
+}
+
 fn names(pivot: &PivotTable, axis: &[usize]) -> Vec<String> {
     let fields = axis.iter().filter_map(|field| pivot.fields.get(*field));
     fields.map(|field| field.name.clone()).collect()
@@ -407,6 +438,12 @@ fn structure(
     edits.extend(settings.row_totals.map(PivotEdit::RowTotals));
     edits.extend(settings.column_totals.map(PivotEdit::ColumnTotals));
     edits.extend(settings.subtotals_below.map(PivotEdit::SubtotalsBelow));
+    edits.extend(
+        settings
+            .empty_as
+            .clone()
+            .map(|own| PivotEdit::Blank(Some(own))),
+    );
     edits.extend(settings.merge_labels.map(PivotEdit::MergeLabels));
     edits.extend(settings.repeat_labels.map(PivotEdit::RepeatLabels));
     if let Some(name) = &settings.style {
@@ -964,6 +1001,9 @@ pub(super) fn apply(
     language: Language,
 ) -> Result<Vec<Change>, CommandError> {
     match edit {
+        Edit::CreatePivot(fields) if is_cube(scratch.model(), &fields.at) => {
+            copy(scratch, &fields.at, language)
+        }
         Edit::CreatePivot(fields) => {
             let is_model = source(scratch.model(), &fields.at)? == PivotSource::Model;
             if is_model && !scratch.model().has_model_data() {

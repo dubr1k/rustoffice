@@ -2,7 +2,7 @@
 //! вычисляет остальные. Листа и оформления не знает.
 
 mod dates;
-mod labels;
+pub(crate) mod labels;
 mod numbers;
 
 use ro_calc::Value;

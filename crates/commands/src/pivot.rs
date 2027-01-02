@@ -337,6 +337,9 @@ pub struct PivotSettings {
     /// Итоги групп стоят под ними.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtotals_below: Option<bool>,
+    /// Что стоит на месте пустых итогов, например 0. Пустая строка убирает.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_as: Option<String>,
     /// Подписи групп занимают объединённые ячейки.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_labels: Option<bool>,

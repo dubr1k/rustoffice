@@ -213,7 +213,7 @@ impl PivotRule {
     }
 
     /// Остаётся ли группа по своей подписи. Условие по итогу здесь не видно.
-    fn keeps(&self, item: &PivotItem, text: &str, words: Words) -> bool {
+    pub(super) fn keeps(&self, item: &PivotItem, text: &str, words: Words) -> bool {
         match self {
             Self::Label {
                 test,
@@ -254,7 +254,7 @@ impl PivotRule {
     }
 
     /// Какие группы остаются по итогам. Порядок групп значения не имеет.
-    fn chosen(&self, totals: &[(usize, Option<f64>)]) -> HashSet<usize> {
+    pub(super) fn chosen(&self, totals: &[(usize, Option<f64>)]) -> HashSet<usize> {
         match self {
             Self::Value {
                 test,

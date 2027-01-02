@@ -4,8 +4,9 @@ use ro_calc::{Cell, CellKey, Range, SheetId, Value};
 use ro_i18n::Language;
 use ro_session::Model as _;
 use ro_sheets::{
-    Content, DatePart, Operation, PeriodUnit, PivotEdit, PivotForm, PivotPeriod, PivotPlace,
-    PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, VerticalAlign, Workbook,
+    Content, DatePart, Operation, PeriodUnit, PivotEdit, PivotForm, PivotOrder, PivotPeriod,
+    PivotPlace, PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction,
+    VerticalAlign, Workbook,
 };
 
 fn apply(book: &mut Workbook, edit: &SheetsTransaction) {
@@ -1255,4 +1256,115 @@ fn ranks_share_a_place_and_parents_give_shares() {
     );
     let last = own.range.rows() - 1;
     assert_eq!(share(last), Value::Blank);
+}
+
+/// Вместо пустого итога стоит заданный текст, число остаётся числом.
+#[test]
+fn empty_totals_show_the_chosen_text() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City"]);
+    let (_, own) = pivot(&book, 0);
+    let (city, sum) = (own.field("City").unwrap(), own.field("Sum").unwrap());
+    let axes = PivotEdit::Axes {
+        rows: vec![sum],
+        columns: vec![city],
+        pages: vec![],
+    };
+    edit(&mut book, &[axes, PivotEdit::Blank(Some("0".to_owned()))]);
+    let shown = lines(&book, 0);
+    assert_eq!(shown[2], "1|1|0|1");
+    let (home, own) = pivot(&book, 0);
+    let at = |row: u32, column: u32| {
+        let start = own.range.start;
+        CellKey::new(home, Cell::new(start.row + row, start.column + column))
+    };
+    assert_eq!(book.book.value(at(2, 2)), Value::Number(0.0));
+    edit(&mut book, &[PivotEdit::Blank(Some("нет".to_owned()))]);
+    assert_eq!(lines(&book, 0)[2], "1|1|нет|1");
+    edit(&mut book, &[PivotEdit::Blank(None)]);
+    assert_eq!(lines(&book, 0)[2], "1|1||1");
+
+    // Заголовок группы, под которой стоит её итог, остаётся пустым.
+    let axes = PivotEdit::Axes {
+        rows: vec![city, sum],
+        columns: vec![],
+        pages: vec![],
+    };
+    let edits = [
+        axes,
+        PivotEdit::SubtotalsBelow(true),
+        PivotEdit::Blank(Some("0".to_owned())),
+    ];
+    edit(&mut book, &edits);
+    assert_eq!(lines(&book, 0)[1], "Omsk|");
+}
+
+/// Когда на строках стоят только значения, их имена пишутся слева.
+#[test]
+fn values_alone_on_rows_have_names() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City"]);
+    let (_, own) = pivot(&book, 0);
+    let mut second = own.values[0].clone();
+    second.name = "Count".to_owned();
+    second.total = ro_sheets::PivotTotal::Count;
+    let edits = [
+        PivotEdit::Axes {
+            rows: vec![],
+            columns: vec![],
+            pages: vec![],
+        },
+        PivotEdit::Values(vec![own.values[0].clone(), second]),
+        PivotEdit::ValuesOnRows(true),
+    ];
+    edit(&mut book, &edits);
+    assert_eq!(lines(&book, 0), ["Values|", "Sum of Sum|31", "Count|5"]);
+}
+
+/// Месяцы стоят по календарю, если других подписей среди них нет.
+#[test]
+fn months_follow_the_calendar() {
+    let order = |names: [&str; 5], orders: PivotOrder| {
+        let (mut book, sheet) = sample();
+        for (row, name) in (1..).zip(names) {
+            let key = CellKey::new(sheet, Cell::new(row, 1));
+            let value = match name {
+                "" => Value::Blank,
+                _ => Value::text(name),
+            };
+            let operation = Operation::SetCell {
+                key,
+                content: Content::Value(value),
+            };
+            book.apply(&operation).expect("ячейка");
+        }
+        add(&mut book, sheet, &["City"]);
+        let (_, own) = pivot(&book, 0);
+        let field = own.rows[0];
+        edit(
+            &mut book,
+            &[PivotEdit::Order {
+                field,
+                order: orders,
+            }],
+        );
+        let own = lines(&book, 0);
+        let names = own[1..own.len() - 1].iter();
+        names
+            .map(|own| own.split('|').next().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let up = PivotOrder::Ascending;
+    assert_eq!(
+        order(["April", "March", "January", "", "May"], up),
+        ["January", "March", "April", "May", "(blank)"]
+    );
+    assert_eq!(
+        order(["апр", "мар", "янв", "дек", "май"], PivotOrder::Descending),
+        ["дек", "май", "апр", "мар", "янв"]
+    );
+    assert_eq!(
+        order(["Apr", "June", "May", "Apr", "May"], up),
+        ["Apr", "June", "May"]
+    );
 }
