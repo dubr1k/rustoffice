@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use ro_calc::numeric::round15;
 use ro_calc::order::Rank;
-use ro_calc::{Cell, CellKey, ErrorKind, Range, SheetId, Value};
+use ro_calc::{Cell, CellKey, ErrorKind, Value};
 use ro_i18n::Phrase;
 
 use super::{PivotField, PivotItem, PivotOrder, PivotSource};
@@ -109,22 +109,6 @@ impl SharedItems {
 const DATES: std::ops::Range<f64> = 1.0..ro_calc::datetime::MAX_SERIAL;
 
 impl Workbook {
-    /// Где лежат данные источника вместе с заголовками.
-    pub fn pivot_source(&self, source: &PivotSource) -> Option<(SheetId, Range)> {
-        match source {
-            PivotSource::Cells { sheet, range } => {
-                self.book.sheet(*sheet).map(|_| (*sheet, *range))
-            }
-            PivotSource::Table(name) => {
-                let table = self.book.table(name)?;
-                let mut range = table.range;
-                range.end.row -= u32::from(table.has_totals);
-                Some((table.sheet, range))
-            }
-            PivotSource::Model | PivotSource::Outside => None,
-        }
-    }
-
     pub(super) fn records(&self, source: &PivotSource) -> Result<PivotRecords, EditError> {
         let place = self.pivot_source(source);
         let (sheet, mut range) = place.ok_or(EditError::Rule(NO_SOURCE))?;

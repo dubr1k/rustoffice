@@ -646,9 +646,10 @@ impl Workbook {
             .collect();
         let (mut all, mut skipped) = (Vec::new(), 0);
         for (sheet, pivot) in self.pivots() {
-            // Данные модели читает её собственное обновление.
-            let is_model = pivot.source == PivotSource::Model;
-            match locked.contains(&pivot.cache) || is_model {
+            // Данные модели читает её собственное обновление, а без источника
+            // обновлять нечего.
+            let is_apart = matches!(pivot.source, PivotSource::Model | PivotSource::Outside);
+            match locked.contains(&pivot.cache) || is_apart {
                 true => skipped += 1,
                 false => all.push((sheet, pivot, pivot.clone())),
             }
@@ -774,7 +775,12 @@ impl Workbook {
             let data = match known.get(&new.cache) {
                 Some(data) => data.clone(),
                 None => {
-                    let data = self.pivot_data(&new.source, stop)?;
+                    // Источника в книге нет, остаётся копия из файла.
+                    let copy = new.records.clone();
+                    let data = match copy.filter(|_| new.source == PivotSource::Outside) {
+                        Some(records) => PivotData::Cells(records),
+                        None => self.pivot_data(&new.source, stop)?,
+                    };
                     known.insert(new.cache, data.clone());
                     data
                 }

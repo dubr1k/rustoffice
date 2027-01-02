@@ -10,6 +10,7 @@ pub(crate) mod filter_rule;
 pub(crate) mod links;
 pub(crate) mod metadata;
 pub(crate) mod pictures;
+mod pivot_copy;
 pub(crate) mod pivots;
 pub(crate) mod print;
 mod rich;

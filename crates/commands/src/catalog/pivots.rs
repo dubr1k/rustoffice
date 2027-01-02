@@ -62,7 +62,7 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "at",
                 FieldType::Text,
                 true,
-                "источник: имя таблицы, диапазон, ячейка заполненной области или ThisWorkbookDataModel",
+                "источник: имя таблицы или диапазона, диапазон, ячейка заполненной области или ThisWorkbookDataModel",
                 "the source: a table name, a range, a cell of a filled area or ThisWorkbookDataModel",
             ),
             field(

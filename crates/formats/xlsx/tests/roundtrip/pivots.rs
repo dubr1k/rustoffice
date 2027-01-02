@@ -968,3 +968,136 @@ fn merged_labels_survive_saving() {
     let own = again.session.model().pivots().next().unwrap().1;
     assert!(own.merges_labels && own.lock.is_none());
 }
+
+/// Без источника сводная меняется по копии из файла. Описание источника и
+/// сами записи при этом не теряются.
+#[test]
+fn a_saved_copy_replaces_a_missing_source() {
+    const CACHE: &str = "xl/pivotCache/pivotCacheDefinition1.xml";
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    create(&mut opened);
+    let (mut package, _) = opened.save();
+    let xml = part(&package, CACHE);
+    let start = xml.find("<cacheSource").unwrap();
+    let end = xml.find("</cacheSource>").unwrap();
+    let outside = "<cacheSource type=\"worksheet\"><worksheetSource name=\"Чужая\"/>";
+    let broken = format!("{}{outside}{}", &xml[..start], &xml[end..]);
+    let broken = broken.replace(" refreshOnLoad=\"1\"", "");
+    package.replace(CACHE, broken.into_bytes()).unwrap();
+
+    let mut again = Opened::from_package(&package);
+    // Ячейки источника очистили: они больше ничего не решают.
+    again.enter("Данные!J2", "1000");
+    let own = again.session.model().pivots().next().unwrap().1.clone();
+    assert_eq!((own.lock, &own.source), (None, &PivotSource::Outside));
+    let edits = [PivotEdit::Axes {
+        rows: vec![1],
+        columns: Vec::new(),
+        pages: Vec::new(),
+    }];
+    let edit = again.session.model().edit_pivot(own.id, &edits).unwrap();
+    again.session.commit(edit).unwrap();
+    assert_eq!(again.value("Данные!L4"), opened.value("Данные!I2"));
+    assert_eq!(again.value("Данные!M6"), Value::Number(60.0));
+    let (package, last) = again.save();
+    let xml = part(&package, CACHE);
+    assert!(
+        xml.contains(outside) && !xml.contains("refreshOnLoad"),
+        "{xml}"
+    );
+    let own = last.session.model().pivots().next().unwrap().1;
+    assert_eq!(own.lock, None);
+    assert_eq!(
+        own.records,
+        again.session.model().pivots().next().unwrap().1.records
+    );
+    // Общее обновление такую сводную не трогает.
+    assert_eq!(last.session.model().refresh_pivots().unwrap().1, 1);
+}
+
+/// Источник может быть именем книги. Растущее имя захватывает новые строки.
+#[test]
+fn a_defined_name_is_a_source() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let sheet = opened.session.model().first_sheet().unwrap();
+    let formula = "OFFSET(Данные!$H$1,0,0,COUNTA(Данные!$H$1:$H$100),3)";
+    let operation = ro_sheets::Operation::SetName {
+        name: "Продажи".into(),
+        scope: None,
+        formula: Some(formula.into()),
+    };
+    let edit =
+        ro_sheets::SheetsTransaction::new(ro_i18n::Phrase::new("имя", "name"), vec![operation]);
+    opened.session.commit(edit).unwrap();
+    let area = opened.session.model().named_area("продажи");
+    assert_eq!(area, Some((sheet, Range::parse("H1:J4").unwrap())));
+    create_from(&mut opened, PivotSource::Table("Продажи".into()));
+    let (package, mut again) = opened.save();
+    let cache = part(&package, "xl/pivotCache/pivotCacheDefinition1.xml");
+    assert!(
+        cache.contains("<worksheetSource name=\"Продажи\"/>"),
+        "{cache}"
+    );
+    let own = again.session.model().pivots().next().unwrap().1.clone();
+    assert_eq!(own.lock, None);
+    assert_eq!(own.source, PivotSource::Table("Продажи".into()));
+    for (at, text) in [("H5", "Псков"), ("I5", "2025"), ("J5", "5")] {
+        again.enter(&format!("Данные!{at}"), text);
+    }
+    let edit = again
+        .session
+        .model()
+        .edit_pivot(own.id, &[PivotEdit::Refresh]);
+    again.session.commit(edit.unwrap()).unwrap();
+    let total = |opened: &Opened| {
+        let (_, own) = opened.session.model().pivots().next().unwrap();
+        let end = own.range.end;
+        let key = CellKey::new(sheet, end);
+        opened.session.model().book.value(key)
+    };
+    let (Value::Number(before), Value::Number(after)) = (total(&opened), total(&again)) else {
+        panic!("нет общего итога");
+    };
+    assert_eq!(after - before, 5.0);
+}
+
+/// Правый столбец итогов выключает `colGrandTotals`, нижнюю строку —
+/// `rowGrandTotals`. Так записаны пять книг, которые сохранил Excel.
+#[test]
+fn grand_totals_are_named_like_in_excel() {
+    for (edit, name, other) in [
+        (
+            PivotEdit::RowTotals(false),
+            "colGrandTotals",
+            "rowGrandTotals",
+        ),
+        (
+            PivotEdit::ColumnTotals(false),
+            "rowGrandTotals",
+            "colGrandTotals",
+        ),
+    ] {
+        let mut opened = open(Parts::default());
+        fill(&mut opened);
+        let id = create(&mut opened);
+        let edit = opened.session.model().edit_pivot(id, &[edit]).unwrap();
+        opened.session.commit(edit).unwrap();
+        let (package, again) = opened.save();
+        let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+        assert!(
+            xml.contains(&format!(" {name}=\"0\"")) && !xml.contains(other),
+            "{xml}"
+        );
+        let columns = xml.find("<colItems").unwrap();
+        let has_bottom = xml[..columns].contains("t=\"grand\"");
+        assert_eq!(has_bottom, name == "colGrandTotals");
+        let (own, known) = (&again, &opened);
+        let totals = |opened: &Opened| {
+            let (_, own) = opened.session.model().pivots().next().unwrap();
+            (own.row_totals, own.column_totals)
+        };
+        assert_eq!(totals(own), totals(known));
+    }
+}

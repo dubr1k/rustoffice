@@ -64,11 +64,15 @@ impl Cache<'_> {
         let mut patch = Patch::new();
         let count = self.records.len().to_string();
         patch.set_attribute(&tree, root, "recordCount", Some(&count));
-        patch.set_attribute(&tree, root, "refreshOnLoad", Some("1"));
-        let node = tree.path(root, ns::SHEET, &["cacheSource", "worksheetSource"]);
-        if let Some(node) = node {
-            let xml = source(self.source, workbook, tree.prefix(root));
-            patch.replace(tree.span(node), xml);
+        // Без источника Excel обновить данные не сможет, ему хватит копии.
+        if *self.source != PivotSource::Outside {
+            patch.set_attribute(&tree, root, "refreshOnLoad", Some("1"));
+            if let Some(node) = tree.child(root, ns::SHEET, "cacheSource") {
+                let p = tree.prefix(root);
+                let xml = source(self.source, workbook, p);
+                let xml = format!("<{p}cacheSource type=\"worksheet\">{xml}</{p}cacheSource>");
+                patch.replace(tree.span(node), xml);
+            }
         }
         if let Some(list) = tree.child(root, ns::SHEET, "cacheFields") {
             let known: Vec<(String, String)> = tree

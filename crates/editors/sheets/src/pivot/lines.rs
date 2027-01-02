@@ -601,6 +601,8 @@ fn share(own: Value, whole: Option<Value>) -> Value {
         }
         (Value::Number(_), Some(Value::Number(_))) => Value::Error(ro_calc::ErrorKind::Div0),
         (_, Some(error @ Value::Error(_))) => error,
+        // Доля пустой группы — ноль, как в Excel.
+        (Value::Blank, Some(Value::Number(whole))) if whole != 0.0 => Value::Number(0.0),
         (own, _) => own,
     }
 }

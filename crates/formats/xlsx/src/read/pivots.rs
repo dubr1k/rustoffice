@@ -2,6 +2,7 @@
 //! с причиной, по которой сводная остаётся прежней.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use ro_calc::datetime::OFFSET_1904;
 use ro_calc::{Range, SheetId, Value};
@@ -10,12 +11,12 @@ use ro_i18n::{Language, Phrase};
 use ro_opc::{Package, ns};
 use ro_sheets::{
     DatePart, GroupBy, LineKind, NumberFormat, NumberSteps, PivotBase, PivotCaptions, PivotField,
-    PivotForm, PivotGroup, PivotId, PivotItem, PivotLine, PivotNeighbour, PivotOrder, PivotShow,
-    PivotSource, PivotTable, PivotTotal, PivotValue, Workbook,
+    PivotForm, PivotGroup, PivotId, PivotItem, PivotLine, PivotNeighbour, PivotOrder, PivotRecords,
+    PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue, Workbook,
 };
 
 use super::slicers::{self, SlicerCache};
-use super::{SheetPart, flag, number, related, styles};
+use super::{SheetPart, flag, number, pivot_copy, related, styles};
 use crate::XlsxError;
 
 /// Номер поля, под которым на оси стоят сами значения.
@@ -127,6 +128,7 @@ pub(super) fn load(
     let mut codes = None;
     let mut next = 0;
     let timed = timed(package)?;
+    let mut copies: HashMap<String, Option<Arc<PivotRecords>>> = HashMap::new();
     let slicers = slicers::caches(package, main)?;
     let tabs = slicers::tabs(&package.xml(main)?);
     for (sheet, tab) in sheets.iter().zip(tabs) {
@@ -143,10 +145,26 @@ pub(super) fn load(
                 continue;
             };
             let tree = package.xml(part)?;
+            let copy = match source(&cache, workbook, sheets) {
+                PivotSource::Outside => {
+                    let name = package.related(part, "pivotCacheDefinition")?;
+                    let name = name.unwrap_or_default();
+                    let date_1904 = workbook.book.settings.date_1904;
+                    let read = || pivot_copy::read(package, &name, date_1904);
+                    copies.entry(name.clone()).or_insert_with(read).clone()
+                }
+                _ => None,
+            };
             let codes = codes.as_ref().into_iter();
             for codes in codes {
                 let slicers = (slicers.as_slice(), tab);
-                let read = read(&tree, &cache, (codes, slicers), (workbook, sheets));
+                let read = read(
+                    &tree,
+                    &cache,
+                    (codes, slicers),
+                    (workbook, sheets),
+                    copy.clone(),
+                );
                 found.extend(read.map(|pivot| PivotTable {
                     lock: pivot.lock.or_else(|| {
                         let is_timed = timed.contains(&pivot.name.to_lowercase());
@@ -173,6 +191,7 @@ fn read(
     cache: &XmlTree,
     (codes, (slicers, tab)): (&HashMap<u32, String>, Sliced<'_>),
     (workbook, sheets): (&Workbook, &[SheetPart]),
+    copy: Option<Arc<PivotRecords>>,
 ) -> Option<PivotTable> {
     let root = tree.root();
     let name = tree.attribute(root, "name")?;
@@ -186,7 +205,7 @@ fn read(
         fields: cache_fields(cache, workbook.book.settings.date_1904),
         codes,
         slicers: slicers.collect(),
-        lock: matches!(source, PivotSource::Outside).then_some(OUTSIDE),
+        lock: (source == PivotSource::Outside && copy.is_none()).then_some(OUTSIDE),
     };
     let text = |name: &str| {
         let text = tree.attribute(root, name)?;
@@ -211,8 +230,10 @@ fn read(
         is_classic: flag(tree, root, "gridDropZones") == Some(true),
         values_row: !hides_values_row(tree),
         fits_columns: flag(tree, root, "useAutoFormatting") == Some(true),
-        row_totals: shows("rowGrandTotals"),
-        column_totals: shows("colGrandTotals"),
+        // Правый столбец итогов выключает colGrandTotals, нижнюю строку —
+        // rowGrandTotals. Так ведут себя книги, сохранённые Excel.
+        row_totals: shows("colGrandTotals"),
+        column_totals: shows("rowGrandTotals"),
         style: style.and_then(|node| tree.attribute(node, "name").map(|name| name.into_owned())),
         captions: PivotCaptions {
             rows: text("rowHeaderCaption"),
@@ -226,7 +247,7 @@ fn read(
         label_columns: number(tree, location, "firstDataCol")?,
         row_lines: Vec::new(),
         column_lines: Vec::new(),
-        records: None,
+        records: copy,
         lock: None,
         origin: None,
         area: None,
@@ -342,8 +363,14 @@ fn source(cache: &XmlTree, workbook: &Workbook, sheets: &[SheetPart]) -> PivotSo
             return None;
         }
         if let Some(name) = cache.attribute(node, "name") {
-            let table = workbook.book.table(&name)?;
-            return Some(PivotSource::Table(table.name.clone()));
+            if let Some(table) = workbook.book.table(&name) {
+                return Some(PivotSource::Table(table.name.clone()));
+            }
+            // Ячейки ещё не загружены, поэтому область имени здесь не считается.
+            let wanted = name.to_lowercase();
+            let mut names = workbook.book.names().iter();
+            let own = names.find(|own| own.scope.is_none() && own.name.to_lowercase() == wanted)?;
+            return Some(PivotSource::Table(own.name.clone()));
         }
         let name = cache.attribute(node, "sheet")?.to_lowercase();
         let sheet = |sheet: &&SheetPart| sheet.name.to_lowercase() == name;
@@ -537,7 +564,7 @@ fn ranges(
     Some(GroupBy::Date { part, bounds })
 }
 
-fn value(tree: &XmlTree, node: NodeId, date_1904: bool) -> Value {
+pub(super) fn value(tree: &XmlTree, node: NodeId, date_1904: bool) -> Value {
     let raw = tree.attribute(node, "v").unwrap_or_default();
     let known = match tree.local_name(node) {
         "n" => raw.trim().parse().ok().map(Value::number),

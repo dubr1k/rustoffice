@@ -456,8 +456,8 @@ impl Writer<'_> {
         let set = |flag: bool, default: bool| (flag != default).then(|| digit(flag).to_owned());
         vec![
             ("name", Some(escape_marks(&own.name))),
-            ("rowGrandTotals", set(own.row_totals, true)),
-            ("colGrandTotals", set(own.column_totals, true)),
+            ("rowGrandTotals", set(own.column_totals, true)),
+            ("colGrandTotals", set(own.row_totals, true)),
             ("mergeItem", set(own.merges_labels, false)),
             ("dataOnRows", set(own.splits_rows(), false)),
             ("compact", set(is_compact, true)),

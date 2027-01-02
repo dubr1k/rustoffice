@@ -1153,3 +1153,27 @@ fn spaces_around_a_header_are_kept() {
     assert_eq!(lines(&book, 0), known);
     assert_eq!(pivot(&book, 0).1.values.len(), own.values.len());
 }
+
+/// Доля группы без чисел — ноль, а не пустая ячейка.
+#[test]
+fn a_share_of_an_empty_group_is_zero() {
+    let (mut book, sheet) = sample();
+    for row in [3, 5] {
+        let operation = Operation::SetCell {
+            key: CellKey::new(sheet, Cell::new(row, 2)),
+            content: Content::Value(Value::Blank),
+        };
+        book.apply(&operation).unwrap();
+    }
+    add(&mut book, sheet, &["City"]);
+    assert_eq!(lines(&book, 0)[1..], ["Omsk|11", "Tver|", "Grand Total|11"]);
+    let (_, own) = pivot(&book, 0);
+    let share = ro_sheets::PivotValue {
+        show: ro_sheets::PivotShow::PercentOfColumn,
+        ..own.values[0].clone()
+    };
+    edit(&mut book, &[PivotEdit::Values(vec![share])]);
+    let (home, own) = pivot(&book, 0);
+    let at = Cell::new(own.range.start.row + 2, own.range.start.column + 1);
+    assert_eq!(book.book.value(CellKey::new(home, at)), Value::Number(0.0));
+}

@@ -91,6 +91,14 @@ pub(super) fn show(
         ui.add(egui::Label::new(text).wrap());
         return;
     }
+    let is_apart = own.source == PivotSource::Outside;
+    if is_apart {
+        let text = language.pick(
+            "Источника данных в книге нет. Сводная строится по копии из файла.",
+            "The data source is not in this workbook. The saved copy is used.",
+        );
+        ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
+    }
     let is_model = own.source == PivotSource::Model;
     if is_model {
         analysis.pivot_answer(ui, kit, session, output);
@@ -102,7 +110,8 @@ pub(super) fn show(
         edits.push(PivotEdit::Rename(panel.name.trim().to_owned()));
     }
     ui.horizontal_wrapped(|ui| {
-        if ui.button(language.pick("Обновить", "Refresh")).clicked() {
+        let refresh = egui::Button::new(language.pick("Обновить", "Refresh"));
+        if ui.add_enabled(!is_apart, refresh).clicked() {
             edits.push(PivotEdit::Refresh);
         }
         if ui.button(language.pick("Диаграмма", "Chart")).clicked() {

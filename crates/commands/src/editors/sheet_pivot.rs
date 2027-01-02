@@ -48,6 +48,9 @@ fn source(book: &Workbook, at: &str) -> Result<PivotSource, CommandError> {
     if let Some(table) = book.table(at.trim()) {
         return Ok(PivotSource::Table(table.table.name));
     }
+    if book.named_area(at).is_some() {
+        return Ok(PivotSource::Table(at.trim().to_owned()));
+    }
     let (sheet, range) = resolve(book, at)?;
     Ok(book.pivot_source_at(sheet, range))
 }
@@ -216,6 +219,10 @@ pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
         Item::new(pivot.name.clone(), "pivot", String::new())
             .with("range", area(book, sheet, pivot.range))
             .maybe("source", source_name(book, pivot))
+            .maybe(
+                "saved_copy",
+                (pivot.source == PivotSource::Outside && pivot.lock.is_none()).then_some(true),
+            )
             .with(
                 "fields",
                 names(pivot, &(0..pivot.fields.len()).collect::<Vec<_>>()),
