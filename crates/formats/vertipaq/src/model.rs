@@ -493,10 +493,20 @@ fn body(mut text: &str) -> &str {
     }
 }
 
+/// Мера без имени модели впереди. Его пишет Excel, когда сам создаёт меру для
+/// поля, которое перенесли в значения сводной: `[Model].'Range'[Sum of Price]`.
+fn after_model(text: &str) -> &str {
+    let text = text.trim_start();
+    let rest = bracketed(text).filter(|_| text.starts_with('['));
+    rest.and_then(|(_, rest)| rest.trim_start().strip_prefix('.'))
+        .map_or(text, str::trim_start)
+}
+
 fn script(text: &str, measures: &mut Vec<Measure>, kpis: &mut Vec<Kpi>) {
     for own in statements(text) {
         let own = body(own);
         if let Some(rest) = own.strip_prefix("CREATE MEASURE") {
+            let rest = after_model(rest);
             let Some((name, tail)) = bracketed(rest) else {
                 continue;
             };
@@ -576,5 +586,24 @@ mod tests {
             .map(|own| own.sort_by.as_deref())
             .collect();
         assert_eq!(order, [Some("Номер"), None, None]);
+    }
+
+    #[test]
+    fn measures_made_by_excel_are_read() {
+        let text = "-- Excel measure command (do not modify manually) --\n\n\
+                    CREATE MEASURE [Model].'Range'[Sum of Price]=SUM('Range'[Price]);\n\
+                    CREATE MEASURE [Model] . T[All]=1;\nCREATE MEASURE T[A.B]=2;";
+        let (mut measures, mut kpis) = (Vec::new(), Vec::new());
+        script(text, &mut measures, &mut kpis);
+        let all: Vec<(&str, &str, &str)> = measures
+            .iter()
+            .map(|own| (&*own.table, &*own.name, &*own.formula))
+            .collect();
+        let wanted = [
+            ("Range", "Sum of Price", "SUM('Range'[Price])"),
+            ("T", "All", "1"),
+            ("T", "A.B", "2"),
+        ];
+        assert_eq!(all, wanted);
     }
 }
