@@ -2,9 +2,8 @@
 //!
 //! Excel берёт приближения Абрамовица и Стиган (9.4, 9.8) и рациональные
 //! приближения Харта для порядков 0 и 1, а остальные порядки получает
-//! рекуррентно. Относительная погрешность до 1e-7, поэтому точный интеграл
-//! расходится с Excel уже в восьмом знаке. Здесь повторены те же приближения:
-//! на эталонах Excel для Mac результат совпадает до последнего знака.
+//! рекуррентно. В BESSELJ для |x| ≥ 8 Excel повторяет один коэффициент,
+//! поэтому для этой формулы есть отдельный вариант приближения.
 //! Точные интегралы остались в тестах и ограничивают погрешность.
 
 /// Запас порядков для рекурсии вниз.
@@ -27,14 +26,18 @@ fn poly(x: f64, factors: &[f64]) -> f64 {
 }
 
 /// Амплитуды P и Q для |x| ≥ 8 и фаза.
-fn wave0(x: f64) -> (f64, f64, f64, f64) {
+fn wave0(x: f64, excel_j: bool) -> (f64, f64, f64, f64) {
     let z = 8.0 / x;
     let y = z * z;
     let p = poly(
         y,
         &[
             1.0,
-            -0.109_862_862_7e-2,
+            if excel_j {
+                -0.109_862_826_7e-2
+            } else {
+                -0.109_862_862_7e-2
+            },
             0.273_451_040_7e-4,
             -0.207_337_063_9e-5,
             0.209_388_721_1e-6,
@@ -53,19 +56,15 @@ fn wave0(x: f64) -> (f64, f64, f64, f64) {
     (p, q, z, x - 0.785_398_164)
 }
 
-fn wave1(x: f64) -> (f64, f64, f64, f64) {
+fn wave1(x: f64, excel_j: bool) -> (f64, f64, f64, f64) {
     let z = 8.0 / x;
     let y = z * z;
-    let p = poly(
-        y,
-        &[
-            1.0,
-            0.183_105e-2,
-            -0.351_639_649_6e-4,
-            0.245_752_017_4e-5,
-            -0.240_337_019e-6,
-        ],
-    );
+    // Восстановлено по значениям Excel для Mac. Только у BESSELJ
+    // коэффициент при y² повторяется при y³, сдвигая старшие степени.
+    let c = -0.351_639_649_6e-4;
+    let tail = 0.245_752_017_4e-5 - y * 0.240_337_019e-6;
+    let tail = if excel_j { c + y * tail } else { tail };
+    let p = 1.0 + y * (0.183_105e-2 + y * (c + y * tail));
     let q = poly(
         y,
         &[
@@ -79,7 +78,7 @@ fn wave1(x: f64) -> (f64, f64, f64, f64) {
     (p, q, z, x - 2.356_194_491)
 }
 
-fn j0(x: f64) -> f64 {
+fn j0(x: f64, excel_j: bool) -> f64 {
     let x = x.abs();
     if x < 8.0 {
         let y = x * x;
@@ -105,11 +104,11 @@ fn j0(x: f64) -> f64 {
             ],
         );
     }
-    let (p, q, z, phase) = wave0(x);
+    let (p, q, z, phase) = wave0(x, excel_j);
     (TWO_OVER_PI / x).sqrt() * (phase.cos() * p - z * phase.sin() * q)
 }
 
-fn j1(x: f64) -> f64 {
+fn j1(x: f64, excel_j: bool) -> f64 {
     let size = x.abs();
     if size < 8.0 {
         let y = x * x;
@@ -135,7 +134,7 @@ fn j1(x: f64) -> f64 {
             ],
         );
     }
-    let (p, q, z, phase) = wave1(size);
+    let (p, q, z, phase) = wave1(size, excel_j);
     let value = (TWO_OVER_PI / size).sqrt() * (phase.cos() * p - z * phase.sin() * q);
     if x < 0.0 { -value } else { value }
 }
@@ -163,9 +162,9 @@ fn y0(x: f64) -> f64 {
                 226.103_024_4,
                 1.0,
             ],
-        ) + TWO_OVER_PI * j0(x) * x.ln();
+        ) + TWO_OVER_PI * j0(x, false) * x.ln();
     }
-    let (p, q, z, phase) = wave0(x);
+    let (p, q, z, phase) = wave0(x, false);
     (TWO_OVER_PI / x).sqrt() * (phase.sin() * p + z * phase.cos() * q)
 }
 
@@ -193,9 +192,9 @@ fn y1(x: f64) -> f64 {
                 0.354_963_288_5e3,
                 1.0,
             ],
-        ) + TWO_OVER_PI * (j1(x) * x.ln() - 1.0 / x);
+        ) + TWO_OVER_PI * (j1(x, false) * x.ln() - 1.0 / x);
     }
-    let (p, q, z, phase) = wave1(x);
+    let (p, q, z, phase) = wave1(x, false);
     (TWO_OVER_PI / x).sqrt() * (phase.sin() * p + z * phase.cos() * q)
 }
 
@@ -350,18 +349,27 @@ fn start(n: f64) -> u32 {
 }
 
 pub fn j(n: f64, x: f64) -> f64 {
+    first_kind(n, x, false)
+}
+
+/// Вариант BESSELJ с амплитудой Excel при |x| ≥ 8.
+pub fn excel_j(n: f64, x: f64) -> f64 {
+    first_kind(n, x, true)
+}
+
+fn first_kind(n: f64, x: f64, excel_j: bool) -> f64 {
     if n < 1.0 {
-        return j0(x);
+        return j0(x, excel_j);
     }
     if n < 2.0 {
-        return j1(x);
+        return j1(x, excel_j);
     }
     let size = x.abs();
     if size == 0.0 {
         return 0.0;
     }
     let value = if size > n {
-        climb(n, size, j0(size), j1(size), -1.0)
+        climb(n, size, j0(size, excel_j), j1(size, excel_j), -1.0)
     } else {
         // Вверх рекурсия здесь неустойчива. Идём вниз и нормируем по сумме
         // чётных порядков.
@@ -512,6 +520,24 @@ mod tests {
         ] {
             assert!((value - excel).abs() <= 2e-16, "{value} != {excel}");
         }
+    }
+
+    #[test]
+    fn excel_j_uses_a_different_amplitude_from_y() {
+        for (n, x, excel) in [
+            (0.0, 8.0, 0.171_650_807_317_693_55),
+            (1.0, 8.0, 0.234_628_386_507_074_4),
+            (1.0, -12.0, 0.223_446_384_622_819_52),
+            (2.0, 8.0, -0.112_993_710_690_924_95),
+            (4.0, 9.27, -0.274_361_956_426_170_84),
+        ] {
+            let actual = excel_j(n, x);
+            assert!(
+                (actual - excel).abs() <= 1e-15,
+                "J{n}({x}) = {actual}, Excel {excel}"
+            );
+        }
+        assert!((y(1.0, 8.0) + 0.158_060_461_835_146_2).abs() <= 1e-15);
     }
 
     /// Опечатка в коэффициенте вывела бы погрешность за пределы таблиц.

@@ -52,7 +52,7 @@ pub(super) const TABLE: &[Row] = &[
         Ok(Value::number(special::erfc(c.number(0)?)))
     }),
     ("BESSELI", "ss", |c| bessel(c, bessel::i, false)),
-    ("BESSELJ", "ss", |c| bessel(c, bessel::j, false)),
+    ("BESSELJ", "ss", |c| bessel(c, bessel::excel_j, false)),
     ("BESSELK", "ss", |c| bessel(c, bessel::k, true)),
     ("BESSELY", "ss", |c| bessel(c, bessel::y, true)),
 ];
@@ -165,6 +165,9 @@ fn shift(call: &mut Call<'_, '_>, direction: i64) -> Output {
 }
 
 fn bessel(call: &mut Call<'_, '_>, function: fn(f64, f64) -> f64, positive: bool) -> Output {
+    if matches!(call.raw(0), Value::Bool(_)) || matches!(call.raw(1), Value::Bool(_)) {
+        return Err(ErrorKind::Value);
+    }
     let (x, n) = (call.number(0)?, call.number(1)?.trunc());
     if !(0.0..=1e5).contains(&n) || x.abs() > 1e5 || (positive && x <= 0.0) {
         return Err(ErrorKind::Num);
