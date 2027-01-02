@@ -4,11 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::{ANY, Arguments, Function, plain, table};
-use crate::context::Context;
-use crate::dataset::Place;
-use crate::eval::{
-    Eval, Header, Line, Node, Out, Rel, combinations_in, header, line_key, wrong_width,
-};
+use crate::eval::{Eval, Header, Line, Node, Out, Rel, header, line_key, wrong_width};
 use crate::fault::Fault;
 use crate::scalar::{Key, Scalar};
 
@@ -182,8 +178,53 @@ pub(super) static TABLE: &[Function] = &[
         let columns = chosen.into_iter().map(|(own, _)| own).collect();
         Ok(Rel::new(columns, lines).into())
     }),
-    table("SUMMARIZE", 1, ANY, summarize),
-    table("SUMMARIZECOLUMNS", 1, ANY, summarize_columns),
+    table("SAMPLE", 2, ANY, |eval, a| {
+        let count = a.number_or(0, eval, 0.0)?.max(0.0) as usize;
+        let rel = a.table(1, eval)?;
+        let order = sort_keys(eval, a, 2)?;
+        let places = ordered(eval, &rel, &order)?;
+        if count >= places.len() {
+            return Ok(rel.pick(&places).into());
+        }
+        // Строки берутся через равные промежутки, первая и последняя входят.
+        let step = match count {
+            0 | 1 => 0.0,
+            count => (places.len() - 1) as f64 / (count - 1) as f64,
+        };
+        let chosen = (0..count).map(|at| places[(at as f64 * step).round() as usize]);
+        Ok(rel.pick(&chosen.collect::<Vec<_>>()).into())
+    }),
+    table("SUBSTITUTEWITHINDEX", 4, ANY, |eval, a| {
+        let rel = a.table(0, eval)?;
+        let name = a.name(1, eval)?;
+        let other = a.table(2, eval)?;
+        let order = sort_keys(eval, a, 3)?;
+        let places = ordered(eval, &other, &order)?;
+        let shared = shared_columns(&rel, &other)?;
+        let key = |line: &Line, columns: &mut dyn Iterator<Item = usize>| -> Vec<Key> {
+            columns.map(|at| line[at].key()).collect()
+        };
+        let mut index: HashMap<Vec<Key>, usize> = HashMap::new();
+        for (number, at) in places.iter().enumerate() {
+            let line = other.line(eval.data, *at);
+            let own = key(&line, &mut shared.iter().map(|(_, at)| *at));
+            index.entry(own).or_insert(number);
+        }
+        let kept: Vec<usize> = (0..rel.columns.len())
+            .filter(|at| !shared.iter().any(|(own, _)| own == at))
+            .collect();
+        eval.spend(rel.len() * (kept.len() + 1))?;
+        let lines = rel.all_lines(eval.data);
+        let lines = lines.iter().map(|line| {
+            let own = key(line, &mut shared.iter().map(|(at, _)| *at));
+            let number = index.get(&own).map(|at| Scalar::Number(*at as f64));
+            let cells = kept.iter().map(|at| line[*at].clone());
+            cells.chain([number.unwrap_or(Scalar::Blank)]).collect()
+        });
+        let mut columns: Vec<Header> = kept.iter().map(|at| rel.columns[*at].clone()).collect();
+        columns.push(header(&name));
+        Ok(Rel::new(columns, lines.collect()).into())
+    }),
     table("TOPN", 2, ANY, |eval, a| {
         let count = a.number_or(0, eval, 0.0)?.max(0.0) as usize;
         let rel = a.table(1, eval)?;
@@ -247,7 +288,7 @@ pub(super) static TABLE: &[Function] = &[
 ];
 
 /// Пары «имя, выражение» до конца аргументов.
-fn named<'n>(
+pub(super) fn named<'n>(
     eval: &mut Eval<'_>,
     a: &'n [Option<Node>],
     start: usize,
@@ -277,31 +318,32 @@ pub(super) fn positions(rel: &Rel, nodes: &[Option<Node>]) -> Result<Vec<usize>,
     nodes
         .iter()
         .flatten()
-        .map(|node| {
-            let Node::Column { place, name, .. } = node else {
-                return Err(Fault::new(
-                    "нужен столбец",
-                    "a column reference is required",
-                ));
-            };
-            rel.columns
-                .iter()
-                .position(|own| match place {
-                    Some(place) => own.place == Some(*place),
-                    None => crate::definition::same(&own.name, name),
-                })
-                .ok_or_else(|| {
-                    Fault::new(
-                        format!("в таблице нет столбца {name}"),
-                        format!("the table has no column {name}"),
-                    )
-                })
-        })
+        .map(|node| position(rel, node))
         .collect()
 }
 
+pub(super) fn position(rel: &Rel, node: &Node) -> Result<usize, Fault> {
+    let Node::Column { place, name, .. } = node else {
+        return Err(Fault::new(
+            "нужен столбец",
+            "a column reference is required",
+        ));
+    };
+    let mut columns = rel.columns.iter();
+    let found = columns.position(|own| match place {
+        Some(place) => own.place == Some(*place),
+        None => crate::definition::same(&own.name, name),
+    });
+    found.ok_or_else(|| {
+        Fault::new(
+            format!("в таблице нет столбца {name}"),
+            format!("the table has no column {name}"),
+        )
+    })
+}
+
 /// Группы строк по выбранным столбцам в порядке появления.
-fn grouped(eval: &Eval<'_>, rel: &Rel, keys: &[usize]) -> (Vec<Line>, Vec<Vec<usize>>) {
+pub(super) fn grouped(eval: &Eval<'_>, rel: &Rel, keys: &[usize]) -> (Vec<Line>, Vec<Vec<usize>>) {
     let mut index: HashMap<Vec<Key>, usize> = HashMap::new();
     let (mut order, mut groups): (Vec<Line>, Vec<Vec<usize>>) = (Vec::new(), Vec::new());
     for at in 0..rel.len() {
@@ -319,7 +361,7 @@ fn grouped(eval: &Eval<'_>, rel: &Rel, keys: &[usize]) -> (Vec<Line>, Vec<Vec<us
     (order, groups)
 }
 
-fn crossed(eval: &mut Eval<'_>, left: &Rel, right: &Rel) -> Result<Rel, Fault> {
+pub(super) fn crossed(eval: &mut Eval<'_>, left: &Rel, right: &Rel) -> Result<Rel, Fault> {
     let width = left.columns.len() + right.columns.len();
     eval.spend(left.len().saturating_mul(right.len()).saturating_mul(width))?;
     let others = right.all_lines(eval.data);
@@ -372,18 +414,13 @@ fn generate(eval: &mut Eval<'_>, a: &[Option<Node>], is_outer: bool) -> Out {
     Ok(Rel::new(columns, lines).into())
 }
 
-/// Соединение по столбцам с общими именами.
-fn natural(eval: &mut Eval<'_>, a: &[Option<Node>], is_outer: bool) -> Out {
-    let (left, right) = (a.table(0, eval)?, a.table(1, eval)?);
-    let shared: Vec<(usize, usize)> = left
-        .columns
-        .iter()
-        .enumerate()
+/// Пары номеров столбцов с общими именами.
+fn shared_columns(left: &Rel, right: &Rel) -> Result<Vec<(usize, usize)>, Fault> {
+    let columns = left.columns.iter().enumerate();
+    let shared: Vec<(usize, usize)> = columns
         .filter_map(|(at, own)| {
-            let other = right
-                .columns
-                .iter()
-                .position(|other| crate::definition::same(&own.name, &other.name))?;
+            let mut others = right.columns.iter();
+            let other = others.position(|other| crate::definition::same(&own.name, &other.name))?;
             Some((at, other))
         })
         .collect();
@@ -393,6 +430,13 @@ fn natural(eval: &mut Eval<'_>, a: &[Option<Node>], is_outer: bool) -> Out {
             "no common join columns detected",
         ));
     }
+    Ok(shared)
+}
+
+/// Соединение по столбцам с общими именами.
+fn natural(eval: &mut Eval<'_>, a: &[Option<Node>], is_outer: bool) -> Out {
+    let (left, right) = (a.table(0, eval)?, a.table(1, eval)?);
+    let shared = shared_columns(&left, &right)?;
     let extra: Vec<usize> = (0..right.columns.len())
         .filter(|at| !shared.iter().any(|(_, other)| other == at))
         .collect();
@@ -420,176 +464,6 @@ fn natural(eval: &mut Eval<'_>, a: &[Option<Node>], is_outer: bool) -> Out {
     let columns = left.columns.iter().cloned();
     let columns = columns.chain(extra.iter().map(|at| right.columns[*at].clone()));
     Ok(Rel::new(columns.collect(), lines).into())
-}
-
-/// Столбцы группировки могут быть из справочников таблицы.
-fn summarize(eval: &mut Eval<'_>, a: &[Option<Node>]) -> Out {
-    let split = a
-        .iter()
-        .skip(1)
-        .position(|own| !matches!(own, Some(Node::Column { .. })))
-        .map_or(a.len(), |at| at + 1);
-    let rel = a.table(0, eval)?;
-    let places: Vec<Option<Place>> = a[1..split]
-        .iter()
-        .map(|own| own.as_ref().and_then(Node::place))
-        .collect();
-    let (columns, order): (Vec<Header>, Vec<Line>) = match &rel.lines {
-        crate::eval::Lines::Base { table, rows } => {
-            let mut wanted = Vec::with_capacity(places.len());
-            for place in &places {
-                let place = place.filter(|own| eval.context.routes.path(*table, own.0).is_some());
-                wanted.push(place.ok_or_else(|| {
-                    Fault::new(
-                        "столбец SUMMARIZE не связан с таблицей",
-                        "the column in SUMMARIZE is not related to the table",
-                    )
-                })?);
-            }
-            let mut seen = std::collections::HashSet::new();
-            let mut lines: Vec<Line> = Vec::new();
-            for row in rows.iter() {
-                let codes: Vec<u32> = wanted
-                    .iter()
-                    .map(|place| eval.context.code(eval.data, *table, *row, *place))
-                    .collect();
-                if !seen.contains(&codes) {
-                    let cells = wanted.iter().zip(&codes).map(|(place, code)| {
-                        eval.data.column(*place).values[*code as usize].clone()
-                    });
-                    lines.push(cells.collect());
-                    seen.insert(codes);
-                }
-            }
-            (
-                wanted.iter().map(|own| own_header(eval, *own)).collect(),
-                lines,
-            )
-        }
-        _ => {
-            let keys = positions(&rel, &a[1..split])?;
-            let columns = keys.iter().map(|at| rel.columns[*at].clone()).collect();
-            (columns, grouped(eval, &rel, &keys).0)
-        }
-    };
-    let groups = Rel::new(columns, order);
-    let added = named(eval, a, split)?;
-    if added.is_empty() {
-        return Ok(groups.into());
-    }
-    // Выражения считаются в фильтре своей группы.
-    let mut lines: Vec<Line> = Vec::with_capacity(groups.len());
-    eval.each(&groups, |eval, at| {
-        let context = eval.transition();
-        let mut cells = groups.line(eval.data, at).to_vec();
-        eval.within(context, |eval| {
-            for (_, node) in &added {
-                cells.push(eval.value(node)?);
-            }
-            Ok(())
-        })?;
-        lines.push(cells.into());
-        Ok(())
-    })?;
-    let mut columns = groups.columns.to_vec();
-    columns.extend(added.iter().map(|(name, _)| header(name)));
-    Ok(Rel::new(columns, lines).into())
-}
-
-fn own_header(eval: &Eval<'_>, place: Place) -> Header {
-    Header {
-        table: Some(eval.data.tables[place.0].name.clone()),
-        name: eval.data.column(place).name.clone(),
-        place: Some(place),
-    }
-}
-
-/// Группы по столбцам разных таблиц, отборы и меры. Строки, где все меры
-/// пусты, не выводятся.
-fn summarize_columns(eval: &mut Eval<'_>, a: &[Option<Node>]) -> Out {
-    let mut groups: Vec<Place> = Vec::new();
-    let mut at = 0;
-    while let Some(Node::Column {
-        place: Some(place), ..
-    }) = a.node(at)
-    {
-        groups.push(*place);
-        at += 1;
-    }
-    // Таблицы между столбцами и мерами — отборы.
-    let mut filters = Vec::new();
-    while let Some(node) = a.node(at).filter(|own| own.is_table()) {
-        let rel = eval.table(node)?;
-        filters.extend(eval.table_filter(&rel));
-        at += 1;
-    }
-    let added = named(eval, a, at)?;
-    let mut all = eval.context.filters.clone();
-    all.extend(filters);
-    let context = Rc::new(eval.context.with(all));
-    let rel = eval.within(context.clone(), |eval| group_rows(eval, &context, &groups))?;
-    let mut columns = rel.columns.to_vec();
-    columns.extend(added.iter().map(|(name, _)| header(name)));
-    let scope = std::mem::replace(&mut eval.scope, groups);
-    let mut lines: Vec<Line> = Vec::new();
-    let result = eval.within(context, |eval| {
-        eval.each(&rel, |eval, at| {
-            let mut cells = rel.line(eval.data, at).to_vec();
-            let context = eval.transition();
-            let width = cells.len();
-            eval.within(context, |eval| {
-                for (_, node) in &added {
-                    cells.push(eval.value(node)?);
-                }
-                Ok(())
-            })?;
-            if added.is_empty() || cells[width..].iter().any(|own| !own.is_blank()) {
-                eval.spend(cells.len())?;
-                lines.push(cells.into());
-            }
-            Ok(())
-        })
-    });
-    eval.scope = scope;
-    result?;
-    Ok(Rel::new(columns, lines).into())
-}
-
-/// Существующие сочетания внутри таблицы и все сочетания между таблицами.
-fn group_rows(eval: &mut Eval<'_>, context: &Context, groups: &[Place]) -> Result<Rel, Fault> {
-    let mut tables: Vec<usize> = Vec::new();
-    for place in groups {
-        if !tables.contains(&place.0) {
-            tables.push(place.0);
-        }
-    }
-    let mut output = Rel::new(Vec::new(), vec![Rc::from([])]);
-    for table in tables {
-        let own: Vec<Place> = groups
-            .iter()
-            .copied()
-            .filter(|own| own.0 == table)
-            .collect();
-        let next = combinations_in(eval, context, &own, true);
-        output = crossed(eval, &output, &next)?;
-    }
-    // Порядок столбцов — как в вызове.
-    let order: Vec<usize> = groups
-        .iter()
-        .filter_map(|place| {
-            output
-                .columns
-                .iter()
-                .position(|own| own.place == Some(*place))
-        })
-        .collect();
-    let lines = output
-        .all_lines(eval.data)
-        .iter()
-        .map(|line| order.iter().map(|at| line[*at].clone()).collect())
-        .collect();
-    let columns = order.iter().map(|at| output.columns[*at].clone()).collect();
-    Ok(Rel::new(columns, lines))
 }
 
 /// Ключ сортировки и направление.

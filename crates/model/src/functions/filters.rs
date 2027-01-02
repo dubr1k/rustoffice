@@ -66,6 +66,14 @@ pub(super) static TABLE: &[Function] = &[
         })?;
         Ok(rel.pick(&kept).into())
     }),
+    table("FILTERS", 1, 1, |eval, a| {
+        // Только отборы самого столбца, без влияния остальных.
+        let place = a.place(0)?;
+        let own = eval.context.filters.iter();
+        let own = own.filter(|own| covers(eval, own, place)).cloned();
+        let context = eval.context.with(own.collect());
+        Ok(combinations_in(eval, &context, &[place], true).into())
+    }),
     plain("HASONEFILTER", 1, 1, |eval, a| {
         let place = a.place(0)?;
         let is_single = eval.context.filters.iter().any(|own| match own {

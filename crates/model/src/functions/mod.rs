@@ -4,6 +4,9 @@
 mod aggregate;
 mod dates;
 mod filters;
+mod regression;
+mod report;
+mod rollup;
 mod scalars;
 mod tables;
 mod text;
@@ -87,6 +90,9 @@ static INDEX: LazyLock<HashMap<&'static str, &'static Function>> = LazyLock::new
         aggregate::TABLE,
         dates::TABLE,
         filters::TABLE,
+        regression::TABLE,
+        report::TABLE,
+        rollup::TABLE,
         scalars::TABLE,
         tables::TABLE,
         text::TABLE,

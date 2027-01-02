@@ -200,13 +200,23 @@ pub(super) static TABLE: &[Function] = &[
         let first = dates.first();
         Ok(dates.answer(first))
     }),
-    table("FIRSTNONBLANK", 2, 2, |eval, a| non_blank(eval, a, false)),
+    table("FIRSTNONBLANK", 2, 2, |eval, a| {
+        Ok(non_blank(eval, a, false)?.0.into())
+    }),
+    plain("FIRSTNONBLANKVALUE", 2, 2, |eval, a| {
+        Ok(non_blank(eval, a, false)?.1.into())
+    }),
     table("LASTDATE", 1, 1, |eval, a| {
         let dates = Dates::read(eval, a)?;
         let last = dates.last();
         Ok(dates.answer(last))
     }),
-    table("LASTNONBLANK", 2, 2, |eval, a| non_blank(eval, a, true)),
+    table("LASTNONBLANK", 2, 2, |eval, a| {
+        Ok(non_blank(eval, a, true)?.0.into())
+    }),
+    plain("LASTNONBLANKVALUE", 2, 2, |eval, a| {
+        Ok(non_blank(eval, a, true)?.1.into())
+    }),
     neighbour!("NEXTDAY", Day, 1),
     neighbour!("NEXTMONTH", Month, 1),
     neighbour!("NEXTQUARTER", Quarter, 1),
@@ -483,8 +493,13 @@ fn calendar(eval: &mut Eval<'_>, first: i32, last: i32) -> Out {
     Ok(Rel::new(vec![crate::eval::header("Date")], lines).into())
 }
 
-/// Первое или последнее значение столбца, для которого выражение не пусто.
-fn non_blank(eval: &mut Eval<'_>, a: &[Option<Node>], from_end: bool) -> Out {
+/// Первое или последнее значение столбца, для которого выражение не пусто, и
+/// значение самого выражения.
+fn non_blank(
+    eval: &mut Eval<'_>,
+    a: &[Option<Node>],
+    from_end: bool,
+) -> Result<(Rel, Scalar), Fault> {
     let rel = match a.need(0)? {
         Node::Column {
             place: Some(place), ..
@@ -507,16 +522,16 @@ fn non_blank(eval: &mut Eval<'_>, a: &[Option<Node>], from_end: bool) -> Out {
     let node = a.need(1)?;
     for at in order {
         let single = rel.pick(&[at]);
-        let mut is_found = false;
+        let mut found = Scalar::Blank;
         eval.each(&single, |eval, _| {
             // Выражение видит значение и как строку, и как отбор.
             let context = eval.transition();
-            is_found = eval.within(context, |eval| Ok(!eval.value(node)?.is_blank()))?;
+            found = eval.within(context, |eval| eval.value(node))?;
             Ok(())
         })?;
-        if is_found {
-            return Ok(single.into());
+        if !found.is_blank() {
+            return Ok((single, found));
         }
     }
-    Ok(rel.pick(&[]).into())
+    Ok((rel.pick(&[]), Scalar::Blank))
 }

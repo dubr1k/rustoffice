@@ -292,3 +292,31 @@ RANDBETWEEN(5, 5) => 5
 RANDBETWEEN(2, 1) => !RANDBETWEEN
 RAND() < 1 => true
 EVALUATEANDLOG([Total]) => 455
+// Подытоги ROLLUP
+SUMMARIZE(Sales, ROLLUP(Product[Color]), "t", SUM(Sales[Amount])) => Red|338;Blue|110;blank|7;blank|455
+SUMMARIZE(Sales, ROLLUP(Product[Color]), "t", SUM(Sales[Amount]), "s", ISSUBTOTAL(Product[Color])) => Red|338|false;Blue|110|false;blank|7|false;blank|455|true
+COUNTROWS(SUMMARIZE(Sales, ROLLUP('Calendar'[Year], Customer[City]), "t", [Total])) => 6
+FILTER(SUMMARIZE(Sales, 'Calendar'[Year], ROLLUP(Customer[City]), "t", [Total], "s", ISSUBTOTAL(Customer[City])), [s]) => 2025|blank|178|true;2026|blank|277|true
+COUNTROWS(SUMMARIZE(Sales, ROLLUP(ROLLUPGROUP('Calendar'[Year], Customer[City])), "t", [Total])) => 4
+SUMMARIZECOLUMNS(ROLLUPADDISSUBTOTAL(Customer[City], "s"), "t", [Total]) => Kazan|false|108;Moscow|false|347;blank|true|455
+SUMMARIZECOLUMNS('Calendar'[Year], ROLLUPADDISSUBTOTAL(Customer[City], "s"), TREATAS({2026}, 'Calendar'[Year]), "t", [Total]) => 2026|Moscow|false|277;2026|blank|true|277
+ISSUBTOTAL(Product[Color]) => !inside SUMMARIZE
+ROLLUP(Product[Color]) => !among the grouping columns
+ADDMISSINGITEMS(Product[Color], SUMMARIZECOLUMNS(Product[Color], "t", [Total]), Product[Color]) => blank|7;Blue|110;Red|338;Green|blank
+// Отборы столбца, первые и последние значения, выборки
+CALCULATE(COUNTROWS(FILTERS(Product[Color])), Product[Color] IN {"Red", "Blue"}) => 2
+CALCULATE(COUNTROWS(FILTERS(Product[Color])), Product[Name] = "Box") => 4
+LASTNONBLANKVALUE('Calendar'[Date], SUM(Sales[Amount])) => 150
+FIRSTNONBLANKVALUE('Calendar'[Date], SUM(Sales[Amount])) => 20
+SAMPLE(2, GENERATESERIES(1, 9), [Value]) => 9;1
+SAMPLE(3, GENERATESERIES(1, 9), [Value], ASC) => 1;5;9
+SUBSTITUTEWITHINDEX(ADDCOLUMNS(VALUES(Customer[City]), "t", [Total]), "n", VALUES(Customer[City]), Customer[City], ASC) => 108|0;347|1
+COUNTROWS(DETAILROWS([Total])) => 8
+// Таблица текстом, сводка столбцов, регрессия
+TOCSV(SUMMARIZECOLUMNS(Customer[City], "t", [Total])) = "'Customer'[City],[t]" & UNICHAR(10) & "Kazan,108" & UNICHAR(10) & "Moscow,347" => true
+TOCSV({("a;b", 1)}, 10, ";", FALSE) => "a;b";1
+TOJSON({(1, "a"), (2, BLANK())}, 1) => {"header":["[Value1]","[Value2]"],"rowCount":2,"data":[[1,"a"]]}
+SELECTCOLUMNS(FILTER(COLUMNSTATISTICS(), [Table Name] = "Customer" && [Column Name] = "City"), "a", [Min], "b", [Max], "c", [Cardinality], "d", [Max Length]) => Kazan|Moscow|2|6
+SELECTCOLUMNS(LINESTX({(1, 3), (2, 5), (3, 7.5)}, [Value2], [Value1]), "a", [Slope1], "b", [Intercept], "f", [DegreesOfFreedom]) => 2.25|0.666666667|1
+SELECTCOLUMNS(LINESTX({(1, 1, 6), (2, 1, 8), (3, 2, 13), (4, 5, 24)}, [Value3], [Value1], [Value2]), "a", [Slope1], "b", [Slope2], "c", [Intercept]) => 2|3|1
+LINEST(Sales[Amount], Sales[Qty]) = BLANK() => !multiple values

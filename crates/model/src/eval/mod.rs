@@ -32,6 +32,17 @@ pub(crate) struct Header {
     pub place: Option<Place>,
 }
 
+impl Header {
+    /// Тот ли это столбец: место в модели точнее имени.
+    pub fn fits(&self, place: Option<Place>, name: &str) -> bool {
+        match (place, self.place) {
+            (Some(a), Some(b)) => a == b,
+            (Some(_), None) => false,
+            (None, _) => crate::definition::same(&self.name, name),
+        }
+    }
+}
+
 pub(crate) type Line = Rc<[Scalar]>;
 
 #[derive(Debug, Clone)]
@@ -158,6 +169,8 @@ pub(crate) struct Eval<'a> {
     pub scope: Vec<Place>,
     /// Строки текущей группы GROUPBY.
     pub group: Option<Rc<Rel>>,
+    /// Столбцы, которые свёрнуты в текущей строке подытога. Вне SUMMARIZE их нет.
+    pub rolled: Option<Vec<Header>>,
     measures: HashMap<usize, Rc<Node>>,
     /// Меры из DEFINE. Их номера идут после мер модели.
     extra: Vec<(Arc<str>, Expr)>,
@@ -179,6 +192,7 @@ impl<'a> Eval<'a> {
             variables: Vec::new(),
             scope: Vec::new(),
             group: None,
+            rolled: None,
             measures: HashMap::new(),
             extra: Vec::new(),
             stop,
