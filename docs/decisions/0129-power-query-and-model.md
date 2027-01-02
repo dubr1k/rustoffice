@@ -40,16 +40,16 @@
 - Модель Excel (`xl/model/item.data`) RustOffice [читает](0132-power-pivot-reading.md) и сохраняет без изменений, но не дополняет. Меры и таблицы, добавленные в RustOffice, в Power Pivot не попадают.
 - [Сводная таблица по модели](0134-model-pivot-tables.md) работает в RustOffice, для Excel это обычные ячейки.
 - Отчёт по модели состоит из значений. Его план хранится в книге, место отмечено именем книги. Команда «Обновить модель» пересчитывает его на месте вместе с [функциями CUBE](0130-cube-functions.md), сам он за данными не следит. Числовые форматы после обновления берутся из мер, шрифт и заливка остаются. Сводной таблицы Excel по модели нет.
-- Связь таблицы с запросом для Excel сверена с образцами по составу частей и атрибутов, но в самом Excel книга не открывалась.
+- Книга со связью таблицы и запроса [открыта в Excel для Mac](../compatibility-results/2027-01-02-sheets-macos.md). Обновление этой связи в Excel не проверено.
 - Из баз данных есть только [PostgreSQL](0131-postgresql.md). В языке M нет соединителей к другим базам, облакам и службам (`Sql.Database`, `OData.Feed`), метаданных значений и `Table.View`. Неизвестная функция даёт понятную ошибку.
 - В DAX нет расчётных групп, безопасности строк, связей «многие ко многим», сведений о пользователе (USERNAME), проверок точного числового типа (ISINT64) и функций, введённых для визуальных вычислений и недельных календарей Power BI. Отбор внутри ROLLUPADDISSUBTOTAL не поддерживается, его ставят после столбцов.
-- Из [справочника DAX](https://learn.microsoft.com/en-us/dax/dax-function-reference) на 2 января 2027 года вычисляются 355 функций из 388, если не считать 72 служебных INFO. Из [справочника M](https://learn.microsoft.com/en-us/powerquery-m/power-query-m-function-reference) — 581 имя из 710, остальное в основном соединители к чужим службам. Имена сверены по оглавлению, полное совпадение поведения это не доказывает.
+- Из [справочника DAX](https://learn.microsoft.com/en-us/dax/dax-function-reference) на 2 января 2027 года вычисляются 356 функций из 388, если не считать 72 служебных INFO. Из [справочника M](https://learn.microsoft.com/en-us/powerquery-m/power-query-m-function-reference) — 584 имени из 710, остальное в основном соединители к чужим службам. Имена сверены по оглавлению, полное совпадение поведения это не доказывает.
 - За одну загрузку на лист записывается до 2 000 000 ячеек.
 
 ## Проверка
 
 - [Каждое действие построителя](../../crates/mashup/tests/steps.rs) выполнено на таблице с пустыми ячейками и ручным текстом запроса.
-- [408 сценариев M](../../crates/mashup/tests/cases.m), [запросы целиком](../../crates/mashup/tests/document.rs), отмена, рекурсия и повреждённый текст.
-- [306 сценариев DAX](../../crates/model/tests/cases.dax) с ожиданиями, посчитанными вручную, [модель и 300 000 строк](../../crates/model/tests/dataset.rs).
+- [437 сценариев M](../../crates/mashup/tests/cases.m), [запросы целиком](../../crates/mashup/tests/document.rs), отмена, рекурсия и повреждённый текст.
+- [325 сценариев DAX](../../crates/model/tests/cases.dax) с ожиданиями, посчитанными вручную, [модель и 300 000 строк](../../crates/model/tests/dataset.rs).
 - [Книга](../../crates/editors/sheets/tests/analysis.rs), [запись XLSX](../../crates/formats/xlsx/tests/roundtrip/analysis.rs), [общий сценарий CLI и MCP](../../tools/contract/src/lib.rs), [окно](../../apps/desktop/tests/window/analysis.rs). [Протокол](../compatibility-results/2027-01-02-analysis-linux.md).
-- В Excel пока не сверено: открытие созданного `DataMashup` и результаты тех же запросов и мер.
+- В M добавлены Table.PartitionKey, Table.PartitionValues и Table.ReplacePartitionKey. В DAX поддержан NONVISUAL внутри SUMMARIZECOLUMNS, уточнено поведение IGNORE и ALLSELECTED. Исполнение тех же запросов и мер в Excel ещё предстоит сверить.
