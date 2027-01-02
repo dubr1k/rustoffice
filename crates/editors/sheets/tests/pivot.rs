@@ -708,3 +708,83 @@ fn values_stand_one_below_another() {
     edit(&mut book, &[PivotEdit::ValuesOnRows(false)]);
     assert!(lines(&book, 0)[0].contains("|N"));
 }
+
+/// Условие оставляет часть групп, а итоги считаются без остальных.
+#[test]
+fn groups_are_filtered_by_conditions() {
+    use ro_sheets::{PivotRule, PivotTest, PivotTop};
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City"]);
+    let (_, own) = pivot(&book, 0);
+    let city = own.field("City").unwrap();
+    let date = own.field("Date").unwrap();
+    let rule = |field: usize, rule: PivotRule| PivotEdit::Rule {
+        field,
+        rule: Some(rule),
+    };
+    let top = |count: f64, is_bottom: bool| PivotRule::Top {
+        value: 0,
+        count,
+        unit: PivotTop::Items,
+        is_bottom,
+    };
+    // Omsk 11, Tver 20.
+    edit(&mut book, &[rule(city, top(1.0, false))]);
+    assert_eq!(lines(&book, 0)[1..], ["Tver|20", "Grand Total|20"]);
+    edit(&mut book, &[rule(city, top(1.0, true))]);
+    assert_eq!(lines(&book, 0)[1..], ["Omsk|11", "Grand Total|11"]);
+    let label = PivotRule::Label {
+        test: PivotTest::Contains,
+        first: "VE".to_owned(),
+        second: String::new(),
+    };
+    edit(&mut book, &[rule(city, label)]);
+    assert_eq!(lines(&book, 0)[1..], ["Tver|20", "Grand Total|20"]);
+    let value = PivotRule::Value {
+        value: 0,
+        test: PivotTest::Between,
+        first: 15.0,
+        second: 5.0,
+    };
+    edit(&mut book, &[rule(city, value)]);
+    assert_eq!(lines(&book, 0)[1..], ["Omsk|11", "Grand Total|11"]);
+
+    // Внутреннее поле отбирается в каждой внешней группе отдельно.
+    edit(
+        &mut book,
+        &[
+            PivotEdit::Rule {
+                field: city,
+                rule: None,
+            },
+            PivotEdit::Axes {
+                rows: vec![city, date],
+                columns: vec![],
+                pages: vec![],
+            },
+            rule(date, top(1.0, false)),
+        ],
+    );
+    let shown = lines(&book, 0);
+    assert!(shown.contains(&"Omsk|8".to_owned()), "{shown:#?}");
+    assert!(shown.contains(&"Tver|16".to_owned()), "{shown:#?}");
+    assert_eq!(shown.last().unwrap(), "Grand Total|24");
+
+    let first = book.date_of("2025-01-01").unwrap();
+    let after = PivotRule::Date {
+        test: PivotTest::GreaterEqual,
+        first,
+        second: 0.0,
+    };
+    edit(&mut book, &[rule(date, after)]);
+    assert_eq!(lines(&book, 0).last().unwrap(), "Grand Total|8");
+    // Без значения условие по итогу теряет смысл и уходит.
+    edit(
+        &mut book,
+        &[rule(date, top(1.0, false)), PivotEdit::Values(vec![])],
+    );
+    assert_eq!(pivot(&book, 0).1.fields[date].rule, None);
+    let (_, own) = pivot(&book, 0);
+    let wrong = rule(city, top(1.0, false));
+    assert!(book.edit_pivot(own.id, &[wrong]).is_err());
+}

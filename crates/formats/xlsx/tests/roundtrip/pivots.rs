@@ -588,3 +588,84 @@ fn nested_labels_are_indented() {
     opened.session.commit(edit).unwrap();
     assert_eq!(shown(&opened), [0; 6]);
 }
+
+/// Условия записываются элементами `filters` и читаются обратно без потерь.
+#[test]
+fn condition_filters_survive_saving() {
+    use ro_sheets::{PivotRule, PivotTest, PivotTop};
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let label = |test: PivotTest, first: &str, second: &str| PivotRule::Label {
+        test,
+        first: first.to_owned(),
+        second: second.to_owned(),
+    };
+    let value = |test: PivotTest, first: f64, second: f64| PivotRule::Value {
+        value: 0,
+        test,
+        first,
+        second,
+    };
+    let top = |count: f64, unit: PivotTop, is_bottom: bool| PivotRule::Top {
+        value: 0,
+        count,
+        unit,
+        is_bottom,
+    };
+    for (rule, text) in [
+        (
+            label(PivotTest::NotBegins, "П&", ""),
+            "type=\"captionNotBeginsWith\" evalOrder=\"-1\" id=\"1\" stringValue1=\"П&amp;\"><autoFilter ref=\"A1\"><filterColumn colId=\"0\"><customFilters><customFilter operator=\"notEqual\" val=\"П&amp;*\"/>",
+        ),
+        (
+            label(PivotTest::Between, "А", "Я"),
+            "type=\"captionBetween\"",
+        ),
+        (
+            value(PivotTest::GreaterEqual, 12.5, 0.0),
+            "type=\"valueGreaterThanOrEqual\" evalOrder=\"-1\" id=\"1\" iMeasureFld=\"0\"><autoFilter ref=\"A1\"><filterColumn colId=\"0\"><customFilters><customFilter operator=\"greaterThanOrEqual\" val=\"12.5\"/>",
+        ),
+        (
+            value(PivotTest::NotBetween, 21.0, 30.0),
+            "type=\"valueNotBetween\"",
+        ),
+        (
+            top(1.0, PivotTop::Items, true),
+            "type=\"count\" evalOrder=\"-1\" id=\"1\" iMeasureFld=\"0\"><autoFilter ref=\"A1\"><filterColumn colId=\"0\"><top10 top=\"0\" val=\"1\"/>",
+        ),
+        (
+            top(50.0, PivotTop::Percent, false),
+            "<top10 percent=\"1\" val=\"50\"/>",
+        ),
+    ] {
+        let edit = PivotEdit::Rule {
+            field: 0,
+            rule: Some(rule.clone()),
+        };
+        let edit = opened.session.model().edit_pivot(id, &[edit]).unwrap();
+        opened.session.commit(edit).unwrap();
+        let (package, mut again) = opened.save();
+        let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+        assert!(xml.contains(text), "{text}\n{xml}");
+        let after = pivot(&again);
+        assert_eq!(after.lock, None, "{rule:?}");
+        assert_eq!(after.fields[0].rule.as_ref(), Some(&rule));
+
+        // Снятое условие из открытого файла уходит совсем.
+        let none = PivotEdit::Rule {
+            field: 0,
+            rule: None,
+        };
+        let edit = again.session.model().edit_pivot(after.id, &[none]);
+        again.session.commit(edit.unwrap()).unwrap();
+        let (package, last) = again.save();
+        let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+        assert!(
+            !xml.contains("filters") && !xml.contains("measureFilter"),
+            "{xml}"
+        );
+        assert_eq!(pivot(&last).fields[0].rule, None);
+    }
+}

@@ -80,8 +80,9 @@ pub use pasted::{PastedCell, PastedLook};
 pub use picture::{PictureData, PictureEdit, PictureId, SheetPicture};
 pub use pivot::{
     DatePart, LineKind, PivotBase, PivotCaptions, PivotEdit, PivotField, PivotForm, PivotGroup,
-    PivotId, PivotItem, PivotLine, PivotNeighbour, PivotOrder, PivotPlace, PivotRecords, PivotShow,
-    PivotSource, PivotSpec, PivotTable, PivotTotal, PivotValue, PivotValueSpec, SharedItems,
+    PivotId, PivotItem, PivotLine, PivotNeighbour, PivotOrder, PivotPlace, PivotRecords, PivotRule,
+    PivotShow, PivotSource, PivotSpec, PivotTable, PivotTest, PivotTop, PivotTotal, PivotValue,
+    PivotValueSpec, SharedItems,
 };
 pub use print::{BandFields, BandRun, Paper, PrintScale, PrintSetup, band_sections};
 pub use protection::{BookProtection, SheetProtection, SheetRight};

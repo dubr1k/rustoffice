@@ -52,6 +52,7 @@ pub(super) struct Cube<'a> {
     across: Option<Vec<usize>>,
     /// Формулы значений, которые стоят на вычисляемых полях.
     formulas: Vec<Option<Compiled>>,
+    rejected: Vec<Vec<bool>>,
 }
 
 /// Путь группы строк и путь группы столбцов.
@@ -71,7 +72,12 @@ enum Totals<'a> {
 }
 
 impl<'a> Cube<'a> {
-    pub fn new(pivot: &'a PivotTable, records: &'a View<'a>) -> Result<Self, EditError> {
+    /// `rejected` — значения полей, которые убирает условие по подписи.
+    pub fn new(
+        pivot: &'a PivotTable,
+        records: &'a View<'a>,
+        rejected: Vec<Vec<bool>>,
+    ) -> Result<Self, EditError> {
         let places: Vec<Vec<usize>> = pivot
             .fields
             .iter()
@@ -106,8 +112,11 @@ impl<'a> Cube<'a> {
             passed: Vec::new(),
             across: None,
             formulas: formulas?,
+            rejected,
         };
-        output.passed = output.filtered(None);
+        let passed = output.filtered(None);
+        let total = |records: &[usize], value: usize| output.total(true, &[], records, value);
+        output.passed = pivot.sift(&output.places, passed, total);
         Ok(output)
     }
 
@@ -139,6 +148,7 @@ impl<'a> Cube<'a> {
             passed: (0..rows.len()).collect(),
             across: Some((rows.len()..count).collect()),
             formulas: Vec::new(),
+            rejected: Vec::new(),
         }
     }
 
@@ -147,12 +157,17 @@ impl<'a> Cube<'a> {
         // Значения есть только у полей на осях и со срезом.
         let fields = self.pivot.fields.iter().enumerate();
         let filters: Vec<(usize, &super::PivotField)> = fields
-            .filter(|(index, field)| Some(*index) != spared && field.is_filtered())
+            .filter(|(index, field)| {
+                let has_rule = self.rejected.get(*index).is_some_and(|own| !own.is_empty());
+                Some(*index) != spared && (field.is_filtered() || has_rule)
+            })
             .collect();
         let is_shown = |record: &usize| {
             filters.iter().all(|(index, field)| {
-                let item = field.items.get(self.places[*index][*record]);
-                item.is_none_or(|item| !item.is_hidden)
+                let place = self.places[*index][*record];
+                let rejected = self.rejected.get(*index).and_then(|own| own.get(place));
+                let item = field.items.get(place);
+                item.is_none_or(|item| !item.is_hidden) && rejected != Some(&true)
             })
         };
         let count = match &self.totals {

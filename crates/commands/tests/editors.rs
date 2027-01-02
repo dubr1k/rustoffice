@@ -2529,6 +2529,52 @@ fn cell_indent_is_set_by_commands() {
     }
 }
 
+/// Условие отбора задаётся по подписи, итогу и дате, а none его снимает.
+#[test]
+fn pivot_groups_are_filtered_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","interpret":true,"values":[
+                ["City","Date","Qty"],["Omsk","2026-01-05",10],["Omsk","2026-02-05",20],["Tver","2026-03-05",5]]},
+            {"op":"create_pivot","at":"A1","to":"F3","name":"P","rows":["City"],"values":[{"field":"Qty","name":"Total"}]},
+            {"op":"set_pivot","at":"P","field":"City","filter":{"by":"top","value":1}},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "G5"), json!(30.0));
+        let outline = overview(&document, language).outline;
+        let own = outline.iter().find(|item| item.kind == "pivot").unwrap();
+        let wanted = json!({"City":{"by":"top","value":1.0,"unit":"items","measure":"Total"}});
+        assert_eq!(own.details["filter"], wanted);
+        let mut set = |edit: serde_json::Value| {
+            let edit = json!([{"op":"set_pivot","at":"P","field":"City","filter":edit}]);
+            run(&mut document, edit, language).unwrap();
+            value(&document, "G5")
+        };
+        assert_eq!(
+            set(json!({"by":"value","test":"less","value":"10"})),
+            json!(5.0)
+        );
+        assert_eq!(
+            set(json!({"by":"label","test":"begins","value":"o"})),
+            json!(30.0)
+        );
+        assert_eq!(set(json!({"by":"none"})), json!(5.0));
+        let dates = json!([
+            {"op":"set_pivot","at":"P","rows":["Date"]},
+            {"op":"set_pivot","at":"P","field":"Date",
+             "filter":{"by":"label","test":"between","value":"2026-02-01","other":"2026-03-31"}},
+        ]);
+        run(&mut document, dates, language).unwrap();
+        assert_eq!(value(&document, "G6"), json!(25.0));
+        let wrong = json!([{"op":"set_pivot","at":"P","field":"Date","filter":{"by":"value","test":"begins","value":1}}]);
+        assert!(run(&mut document, wrong, language).is_err());
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]

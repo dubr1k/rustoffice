@@ -4,14 +4,14 @@ use ro_calc::{CellKey, Range, SheetId};
 use ro_i18n::{Language, Phrase, tr};
 use ro_sheets::{
     DatePart, NoAccess, NumberFormat, Operation, PivotBase, PivotEdit, PivotField, PivotForm,
-    PivotNeighbour, PivotOrder, PivotPlace, PivotSource, PivotSpec, PivotTable, PivotValueSpec,
-    SheetsTransaction, Workbook,
+    PivotNeighbour, PivotOrder, PivotPlace, PivotRule, PivotSource, PivotSpec, PivotTable,
+    PivotTest, PivotTop, PivotValueSpec, SheetsTransaction, Workbook,
 };
 use serde_json::{Value, json};
 
 use super::message;
 use super::sheets::resolve;
-use crate::pivot::{PivotFunction, PivotLayout, PivotShare, PivotSort};
+use crate::pivot::{PivotBy, PivotCondition, PivotFunction, PivotLayout, PivotShare, PivotSort};
 use crate::scratch::Scratch;
 use crate::{
     Change, CommandError, Edit, ErrorCode, Item, PivotFields, PivotMeasure, PivotSettings,
@@ -226,6 +226,7 @@ pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
             .maybe("values_on_rows", pivot.values_on_rows.then_some(true))
             .maybe("hidden", hidden(book, pivot))
             .maybe("subtotals", subtotals(pivot))
+            .maybe("filter", conditions(pivot))
             .maybe(
                 "layout",
                 (pivot.form != PivotForm::Compact).then(|| PivotLayout::name(pivot.form)),
@@ -444,6 +445,177 @@ fn calculated(settings: &PivotSettings) -> Result<Vec<PivotEdit>, CommandError> 
     }])
 }
 
+const TESTS: [PivotTest; 14] = [
+    PivotTest::Equal,
+    PivotTest::NotEqual,
+    PivotTest::Begins,
+    PivotTest::NotBegins,
+    PivotTest::Ends,
+    PivotTest::NotEnds,
+    PivotTest::Contains,
+    PivotTest::NotContains,
+    PivotTest::Greater,
+    PivotTest::GreaterEqual,
+    PivotTest::Less,
+    PivotTest::LessEqual,
+    PivotTest::Between,
+    PivotTest::NotBetween,
+];
+
+/// Условие отбора из запроса.
+fn condition(
+    book: &Workbook,
+    pivot: &PivotTable,
+    field: &PivotField,
+    own: &PivotCondition,
+) -> Result<Option<PivotRule>, CommandError> {
+    let wrong = |russian, english| CommandError::invalid(&Phrase::new(russian, english));
+    let text = |own: &Option<Value>| match own {
+        Some(Value::String(text)) => text.trim().to_owned(),
+        Some(own) => own.to_string(),
+        None => String::new(),
+    };
+    let (first, second) = (text(&own.value), text(&own.other));
+    let number = |text: &str| -> Result<f64, CommandError> {
+        let found = text.replace(',', ".").parse::<f64>().ok();
+        found.ok_or_else(|| wrong("в value нужно число", "value has to be a number"))
+    };
+    let value = match &own.measure {
+        None => 0,
+        Some(name) => {
+            let name = name.trim().to_lowercase();
+            let mut values = pivot.values.iter();
+            let found = values.position(|own| own.name.to_lowercase() == name);
+            found.ok_or_else(|| {
+                wrong(
+                    "в measure нужно имя значения этой сводной",
+                    "measure needs the name of a value of this pivot table",
+                )
+            })?
+        }
+    };
+    if matches!(own.by, PivotBy::Top | PivotBy::Bottom) {
+        let unit = own.unit.as_deref().unwrap_or("items");
+        let unit = crate::pivot::UNITS.iter().position(|name| *name == unit);
+        let unit = unit.and_then(|at| PivotTop::ALL.get(at)).copied();
+        return Ok(Some(PivotRule::Top {
+            value,
+            count: number(&first)?,
+            unit: unit.ok_or_else(|| {
+                wrong(
+                    "unit: items, percent или sum",
+                    "unit: items, percent or sum",
+                )
+            })?,
+            is_bottom: own.by == PivotBy::Bottom,
+        }));
+    }
+    if own.by == PivotBy::None {
+        return Ok(None);
+    }
+    let test = own.test.as_deref().unwrap_or("equal");
+    let test = crate::pivot::TESTS.iter().position(|name| *name == test);
+    let test = test.and_then(|at| TESTS.get(at)).copied();
+    let test = test.ok_or_else(|| wrong("незнакомое сравнение в test", "unknown test"))?;
+    let second = if test.has_second() {
+        second
+    } else {
+        String::new()
+    };
+    let pair = |read: &dyn Fn(&str) -> Result<f64, CommandError>| {
+        let other = if test.has_second() {
+            read(&second)?
+        } else {
+            0.0
+        };
+        Ok::<_, CommandError>((read(&first)?, other))
+    };
+    Ok(Some(if own.by == PivotBy::Value {
+        let (first, second) = pair(&number)?;
+        PivotRule::Value {
+            value,
+            test,
+            first,
+            second,
+        }
+    } else if field.is_date && !test.is_textual() {
+        let day = |text: &str| {
+            let found = book.date_of(text).or_else(|| number(text).ok());
+            found.ok_or_else(|| wrong("дата пишется как 2026-05-01", "write a date as 2026-05-01"))
+        };
+        let (first, second) = pair(&day)?;
+        PivotRule::Date {
+            test,
+            first,
+            second,
+        }
+    } else {
+        PivotRule::Label {
+            test,
+            first,
+            second,
+        }
+    }))
+}
+
+/// Условия отбора всех полей для оглавления книги.
+fn conditions(pivot: &PivotTable) -> Option<Value> {
+    let name = |test: &PivotTest| {
+        let place = TESTS.iter().position(|own| own == test).unwrap_or_default();
+        crate::pivot::TESTS[place]
+    };
+    let measure = |at: &usize| pivot.values.get(*at).map(|own| own.name.as_str());
+    let mut lists = serde_json::Map::new();
+    for field in &pivot.fields {
+        let Some(rule) = &field.rule else {
+            continue;
+        };
+        let mut own = match rule {
+            PivotRule::Label {
+                test,
+                first,
+                second,
+            } => json!({"by": "label", "test": name(test), "value": first, "other": second}),
+            PivotRule::Date {
+                test,
+                first,
+                second,
+            } => json!({"by": "label", "test": name(test), "value": first, "other": second}),
+            PivotRule::Value {
+                value,
+                test,
+                first,
+                second,
+            } => json!({
+                "by": "value", "test": name(test), "value": first, "other": second,
+                "measure": measure(value),
+            }),
+            PivotRule::Top {
+                value,
+                count,
+                unit,
+                is_bottom,
+            } => json!({
+                "by": if *is_bottom { "bottom" } else { "top" }, "value": count,
+                "unit": PivotTop::ALL.iter().position(|own| own == unit)
+                    .map(|at| crate::pivot::UNITS[at]),
+                "measure": measure(value),
+            }),
+        };
+        let has_second = match rule {
+            PivotRule::Label { test, .. }
+            | PivotRule::Date { test, .. }
+            | PivotRule::Value { test, .. } => test.has_second(),
+            PivotRule::Top { .. } => false,
+        };
+        if !has_second && let Some(own) = own.as_object_mut() {
+            own.remove("other");
+        }
+        lists.insert(field.name.clone(), own);
+    }
+    (!lists.is_empty()).then(|| lists.into())
+}
+
 /// Настройки одного поля.
 fn details(
     book: &Workbook,
@@ -456,6 +628,7 @@ fn details(
         || settings.sort_by.is_some()
         || settings.subtotal.is_some()
         || settings.subtotals.is_some()
+        || settings.filter.is_some()
         || settings.group.is_some();
     let Some(name) = &settings.field else {
         return match has_details {
@@ -516,6 +689,12 @@ fn details(
         field: index,
         order,
     }));
+    if let Some(own) = &settings.filter {
+        edits.push(PivotEdit::Rule {
+            field: index,
+            rule: condition(book, pivot, field, own)?,
+        });
+    }
     edits.extend(settings.subtotals.as_ref().map(|list| {
         let totals = list.iter().map(|own| own.total()).collect();
         PivotEdit::Subtotals {

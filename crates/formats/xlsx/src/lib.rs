@@ -10,6 +10,7 @@ mod external;
 mod file;
 mod filter_dates;
 mod guid;
+mod pivot_rules;
 mod protection;
 mod read;
 mod scenarios;

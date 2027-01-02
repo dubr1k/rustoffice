@@ -261,6 +261,9 @@ fn read(
     if output.splits_rows() {
         mark_titles(&mut output);
     }
+    if !crate::pivot_rules::read(tree, &mut output) {
+        reader.note(FILTERED);
+    }
     reader.check(&output, location);
     mark_idle(&mut output);
     output.lock = reader.lock;
@@ -814,9 +817,6 @@ impl Reader<'_> {
             && flag(tree, root, "showHeaders") != Some(false)
             && flag(tree, root, "mergeItem") != Some(true)
             && tree.child(root, ns::SHEET, "conditionalFormats").is_none();
-        if tree.child(root, ns::SHEET, "filters").is_some() {
-            self.note(FILTERED);
-        }
         if !is_plain {
             self.note(SPECIAL);
         }

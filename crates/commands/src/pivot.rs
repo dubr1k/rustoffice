@@ -221,6 +221,57 @@ pub struct PivotFields {
     pub layout: Option<PivotLayout>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PivotBy {
+    None,
+    Label,
+    Value,
+    Top,
+    Bottom,
+}
+
+pub(crate) const BY: &[&str] = &["none", "label", "value", "top", "bottom"];
+
+pub(crate) const TESTS: &[&str] = &[
+    "equal",
+    "not_equal",
+    "begins",
+    "not_begins",
+    "ends",
+    "not_ends",
+    "contains",
+    "not_contains",
+    "greater",
+    "at_least",
+    "less",
+    "at_most",
+    "between",
+    "not_between",
+];
+
+pub(crate) const UNITS: &[&str] = &["items", "percent", "sum"];
+
+/// Отбор групп: по подписи, по итогу или первые по итогу.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PivotCondition {
+    pub by: PivotBy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<String>,
+    /// Граница или число групп. Дата пишется как 2026-05-01.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+    /// Вторая граница для between.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<serde_json::Value>,
+    /// Имя значения сводной, по умолчанию первое.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+}
+
 /// Правка сводной. Не указанное остаётся прежним.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -265,6 +316,9 @@ pub struct PivotSettings {
     pub sort_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtotal: Option<bool>,
+    /// Отбор групп поля `field` по условию.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<PivotCondition>,
     /// Свои функции итогов групп. Пустой список возвращает обычный итог.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtotals: Option<Vec<PivotFunction>>,

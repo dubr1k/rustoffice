@@ -58,7 +58,8 @@ const REBUILT: [&str; 8] = [
 ];
 
 /// Свойства поля, которые знает модель. Остальные переносятся как есть.
-const KNOWN: [&str; 10] = [
+const KNOWN: [&str; 11] = [
+    "measureFilter",
     "axis",
     "name",
     "compact",
@@ -478,9 +479,10 @@ impl Writer<'_> {
             format!(" name=\"{}\"", escape_attribute(name))
         });
         format!(
-            "{HEAD}<pivotTableDefinition xmlns=\"{}\"{root} cacheId=\"{cache}\" applyNumberFormats=\"0\" applyBorderFormats=\"0\" applyFontFormats=\"0\" applyPatternFormats=\"0\" applyAlignmentFormats=\"0\" applyWidthHeightFormats=\"1\" dataCaption=\"Values\" updatedVersion=\"6\" minRefreshableVersion=\"3\" useAutoFormatting=\"1\" itemPrintTitles=\"1\" createdVersion=\"6\" indent=\"0\" multipleFieldFilters=\"0\">{}<pivotTableStyleInfo{style} showRowHeaders=\"1\" showColHeaders=\"1\" showRowStripes=\"0\" showColStripes=\"0\" showLastColumn=\"1\"/><extLst><ext uri=\"{{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}}\" xmlns:x14=\"{X14}\"><x14:pivotTableDefinition hideValuesRow=\"1\"/></ext></extLst></pivotTableDefinition>",
+            "{HEAD}<pivotTableDefinition xmlns=\"{}\"{root} cacheId=\"{cache}\" applyNumberFormats=\"0\" applyBorderFormats=\"0\" applyFontFormats=\"0\" applyPatternFormats=\"0\" applyAlignmentFormats=\"0\" applyWidthHeightFormats=\"1\" dataCaption=\"Values\" updatedVersion=\"6\" minRefreshableVersion=\"3\" useAutoFormatting=\"1\" itemPrintTitles=\"1\" createdVersion=\"6\" indent=\"0\" multipleFieldFilters=\"0\">{}<pivotTableStyleInfo{style} showRowHeaders=\"1\" showColHeaders=\"1\" showRowStripes=\"0\" showColStripes=\"0\" showLastColumn=\"1\"/>{}<extLst><ext uri=\"{{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}}\" xmlns:x14=\"{X14}\"><x14:pivotTableDefinition hideValuesRow=\"1\"/></ext></extLst></pivotTableDefinition>",
             ns::SHEET,
             self.body(),
+            crate::pivot_rules::write(self.own, self.p),
         )
     }
 
@@ -525,6 +527,18 @@ impl Writer<'_> {
                     patch.insert(after(tree, &names.concat()), xml);
                 }
             }
+        }
+        let mut rules = Some(crate::pivot_rules::write(self.own, self.p));
+        for node in tree.children_named(root, ns::SHEET, "filters") {
+            patch.replace(tree.span(node), rules.take().unwrap_or_default());
+        }
+        if let Some(rules) = rules.filter(|own| !own.is_empty()) {
+            let names = [
+                &REBUILT[..],
+                &["formats", "conditionalFormats", "chartFormats"],
+                &["pivotHierarchies", "pivotTableStyleInfo"],
+            ];
+            patch.insert(after(tree, &names.concat()), rules);
         }
         patch
     }
@@ -624,6 +638,9 @@ impl Writer<'_> {
             | PivotOrder::ByValue {
                 descending: true, ..
             } => set("sortType", "descending"),
+        }
+        if field.rule.as_ref().is_some_and(|own| own.value().is_some()) {
+            set("measureFilter", "1");
         }
         if !field.has_subtotal {
             set("defaultSubtotal", "0");

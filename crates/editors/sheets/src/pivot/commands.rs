@@ -12,8 +12,8 @@ use super::group::{DatePart, NOT_VALUE};
 use super::model::{ONLY_VALUE, PivotData};
 use super::records::Key;
 use super::{
-    PivotBase, PivotCaptions, PivotField, PivotForm, PivotId, PivotItem, PivotOrder, PivotShow,
-    PivotSource, PivotTable, PivotTotal, PivotValue,
+    PivotBase, PivotCaptions, PivotField, PivotForm, PivotId, PivotItem, PivotOrder, PivotRule,
+    PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue,
 };
 use crate::analysis::mark;
 use crate::commands::MAX_CELLS;
@@ -51,6 +51,10 @@ const OTHER_SOURCE: Phrase = Phrase::new(
 const NO_BASE: Phrase = Phrase::new(
     "выберите поле, с группами которого сравнивается значение",
     "choose the field whose groups the value is compared with",
+);
+const MODEL_RULE: Phrase = Phrase::new(
+    "отбор по условию в сводной по модели не поддерживается, отберите значения списком",
+    "a condition filter is not supported in a model pivot table, pick the items in the list",
 );
 const MODEL_TOTALS: Phrase = Phrase::new(
     "итоги групп в сводной по модели считают её меры, другую функцию им не задать",
@@ -140,6 +144,11 @@ pub enum PivotEdit {
         order: PivotOrder,
     },
     Subtotal(usize, bool),
+    /// Отбор групп по условию. `None` снимает его.
+    Rule {
+        field: usize,
+        rule: Option<PivotRule>,
+    },
     /// Свои функции итогов групп. Пустой список возвращает обычный итог.
     Subtotals {
         field: usize,
@@ -212,7 +221,14 @@ impl PivotTable {
                 if !values.iter().all(is_ready) {
                     return Err(EditError::Rule(NO_BASE));
                 }
-                self.values.clone_from(values);
+                let old = std::mem::replace(&mut self.values, values.clone());
+                let is_edit = old.len() == values.len();
+                self.follow_values(|at| {
+                    let name = &old.get(at)?.name;
+                    let known = values.iter().position(|own| own.name == *name);
+                    // Значение могли просто переименовать.
+                    known.or_else(|| is_edit.then_some(at))
+                });
             }
             PivotEdit::ValuesOnRows(on) => self.values_on_rows = *on,
             PivotEdit::Hide { field, hidden } => {
@@ -250,6 +266,17 @@ impl PivotTable {
                 item.ok_or(EditError::Rule(NO_ITEM))?.is_collapsed = *is_collapsed;
             }
             PivotEdit::Order { field, order } => self.own_field(*field)?.order = *order,
+            PivotEdit::Rule { field, rule } => {
+                if self.source == PivotSource::Model && rule.is_some() {
+                    return Err(EditError::Rule(MODEL_RULE));
+                }
+                let values = self.values.len();
+                let field = self.own_field(*field)?;
+                if let Some(rule) = rule {
+                    rule.check(field, values)?;
+                }
+                field.rule.clone_from(rule);
+            }
             PivotEdit::Subtotal(field, shown) => self.own_field(*field)?.has_subtotal = *shown,
             PivotEdit::Subtotals { field, totals } => {
                 if self.source == PivotSource::Model && !totals.is_empty() {

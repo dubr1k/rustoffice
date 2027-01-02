@@ -13,6 +13,7 @@ mod link;
 mod pictures;
 mod pivot;
 mod pivot_field;
+mod pivot_rule;
 pub(crate) mod print;
 mod protection;
 mod rules;

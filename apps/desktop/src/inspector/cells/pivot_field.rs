@@ -3,9 +3,12 @@
 use egui::{ComboBox, PopupCloseBehavior, RichText, ScrollArea, Ui};
 use ro_i18n::Language;
 use ro_sheets::{
-    PivotEdit, PivotField, PivotItem, PivotOrder, PivotSource, PivotTable, PivotTotal, Workbook,
+    PivotEdit, PivotField, PivotItem, PivotOrder, PivotRule, PivotSource, PivotTable, PivotTotal,
+    Workbook,
 };
 use ro_view_kit::Kit;
+
+use super::pivot_rule;
 
 /// Больше значений разом в списке не нужно: остальные находит поиск.
 const MAX_SHOWN: usize = 200;
@@ -15,6 +18,9 @@ pub(super) struct State {
     /// Имя выбранного поля.
     name: String,
     search: String,
+    rule: pivot_rule::Draft,
+    /// Условие, с которого начат набор: новое приходит и от отмены.
+    known: Option<PivotRule>,
 }
 
 pub(super) fn show(
@@ -48,6 +54,8 @@ pub(super) fn show(
     if state.name != field.name {
         state.name.clone_from(&field.name);
         state.search.clear();
+        state.known = None;
+        state.rule = pivot_rule::Draft::default();
     }
     if !own.pages.contains(&index) {
         order(ui, language, own, index, edits);
@@ -64,6 +72,13 @@ pub(super) fn show(
         if is_outer && field.has_subtotal && own.source != PivotSource::Model {
             totals(ui, language, field, index, edits);
         }
+    }
+    if !own.pages.contains(&index) {
+        if state.known != field.rule {
+            state.known.clone_from(&field.rule);
+            state.rule = pivot_rule::Draft::of(field.rule.as_ref(), language);
+        }
+        pivot_rule::show(ui, kit, (book, own), index, &mut state.rule, edits);
     }
     items(ui, language, (book, field), index, &mut state.search, edits);
 }

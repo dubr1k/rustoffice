@@ -139,8 +139,8 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "field",
                 FieldType::Text,
                 false,
-                "поле для hidden, collapsed, sort, subtotal и subtotals",
-                "the field for hidden, collapsed, sort, subtotal and subtotals",
+                "поле для hidden, collapsed, sort, filter, subtotal и subtotals",
+                "the field for hidden, collapsed, sort, filter, subtotal and subtotals",
             ),
             field(
                 "hidden",
@@ -176,6 +176,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 false,
                 "итоги групп поля",
                 "subtotals of the field",
+            ),
+            field(
+                "filter",
+                FieldType::PivotFilter,
+                false,
+                "отбор групп поля: по подписи, по итогу measure или первые value групп. none снимает его",
+                "condition on the groups of the field: by label, by the total of measure, or the top value groups. none removes it",
             ),
             field(
                 "subtotals",

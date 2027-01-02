@@ -49,6 +49,8 @@ pub enum FieldType {
     Names,
     /// Итоги сводной таблицы.
     PivotValues,
+    /// Отбор групп сводной по условию.
+    PivotFilter,
     PictureFit,
     Transform,
     /// Поля, меры и отборы отчёта по модели.
@@ -148,6 +150,19 @@ impl FieldType {
                     "required": ["field"],
                     "additionalProperties": false,
                 },
+            }),
+            Self::PivotFilter => json!({
+                "type": "object",
+                "properties": {
+                    "by": {"type": "string", "enum": crate::pivot::BY},
+                    "test": {"type": "string", "enum": crate::pivot::TESTS},
+                    "value": {"type": ["string", "number"]},
+                    "other": {"type": ["string", "number"]},
+                    "measure": {"type": "string"},
+                    "unit": {"type": "string", "enum": crate::pivot::UNITS},
+                },
+                "required": ["by"],
+                "additionalProperties": false,
             }),
             Self::Pages => json!({
                 "type": "array", "minItems": 1, "uniqueItems": true,

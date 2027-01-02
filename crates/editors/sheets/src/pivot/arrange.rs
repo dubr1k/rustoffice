@@ -67,7 +67,10 @@ impl PivotTable {
             PivotData::Model(_) => None,
         };
         let cube = match (data, &model) {
-            (PivotData::Cells(_), _) => Cube::new(self, view.as_ref().ok_or(EditError::PastEdge)?)?,
+            (PivotData::Cells(_), _) => {
+                let rejected = self.rejected(|field, item| item_text(field, item, words));
+                Cube::new(self, view.as_ref().ok_or(EditError::PastEdge)?, rejected)?
+            }
             (_, Some((model, members))) => model.cube(self, members)?,
             (PivotData::Model(model), None) => model.cube(self, &HashMap::new())?,
         };
@@ -173,11 +176,15 @@ impl PivotTable {
         for axis in [&mut self.rows, &mut self.columns, &mut self.pages] {
             *axis = axis.iter().filter_map(place).collect();
         }
+        let (mut moved, mut next) = (Vec::new(), 0);
         self.values.retain_mut(|value| {
             let known = place(&value.field);
             value.field = known.unwrap_or_default();
+            moved.push(known.map(|_| next));
+            next += usize::from(known.is_some());
             known.is_some()
         });
+        self.follow_values(|at| moved.get(at).copied().flatten());
         for index in 0..self.fields.len() {
             let axes = [&self.rows, &self.columns, &self.pages];
             let is_used = axes.iter().any(|axis| axis.contains(&index));

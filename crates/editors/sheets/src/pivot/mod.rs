@@ -4,6 +4,7 @@
 mod arrange;
 mod commands;
 mod data;
+mod filter;
 mod formula;
 mod group;
 mod guard;
@@ -21,6 +22,7 @@ use ro_calc::{Cell, Range, SheetId, Value};
 use ro_i18n::{Language, Phrase};
 
 pub use commands::{PivotEdit, PivotPlace, PivotSpec, PivotValueSpec};
+pub use filter::{PivotRule, PivotTest, PivotTop};
 pub use group::{DatePart, PivotGroup};
 pub use lines::{LineKind, PivotLine};
 pub use records::{PivotRecords, SharedItems};
@@ -105,6 +107,10 @@ pub struct PivotField {
     /// Значения в порядке показа. Есть только у полей на осях и со срезом.
     pub items: Vec<PivotItem>,
     pub order: PivotOrder,
+    /// Отбор групп по условию. Действует, пока поле стоит на строках или
+    /// столбцах.
+    #[serde(default)]
+    pub rule: Option<PivotRule>,
     pub has_subtotal: bool,
     /// Свои функции итогов группы. Пусто — та же функция, что у значения.
     #[serde(default)]
@@ -130,6 +136,7 @@ impl PivotField {
             caption: None,
             items: Vec::new(),
             order: PivotOrder::default(),
+            rule: None,
             has_subtotal: true,
             subtotals: Vec::new(),
             is_date: false,
