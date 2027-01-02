@@ -4588,6 +4588,7 @@ dependencies = [
  "ro-ocr",
  "ro-pdf",
  "ro-pdf-view",
+ "ro-postgres",
  "ro-print",
  "ro-properties",
  "ro-relay",
@@ -5325,6 +5326,18 @@ dependencies = [
  "ro-session",
  "ro-stage",
  "ro-view-kit",
+]
+
+[[package]]
+name = "ro-postgres"
+version = "0.1.4"
+dependencies = [
+ "getrandom 0.4.4",
+ "hmac",
+ "md-5",
+ "native-tls",
+ "ro-codecs",
+ "sha2",
 ]
 
 [[package]]

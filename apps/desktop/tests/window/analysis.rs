@@ -181,3 +181,81 @@ fn a_measure_builds_a_report() {
         |desk| desk.sees("Итого Status"),
     );
 }
+
+/// Создаёт запрос к базе и доходит до вопроса о доступе.
+fn ask_for_a_base(desk: &mut Desk, server: &str) {
+    desk.wait("книга не открылась", |desk| {
+        desk.sees("Запросы Power Query")
+    });
+    desk.choose("Запросы Power Query");
+    desk.choose("PostgreSQL…");
+    fill(desk, "Сервер PostgreSQL", server);
+    fill(desk, "База данных", "test");
+    desk.choose("Создать запрос к базе");
+}
+
+fn log_in(desk: &mut Desk, password: &str) {
+    desk.wait("нет вопроса о базе", |desk| {
+        desk.sees("Подключиться и повторить")
+    });
+    fill(desk, "Пользователь базы", "reader");
+    fill(desk, "Пароль базы", password);
+    desk.choose("Подключиться и повторить");
+}
+
+#[test]
+fn a_database_needs_a_login_and_an_answer() {
+    let root = folder("analysis-database");
+    let path = book(&root);
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    // На первом порту никто не отвечает.
+    ask_for_a_base(&mut desk, "127.0.0.1:1");
+    desk.choose("Показать результат");
+    log_in(&mut desk, "секрет");
+    desk.wait("нет объяснения", |desk| {
+        desk.stage.text().contains("сервер не отвечает")
+    });
+    assert!(!desk.stage.text().contains("секрет"));
+}
+
+/// Сервер готовит `crates/services/postgres/tests/server.sql`.
+#[test]
+#[ignore = "нужен сервер PostgreSQL"]
+fn a_database_table_is_loaded_to_a_sheet() {
+    let server = std::env::var("RUSTOFFICE_TEST_POSTGRES").expect("адрес сервера");
+    let root = folder("analysis-database-live");
+    let path = book(&root);
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    ask_for_a_base(&mut desk, &server);
+    desk.choose("Показать результат");
+    log_in(&mut desk, "другой");
+    desk.wait("отказ не показан", |desk| {
+        desk.stage.text().contains("не принял имя или пароль")
+    });
+    log_in(&mut desk, "пароль 1");
+    desk.wait("нет списка таблиц", |desk| {
+        desk.sees("totals")
+    });
+
+    assert!(!desk.stage.text().contains("Ячеек с ошибками"));
+    desk.choose("Открыть таблицу");
+    desk.choose("public.sales");
+    desk.wait("таблица не открылась", |desk| {
+        desk.sees("Кофе")
+    });
+    desk.choose("Загрузить на лист");
+    desk.wait("таблица не загружена", |desk| {
+        sheets(desk).table("sales").is_some()
+    });
+    let model = sheets(&desk);
+    let sheet = model.table("sales").unwrap().table.sheet;
+    let value = |row, column| {
+        model
+            .book
+            .view(CellKey::new(sheet, Cell::new(row, column)))
+            .value
+    };
+    assert_eq!(value(1, 1), Value::text("Чай"));
+    assert_eq!(value(1, 2), Value::Number(10.5));
+    assert_eq!(value(1, 3), Value::Number(46_023.0));
+}

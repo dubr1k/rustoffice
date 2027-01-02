@@ -22,9 +22,10 @@ pub(super) const TABLE: &[Row] = &[
         }
         Ok(Value::Record(output))
     }),
-    ("Record.Field", 2, 2, |_, a| {
+    ("Record.Field", 2, 2, |e, a| {
         a.record(0)?;
-        crate::eval::field(a.at(0), a.text(1)?, false)
+        let cell = crate::eval::field(a.at(0), a.text(1)?, false);
+        e.ready(cell)
     }),
     ("Record.FieldCount", 1, 1, |_, a| {
         Ok(Value::Number(a.record(0)?.names.len() as f64))

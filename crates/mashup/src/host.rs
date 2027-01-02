@@ -36,6 +36,18 @@ pub struct WebRequest {
     pub content: Option<Vec<u8>>,
 }
 
+/// Одна выборка из базы данных.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DatabaseRequest {
+    /// Узел, можно с портом.
+    pub server: String,
+    pub database: String,
+    /// Запрос SQL.
+    pub text: String,
+    /// Сколько ждать ответа. `None` — обычный предел.
+    pub seconds: Option<u64>,
+}
+
 /// Всё, что запрос может получить извне. По умолчанию закрыто.
 pub trait Host: Sync {
     fn current_workbook(&self) -> Result<Vec<CurrentItem>, Fault> {
@@ -54,6 +66,10 @@ pub trait Host: Sync {
 
     fn fetch(&self, request: &WebRequest) -> Result<Vec<u8>, Fault> {
         Err(denied(&request.url))
+    }
+
+    fn read_database(&self, request: &DatabaseRequest) -> Result<Table, Fault> {
+        Err(denied(&format!("{}/{}", request.server, request.database)))
     }
 
     fn open_workbook(&self, data: &[u8]) -> Result<Vec<SheetItem>, Fault> {

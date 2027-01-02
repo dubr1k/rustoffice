@@ -1,11 +1,12 @@
 //! Раздел «Запросы Power Query»: список, текст, шаги и загрузка.
 
 use egui::{Button, TextEdit, Ui};
-use ro_i18n::Phrase;
+use ro_i18n::{Language, Phrase};
 use ro_mashup::Document;
 use ro_sheets::SheetsSession;
 use ro_view_kit::Kit;
 
+use super::database::Source;
 use super::{Panel, Work};
 use crate::buttons::pill;
 use crate::request::Request;
@@ -21,6 +22,7 @@ pub(super) struct Form {
     /// Имя в книге. У нового запроса его ещё нет.
     known: Option<String>,
     is_removing: bool,
+    base: Source,
 }
 
 impl Form {
@@ -31,6 +33,15 @@ impl Form {
             text,
             ..Self::default()
         };
+    }
+
+    /// Дописывает шаг, который берёт таблицу из списка базы.
+    pub fn open_table(&mut self, schema: &str, item: &str, language: Language) -> (String, String) {
+        self.text = super::database::with_table(&self.text, schema, item, language);
+        if self.known.is_none() {
+            self.name = item.replace(['"', '.'], "_");
+        }
+        (self.name.trim().to_owned(), self.text.clone())
     }
 
     pub fn saved(&mut self) {
@@ -127,6 +138,10 @@ fn create(
             let task = panel.task(session, Work::PickFile);
             panel.start(task, output);
         }
+        if ui.add(pill("PostgreSQL…")).clicked() {
+            let base = &mut panel.queries.base;
+            base.is_open = !base.is_open;
+        }
         if ui.add(pill(language.pick("Пустой", "Blank"))).clicked() {
             let (source, base) = language.pick(("Источник", "Запрос"), ("Source", "Query"));
             let text = format!("let\n    {source} = {{1..10}}\nin\n    {source}");
@@ -135,6 +150,12 @@ fn create(
             panel.model.is_active = false;
         }
     });
+    if panel.queries.base.is_open
+        && let Some((name, text)) = panel.queries.base.show(ui, language)
+    {
+        panel.queries.start(free(session, &name), text);
+        panel.model.is_active = false;
+    }
     if book.tables().is_empty() && session.model().sources.queries.is_empty() {
         ui.small(language.pick(
             "Оформите данные таблицей, чтобы запрос мог их прочитать.",

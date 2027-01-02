@@ -5,6 +5,7 @@ mod constants;
 mod convert;
 mod criteria;
 mod data;
+mod database;
 mod dates;
 mod functional;
 mod json;
@@ -34,6 +35,7 @@ static LIBRARY: LazyLock<HashMap<&'static str, Value>> = LazyLock::new(|| {
     let groups = [
         convert::TABLE,
         data::TABLE,
+        database::TABLE,
         dates::TABLE,
         functional::TABLE,
         lists::TABLE,

@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ro_calc::{CellKey, ErrorKind, Range, SheetId, Value};
 use ro_mashup::{
-    CurrentItem, EXCEL_EPOCH, Fault, FileEntry, Host, Names, SheetItem, TICKS_PER_DAY, Table,
-    Value as QueryValue, WebRequest,
+    CurrentItem, DatabaseRequest, EXCEL_EPOCH, Fault, FileEntry, Host, Names, SheetItem,
+    TICKS_PER_DAY, Table, Value as QueryValue, WebRequest,
 };
 
 use crate::{SheetVisibility, Workbook};
@@ -26,6 +26,16 @@ pub trait QueryAccess: Sync {
 
     fn fetch(&self, request: &WebRequest) -> Result<Vec<u8>, Fault> {
         Err(denied(&request.url))
+    }
+
+    /// К базе подключается только окно: там пользователь видит адрес сервера и
+    /// сам вводит пароль.
+    fn read_database(&self, request: &DatabaseRequest) -> Result<Table, Fault> {
+        let place = format!("{}/{}", request.server, request.database);
+        Err(Fault::source(
+            format!("базу данных запрос читает только в окне RustOffice: {place}"),
+            format!("a query reads a database only in the RustOffice window: {place}"),
+        ))
     }
 
     /// Открывает книгу, прочитанную из файла или сети.
@@ -97,6 +107,10 @@ impl Host for BookHost<'_> {
 
     fn fetch(&self, request: &WebRequest) -> Result<Vec<u8>, Fault> {
         self.access.fetch(request)
+    }
+
+    fn read_database(&self, request: &DatabaseRequest) -> Result<Table, Fault> {
+        self.access.read_database(request)
     }
 
     fn open_workbook(&self, data: &[u8]) -> Result<Vec<SheetItem>, Fault> {

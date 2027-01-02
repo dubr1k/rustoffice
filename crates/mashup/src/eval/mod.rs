@@ -178,7 +178,8 @@ impl<'a> Eval<'a> {
                 is_optional,
             } => {
                 let target = self.eval(target, env)?;
-                return field(&target, name, *is_optional);
+                let cell = field(&target, name, *is_optional);
+                return self.ready(cell);
             }
             Expr::Project {
                 target,
@@ -515,6 +516,18 @@ fn raised(value: &Value) -> Result<Fault, Fault> {
             ));
         }
     })
+}
+
+impl Eval<'_> {
+    /// Читает отложенную таблицу базы. Остальные значения не меняет.
+    pub(crate) fn ready(&mut self, cell: Cell) -> Cell {
+        let Some(request) = cell.as_ref().err().and_then(Fault::later) else {
+            return cell;
+        };
+        let table = self.host.read_database(request)?;
+        self.spend(table.rows.len() * table.width())?;
+        Ok(Value::Table(table))
+    }
 }
 
 pub(crate) fn field(target: &Value, name: &str, is_optional: bool) -> Cell {

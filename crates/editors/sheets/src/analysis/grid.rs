@@ -69,6 +69,7 @@ impl QueryGrid {
             for (at, cell) in row.iter().enumerate() {
                 line.push(match cell {
                     Ok(value) => shown(value, table.kinds[at].base, shift)?,
+                    Err(fault) if fault.is_postponed() => (Value::text("[Table]"), Look::General),
                     Err(fault) => {
                         grid.errors += 1;
                         grid.first_error.get_or_insert_with(|| {

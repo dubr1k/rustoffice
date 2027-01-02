@@ -8,11 +8,13 @@ use std::time::Duration;
 
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
-use ro_mashup::{Fault, FileEntry, WebRequest};
+use ro_mashup::{DatabaseRequest, Fault, FileEntry, Table, WebRequest};
 use ro_sheets::{QueryAccess, Workbook};
 use ro_tasks::Cancel;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+
+use super::database::{Bases, Place};
 
 const MAX_BYTES: u64 = 256 << 20;
 /// Больше файлов одной папки запрос не получит.
@@ -24,6 +26,8 @@ pub(super) enum Outside {
     Folder(PathBuf),
     /// Сайт целиком: схема, узел и порт.
     Site(String),
+    /// База данных: вместо простого согласия нужны имя и пароль.
+    Database(Place),
 }
 
 impl Outside {
@@ -50,6 +54,7 @@ impl Outside {
                 "Запрос хочет обратиться к {site}. Сайт увидит адрес и параметры запроса.",
                 "The query wants to contact {site}. The site will see the request address and parameters."
             ),
+            Self::Database(place) => place.question(language),
         }
     }
 }
@@ -59,6 +64,7 @@ pub(super) struct Access {
     pub asked: Mutex<Vec<Outside>>,
     pub options: OpenOptions,
     pub cancel: Cancel,
+    pub bases: Bases,
 }
 
 fn failed(what: &str, error: impl std::fmt::Display) -> Fault {
@@ -85,6 +91,10 @@ impl Access {
         if self.allowed.contains(&wanted) {
             return Ok(());
         }
+        Err(self.ask(wanted))
+    }
+
+    fn ask(&self, wanted: Outside) -> Fault {
         let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         if !asked.contains(&wanted) {
             asked.push(wanted.clone());
@@ -93,7 +103,7 @@ impl Access {
             wanted.question(Language::Russian),
             wanted.question(Language::English),
         );
-        Err(Fault::source(russian, english))
+        Fault::source(russian, english)
     }
 
     fn collect(
@@ -200,6 +210,14 @@ impl QueryAccess for Access {
             .map_err(wrong)
     }
 
+    fn read_database(&self, request: &DatabaseRequest) -> Result<Table, Fault> {
+        let stop = || self.cancel.is_cancelled();
+        self.bases.read(request, &stop).map_err(|own| match own {
+            Ok(place) => self.ask(Outside::Database(place)),
+            Err(fault) => fault,
+        })
+    }
+
     fn open(&self, data: &[u8]) -> Result<Workbook, Fault> {
         match OpenDocument::open(data.to_vec(), &self.options) {
             Ok(OpenDocument::Sheets(opened)) => Ok(opened.session.model().clone()),
@@ -298,6 +316,7 @@ mod tests {
             asked: Mutex::default(),
             options: OpenOptions::default(),
             cancel: Cancel::new(),
+            bases: Bases::default(),
         };
         assert!(access.read_file("/etc/hostname").is_err());
         assert!(access.read_file("/etc/hostname").is_err());

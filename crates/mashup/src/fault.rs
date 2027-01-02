@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use ro_i18n::Language;
 
+use crate::host::DatabaseRequest;
 use crate::value::Value;
 
 /// Ошибка M: причина, сообщение и подробности, как в записи `error`.
@@ -16,6 +17,8 @@ struct Content {
     detail: Value,
     /// Отмена и превышение лимитов. `try` такие ошибки не перехватывает.
     is_final: bool,
+    /// Таблица базы, которую ещё не читали.
+    later: Option<Arc<DatabaseRequest>>,
 }
 
 impl Fault {
@@ -36,7 +39,30 @@ impl Fault {
             english: english.into(),
             detail,
             is_final,
+            later: None,
         }))
+    }
+
+    /// Ячейка с таблицей базы данных. Читается при обращении к полю, а до
+    /// этого ведёт себя как ошибка с объяснением.
+    pub(crate) fn postponed(request: DatabaseRequest) -> Self {
+        Self(Arc::new(Content {
+            reason: "DataSource.Error".into(),
+            russian: "таблица базы ещё не прочитана, обратитесь к ней через [Data]".into(),
+            english: "the database table is not read yet, access it through [Data]".into(),
+            detail: Value::Null,
+            is_final: false,
+            later: Some(Arc::new(request)),
+        }))
+    }
+
+    /// Не ошибка, а таблица базы, до которой запрос ещё не дошёл.
+    pub fn is_postponed(&self) -> bool {
+        self.0.later.is_some()
+    }
+
+    pub(crate) fn later(&self) -> Option<&Arc<DatabaseRequest>> {
+        self.0.later.as_ref()
     }
 
     /// Ошибка вычисления: неверный тип, нет поля, лишний аргумент.

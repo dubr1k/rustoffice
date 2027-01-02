@@ -4,6 +4,7 @@
 //! которую подготовил расчёт, и только если книга за это время не изменилась.
 
 mod access;
+mod database;
 mod model;
 mod queries;
 
@@ -11,10 +12,12 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use access::{Access, Outside};
+use database::Bases;
 use egui::{RichText, Ui};
 use rfd::AsyncFileDialog;
 use ro_documents::OpenDocument;
 use ro_i18n::{Language, Localize, Phrase, tr};
+use ro_postgres::Login;
 use ro_session::{DocumentId, Model as _, Revision};
 use ro_sheets::{EditError, Loaded, QueryGrid, SheetsSession, SheetsTransaction, Workbook};
 use ro_shell::Target;
@@ -74,6 +77,7 @@ pub(crate) struct Task {
     revision: Revision,
     work: Work,
     allowed: Vec<Outside>,
+    logins: Vec<Login>,
 }
 
 /// Начало ответа готовым текстом.
@@ -83,6 +87,8 @@ struct Shown {
     rows: usize,
     errors: usize,
     first_error: Option<String>,
+    /// Таблицы базы данных: схема и имя. Их можно открыть из списка.
+    tables: Vec<(String, String)>,
 }
 
 enum Outcome {
@@ -113,6 +119,7 @@ fn shown(grid: &QueryGrid, language: Language) -> Shown {
         lines.push(cells.collect());
     }
     Shown {
+        tables: database::tables_in(grid),
         lines,
         rows: grid.rows.len(),
         errors: grid.errors,
@@ -241,6 +248,7 @@ impl App {
             asked: Mutex::default(),
             options: self.options(),
             cancel: cancel.clone(),
+            bases: Bases::new(task.logins.clone()),
         };
         self.jobs.start(TITLE, Some(cancel), move || {
             let result = run(book, &task.work, &access, language);
@@ -269,6 +277,9 @@ pub(crate) struct Panel {
     document: Option<DocumentId>,
     /// Источники, которые пользователь разрешил этой книге. Не сохраняются.
     allowed: Vec<Outside>,
+    /// Входы в базы данных этой книги. Тоже не сохраняются.
+    logins: Vec<Login>,
+    entry: database::Entry,
     asked: Vec<Outside>,
     pending: Option<Task>,
     /// Последний расчёт: его повторяет разрешение источника.
@@ -356,6 +367,7 @@ impl Panel {
             revision: session.revision(),
             work,
             allowed: self.allowed.clone(),
+            logins: self.logins.clone(),
         }
     }
 
@@ -438,8 +450,16 @@ impl Panel {
             return;
         }
         let mut agreed = None;
+        let mut entered = None;
         for (at, wanted) in self.asked.iter().enumerate() {
             ui.push_id(("source", at), |ui| {
+                if let Outside::Database(place) = wanted {
+                    // Поля входа одни, поэтому базы спрашиваются по очереди.
+                    if at == 0 {
+                        entered = database::ask(ui, kit, place, &mut self.entry);
+                    }
+                    return;
+                }
                 ui.label(wanted.question(language));
                 if ui
                     .button(language.pick("Разрешить и повторить", "Allow and repeat"))
@@ -449,10 +469,15 @@ impl Panel {
                 }
             });
         }
-        if let Some(wanted) = agreed
+        if (agreed.is_some() || entered.is_some())
             && let Some(last) = self.last.take()
         {
-            self.allowed.push(wanted);
+            self.allowed.extend(agreed);
+            if let Some(login) = entered {
+                let place = |own: &Login| (own.host.clone(), own.port, own.database.clone());
+                self.logins.retain(|own| place(own) != place(&login));
+                self.logins.push(login);
+            }
             let task = self.task(session, last.work);
             self.start(task, output);
             return;
@@ -460,8 +485,25 @@ impl Panel {
         if let Some(problem) = &self.problem {
             ui.label(RichText::new(problem).color(kit.colors.error));
         }
+        let mut opened = None;
         if let Some(shown) = &self.shown {
+            opened = database::choose(ui, language, &shown.tables);
             preview(ui, kit, shown);
+        }
+        if let Some((schema, item)) = opened
+            && let Some(last) = self.last.take()
+        {
+            let (name, text) = self.queries.open_table(&schema, &item, language);
+            let work = match last.work {
+                Work::TryQuery { .. } => Work::TryQuery {
+                    name,
+                    text,
+                    step: None,
+                },
+                other => other,
+            };
+            let task = self.task(session, work);
+            self.start(task, output);
         }
     }
 }
