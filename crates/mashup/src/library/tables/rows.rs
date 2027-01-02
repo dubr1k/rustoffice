@@ -597,5 +597,5 @@ pub(super) fn from_records(records: &[Cell], columns: &Value, fills: bool) -> Re
             .collect();
         rows.push(row?);
     }
-    Ok(Table::typed(names, kinds, rows))
+    Ok(Table::typed(names, kinds, rows).with_schema(columns))
 }

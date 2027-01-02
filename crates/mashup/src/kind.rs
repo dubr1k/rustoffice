@@ -36,14 +36,14 @@ pub enum Base {
 pub type Parts = Arc<[(Arc<str>, Kind)]>;
 
 /// Ключ таблицы в её типе.
-#[derive(Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Key {
     pub columns: Vec<Arc<str>>,
     pub is_primary: bool,
 }
 
 /// Редкие подробности: необязательные поля, итог функции, ключи таблицы.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Detail {
     /// Номера необязательных полей записи или аргументов функции.
     pub optional: Vec<usize>,

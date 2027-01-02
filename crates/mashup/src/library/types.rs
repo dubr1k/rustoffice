@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::{Arguments, Row, names_of, option, values_of, wrong_type};
 use crate::eval::Eval;
 use crate::fault::Fault;
-use crate::kind::{Base, Detail, Key, Kind, Parts};
+use crate::kind::{Base, Detail, Key, Kind};
 use crate::table::{Names, Table};
 use crate::value::{Cell, Function, Record, Value};
 
@@ -24,9 +24,7 @@ const FACETS: [&str; 9] = [
 
 pub(super) const TABLE: &[Row] = &[
     ("Type.AddTableKey", 3, 3, |_, a| {
-        let kind = table(a, 0)?;
-        let key = key(kind, a.at(1), a.flag(2, false)?)?;
-        Ok(Value::Type(kind.clone().detailed(|own| own.keys.push(key))))
+        Ok(Value::Type(add_key(table(a, 0)?.clone(), a)?))
     }),
     ("Type.ClosedRecord", 1, 1, |_, a| {
         let kind = of(a, 0, Base::Record)?.clone();
@@ -174,24 +172,10 @@ pub(super) const TABLE: &[Row] = &[
         Ok(Value::Type(kind.detailed(|own| own.facets = facets)))
     }),
     ("Type.ReplaceTableKeys", 2, 2, |_, a| {
-        let kind = table(a, 0)?;
-        let mut keys = Vec::new();
-        for own in values_of(a.list(1)?)? {
-            let columns = option(&own, "Columns")?.ok_or_else(|| incomplete("Columns"))?;
-            let is_primary = matches!(option(&own, "Primary")?, Some(Value::Logical(true)));
-            keys.push(key(kind, columns, is_primary)?);
-        }
-        Ok(Value::Type(kind.clone().detailed(|own| own.keys = keys)))
+        Ok(Value::Type(replace_keys(table(a, 0)?.clone(), a)?))
     }),
     ("Type.ReplaceTablePartitionKey", 2, 2, |_, a| {
-        let kind = table(a, 0)?;
-        let partition = match a.at(1) {
-            Value::Null => None,
-            names => Some(key(kind, names, false)?.columns),
-        };
-        Ok(Value::Type(
-            kind.clone().detailed(|own| own.partition = partition),
-        ))
+        Ok(Value::Type(replace_partition(table(a, 0)?.clone(), a)?))
     }),
     ("Type.TableColumn", 2, 2, |_, a| {
         let name = a.text(1)?;
@@ -202,18 +186,10 @@ pub(super) const TABLE: &[Row] = &[
             .ok_or_else(|| no_column(name))
     }),
     ("Type.TableKeys", 1, 1, |_, a| {
-        let keys = table(a, 0)?.detail().keys;
-        let keys = keys.into_iter().map(|own| {
-            record([
-                ("Columns", names(&own.columns)),
-                ("Primary", Value::Logical(own.is_primary)),
-            ])
-        });
-        Ok(Value::List(keys.collect()))
+        Ok(keys(table(a, 0)?.detail.as_deref()))
     }),
     ("Type.TablePartitionKey", 1, 1, |_, a| {
-        let partition = table(a, 0)?.detail().partition;
-        Ok(partition.map_or(Value::Null, |own| names(&own)))
+        Ok(partition(table(a, 0)?.detail.as_deref()))
     }),
     ("Type.TableRow", 1, 1, |_, a| {
         Ok(Value::Type(Kind {
@@ -250,14 +226,7 @@ pub(super) const TABLE: &[Row] = &[
     }),
     ("Value.Type", 1, 1, |e, a| {
         Ok(Value::Type(match a.at(0) {
-            Value::Table(table) => {
-                let names = table.names.list().iter().cloned();
-                let parts: Parts = names.zip(table.kinds.iter().cloned()).collect();
-                Kind {
-                    parts: Some(parts),
-                    ..Kind::new(Base::Table)
-                }
-            }
+            Value::Table(table) => table.kind(),
             Value::Function(own) => signature(e, own)?,
             other => Kind::named(other.type_name()).unwrap_or(Kind::ANY),
         }))
@@ -309,18 +278,92 @@ fn table(a: &[Value], at: usize) -> Result<&Kind, Fault> {
     of(a, at, Base::Table)
 }
 
-fn key(kind: &Kind, columns: &Value, is_primary: bool) -> Result<Key, Fault> {
+/// И значения таблиц, и их типы проверяют и описывают ключи одинаково.
+pub(super) fn add_key(kind: Kind, a: &[Value]) -> Result<Kind, Fault> {
+    let is_primary = crate::eval::logical(a.at(2))?;
+    let key = Key {
+        columns: key_columns(&kind, a.at(1))?,
+        is_primary,
+    };
+    if is_primary
+        && kind
+            .detail
+            .as_ref()
+            .is_some_and(|own| own.keys.iter().any(|key| key.is_primary))
+    {
+        return Err(two_primary());
+    }
+    Ok(kind.detailed(|own| own.keys.push(key)))
+}
+
+pub(super) fn replace_keys(kind: Kind, a: &[Value]) -> Result<Kind, Fault> {
+    let mut keys = Vec::new();
+    let mut has_primary = false;
+    for own in values_of(a.list(1)?)? {
+        let columns = option(&own, "Columns")?.ok_or_else(|| incomplete("Columns"))?;
+        let primary = option(&own, "Primary")?.ok_or_else(|| incomplete("Primary"))?;
+        let is_primary = crate::eval::logical(primary)?;
+        if is_primary && has_primary {
+            return Err(two_primary());
+        }
+        has_primary |= is_primary;
+        keys.push(Key {
+            columns: key_columns(&kind, columns)?,
+            is_primary,
+        });
+    }
+    Ok(kind.detailed(|own| own.keys = keys))
+}
+
+pub(super) fn replace_partition(kind: Kind, a: &[Value]) -> Result<Kind, Fault> {
+    let partition = match a.at(1) {
+        Value::Null => None,
+        names => Some(key_columns(&kind, names)?),
+    };
+    Ok(kind.detailed(|own| own.partition = partition))
+}
+
+pub(super) fn keys(detail: Option<&Detail>) -> Value {
+    Value::List(
+        detail
+            .into_iter()
+            .flat_map(|own| &own.keys)
+            .map(|key| {
+                record([
+                    ("Columns", names(&key.columns)),
+                    ("Primary", Value::Logical(key.is_primary)),
+                ])
+            })
+            .collect(),
+    )
+}
+
+pub(super) fn partition(detail: Option<&Detail>) -> Value {
+    detail
+        .and_then(|own| own.partition.as_deref())
+        .map_or(Value::Null, names)
+}
+
+fn two_primary() -> Fault {
+    Fault::expression(
+        "у таблицы может быть только один первичный ключ",
+        "a table can have only one primary key",
+    )
+}
+
+fn key_columns(kind: &Kind, columns: &Value) -> Result<Vec<Arc<str>>, Fault> {
+    if !matches!(columns, Value::List(_)) {
+        return Err(wrong_type(columns, "list"));
+    }
     let columns = names_of(columns)?;
+    Names::new(columns.clone())?;
     let parts = kind.parts.clone().unwrap_or_default();
     for name in &columns {
         if !parts.iter().any(|(own, _)| own == name) {
             return Err(no_column(name));
         }
     }
-    Ok(Key {
-        columns,
-        is_primary,
-    })
+    Ok(columns)
 }
 
 fn names(own: &[Arc<str>]) -> Value {

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::fault::Fault;
-use crate::kind::Kind;
+use crate::kind::{Base, Detail, Kind};
 use crate::value::{Cell, Record, Value};
 
 /// Имена столбцов или полей. Общие для всех строк таблицы.
@@ -72,6 +72,8 @@ pub struct Table {
     pub names: Arc<Names>,
     pub kinds: Arc<[Kind]>,
     pub rows: Arc<Vec<Row>>,
+    /// Уточнения типа таблицы, в том числе первичный ключ и ключ разбиения.
+    pub(crate) detail: Option<Arc<Detail>>,
 }
 
 impl Table {
@@ -88,7 +90,27 @@ impl Table {
             names,
             kinds,
             rows: Arc::new(rows),
+            detail: None,
         }
+    }
+
+    pub(crate) fn kind(&self) -> Kind {
+        let names = self.names.list().iter().cloned();
+        Kind {
+            parts: Some(names.zip(self.kinds.iter().cloned()).collect()),
+            detail: self.detail.clone(),
+            ..Kind::new(Base::Table)
+        }
+    }
+
+    /// Сохраняет ключи, когда список столбцов задан явным типом.
+    pub(crate) fn with_schema(mut self, schema: &Value) -> Self {
+        if let Value::Type(kind) = schema
+            && kind.base == Base::Table
+        {
+            self.detail = kind.detail.clone();
+        }
+        self
     }
 
     pub fn width(&self) -> usize {
@@ -98,7 +120,9 @@ impl Table {
     /// Та же таблица с другими строками.
     #[must_use]
     pub fn with_rows(&self, rows: Vec<Row>) -> Self {
-        Self::typed(self.names.clone(), self.kinds.clone(), rows)
+        let mut table = Self::typed(self.names.clone(), self.kinds.clone(), rows);
+        table.detail = self.detail.clone();
+        table
     }
 
     pub fn record(&self, row: &Row) -> Value {

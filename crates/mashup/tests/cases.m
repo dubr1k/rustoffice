@@ -334,6 +334,31 @@ Table.FuzzyNestedJoin(#table({"a"}, {{"СПб"}}), "a", #table({"b"}, {{"Сан�
 Table.FuzzyNestedJoin(#table({"a"}, {{1}}), "a", #table({"b"}, {{"1"}}), "b", "N") => !compares text only
 Table.AddFuzzyClusterColumn(#table({"c"}, {{"Москва"}, {"Масква"}, {"Тверь"}, {"москва"}}), "c", "k")[k] => {"Москва", "Москва", "Тверь", "Москва"}
 
+// Ключи и разбиение таблиц
+Table.Keys(Table.AddKey(#table({"Id","Name"}, {{1,"A"}}), {"Id"}, true)) => {[Columns = {"Id"}, Primary = true]}
+let t = #table({"A"}, {{1}}), u = Table.AddKey(t, {"A"}, true) in {Table.Keys(t), Table.Keys(u)} => {{}, {[Columns = {"A"}, Primary = true]}}
+let t = Table.AddKey(#table({"A","B"}, {}), {"A"}, true) in Table.Keys(Table.ReplaceKeys(t, {[Columns={"B","A"}, Primary=false]})) => {[Columns = {"B", "A"}, Primary = false]}
+let t = Table.AddKey(#table({"A"}, {}), {"A"}, true) in Table.Keys(Table.ReplaceKeys(t, {})) => {}
+let t = Table.AddKey(#table({"A","B"}, {}), {"A"}, true) in Type.TableKeys(Value.Type(Table.AddKey(t, {"B"}, false))) => {[Columns = {"A"}, Primary = true], [Columns = {"B"}, Primary = false]}
+Table.AddKey(#table({"A"}, {}), {"B"}, true) => !the column B
+Table.AddKey(#table({"A"}, {}), {"A","A"}, true) => !duplicated
+Table.AddKey(#table({"A"}, {}), "A", true) => !list
+Table.AddKey(#table({"A"}, {}), {"A"}, null) => !logical
+Table.AddKey(Table.AddKey(#table({"A","B"}, {}), {"A"}, true), {"B"}, true) => !only one primary
+Table.ReplaceKeys(#table({"A","B"}, {}), {[Columns={"A"}, Primary=true], [Columns={"B"}, Primary=true]}) => !only one primary
+Type.ReplaceTableKeys(type table [A=number], {[Columns={"A"}]}) => !Primary
+let k = Type.AddTableKey(type table [A=number], {"A"}, true) in Table.Keys(Table.FromRecords({[A=1]}, k)) => {[Columns = {"A"}, Primary = true]}
+Table.PartitionKey(#table({"A"}, {})) => null
+Table.PartitionKey(Table.ReplacePartitionKey(#table({"A"}, {}), {"A"})) => {"A"}
+let t = Table.ReplacePartitionKey(#table({"A"}, {}), {"A"}) in Table.PartitionKey(Table.ReplacePartitionKey(t, null)) => null
+Table.ReplacePartitionKey(#table({"A"}, {}), {"B"}) => !the column B
+Table.PartitionValues(Table.ReplacePartitionKey(#table({"A","B","C"}, {{1,"a",7}, {1,"b",8}, {1,"a",9}, {2,null,7}}), {"B","A"})) => #table({"B", "A"}, {{"a", 1}, {"b", 1}, {null, 2}})
+let k = Type.ReplaceTablePartitionKey(type table [A=number], {"A"}), t = #table(k, {{1}, {2}}) in Table.PartitionValues(Table.SelectRows(t, each [A] > 1)) => #table({"A"}, {{2}})
+let t = Table.FromPartitions("Year", {{2025, #table({"A"}, {{1}, {2}})}, {2026, #table({"A"}, {{3}})}}, Int64.Type) in Table.PartitionValues(t) => #table({"Year"}, {{2025}, {2026}})
+let t = Table.FromPartitions("Year", {{2025, #table({"A"}, {})}}, Int64.Type) in Type.TableColumn(Value.Type(Table.PartitionValues(t)), "Year") = Int64.Type => true
+let t = Table.FromPartitions("Year", {{2025, Table.FromPartitions("Month", {{1, #table({"A"}, {{1}})}})}}) in Table.PartitionValues(t) => #table({"Month", "Year"}, {{1, 2025}})
+let k = Type.ReplaceTablePartitionKey(type table [A=number], {"A"}), t = Value.ReplaceType(#table({"B"}, {{1}}), k) in Type.TablePartitionKey(Value.Type(Table.AddKey(t, {"A"}, true))) => {"A"}
+
 // Типы
 Record.FieldNames(Type.RecordFields(type [A = text, optional B = number])) => {"A", "B"}
 Type.RecordFields(type [A = text, optional B = number])[B][Optional] => true

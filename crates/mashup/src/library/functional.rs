@@ -339,11 +339,12 @@ pub(super) const TABLE: &[Row] = &[
                     ));
                 }
                 let (names, kinds): (Vec<_>, Vec<_>) = parts.iter().cloned().unzip();
-                Ok(Value::Table(Table::typed(
-                    Names::new(names)?,
-                    kinds.into(),
-                    table.rows.to_vec(),
-                )))
+                Ok(Value::Table(Table {
+                    names: Names::new(names)?,
+                    kinds: kinds.into(),
+                    rows: table.rows.clone(),
+                    detail: kind.detail.clone(),
+                }))
             }
             (value, kind) => ascribed(value.clone(), kind),
         }

@@ -1,6 +1,6 @@
 //! Создание таблиц и перестройка формы: сведение, транспонирование, профиль.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{appended, places, row_key, rows, schema, table_value};
@@ -8,16 +8,14 @@ use crate::eval::{Eval, contained};
 use crate::fault::Fault;
 use crate::kind::{Base, Kind};
 use crate::library::{
-    Arguments, Missing, Row, lists, missing, names_of, pairs_of, values_of, wrong_type,
+    Arguments, Missing, Row, lists, missing, names_of, pairs_of, types, values_of, wrong_type,
 };
 use crate::table::{Names, Row as Line, Table};
 use crate::value::{Cell, Record, Value};
 
 pub(in crate::library) const TABLE: &[Row] = &[
     ("#table", 2, 2, |_, a| from_rows(a.at(1), a.at(0))),
-    ("Table.AddKey", 3, 3, |_, a| {
-        table_value(a.table(0)?.clone())
-    }),
+    ("Table.AddKey", 3, 3, |_, a| change_keys(a, types::add_key)),
     ("Table.FromColumns", 1, 2, |_, a| {
         let mut columns = Vec::new();
         for column in values_of(a.list(0)?)? {
@@ -37,7 +35,7 @@ pub(in crate::library) const TABLE: &[Row] = &[
                     .collect()
             })
             .collect();
-        table_value(Table::typed(names, kinds, rows))
+        table_value(Table::typed(names, kinds, rows).with_schema(a.at(1)))
     }),
     ("Table.FromList", 1, 5, from_list),
     ("Table.FromPartitions", 2, 3, |e, a| {
@@ -48,12 +46,38 @@ pub(in crate::library) const TABLE: &[Row] = &[
             Kind::ANY
         };
         let mut tables = Vec::new();
+        let mut nested = Vec::new();
         for pair in pairs_of(a.at(1))? {
             let table = pair.table(1)?;
+            let inner = table
+                .detail
+                .as_ref()
+                .and_then(|own| own.partition.as_deref())
+                .unwrap_or_default();
+            if tables.is_empty() {
+                nested.extend_from_slice(inner);
+            } else if nested != inner {
+                nested.clear();
+            }
+            e.spend(table.rows.len().saturating_mul(table.width() + 1))?;
             let cells = vec![Ok(pair.at(0).clone()); table.rows.len()];
             tables.push(appended(table, name, kind.clone(), cells)?);
         }
-        table_value(crate::eval::appended_tables(&tables, e)?)
+        let mut output = if tables.is_empty() {
+            Table::typed(
+                Names::new(vec![name.clone()])?,
+                vec![kind].into(),
+                Vec::new(),
+            )
+        } else {
+            crate::eval::appended_tables(&tables, e)?
+        };
+        nested.push(name.clone());
+        output.detail = Some(Arc::new(crate::kind::Detail {
+            partition: Some(nested),
+            ..Default::default()
+        }));
+        table_value(output)
     }),
     ("Table.FromRecords", 1, 3, |_, a| {
         let fills = missing(a, 2)? != Missing::Error;
@@ -63,7 +87,9 @@ pub(in crate::library) const TABLE: &[Row] = &[
     ("Table.FromValue", 1, 2, |_, a| {
         table_value(a.at(0).clone().into_table())
     }),
-    ("Table.Keys", 1, 1, |_, _| Ok(Value::list([]))),
+    ("Table.Keys", 1, 1, |_, a| {
+        Ok(types::keys(a.table(0)?.detail.as_deref()))
+    }),
     ("Table.Partition", 4, 4, |e, a| {
         let table = a.table(0)?;
         let at = table.names.require(a.text(1)?)?;
@@ -84,10 +110,19 @@ pub(in crate::library) const TABLE: &[Row] = &[
                 .map(|rows| Value::Table(table.with_rows(rows))),
         ))
     }),
+    ("Table.PartitionKey", 1, 1, |_, a| {
+        Ok(types::partition(a.table(0)?.detail.as_deref()))
+    }),
+    ("Table.PartitionValues", 1, 1, |e, a| {
+        partition_values(e, a.table(0)?)
+    }),
     ("Table.Pivot", 4, 5, pivot),
     ("Table.Profile", 1, 2, profile),
     ("Table.ReplaceKeys", 2, 2, |_, a| {
-        table_value(a.table(0)?.clone())
+        change_keys(a, types::replace_keys)
+    }),
+    ("Table.ReplacePartitionKey", 2, 2, |_, a| {
+        change_keys(a, types::replace_partition)
     }),
     ("Table.ToColumns", 1, 1, |_, a| {
         let table = a.table(0)?;
@@ -135,7 +170,7 @@ pub(in crate::library) const TABLE: &[Row] = &[
         let rows = (0..table.width())
             .map(|at| table.column(at).cloned().collect())
             .collect();
-        table_value(Table::typed(names, kinds, rows))
+        table_value(Table::typed(names, kinds, rows).with_schema(a.at(1)))
     }),
     ("Table.Unpivot", 4, 4, |e, a| {
         let chosen = a.names(1)?;
@@ -158,6 +193,35 @@ pub(in crate::library) const TABLE: &[Row] = &[
         table_value(Table::new(Names::numbered(0), Vec::new()))
     }),
 ];
+
+fn change_keys(a: &[Value], change: fn(Kind, &[Value]) -> Result<Kind, Fault>) -> Cell {
+    let mut table = a.table(0)?.clone();
+    table.detail = change(table.kind(), a)?.detail;
+    table_value(table)
+}
+
+/// По одной строке на сочетание значений ключа, в порядке первого появления.
+fn partition_values(eval: &mut Eval<'_>, table: &Table) -> Cell {
+    let Some(names) = table
+        .detail
+        .as_ref()
+        .and_then(|own| own.partition.as_deref())
+    else {
+        return table_value(Table::new(Names::numbered(0), Vec::new()));
+    };
+    let columns = places(table, names)?;
+    let kinds = columns.iter().map(|at| table.kinds[*at].clone()).collect();
+    let mut seen = HashSet::new();
+    let mut rows = Vec::new();
+    for row in table.rows.iter() {
+        eval.tick()?;
+        if seen.insert(row_key(row, &columns)?) {
+            eval.spend(columns.len())?;
+            rows.push(columns.iter().map(|at| row[*at].clone()).collect());
+        }
+    }
+    table_value(Table::typed(Names::new(names.to_vec())?, kinds, rows))
+}
 
 fn check_width(given: usize, expected: usize) -> Result<(), Fault> {
     if given == expected {
@@ -184,7 +248,7 @@ fn from_rows(source: &Value, columns: &Value) -> Cell {
     for row in &rows {
         check_width(row.len(), names.len())?;
     }
-    table_value(Table::typed(names, kinds, rows))
+    table_value(Table::typed(names, kinds, rows).with_schema(columns))
 }
 
 /// Лишние значения: 0 — список в последнем столбце, 1 — ошибка, 2 — отбросить.
@@ -224,7 +288,7 @@ fn from_list(eval: &mut Eval<'_>, a: &[Value]) -> Cell {
             Ok(row.into())
         })
         .collect();
-    table_value(Table::typed(names, kinds, rows?))
+    table_value(Table::typed(names, kinds, rows?).with_schema(a.at(2)))
 }
 
 fn pivot(eval: &mut Eval<'_>, a: &[Value]) -> Cell {
