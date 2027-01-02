@@ -573,6 +573,9 @@ pub enum Edit {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         formula: Option<String>,
+        /// Столбец, по которому идёт порядок. Пусто — обычный порядок.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sort_by: Option<String>,
     },
     SetMeasure {
         at: String,

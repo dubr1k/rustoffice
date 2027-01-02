@@ -22,6 +22,14 @@ pub struct CalculatedColumn {
     pub formula: String,
 }
 
+/// Порядок значений столбца: месяцы по номеру, а не по алфавиту.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SortedColumn {
+    pub column: String,
+    /// Столбец той же таблицы, по которому идёт порядок.
+    pub by: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelTable {
     pub name: String,
@@ -31,6 +39,8 @@ pub struct ModelTable {
     /// Столбец дат календаря. Отбор по нему снимает другие отборы календаря.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_column: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sorted: Vec<SortedColumn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

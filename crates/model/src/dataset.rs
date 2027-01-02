@@ -1,6 +1,7 @@
 //! Загруженные данные. Столбец хранит номера значений словаря, поэтому отбор
 //! и группировка работают с номерами, а не с самими значениями.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -54,6 +55,8 @@ pub(crate) struct Column {
     index: HashMap<Key, u32>,
     /// Строки по номеру значения.
     postings: OnceLock<Postings>,
+    /// Место каждого значения, если порядок задаёт другой столбец.
+    order: Option<Vec<u32>>,
 }
 
 #[derive(Debug)]
@@ -71,6 +74,7 @@ impl Column {
             values: vec![Scalar::Blank],
             index: HashMap::from([(Key::Blank, 0)]),
             postings: OnceLock::new(),
+            order: None,
         };
         for value in values {
             let code = column.intern(value);
@@ -106,6 +110,44 @@ impl Column {
 
     pub fn code(&self, value: &Scalar) -> Option<u32> {
         self.index.get(&value.key()).copied()
+    }
+
+    /// Порядок значений столбца при показе.
+    pub fn compare(&self, a: &Scalar, b: &Scalar) -> Ordering {
+        let place = |value: &Scalar| {
+            let code = self.code(value)?;
+            self.order.as_ref()?.get(code as usize).copied()
+        };
+        match (place(a), place(b)) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            _ => a.rank(b),
+        }
+    }
+
+    /// Ставит значения в порядок столбца `by`. Если одному значению отвечают
+    /// разные, берётся меньшее.
+    fn ordered(&self, by: &Self) -> Vec<u32> {
+        let mut keys: Vec<Option<&Scalar>> = vec![None; self.values.len()];
+        for (row, code) in self.codes.iter().enumerate() {
+            let value = by.value(row as u32);
+            let key = &mut keys[*code as usize];
+            if key.is_none_or(|known| value.rank(known).is_lt()) {
+                *key = Some(value);
+            }
+        }
+        let mut codes: Vec<usize> = (0..keys.len()).collect();
+        codes.sort_by(|a, b| {
+            let by_key = match (keys[*a], keys[*b]) {
+                (Some(a), Some(b)) => a.rank(b),
+                (a, b) => a.is_some().cmp(&b.is_some()),
+            };
+            by_key.then_with(|| self.values[*a].rank(&self.values[*b]))
+        });
+        let mut places = vec![0; codes.len()];
+        for (place, code) in codes.into_iter().enumerate() {
+            places[code] = place as u32;
+        }
+        places
     }
 
     pub fn value(&self, row: u32) -> &Scalar {
@@ -404,6 +446,18 @@ impl Dataset {
                 let place = self.tables[at].column(column);
                 self.tables[at].date_column =
                     Some(place.ok_or_else(|| unknown_column(&table.name, column))?);
+            }
+            for own in &table.sorted {
+                let Some(at) = self.find(&table.name) else {
+                    continue;
+                };
+                let place = |name: &str| {
+                    let place = self.tables[at].column(name);
+                    place.ok_or_else(|| unknown_column(&table.name, name))
+                };
+                let (column, by) = (place(&own.column)?, place(&own.by)?);
+                let columns = &mut self.tables[at].columns;
+                columns[column].order = Some(columns[column].ordered(&columns[by]));
             }
         }
         Ok(())

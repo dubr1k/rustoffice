@@ -49,6 +49,7 @@ impl PivotTable {
             PivotData::Model(model) => {
                 let (records, members) = model.records(self)?;
                 self.follow(&records)?;
+                model.sort(self, &members);
                 model.describe(self);
                 Some((model, members))
             }

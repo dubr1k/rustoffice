@@ -4,7 +4,8 @@ use std::sync::{Arc, OnceLock};
 
 use ro_codecs::Limits;
 use ro_model::{
-    Fault, Kind, Kpi, Measure, Model, ModelTable, Relation, Scalar, SourceColumn, TableSource,
+    Fault, Kind, Kpi, Measure, Model, ModelTable, Relation, Scalar, SortedColumn, SourceColumn,
+    TableSource,
 };
 use ro_opc::Package;
 use ro_sheets::{StoredModel, StoredTables};
@@ -61,6 +62,16 @@ impl StoredTables for Stored {
             // Значения вычисляемых столбцов Power Pivot уже хранит.
             columns: Vec::new(),
             date_column: None,
+            sorted: own
+                .columns
+                .iter()
+                .filter_map(|column| {
+                    Some(SortedColumn {
+                        column: column.name.clone(),
+                        by: column.sort_by.clone()?,
+                    })
+                })
+                .collect(),
         });
         Ok(Model {
             tables: tables.collect(),

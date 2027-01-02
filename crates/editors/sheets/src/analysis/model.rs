@@ -7,7 +7,7 @@ use ro_i18n::{Language, Localize, Phrase, tr};
 use ro_mashup::{EXCEL_EPOCH, TICKS_PER_DAY, Value as QueryValue};
 use ro_model::{
     CalculatedColumn, Dataset, Kind, Kpi, Limits, Measure, Model, ModelTable, PlacedReport,
-    Relation, Report, Scalar, SourceColumn, SourceTable, TableSource,
+    Relation, Report, Scalar, SortedColumn, SourceColumn, SourceTable, TableSource,
 };
 
 use super::cube::{CubeLink, ModelCube};
@@ -182,6 +182,7 @@ impl Workbook {
                     source,
                     columns: Vec::new(),
                     date_column,
+                    sorted: Vec::new(),
                 }),
             }
             Ok(())
@@ -229,8 +230,47 @@ impl Workbook {
                 }),
                 (Some(at), None) => {
                     own.columns.remove(at);
+                    own.sorted
+                        .retain(|own| !same(&own.column, name) && !same(&own.by, name));
                 }
                 (None, None) => return Err(missing(("столбца", "the column"), name)),
+            }
+            Ok(())
+        })
+    }
+
+    /// Порядок значений столбца по другому столбцу той же таблицы. `None`
+    /// возвращает обычный порядок. Есть ли столбцы, видно при чтении данных.
+    pub fn sort_model_column(
+        &self,
+        table: &str,
+        name: &str,
+        by: Option<&str>,
+    ) -> Result<SheetsTransaction, EditError> {
+        check_name(name)?;
+        if by.is_some_and(|by| by.trim().is_empty() || same(by, name)) {
+            return Err(explained(
+                "укажите другой столбец, по которому идёт порядок",
+                "enter another column to sort by",
+            ));
+        }
+        self.change_model(|model| {
+            let own = model.tables.iter_mut().find(|own| same(&own.name, table));
+            let own = own.ok_or_else(|| missing(("таблицы", "the table"), table))?;
+            let before = own.sorted.len();
+            own.sorted.retain(|own| !same(&own.column, name));
+            match by {
+                Some(by) => own.sorted.push(SortedColumn {
+                    column: name.trim().to_owned(),
+                    by: by.trim().to_owned(),
+                }),
+                None if own.sorted.len() == before => {
+                    return Err(missing(
+                        ("порядка столбца", "the order of the column"),
+                        name,
+                    ));
+                }
+                None => {}
             }
             Ok(())
         })

@@ -187,7 +187,8 @@ impl Dataset {
         output.sort_by(|a, b| {
             a.iter()
                 .zip(b)
-                .map(|(a, b)| a.rank(b))
+                .zip(places)
+                .map(|((a, b), place)| self.column(*place).compare(a, b))
                 .find(|own| own.is_ne())
                 .unwrap_or(std::cmp::Ordering::Equal)
         });

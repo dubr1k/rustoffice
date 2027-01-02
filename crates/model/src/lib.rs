@@ -18,7 +18,8 @@ pub mod syntax;
 
 pub use dataset::{Dataset, Limits, SourceColumn, SourceTable};
 pub use definition::{
-    CalculatedColumn, Kpi, Measure, Model, ModelTable, PlacedReport, Relation, TableSource,
+    CalculatedColumn, Kpi, Measure, Model, ModelTable, PlacedReport, Relation, SortedColumn,
+    TableSource,
 };
 pub use eval::{Answer, AnswerColumn};
 pub use fault::Fault;

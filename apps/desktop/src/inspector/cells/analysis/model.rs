@@ -20,6 +20,8 @@ pub(super) struct Form {
     to: String,
     measure: Named,
     column: Named,
+    /// Столбец, по которому идёт порядок.
+    sort_by: String,
     format: String,
     kpi: Target,
     report: Plan,
@@ -602,6 +604,50 @@ fn columns(
         panel.model.is_active = true;
         if panel.apply(session, edit, language, output) {
             panel.model.column = Named::default();
+        }
+    }
+    order(panel, ui, kit, session, output);
+}
+
+/// Порядок значений столбца: месяцы по номеру, а не по алфавиту.
+fn order(
+    panel: &mut Panel,
+    ui: &mut Ui,
+    kit: &Kit,
+    session: &SheetsSession,
+    output: &mut Vec<Request>,
+) {
+    let language = kit.language;
+    let book = session.model();
+    let tables = book.data_model().tables.iter();
+    let sorted = tables.flat_map(|table| table.sorted.iter().map(move |own| (table, own)));
+    ui.separator();
+    for (at, (table, own)) in sorted.enumerate() {
+        let by = language.pick("по", "by");
+        let text = format!("{}[{}] {by} [{}]", table.name, own.column, own.by);
+        let hint = language.pick("Порядок значений", "Value order");
+        if ui
+            .push_id("sorted", |ui| line(ui, language, at, &text, hint))
+            .inner
+        {
+            panel.model.is_active = true;
+            let edit = book.sort_model_column(&table.name, &own.column, None);
+            panel.apply(session, edit, language, output);
+        }
+    }
+    let form = &mut panel.model;
+    let title = language.pick("Упорядочить по столбцу", "Sort by column");
+    let hint = language.pick("Номер месяца", "Month number");
+    field(ui, title, &mut form.sort_by, hint);
+    let is_ready = !form.column.name.trim().is_empty() && !form.sort_by.trim().is_empty();
+    let title = language.pick("Задать порядок", "Set the order");
+    if ui.add_enabled(is_ready, Button::new(title)).clicked() {
+        let (table, name) = (form.column.table.clone(), form.column.name.clone());
+        let edit = book.sort_model_column(&table, &name, Some(&form.sort_by));
+        panel.model.is_active = true;
+        if panel.apply(session, edit, language, output) {
+            panel.model.sort_by.clear();
+            panel.model.column.name.clear();
         }
     }
 }

@@ -4,8 +4,9 @@ mod support;
 
 use ro_i18n::Language;
 use ro_model::{
-    Dataset, Kind, Limits, Measure, Model, ModelField, ModelTable, PivotQuery, Relation, Report,
-    ReportField, ReportFilter, ReportValue, Scalar, SourceColumn, SourceTable, TableSource,
+    CalculatedColumn, Dataset, Kind, Limits, Measure, Model, ModelField, ModelTable, PivotQuery,
+    Relation, Report, ReportField, ReportFilter, ReportValue, Scalar, SortedColumn, SourceColumn,
+    SourceTable, TableSource,
 };
 
 fn message(model: &Model) -> String {
@@ -62,6 +63,7 @@ fn calculated_tables_join_the_model() {
         source: TableSource::Formula("DISTINCT(Product[Color])".to_owned()),
         columns: Vec::new(),
         date_column: None,
+        sorted: Vec::new(),
     });
     model.relations.push(Relation {
         from: ("Product".to_owned(), "Color".to_owned()),
@@ -263,4 +265,54 @@ fn a_pivot_counts_every_level_by_the_measure() {
             .count()
             + support::model().measures.len()
     );
+}
+
+/// Цвета идут не по алфавиту, а по цене: так же отчёт, сводная и VALUES.
+#[test]
+fn values_follow_the_order_of_another_column() {
+    let mut model = support::model();
+    let own = model.tables.iter_mut().find(|own| own.name == "Product");
+    let own = own.expect("таблица");
+    own.columns.push(CalculatedColumn {
+        name: "Back".to_owned(),
+        formula: "0 - Product[Id]".to_owned(),
+    });
+    own.sorted.push(SortedColumn {
+        column: "Name".to_owned(),
+        by: "Back".to_owned(),
+    });
+    let data = support::load(&model).expect("модель");
+    let name = ReportField {
+        table: "Product".to_owned(),
+        column: "Name".to_owned(),
+    };
+    let order = |values: Vec<Scalar>| -> Vec<String> {
+        let names = values.iter().filter(|own| !own.is_blank());
+        names
+            .map(|own| match own {
+                Scalar::Text(text) => text.to_string(),
+                other => format!("{other:?}"),
+            })
+            .collect()
+    };
+    let wanted = ["Desk", "Chair", "Box", "Apple"];
+    assert_eq!(order(data.members_of(&name, &|| false).unwrap()), wanted);
+    let report = Report {
+        rows: vec![name],
+        values: vec![ReportValue {
+            name: "Total".to_owned(),
+            formula: String::new(),
+        }],
+        ..Report::default()
+    };
+    let grid = data.report(&report, &|| false).expect("отчёт");
+    let first = grid.cells[1..grid.cells.len() - 1].iter();
+    let first = first
+        .map(|line| line[0].clone())
+        .filter(|own| *own != Scalar::text("(blank)"));
+    assert_eq!(order(first.collect()), ["Chair", "Box", "Apple"]);
+
+    let own = model.tables.iter_mut().find(|own| own.name == "Product");
+    own.expect("таблица").sorted[0].by = "Nope".to_owned();
+    assert!(message(&model).contains("Nope"));
 }

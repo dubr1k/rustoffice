@@ -2436,6 +2436,20 @@ fn a_model_pivot_table_is_built_by_commands() {
         assert_eq!(value(&document, "E4"), json!("Tver"));
         assert_eq!(value(&document, "F4"), json!(1.0));
         assert_eq!(value(&document, "F5"), json!(1.0));
+        // Порядок городов по числу: Тверь с единицей встаёт первой.
+        let data = json!([
+            {"op":"set_model_column","at":"Sales","name":"City","sort_by":"Qty"},
+            {"op":"set_pivot","at":"P","field":"Sales[City]","hidden":[]},
+        ]);
+        run(&mut document, data, language).unwrap();
+        assert_eq!(value(&document, "E4"), json!("Tver"));
+        assert_eq!(value(&document, "E5"), json!("Omsk"));
+        let data = json!([
+            {"op":"set_model_column","at":"Sales","name":"City","sort_by":""},
+            {"op":"refresh_pivots","at":"P"},
+        ]);
+        run(&mut document, data, language).unwrap();
+        assert_eq!(value(&document, "E4"), json!("Omsk"));
         let bad = json!([{"op":"set_pivot","at":"P","rows":["[Mean]"]}]);
         assert!(plan(&document, &edits(bad), LABEL, language).is_err());
         let bad = json!([{"op":"set_pivot","at":"P","source":"Sales"}]);

@@ -326,12 +326,33 @@ pub(super) fn apply(
             String::new(),
             done(book.remove_model_table(at))?,
         ),
-        Edit::SetModelColumn { at, name, formula } => (
-            format!("{at}[{name}]"),
-            String::new(),
-            formula.clone().unwrap_or_default(),
-            done(book.set_model_column(at, name, formula.as_deref()))?,
-        ),
+        Edit::SetModelColumn {
+            at,
+            name,
+            formula,
+            sort_by,
+        } => {
+            let place = format!("{at}[{name}]");
+            if let Some(by) = sort_by {
+                if formula.is_some() {
+                    return Err(CommandError::invalid(&ro_i18n::Phrase::new(
+                        "formula и sort_by задаются отдельными операциями",
+                        "set formula and sort_by in separate operations",
+                    )));
+                }
+                let wanted = Some(by.as_str()).filter(|own| !own.trim().is_empty());
+                let edit = done(book.sort_model_column(at, name, wanted))?;
+                (place, String::new(), by.clone(), edit)
+            } else {
+                let edit = done(book.set_model_column(at, name, formula.as_deref()))?;
+                (
+                    place,
+                    String::new(),
+                    formula.clone().unwrap_or_default(),
+                    edit,
+                )
+            }
+        }
         Edit::SetMeasure {
             at,
             name,
@@ -464,11 +485,17 @@ pub(super) fn outline(book: &Workbook) -> Vec<Item> {
             .iter()
             .map(|own| json!({"name": own.name, "formula": own.formula}))
             .collect();
+        let sorted: Vec<Json> = table
+            .sorted
+            .iter()
+            .map(|own| json!({"name": own.column, "sort_by": own.by}))
+            .collect();
         output.push(
             Item::new(table.name.clone(), "model_table", &table.name)
                 .with(kind, source.as_str())
                 .maybe("date_column", table.date_column.clone())
-                .maybe("columns", (!columns.is_empty()).then(|| json!(columns))),
+                .maybe("columns", (!columns.is_empty()).then(|| json!(columns)))
+                .maybe("sorted", (!sorted.is_empty()).then(|| json!(sorted))),
         );
     }
     for own in &model.relations {

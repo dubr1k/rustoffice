@@ -173,8 +173,8 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
     ),
     operation(
         "set_model_column",
-        "Задаёт вычисляемый столбец таблицы модели. Без formula удаляет его.",
-        "Sets a calculated column of a model table. Without formula the column is removed.",
+        "Задаёт вычисляемый столбец таблицы модели. С sort_by вместо formula задаёт порядок значений любого столбца, например месяцев по номеру. Без обоих удаляет столбец.",
+        "Sets a calculated column of a model table. With sort_by instead of formula it orders the values of any column, such as month names by number. Without both the column is removed.",
         &[
             field("at", FieldType::Text, true, "таблица модели", "model table"),
             field("name", FieldType::Text, true, "имя столбца", "column name"),
@@ -184,6 +184,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 false,
                 "формула DAX",
                 "DAX formula",
+            ),
+            field(
+                "sort_by",
+                FieldType::Text,
+                false,
+                "столбец той же таблицы, по которому идёт порядок, пусто — обычный порядок",
+                "column of the same table to sort by, empty restores the usual order",
             ),
         ],
         Phrase::new(

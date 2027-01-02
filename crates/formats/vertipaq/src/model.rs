@@ -23,6 +23,8 @@ pub struct Column {
     pub is_hidden: bool,
     /// Формула DAX вычисляемого столбца. Значения тоже хранятся в модели.
     pub formula: Option<String>,
+    /// Имя столбца, по которому идёт порядок значений.
+    pub sort_by: Option<String>,
     /// Имя, под которым столбец записан в файлах.
     key: String,
 }
@@ -340,6 +342,22 @@ fn segments(tree: &XmlTree, column: NodeId) -> Vec<Segment> {
     .collect()
 }
 
+/// Порядок столбца ссылается на другой столбец номером. Ссылка на себя и на
+/// неизвестный столбец порядка не меняет.
+fn named_order(mut columns: Vec<Column>) -> Vec<Column> {
+    let known: Vec<(String, String)> = columns
+        .iter()
+        .map(|own| (own.key.clone(), own.name.clone()))
+        .collect();
+    for own in &mut columns {
+        own.sort_by = own.sort_by.take().and_then(|key| {
+            let found = known.iter().find(|(id, _)| *id == key && *id != own.key);
+            found.map(|(_, name)| name.clone())
+        });
+    }
+    columns
+}
+
 fn table(tree: &XmlTree, node: NodeId) -> Table {
     let list = elements(tree, local(tree, node, "Attributes"), "Attribute");
     let columns = list
@@ -367,10 +385,16 @@ fn table(tree: &XmlTree, node: NodeId) -> Table {
                 kind: kind(&stated),
                 is_hidden: text(tree, own, "AttributeHierarchyVisible") == "false",
                 formula,
+                // Здесь ещё номер столбца, имя подставляется ниже.
+                sort_by: text(tree, own, "OrderBy")
+                    .starts_with("Attribute")
+                    .then(|| text(tree, own, "OrderByAttributeID"))
+                    .filter(|own| !own.is_empty()),
                 key,
             })
         })
         .collect();
+    let columns = named_order(columns);
     Table {
         name: text(tree, node, "Name"),
         is_hidden: false,
@@ -527,5 +551,30 @@ mod tests {
             (&*kpis[0].measure, &*kpis[0].goal, &*kpis[0].status),
             ("E", "G", "S")
         );
+    }
+
+    /// Запись порядка взята из описания формата: образца с ней в проекте нет.
+    #[test]
+    fn a_column_is_sorted_by_another_one() {
+        let attribute = |id: &str, name: &str, order: &str| {
+            format!("<Attribute><ID>{id}</ID><Name>{name}</Name>{order}</Attribute>")
+        };
+        let by = |id: &str| {
+            format!("<OrderBy>AttributeKey</OrderBy><OrderByAttributeID>{id}</OrderByAttributeID>")
+        };
+        let xml = format!(
+            "<Dimension><ID>d</ID><Name>Дни</Name><Attributes>{}{}{}</Attributes></Dimension>",
+            attribute("m1", "Месяц", &by("n1")),
+            attribute("n1", "Номер", "<OrderBy>Key</OrderBy>"),
+            attribute("x1", "Год", &by("x1")),
+        );
+        let tree = XmlTree::parse("model", xml.as_bytes(), &Limits::default()).unwrap();
+        let table = table(&tree, tree.root());
+        let order: Vec<Option<&str>> = table
+            .columns
+            .iter()
+            .map(|own| own.sort_by.as_deref())
+            .collect();
+        assert_eq!(order, [Some("Номер"), None, None]);
     }
 }

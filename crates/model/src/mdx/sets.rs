@@ -52,8 +52,11 @@ pub(super) fn check(tuples: &[Tuple]) -> Result<(), Fault> {
 }
 
 /// Порядок сочетаний по значениям слева направо. `All` идёт первым.
-pub(super) fn natural(a: &Tuple, b: &Tuple) -> Ordering {
+pub(super) fn natural(data: &Dataset, a: &Tuple, b: &Tuple) -> Ordering {
     let order = |a: &Coordinate, b: &Coordinate| match (a, b) {
+        (Coordinate::Value(place, a), Coordinate::Value(other, b)) if place == other => {
+            data.column(*place).compare(a, b)
+        }
         (Coordinate::Value(_, a), Coordinate::Value(_, b)) => a.rank(b),
         (Coordinate::All(_), Coordinate::Value(..)) => Ordering::Less,
         (Coordinate::Value(..), Coordinate::All(_)) => Ordering::Greater,

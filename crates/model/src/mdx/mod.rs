@@ -187,7 +187,7 @@ impl Dataset {
                 }
                 MemberOrder::Natural { is_descending } => {
                     tuples.sort_by(|a, b| {
-                        let order = sets::natural(a, b);
+                        let order = sets::natural(self, a, b);
                         if is_descending {
                             order.reverse()
                         } else {
@@ -507,7 +507,7 @@ impl Dataset {
         let column = self.column(place);
         let from = usize::from(!column.codes.contains(&0));
         let mut values: Vec<Scalar> = column.values[from..].to_vec();
-        values.sort_by(Scalar::rank);
+        values.sort_by(|a, b| column.compare(a, b));
         values
             .into_iter()
             .map(|value| Coordinate::Value(place, value))

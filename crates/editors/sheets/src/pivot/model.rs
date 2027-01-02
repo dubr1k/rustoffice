@@ -9,7 +9,7 @@ use ro_model::{ModelField, PivotQuery, ReportField, Scalar};
 
 use super::lines::{Cube, Pair};
 use super::records::{Key, PivotRecords};
-use super::{PivotField, PivotSource, PivotTable, PivotTotal};
+use super::{PivotField, PivotOrder, PivotSource, PivotTable, PivotTotal};
 use crate::analysis::{ModelCube, model_error, model_value};
 use crate::{EditError, NumberFormat, Workbook};
 
@@ -182,6 +182,30 @@ impl ModelData<'_> {
                 && !format.is_empty()
             {
                 value.number = Some(NumberFormat::new(format));
+            }
+        }
+    }
+
+    /// Ставит значения полей в порядок модели: месяцы — по номеру, если так
+    /// задано у столбца.
+    pub fn sort(&self, pivot: &mut PivotTable, members: &Members) {
+        for (index, known) in members {
+            let field = &mut pivot.fields[*index];
+            let is_descending = match field.order {
+                PivotOrder::Manual => continue,
+                PivotOrder::Descending => true,
+                PivotOrder::Ascending | PivotOrder::ByValue { .. } => false,
+            };
+            let places: HashMap<Key, usize> = known
+                .iter()
+                .enumerate()
+                .map(|(place, own)| (Key::new(&self.value(own)), place))
+                .collect();
+            field
+                .items
+                .sort_by_key(|item| places.get(&Key::new(&item.value)).copied());
+            if is_descending {
+                field.items.reverse();
             }
         }
     }

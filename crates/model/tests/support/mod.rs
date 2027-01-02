@@ -130,6 +130,7 @@ fn table(name: &str, columns: &[(&str, &str)]) -> ModelTable {
             })
             .collect(),
         date_column: (name == "Calendar").then(|| "Date".to_owned()),
+        sorted: Vec::new(),
     }
 }
 

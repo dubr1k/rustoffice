@@ -501,7 +501,9 @@ impl Context {
             seen.insert(0);
         }
         let mut output: Vec<u32> = seen.iter().collect();
-        output.sort_by(|a, b| column.values[*a as usize].rank(&column.values[*b as usize]));
+        output.sort_by(|a, b| {
+            column.compare(&column.values[*a as usize], &column.values[*b as usize])
+        });
         output
     }
 
