@@ -110,6 +110,18 @@ pub(crate) struct Evaluator<'a> {
     pub(super) uncertain: bool,
 }
 
+/// Вычисляет функцию листа над готовыми значениями, без книги и ссылок. Её
+/// зовёт DAX, чтобы финансовые и статистические функции давали те же числа.
+pub fn worksheet_function(name: &str, arguments: Vec<Value>) -> Value {
+    static EMPTY: std::sync::LazyLock<Book> = std::sync::LazyLock::new(Book::new);
+    let Some(spec) = functions::find(name) else {
+        return Value::Error(ErrorKind::Name);
+    };
+    let home = CellKey::new(crate::address::SheetId(0), crate::address::Cell::new(0, 0));
+    let mut evaluator = Evaluator::new(&EMPTY, home, true);
+    evaluator.apply(spec, arguments).plain()
+}
+
 impl<'a> Evaluator<'a> {
     pub fn new(book: &'a Book, home: CellKey, array_mode: bool) -> Self {
         let place = (u64::from(home.sheet.0) << 40)

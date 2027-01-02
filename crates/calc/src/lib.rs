@@ -29,7 +29,7 @@ pub use book::{
     map_books,
 };
 pub use cube::{Cube, CubeArgument, CubeMember, CubeOrder};
-pub use eval::{Environment, Lambda, TextPlatform};
+pub use eval::{Environment, Lambda, TextPlatform, worksheet_function};
 pub use functions::{Criterion, Relation, is_implemented};
 pub use rich::{Annotation, Rich, ValueFormat};
 pub use value::{Array, ErrorKind, Value, general_text};

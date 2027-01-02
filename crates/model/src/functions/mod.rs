@@ -9,6 +9,7 @@ mod tables;
 mod text;
 mod time;
 mod window;
+mod worksheet;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -91,6 +92,7 @@ static INDEX: LazyLock<HashMap<&'static str, &'static Function>> = LazyLock::new
         text::TABLE,
         time::TABLE,
         window::TABLE,
+        worksheet::TABLE,
     ]
     .into_iter()
     .flatten()

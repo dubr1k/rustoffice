@@ -316,3 +316,34 @@ fn values_follow_the_order_of_another_column() {
     own.expect("таблица").sorted[0].by = "Nope".to_owned();
     assert!(message(&model).contains("Nope"));
 }
+
+#[test]
+fn a_parent_chain_becomes_a_path() {
+    let mut model = support::model();
+    let own = model.tables.iter_mut().find(|own| own.name == "Product");
+    let own = own.expect("таблица");
+    for (name, formula) in [
+        ("Parent", "IF(Product[Id] > 2, Product[Id] - 2)"),
+        ("Path", "PATH(Product[Id], Product[Parent])"),
+    ] {
+        own.columns.push(CalculatedColumn {
+            name: name.to_owned(),
+            formula: formula.to_owned(),
+        });
+    }
+    let data = support::load(&model).expect("модель");
+    let answer = data
+        .query(
+            "ROW(\"p\", CONCATENATEX(Product, Product[Path], \" \"))",
+            &|| false,
+        )
+        .expect("ответ");
+    assert_eq!(answer.rows[0][0], Scalar::text("1 2 1|3 2|4"));
+
+    // Товар подчинён сам себе.
+    let own = model.tables.iter_mut().find(|own| own.name == "Product");
+    let columns = &mut own.expect("таблица").columns;
+    let parent = columns.iter_mut().find(|own| own.name == "Parent");
+    parent.expect("столбец").formula = "Product[Id]".to_owned();
+    assert!(message(&model).contains("its own parent"));
+}
