@@ -5,14 +5,18 @@ use std::rc::Rc;
 
 use super::tables::{crossed, grouped, named, position};
 use super::{ANY, Arguments, Function, logical, plain, table};
-use crate::context::Context;
+use crate::context::{Context, Filter};
 use crate::dataset::Place;
-use crate::eval::{Eval, Header, Line, Lines, Node, Out, Rel, combinations_in, header, line_key};
+use crate::eval::{
+    Eval, Header, Line, Lines, Node, Out, Rel, Val, combinations_in, header, line_key,
+};
 use crate::fault::Fault;
 use crate::scalar::Scalar;
 
 pub(super) static TABLE: &[Function] = &[
     table("ADDMISSINGITEMS", 2, ANY, missing_items),
+    plain("IGNORE", 1, 1, |_, _| Err(only_in_summary("IGNORE"))),
+    table("NONVISUAL", 1, 1, |_, _| Err(only_in_summary("NONVISUAL"))),
     plain("ISSUBTOTAL", 1, 1, |eval, a| {
         let Some(Node::Column { place, name, .. }) = a.node(0) else {
             return Err(needs_column());
@@ -37,6 +41,13 @@ pub(super) static TABLE: &[Function] = &[
     table("SUMMARIZECOLUMNS", 1, ANY, summarize_columns),
 ];
 
+fn only_in_summary(name: &str) -> Fault {
+    Fault::new(
+        format!("{name} допустима только внутри SUMMARIZECOLUMNS"),
+        format!("{name} can only be used inside SUMMARIZECOLUMNS"),
+    )
+}
+
 fn misplaced(name: &str) -> Fault {
     Fault::new(
         format!("{name} допустима только среди столбцов группировки"),
@@ -59,11 +70,17 @@ fn call<'n>(node: &'n Node, name: &str) -> Option<&'n [Option<Node>]> {
 /// Столбец или `ROLLUPGROUP` из нескольких: в подытог они уходят вместе.
 fn together(node: &Node) -> Result<Vec<&Node>, Fault> {
     let nodes: Vec<&Node> = match call(node, "ROLLUPGROUP") {
-        Some(a) => a.iter().flatten().collect(),
+        Some(a) => a
+            .iter()
+            .map(Option::as_ref)
+            .collect::<Option<_>>()
+            .ok_or_else(needs_column)?,
         None => vec![node],
     };
     let is_plain = nodes.iter().all(|own| matches!(own, Node::Column { .. }));
-    is_plain.then_some(nodes).ok_or_else(needs_column)
+    (is_plain && !nodes.is_empty())
+        .then_some(nodes)
+        .ok_or_else(needs_column)
 }
 
 fn own_header(eval: &Eval<'_>, place: Place) -> Header {
@@ -290,29 +307,59 @@ fn filters(
     eval: &mut Eval<'_>,
     a: &[Option<Node>],
     mut at: usize,
+    mut groups_only: Option<&mut Vec<Filter>>,
 ) -> Result<(Rc<Context>, usize), Fault> {
     let mut all = eval.context.filters.clone();
-    while let Some(node) = a.node(at).filter(|own| own.is_table()) {
-        let rel = eval.table(node)?;
-        all.extend(eval.table_filter(&rel));
+    while let Some(node) = a.node(at) {
+        if let Some(inner) = call(node, "NONVISUAL") {
+            let groups = groups_only
+                .as_mut()
+                .ok_or_else(|| only_in_summary("NONVISUAL"))?;
+            let rel = inner.table(0, eval)?;
+            groups.extend(eval.table_filter(&rel));
+        } else if node.is_table() || matches!(node, Node::Variable(_) | Node::Variables(..)) {
+            // Переменная может содержать и таблицу отбора, и имя следующего столбца.
+            let Val::Table(rel) = eval.eval(node)? else {
+                break;
+            };
+            all.extend(eval.table_filter(&rel));
+        } else {
+            break;
+        }
         at += 1;
     }
     Ok((Rc::new(eval.context.with(all)), at))
 }
 
-/// Группы по столбцам разных таблиц, отборы и меры. Строки, где все меры
-/// пусты, не выводятся.
+/// NONVISUAL ограничивает набор групп. Меры и ALLSELECTED видят только
+/// обычные отборы, а при расчёте отдельной строки добавляется её ключ.
 fn summarize_columns(eval: &mut Eval<'_>, a: &[Option<Node>]) -> Out {
     let (plan, at) = Plan::read(eval, a, 0, "ROLLUPADDISSUBTOTAL")?;
-    let (context, at) = filters(eval, a, at)?;
-    let added = named(eval, a, at)?;
+    let mut groups_only = Vec::new();
+    let (context, at) = filters(eval, a, at, Some(&mut groups_only))?;
+    let groups = if groups_only.is_empty() {
+        context.clone()
+    } else {
+        groups_only.extend(context.filters.iter().cloned());
+        Rc::new(context.with(groups_only))
+    };
     let mut columns = plan.headers(eval);
-    columns.extend(added.iter().map(|(name, _)| header(name)));
+    let mut expressions = Vec::new();
+    for (name, node) in named(eval, a, at)? {
+        columns.push(header(&name));
+        expressions.push(match call(node, "IGNORE") {
+            Some(inner) => (inner.need(0)?, true),
+            None => (node, false),
+        });
+    }
+    // Если проверять нечего, выводим и строки с пустыми результатами.
+    let keep_all = expressions.iter().all(|(_, ignored)| *ignored);
     let mut lines: Vec<Line> = Vec::new();
     for rolled in plan.parts() {
         let mut kept = plan.places.clone();
         kept.retain(|own| !rolled.contains(own));
-        let rel = eval.within(context.clone(), |eval| group_rows(eval, &context, &kept))?;
+        let rel = eval.within(groups.clone(), |eval| group_rows(eval, &groups, &kept))?;
+        let selected = std::mem::replace(&mut eval.selected, context.clone());
         let scope = std::mem::replace(&mut eval.scope, kept.clone());
         let names = rolled.iter().map(|own| own_header(eval, *own)).collect();
         let before = eval.rolled.replace(names);
@@ -321,20 +368,23 @@ fn summarize_columns(eval: &mut Eval<'_>, a: &[Option<Node>]) -> Out {
                 let line = rel.line(eval.data, at);
                 let mut cells = plan.cells(&kept, &line, &rolled);
                 let context = eval.transition();
-                let width = cells.len();
+                let mut keep = keep_all;
                 eval.within(context, |eval| {
-                    for (_, node) in &added {
-                        cells.push(eval.value(node)?);
+                    for &(node, ignored) in &expressions {
+                        let value = eval.value(node)?;
+                        keep |= !ignored && !value.is_blank();
+                        cells.push(value);
                     }
                     Ok(())
                 })?;
-                if added.is_empty() || cells[width..].iter().any(|own| !own.is_blank()) {
+                if keep {
                     eval.spend(cells.len())?;
                     lines.push(cells.into());
                 }
                 Ok(())
             })
         });
+        eval.selected = selected;
         eval.scope = scope;
         eval.rolled = before;
         result?;
@@ -385,7 +435,7 @@ fn missing_items(eval: &mut Eval<'_>, a: &[Option<Node>]) -> Out {
     let (shown, at) = Plan::read(eval, a, 0, "ROLLUPISSUBTOTAL")?;
     let rel = a.table(at, eval)?;
     let (plan, at) = Plan::read(eval, a, at + 1, "ROLLUPISSUBTOTAL")?;
-    let (context, _) = filters(eval, a, at)?;
+    let (context, _) = filters(eval, a, at, None)?;
     let find = |own: &Header| {
         let mut columns = rel.columns.iter();
         let found = columns.position(|known| match own.place {

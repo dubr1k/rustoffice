@@ -306,6 +306,23 @@ SUMMARIZECOLUMNS('Calendar'[Year], ROLLUPADDISSUBTOTAL(Customer[City], "s"), TRE
 ISSUBTOTAL(Product[Color]) => !inside SUMMARIZE
 ROLLUP(Product[Color]) => !among the grouping columns
 ADDMISSINGITEMS(Product[Color], SUMMARIZECOLUMNS(Product[Color], "t", [Total]), Product[Color]) => blank|7;Blue|110;Red|338;Green|blank
+// Модификаторы SUMMARIZECOLUMNS. Примеры Microsoft на местной модели продаж.
+SUMMARIZECOLUMNS('Calendar'[Year], NONVISUAL(TREATAS({2025}, 'Calendar'[Year])), "t", [Total], "all", CALCULATE([Total], ALLSELECTED('Calendar'[Year]))) => 2025|178|455
+SUMMARIZECOLUMNS('Calendar'[Year], TREATAS({2025}, 'Calendar'[Year]), "t", [Total], "all", CALCULATE([Total], ALLSELECTED('Calendar'[Year]))) => 2025|178|178
+SUMMARIZECOLUMNS(ROLLUPADDISSUBTOTAL(Customer[City], "s"), NONVISUAL(TREATAS({"Kazan"}, Customer[City])), TREATAS({2025}, 'Calendar'[Year]), "t", [Total]) => Kazan|false|108;blank|true|178
+SUMMARIZECOLUMNS(Product[Color], NONVISUAL(TREATAS({"Kazan"}, Customer[City])), "t", [Total]) => blank|7;Blue|110;Red|338
+DEFINE VAR cities = TREATAS({"Kazan"}, Customer[City]) EVALUATE SUMMARIZECOLUMNS(Customer[City], cities, "n", COUNTROWS(ALLSELECTED(Customer[City]))) => Kazan|1
+SUMMARIZECOLUMNS(Customer[City], "t", IGNORE([Total]), "big", IF([Total] > 200, 1)) => Moscow|347|1
+SUMMARIZECOLUMNS(Customer[City], "t", IGNORE(BLANK()), "big", IGNORE(IF([Total] > 200, 1))) => Kazan|blank|blank;Moscow|blank|1
+SUMMARIZECOLUMNS(Customer[City], "zero", 0, "x", IGNORE(BLANK())) => Kazan|0|blank;Moscow|0|blank
+SUMMARIZECOLUMNS(Customer[City], "x", IGNORE(1), "t", BLANK()) => empty
+VAR t = SUMMARIZECOLUMNS(Customer[City], TREATAS({"Kazan"}, Customer[City])) RETURN COUNTROWS(t) + COUNTROWS(ALLSELECTED(Customer[City])) => 3
+IGNORE(1) => !only be used inside SUMMARIZECOLUMNS
+NONVISUAL(VALUES(Customer[City])) => !only be used inside SUMMARIZECOLUMNS
+SUMMARIZECOLUMNS(ROLLUPADDISSUBTOTAL(ROLLUPGROUP(,), "s"), "t", 1) => !column reference
+SUMMARIZECOLUMNS(Customer[City], FILTER(Customer, Customer[City] = "Kazan"), "t", [Total], "all", CALCULATE([Total], ALLSELECTED(Customer))) => Kazan|108|108
+SUMMARIZECOLUMNS(Customer[City], VAR cities = TREATAS({"Kazan"}, Customer[City]) RETURN cities, "t", [Total]) => Kazan|108
+SUMMARIZECOLUMNS(Customer[City], NONVISUAL(1), "t", [Total]) => !table expression
 // Отборы столбца, первые и последние значения, выборки
 CALCULATE(COUNTROWS(FILTERS(Product[Color])), Product[Color] IN {"Red", "Blue"}) => 2
 CALCULATE(COUNTROWS(FILTERS(Product[Color])), Product[Name] = "Box") => 4

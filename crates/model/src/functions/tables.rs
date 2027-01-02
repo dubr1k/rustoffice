@@ -257,7 +257,6 @@ pub(super) static TABLE: &[Function] = &[
         }
         Ok(Rel::new(first.columns.to_vec(), lines).into())
     }),
-    plain("IGNORE", 1, 1, |eval, a| eval.eval(a.need(0)?)),
     plain("CONTAINSROW", 2, ANY, |eval, a| {
         let rel = a.table(0, eval)?;
         let mut wanted = Vec::new();

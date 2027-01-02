@@ -169,15 +169,23 @@ impl Eval<'_> {
                         None => context.filters = all,
                         Some(places) => {
                             context.clear(self.data, places);
-                            context
+                            // Из отбора по строкам или сочетаниям возвращаем
+                            // только запрошенные столбцы.
+                            let mut restored = self.selected.with(all);
+                            let others: HashSet<_> = restored
                                 .filters
-                                .extend(all.into_iter().filter(|own| match own {
-                                    Filter::Values { column, .. } => places.contains(column),
-                                    Filter::Tuples { columns, .. } => {
-                                        columns.iter().any(|own| places.contains(own))
+                                .iter()
+                                .flat_map(|filter| match filter {
+                                    Filter::Values { column, .. } => vec![*column],
+                                    Filter::Tuples { columns, .. } => columns.clone(),
+                                    Filter::Rows { table, .. } => {
+                                        restored.columns(self.data, *table)
                                     }
-                                    Filter::Rows { .. } => false,
-                                }));
+                                })
+                                .filter(|place| !places.contains(place))
+                                .collect();
+                            restored.clear(self.data, &others.into_iter().collect::<Vec<_>>());
+                            context.filters.extend(restored.filters);
                         }
                     }
                 }
