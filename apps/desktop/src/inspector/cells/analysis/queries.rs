@@ -2,11 +2,12 @@
 
 use egui::{Button, TextEdit, Ui};
 use ro_i18n::{Language, Phrase};
-use ro_mashup::Document;
+use ro_mashup::{Document, steps};
 use ro_sheets::SheetsSession;
 use ro_view_kit::Kit;
 
 use super::database::Source;
+use super::steps::Builder;
 use super::{Panel, Work};
 use crate::buttons::pill;
 use crate::request::Request;
@@ -23,6 +24,7 @@ pub(super) struct Form {
     known: Option<String>,
     is_removing: bool,
     base: Source,
+    pub builder: Builder,
 }
 
 impl Form {
@@ -221,6 +223,7 @@ fn editor(
             }
         });
     }
+    build(panel, ui, kit, session, &mut work);
     ui.horizontal_wrapped(|ui| {
         let title = language.pick("Показать результат", "Show the result");
         if ui.add_enabled(is_free, Button::new(title)).clicked() {
@@ -263,6 +266,59 @@ fn editor(
         panel.model.is_active = false;
         let task = panel.task(session, work);
         panel.start(task, output);
+    }
+}
+
+/// Новый шаг кнопками и снятие последнего.
+fn build(
+    panel: &mut Panel,
+    ui: &mut Ui,
+    kit: &Kit,
+    session: &SheetsSession,
+    work: &mut Option<Work>,
+) {
+    let language = kit.language;
+    let is_free = panel.pending.is_none();
+    let form = &mut panel.queries;
+    let own = form.name.trim().to_lowercase();
+    let queries = session.model().sources.queries.iter();
+    let others: Vec<String> = queries
+        .map(|query| query.name.clone())
+        .filter(|name| name.to_lowercase() != own)
+        .collect();
+    let mut changed = None;
+    egui::CollapsingHeader::new(language.pick("Шаги без кода", "Steps without code"))
+        .id_salt("query steps")
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.add_enabled_ui(is_free, |ui| {
+                if let Some(step) = form.builder.show(ui, language, &others) {
+                    changed = Some(form.builder.add(&form.text, &step, language));
+                }
+            });
+            if let Ok(Some(shorter)) = steps::without_last(&form.text) {
+                let title = language.pick("Убрать последний шаг", "Remove the last step");
+                if ui.add_enabled(is_free, Button::new(title)).clicked() {
+                    changed = Some(Ok(shorter));
+                }
+            }
+        });
+    match changed {
+        Some(Ok(text)) => {
+            form.text.clone_from(&text);
+            *work = Some(Work::TryQuery {
+                name: form.name.trim().to_owned(),
+                text,
+                step: None,
+            });
+        }
+        Some(Err(fault)) => {
+            panel.model.is_active = false;
+            panel.last = None;
+            panel.shown = None;
+            panel.problem = Some(fault.message(language).to_owned());
+        }
+        None => {}
     }
 }
 

@@ -87,6 +87,55 @@ fn a_table_becomes_a_query_a_model_and_a_report() {
     assert!(sheets(&desk).sources.queries.is_empty());
 }
 
+/// Запрос собирается кнопками: текст на языке M пользователь не пишет.
+#[test]
+fn a_query_is_built_without_code() {
+    let root = folder("analysis-steps");
+    let path = book(&root);
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    desk.wait("книга не открылась", |desk| {
+        desk.sees("Запросы Power Query")
+    });
+    desk.choose("Запросы Power Query");
+    desk.choose("Из таблицы");
+    desk.choose("Продажи");
+    desk.choose("Показать результат");
+    desk.wait("нет ответа", |desk| desk.sees("Строк: 3"));
+
+    desk.open_list("Столбец шага");
+    desk.choose("Сумма");
+    desk.open_list("Условие");
+    desk.choose("больше или равно");
+    fill(&mut desk, "Значение", "5,5");
+    desk.choose("Добавить шаг");
+    desk.wait("строки не отобраны", |desk| {
+        desk.sees("Строк: 2")
+    });
+
+    desk.open_list("Новый шаг");
+    desk.choose("Сгруппировать");
+    desk.choose("Город");
+    desk.open_list("Столбец шага");
+    desk.choose("Сумма");
+    fill(&mut desk, "Имя итога", "Всего");
+    desk.choose("Добавить шаг");
+    desk.wait("группы не посчитаны", |desk| {
+        desk.sees("Строк: 1") && desk.sees("17")
+    });
+
+    desk.choose("Убрать последний шаг");
+    desk.wait("шаг не снят", |desk| desk.sees("Строк: 2"));
+    desk.choose("Загрузить на лист");
+    desk.wait("нет таблицы", |desk| {
+        sheets(desk).sources.queries.len() == 1
+    });
+    let text = &sheets(&desk).sources.queries[0].text;
+    assert!(
+        text.contains("each [Сумма] <> null and [Сумма] >= 5.5"),
+        "{text}"
+    );
+}
+
 #[test]
 fn a_mistake_is_explained_and_a_file_needs_consent() {
     let root = folder("analysis-access");

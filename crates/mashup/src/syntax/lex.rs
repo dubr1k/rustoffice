@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::fault::Fault;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     /// Имя, в том числе с точками: `Table.SelectRows`, `#date`.
     Name(Arc<str>),
     /// `#"Имя с пробелом"`.
@@ -16,7 +16,7 @@ pub(super) enum Kind {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Token {
+pub(crate) struct Token {
     pub kind: Kind,
     pub start: usize,
     pub end: usize,
@@ -50,7 +50,7 @@ const SIGNS: [&str; 29] = [
     "(", ")", "[", "]", "{", "}", "@", "?", "!", ":", "|", "%",
 ];
 
-pub(super) fn tokens(source: &str) -> Result<Vec<Token>, Fault> {
+pub(crate) fn tokens(source: &str) -> Result<Vec<Token>, Fault> {
     let mut output = Vec::new();
     let mut at = 0;
     while let Some(next) = source[at..].chars().next() {

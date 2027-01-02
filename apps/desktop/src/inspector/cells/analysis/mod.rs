@@ -7,6 +7,7 @@ mod access;
 mod database;
 mod model;
 mod queries;
+mod steps;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -17,10 +18,11 @@ use egui::{RichText, Ui};
 use rfd::AsyncFileDialog;
 use ro_documents::OpenDocument;
 use ro_i18n::{Language, Localize, Phrase, tr};
+use ro_mashup::steps::ColumnType;
 use ro_postgres::Login;
 use ro_session::{DocumentId, Model as _, Revision};
 use ro_sheets::{
-    EditError, Loaded, Operation, PivotEdit, PivotId, PivotPlace, PivotSource, PivotSpec,
+    EditError, GridLook, Loaded, Operation, PivotEdit, PivotId, PivotPlace, PivotSource, PivotSpec,
     QueryGrid, SheetsSession, SheetsTransaction, Workbook,
 };
 use ro_shell::Target;
@@ -96,6 +98,8 @@ pub(crate) struct Task {
 #[derive(Debug, Default)]
 struct Shown {
     lines: Vec<Vec<String>>,
+    /// Столбцы ответа: из них строятся следующие шаги.
+    columns: Vec<steps::Column>,
     rows: usize,
     errors: usize,
     first_error: Option<String>,
@@ -131,6 +135,7 @@ fn shown(grid: &QueryGrid, language: Language) -> Shown {
         lines.push(cells.collect());
     }
     Shown {
+        columns: columns(grid),
         tables: database::tables_in(grid),
         lines,
         rows: grid.rows.len(),
@@ -143,6 +148,34 @@ fn shown(grid: &QueryGrid, language: Language) -> Shown {
             )
         }),
     }
+}
+
+/// Имена столбцов и общий тип их непустых значений.
+fn columns(grid: &QueryGrid) -> Vec<steps::Column> {
+    let kind = |value: &ro_calc::Value, look: &GridLook| match (value, look) {
+        (ro_calc::Value::Number(_), GridLook::Date) => Some(ColumnType::Date),
+        (ro_calc::Value::Number(_), GridLook::Moment) => Some(ColumnType::Moment),
+        // Время и продолжительность числом в тексте M не записать.
+        (ro_calc::Value::Number(_), GridLook::Time | GridLook::Duration) => None,
+        (ro_calc::Value::Number(_), _) => Some(ColumnType::Number),
+        (ro_calc::Value::Text(_), _) => Some(ColumnType::Text),
+        (ro_calc::Value::Bool(_), _) => Some(ColumnType::Logical),
+        _ => None,
+    };
+    let names = grid.columns.iter().enumerate();
+    names
+        .map(|(at, name)| {
+            let cells = grid.rows.iter().filter_map(|row| row.get(at));
+            let mut kinds = cells
+                .filter(|(value, _)| *value != ro_calc::Value::Blank)
+                .map(|(value, look)| kind(value, look));
+            let first = kinds.next().flatten();
+            steps::Column {
+                name: name.clone(),
+                kind: first.filter(|_| kinds.all(|own| own == first)),
+            }
+        })
+        .collect()
 }
 
 fn placed(loaded: Loaded, language: Language) -> Outcome {
@@ -354,6 +387,8 @@ pub(crate) struct Panel {
     last: Option<Task>,
     shown: Option<Shown>,
     problem: Option<String>,
+    /// Ответ только что пришёл: его надо показать, даже если он ниже края панели.
+    is_fresh: bool,
     queries: queries::Form,
     model: model::Form,
     /// Какой раздел открыть по команде: `true` — модель.
@@ -403,13 +438,22 @@ impl Panel {
             return None;
         }
         self.pending = None;
+        self.is_fresh = true;
         self.asked = done.asked;
         self.shown = None;
         self.problem = None;
         let is_load = matches!(done.task.work, Work::LoadQuery { .. });
         self.last = Some(done.task);
         match done.result {
-            Ok(Outcome::Shown(shown)) => self.shown = Some(shown),
+            Ok(Outcome::Shown(shown)) => {
+                // Новый шаг встаёт после последнего, столбцы нужны от него.
+                if let Some(Work::TryQuery { step: None, .. }) =
+                    self.last.as_ref().map(|task| &task.work)
+                {
+                    self.queries.builder.columns(shown.columns.clone());
+                }
+                self.shown = Some(shown);
+            }
             Ok(Outcome::File(name, text, path)) => {
                 self.allowed.push(Outside::File(path));
                 self.queries.start(name, text);
@@ -552,6 +596,7 @@ impl Panel {
         }
         let mut agreed = None;
         let mut entered = None;
+        let top = ui.cursor().top();
         for (at, wanted) in self.asked.iter().enumerate() {
             ui.push_id(("source", at), |ui| {
                 if let Outside::Database(place) = wanted {
@@ -586,10 +631,17 @@ impl Panel {
         if let Some(problem) = &self.problem {
             ui.label(RichText::new(problem).color(kit.colors.error));
         }
+        let has_answer = self.shown.is_some() || self.problem.is_some() || !self.asked.is_empty();
         let mut opened = None;
         if let Some(shown) = &self.shown {
             opened = database::choose(ui, language, &shown.tables);
             preview(ui, kit, shown);
+        }
+        if self.is_fresh && has_answer {
+            self.is_fresh = false;
+            let area =
+                egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top());
+            ui.scroll_to_rect(area, None);
         }
         if let Some((schema, item)) = opened
             && let Some(last) = self.last.take()
