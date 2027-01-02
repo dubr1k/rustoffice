@@ -177,6 +177,7 @@ pub(crate) fn save(file: &XlsxFile, workbook: &Workbook) -> Result<Vec<u8>, Xlsx
     macros::write(file, workbook, &mut package)?;
     crate::external::mashup::write(&mut package, &file.main, &workbook.sources.queries)?;
     crate::external::analysis::write(&mut package, &file.main, &workbook.sources)?;
+    crate::external::links::attach(&mut package, &file.main, &workbook.sources)?;
     Ok(package.to_bytes()?)
 }
 

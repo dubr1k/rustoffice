@@ -173,3 +173,120 @@ fn the_model_and_loaded_tables_survive_saving() {
     let (_, done) = model.refresh_model(&NoAccess, &|| false).unwrap();
     assert_eq!(done.reports, 1);
 }
+
+fn load(opened: &mut Opened, name: &str) {
+    let loaded = opened
+        .session
+        .model()
+        .load_query(name, None, &NoAccess, &|| false)
+        .unwrap();
+    commit(opened, loaded.edit);
+}
+
+fn linked_parts(package: &Package) -> Vec<&str> {
+    package
+        .part_names()
+        .filter(|name| name.contains("queryTable") || name.contains("connections"))
+        .collect()
+}
+
+#[test]
+fn excel_sees_a_loaded_query_as_linked_and_the_table_stays_editable() {
+    let mut opened = open(Parts::default());
+    set(
+        &mut opened,
+        "Мой запрос",
+        "#table({\"ключ\", \"v\"}, {{\"a\", 1}, {\"b\", 2}})",
+    );
+    set(&mut opened, "Second", "#table({\"x\"}, {{1}})");
+    load(&mut opened, "Мой запрос");
+    load(&mut opened, "Second");
+    let (package, again) = opened.save();
+    assert_eq!(
+        linked_parts(&package),
+        [
+            "xl/connections.xml",
+            "xl/queryTables/queryTable1.xml",
+            "xl/queryTables/queryTable2.xml"
+        ]
+    );
+    let text = crate::support::part(&package, "xl/connections.xml");
+    for part in [
+        "name=\"Query - Мой запрос\"",
+        "Location=&quot;Мой запрос&quot;;Extended Properties=&quot;&quot;\"",
+        "command=\"SELECT * FROM [Мой запрос]\"",
+        "Location=Second;",
+        "<connection id=\"2\"",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    let book = crate::support::part(&package, "xl/workbook.xml");
+    assert!(book.contains(
+        "name=\"ExternalData_1\" localSheetId=\"2\" hidden=\"1\">'Мой запрос'!$A$1:$B$3<"
+    ));
+    assert!(
+        book.contains("name=\"ExternalData_2\" localSheetId=\"3\" hidden=\"1\">Second!$A$1:$A$2<")
+    );
+    let (_, _, described) = mashup(&package);
+    assert!(described.contains("Type=\"FillTarget\" Value=\"sМой_запрос\""));
+    assert!(described.contains("Value=\"s[&quot;ключ&quot;,&quot;v&quot;]\""));
+    assert!(!described.contains("sConnectionOnly"));
+
+    // После открытия это обычная таблица: связь видна только в файле.
+    let model = again.session.model();
+    assert!(!model.table("Second").unwrap().look.is_linked);
+    assert!(model.sources.connections.is_empty());
+    let mut names = model.book.names().iter();
+    assert!(!names.any(|own| own.name.starts_with("ExternalData")));
+    let (twice, mut again) = again.save();
+    for name in linked_parts(&package) {
+        assert_eq!(twice.part(name).unwrap(), package.part(name).unwrap());
+    }
+
+    // Запрос сменил столбцы, а лист второго удалён.
+    set(&mut again, "Мой запрос", "#table({\"n\"}, {{1}, {2}, {3}})");
+    load(&mut again, "Мой запрос");
+    let sheet = again.session.model().table("Second").unwrap().table.sheet;
+    let edit = again.session.model().remove_sheet(sheet).unwrap();
+    commit(&mut again, edit);
+    let (package, last) = again.save();
+    assert_eq!(linked_parts(&package).len(), 2);
+    let text = crate::support::part(&package, "xl/queryTables/queryTable1.xml");
+    assert!(text.contains("<queryTableFields count=\"1\"><queryTableField id=\"1\" name=\"n\""));
+    let (_, _, described) = mashup(&package);
+    assert!(described.contains("sConnectionOnly") && described.contains("Value=\"l3\""));
+    assert_eq!(
+        last.session.model().load_of("Мой запрос").as_deref(),
+        Some("Мой_запрос")
+    );
+}
+
+#[test]
+fn a_link_changed_by_excel_is_kept() {
+    let mut opened = open(Parts::default());
+    set(&mut opened, "Rows", "#table({\"x\"}, {{1}})");
+    load(&mut opened, "Rows");
+    let (mut package, _) = opened.save();
+    let name = "xl/queryTables/queryTable1.xml";
+    // Excel при сохранении добавляет к связи свои сведения.
+    let text = crate::support::part(&package, name).replace(
+        "autoFormatId=\"16\"",
+        "preserveFormatting=\"0\" autoFormatId=\"16\"",
+    );
+    package.replace(name, text.clone().into_bytes()).unwrap();
+    let limits = Limits::default();
+    let bytes = package.to_bytes().unwrap();
+    let (file, workbook) =
+        ro_xlsx::XlsxFile::open(bytes.clone(), limits, ro_calc::Environment::default()).unwrap();
+    assert!(workbook.table("Rows").unwrap().look.is_linked);
+    assert_eq!(workbook.sources.connections.len(), 1);
+    let mut again = Opened {
+        file,
+        session: ro_sheets::SheetsSession::new(workbook),
+        bytes,
+    };
+    set(&mut again, "Other", "1");
+    let (package, _) = again.save();
+    assert_eq!(crate::support::part(&package, name), text);
+    assert_eq!(linked_parts(&package).len(), 2);
+}

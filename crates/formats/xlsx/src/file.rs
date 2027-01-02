@@ -51,6 +51,9 @@ impl XlsxFile {
         if !kind.contains("spreadsheetml") && !kind.contains("ms-excel") {
             return Err(XlsxError::NotWorkbook(kind));
         }
+        // Повреждённая связь не мешает открыть книгу: она останется как есть.
+        let clean = crate::external::links::detached(&package, &main);
+        let package = clean.ok().flatten().unwrap_or(package);
         let Opened {
             mut workbook,
             sheets,

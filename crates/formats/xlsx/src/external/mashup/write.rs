@@ -61,22 +61,27 @@ pub(crate) fn write(package: &mut Package, main: &str, wanted: &[Query]) -> Resu
         |data| changed(data, &section, wanted, *package.limits()),
     );
     let data = data.ok_or(XlsxError::Unsupported(SEVERAL))?;
-    let mut encoded = String::new();
-    base64::encode(&data, &mut encoded);
-    let xml = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-16\"?>\
-         <DataMashup xmlns=\"{MASHUP}\">{encoded}</DataMashup>"
-    );
-    // Excel хранит эту часть в UTF-16 с меткой порядка байтов.
-    let bytes: Vec<u8> = std::iter::once(0xFEFF)
-        .chain(xml.encode_utf16())
-        .flat_map(u16::to_le_bytes)
-        .collect();
+    let bytes = encoded(&data);
     match part {
         Some(part) => package.replace(&part, bytes)?,
         None => add(package, main, bytes)?,
     }
     Ok(())
+}
+
+/// Часть книги с готовым содержимым.
+fn encoded(data: &[u8]) -> Vec<u8> {
+    let mut encoded = String::new();
+    base64::encode(data, &mut encoded);
+    let xml = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-16\"?>\
+         <DataMashup xmlns=\"{MASHUP}\">{encoded}</DataMashup>"
+    );
+    // Excel хранит эту часть в UTF-16 с меткой порядка байтов.
+    std::iter::once(0xFEFF)
+        .chain(xml.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 fn add(package: &mut Package, main: &str, bytes: Vec<u8>) -> Result<(), XlsxError> {
@@ -226,4 +231,122 @@ fn followed(metadata: &[u8], queries: &[Query], limits: Limits) -> Option<Vec<u8
     }
     let xml = patch.apply(tree.source()).ok()?;
     described(xml.as_bytes(), content)
+}
+
+/// Куда загружен запрос: сведения, по которым Excel показывает его загрузку.
+pub(crate) struct Fill {
+    pub table: String,
+    pub columns: Vec<String>,
+    pub rows: u32,
+}
+
+/// Сведения о загрузке, которые меняются вместе. Остальные записи Excel,
+/// например номер запроса и папка, остаются.
+const MANAGED: [&str; 15] = [
+    "IsPrivate",
+    "FillEnabled",
+    "FillObjectType",
+    "FillToDataModelEnabled",
+    "BufferNextRefresh",
+    "ResultType",
+    "NameUpdatedAfterFill",
+    "FillTarget",
+    "FilledCompleteResultToWorksheet",
+    "AddedToDataModel",
+    "FillCount",
+    "FillErrorCode",
+    "FillErrorCount",
+    "FillColumnNames",
+    "FillStatus",
+];
+
+fn entries(fill: Option<&Fill>) -> String {
+    let entry = |kind: &str, value: &str| {
+        let value = ro_codecs::xml::escape_attribute(value);
+        format!("<Entry Type=\"{kind}\" Value=\"{value}\" />")
+    };
+    let Some(fill) = fill else {
+        return [
+            entry("IsPrivate", "l0"),
+            entry("FillEnabled", "l0"),
+            entry("FillObjectType", "sConnectionOnly"),
+            entry("FillToDataModelEnabled", "l0"),
+        ]
+        .concat();
+    };
+    let columns = serde_json::to_string(&fill.columns).unwrap_or_default();
+    [
+        entry("IsPrivate", "l0"),
+        entry("FillEnabled", "l1"),
+        entry("FillObjectType", "sTable"),
+        entry("FillToDataModelEnabled", "l0"),
+        entry("BufferNextRefresh", "l1"),
+        entry("ResultType", "sTable"),
+        entry("NameUpdatedAfterFill", "l0"),
+        entry("FillTarget", &format!("s{}", fill.table)),
+        entry("FilledCompleteResultToWorksheet", "l1"),
+        entry("AddedToDataModel", "l0"),
+        entry("FillCount", &format!("l{}", fill.rows)),
+        entry("FillErrorCode", "sUnknown"),
+        entry("FillErrorCount", "l0"),
+        entry("FillColumnNames", &format!("s{columns}")),
+        entry("FillStatus", "sComplete"),
+    ]
+    .concat()
+}
+
+/// Записывает, куда загружены запросы. `None` — только подключение. Текст
+/// запросов и привязка к пользователю не меняются.
+pub(crate) fn describe(
+    package: &mut Package,
+    main: &str,
+    fills: &[(String, Option<Fill>)],
+) -> Result<(), XlsxError> {
+    if fills.is_empty() {
+        return Ok(());
+    }
+    for found in all(package, main)? {
+        if let Some(data) = filled(&found.data, fills, *package.limits()) {
+            package.replace(&found.part, encoded(&data))?;
+        }
+    }
+    Ok(())
+}
+
+fn filled(data: &[u8], fills: &[(String, Option<Fill>)], limits: Limits) -> Option<Vec<u8>> {
+    let (_, at) = block(data, 4)?;
+    let (_, start) = block(data, at)?;
+    let (metadata, end) = block(data, start)?;
+    let (xml, at) = block(metadata, 4)?;
+    let content = block(metadata, at).map_or(&EMPTY_ARCHIVE[..], |(content, _)| content);
+    let tree = XmlTree::parse("metadata", xml, &limits).ok()?;
+    let items = tree.child(tree.root(), "", "Items")?;
+    let mut patch = Patch::new();
+    for node in tree.children_named(items, "", "Item") {
+        let place = tree.path(node, "", &["ItemLocation", "ItemPath"]);
+        let own = place.map(|own| tree.text(own)).unwrap_or_default();
+        let Some((_, fill)) = fills.iter().find(|(query, _)| path(query) == own) else {
+            continue;
+        };
+        let list = tree.child(node, "", "StableEntries")?;
+        let kept: String = tree
+            .children_named(list, "", "Entry")
+            .filter(|entry| {
+                let kind = tree.attribute(*entry, "Type").unwrap_or_default();
+                !MANAGED.contains(&&*kind)
+            })
+            .map(|entry| tree.raw(entry))
+            .collect();
+        let list = tree.span(list);
+        let text = entries(fill.as_ref());
+        patch.replace(list, format!("<StableEntries>{kept}{text}</StableEntries>"));
+    }
+    if patch.is_empty() {
+        return None;
+    }
+    let xml = patch.apply(tree.source()).ok()?;
+    let mut output = data[..start].to_vec();
+    push(&mut output, &described(xml.as_bytes(), content)?)?;
+    output.extend_from_slice(&data[end..]);
+    Some(output)
 }

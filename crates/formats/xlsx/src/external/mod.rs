@@ -3,6 +3,7 @@
 
 pub(crate) mod analysis;
 pub(crate) mod books;
+pub(crate) mod links;
 pub(crate) mod mashup;
 mod sources;
 pub(crate) mod update;

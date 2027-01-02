@@ -12,7 +12,7 @@ use ro_sheets::Query;
 
 use crate::XlsxError;
 
-pub(crate) use write::write;
+pub(crate) use write::{Fill, describe, write};
 
 const MASHUP: &str = "http://schemas.microsoft.com/DataMashup";
 const SECTION: &str = "Formulas/Section1.m";
