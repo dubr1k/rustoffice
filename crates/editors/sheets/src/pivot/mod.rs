@@ -2,6 +2,7 @@
 //! значениях. Готовый итог лежит в обычных ячейках листа, здесь его описание.
 
 mod arrange;
+mod collect;
 mod commands;
 mod data;
 mod filter;

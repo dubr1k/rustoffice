@@ -704,6 +704,8 @@ fn details(
         || settings.subtotals.is_some()
         || settings.filter.is_some()
         || settings.ranges.is_some()
+        || settings.join.is_some()
+        || settings.release.is_some()
         || settings.group.is_some();
     let Some(name) = &settings.field else {
         return match has_details {
@@ -778,6 +780,34 @@ fn details(
         }
     }));
     edits.extend(settings.subtotal.map(|own| PivotEdit::Subtotal(index, own)));
+    // Подписи сравниваются так, как их видно в сводной.
+    let items = |list: &[String]| {
+        let known = list.iter().map(|text| {
+            let wanted = text.trim().to_lowercase();
+            let mut all = field.items.iter();
+            let found = all.find(|own| book.pivot_item(field, own).to_lowercase() == wanted);
+            found.map(|own| own.value.clone()).ok_or_else(|| {
+                CommandError::invalid(&Phrase::new(
+                    "в поле нет такой подписи: поле должно стоять на строках, столбцах или в фильтре",
+                    "the field has no such label: it has to be on rows, columns or in the filter",
+                ))
+            })
+        });
+        known.collect::<Result<Vec<_>, _>>()
+    };
+    if let Some(own) = &settings.join {
+        edits.push(PivotEdit::Join {
+            field: index,
+            items: items(&own.items)?,
+            name: own.name.clone(),
+        });
+    }
+    if let Some(own) = &settings.release {
+        edits.push(PivotEdit::Release {
+            field: index,
+            items: items(own)?,
+        });
+    }
     if let Some(own) = &settings.ranges {
         edits.push(PivotEdit::Ranges {
             field: index,

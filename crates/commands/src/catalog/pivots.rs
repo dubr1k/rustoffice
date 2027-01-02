@@ -199,6 +199,20 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "date groups of the field: years, quarters, months, days, hours, minutes, seconds, an empty list removes them. New fields are named like Years (Date)",
             ),
             field(
+                "join",
+                FieldType::PivotJoin,
+                false,
+                "собирает значения поля в группу, новое поле называется Город2",
+                "puts items of the field into one group, the new field is named like City2",
+            ),
+            field(
+                "release",
+                FieldType::Names,
+                false,
+                "разбирает ручные группы с этими подписями, пустой список — все",
+                "ungroups the manual groups with these labels, an empty list means all",
+            ),
+            field(
                 "ranges",
                 FieldType::PivotRanges,
                 false,

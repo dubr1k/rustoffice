@@ -2633,6 +2633,32 @@ fn pivot_dates_are_put_into_weeks_by_commands() {
     }
 }
 
+/// Значения поля собираются в группу и разбираются.
+#[test]
+fn pivot_items_are_joined_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["City","Qty"],["Omsk",1],["Tver",2],["Tula",4]]},
+            {"op":"create_pivot","at":"A1","to":"F3","name":"P","rows":["City"],"values":[{"field":"Qty"}]},
+            {"op":"set_pivot","at":"P","field":"City","join":{"items":["tver","Tula"],"name":"West"}},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "F6"), json!("West"));
+        assert_eq!(value(&document, "G6"), json!(6.0));
+        let wrong =
+            json!([{"op":"set_pivot","at":"P","field":"City","join":{"items":["Omsk","Kursk"]}}]);
+        assert!(run(&mut document, wrong, language).is_err());
+        let release = json!([{"op":"set_pivot","at":"P","field":"City2","release":[]}]);
+        run(&mut document, release, language).unwrap();
+        assert_eq!(value(&document, "F5"), json!("Tula"));
+        assert_eq!(value(&document, "G5"), json!(4.0));
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]

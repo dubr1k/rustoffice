@@ -295,6 +295,29 @@ impl PivotTable {
         output
     }
 
+    /// Оставляет часть полей. Убранные уходят с осей, номера остальных
+    /// сдвигаются. Возвращает новые номера.
+    pub(super) fn keep_fields(
+        &mut self,
+        mut keeps: impl FnMut(&PivotField) -> bool,
+    ) -> Vec<Option<usize>> {
+        let mut places = Vec::with_capacity(self.fields.len());
+        let mut next = 0;
+        self.fields.retain(|own| {
+            let keeps = keeps(own);
+            places.push(keeps.then_some(next));
+            next += usize::from(keeps);
+            keeps
+        });
+        for axis in [&mut self.rows, &mut self.columns, &mut self.pages] {
+            *axis = axis.iter().filter_map(|own| places[*own]).collect();
+        }
+        for value in &mut self.values {
+            value.field = places[value.field].unwrap_or_default();
+        }
+        places
+    }
+
     /// Группирует столбец этими частями. Пустой список снимает группировку. На
     /// оси группы встают на место столбца.
     pub(super) fn group(
@@ -315,35 +338,12 @@ impl PivotTable {
         wanted.sort_unstable();
         wanted.dedup();
         let known = self.parts_of(field);
-        // Убранные группы уходят с осей, номера остальных полей сдвигаются.
-        let places: Vec<Option<usize>> = {
-            let mut next = 0;
-            let keeps = self.fields.iter().map(|own| {
-                own.group.as_ref().is_none_or(|group| {
-                    let is_wanted = group.part().is_some_and(|own| wanted.contains(&own));
-                    !same(&group.base, &base) || is_wanted
-                })
-            });
-            keeps
-                .map(|keeps| {
-                    keeps.then(|| {
-                        next += 1;
-                        next - 1
-                    })
-                })
-                .collect()
-        };
-        let mut index = 0;
-        self.fields.retain(|_| {
-            index += 1;
-            places[index - 1].is_some()
+        let places = self.keep_fields(|own| {
+            own.group.as_ref().is_none_or(|group| {
+                let is_wanted = group.part().is_some_and(|own| wanted.contains(&own));
+                !same(&group.base, &base) || is_wanted
+            })
         });
-        for axis in [&mut self.rows, &mut self.columns, &mut self.pages] {
-            *axis = axis.iter().filter_map(|own| places[*own]).collect();
-        }
-        for value in &mut self.values {
-            value.field = places[value.field].unwrap_or_default();
-        }
         // Excel перечисляет группы от мелкой к крупной.
         let fresh = wanted.iter().rev().filter(|own| !known.contains(own));
         for part in fresh {
@@ -398,6 +398,9 @@ impl PivotTable {
                     formula: known.and_then(|known| known.formula.clone()),
                     ..own.clone()
                 };
+                if let Some(known) = known.filter(|own| own.is_derived()) {
+                    new.group.clone_from(&known.group);
+                }
                 if !is_made(own) {
                     // Диапазоны на месте самого столбца.
                     let mut all = other.fields.iter();

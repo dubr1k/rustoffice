@@ -160,6 +160,18 @@ pub enum PivotEdit {
         field: usize,
         parts: Vec<DatePart>,
     },
+    /// Собирает значения поля или его группы в одну группу. Без имени она
+    /// получает номер.
+    Join {
+        field: usize,
+        items: Vec<Value>,
+        name: Option<String>,
+    },
+    /// Разбирает группы, в которых стоят эти значения. Пустой список — все.
+    Release {
+        field: usize,
+        items: Vec<Value>,
+    },
     /// Диапазоны чисел столбца или группы по несколько дней: начало, конец и шаг. Без начала и конца они
     /// берутся по данным, `None` снимает диапазоны.
     Ranges {
@@ -293,6 +305,14 @@ impl PivotTable {
             PivotEdit::Group { field, parts } => {
                 self.own_field(*field)?;
                 self.group(*field, parts, language)?;
+            }
+            PivotEdit::Join { field, items, name } => {
+                self.own_field(*field)?;
+                self.join(*field, items, name.as_deref(), language)?;
+            }
+            PivotEdit::Release { field, items } => {
+                self.own_field(*field)?;
+                self.release(*field, items)?;
             }
             PivotEdit::Ranges { field, steps } => {
                 self.own_field(*field)?;
@@ -557,7 +577,11 @@ impl Workbook {
             let is_group = |own: &PivotEdit| {
                 matches!(
                     own,
-                    PivotEdit::Group { .. } | PivotEdit::Ranges { .. } | PivotEdit::Formula { .. }
+                    PivotEdit::Group { .. }
+                        | PivotEdit::Join { .. }
+                        | PivotEdit::Release { .. }
+                        | PivotEdit::Ranges { .. }
+                        | PivotEdit::Formula { .. }
                 )
             };
             if edits.iter().any(is_group) {

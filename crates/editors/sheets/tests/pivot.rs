@@ -907,3 +907,91 @@ fn dates_are_put_into_weeks_and_days() {
     assert_eq!(own.rows.len(), 2);
     assert_eq!(total(&book), all);
 }
+
+/// Выделенные подписи собираются в группу, группы разбираются и переименовываются.
+#[test]
+fn items_are_joined_by_hand() {
+    let (mut book, sheet) = sample();
+    for (row, city) in [(2, "Tula"), (4, "Omsk")] {
+        let operation = Operation::SetCell {
+            key: CellKey::new(sheet, Cell::new(row, 1)),
+            content: Content::Value(Value::text(city)),
+        };
+        book.apply(&operation).unwrap();
+    }
+    add(&mut book, sheet, &["City"]);
+    let wanted = ["Omsk|9", "Tula|2", "Tver|20", "Grand Total|31"];
+    assert_eq!(lines(&book, 0)[1..], wanted);
+    let (_, own) = pivot(&book, 0);
+    let id = own.id;
+    let city = own.field("City").unwrap();
+    let corner = own.range.start;
+    let area = |from: u32, to: u32| Range {
+        start: Cell::new(corner.row + from, corner.column),
+        end: Cell::new(corner.row + to, corner.column),
+    };
+    // Подписи под заголовком: вторая и третья.
+    let (field, items) = own.labels_in(area(2, 3)).unwrap();
+    assert_eq!((field, items.len()), (city, 2));
+    let values = |own: &PivotTable, field: usize, items: &[usize]| -> Vec<Value> {
+        let items = items
+            .iter()
+            .map(|at| own.fields[field].items[*at].value.clone());
+        items.collect()
+    };
+    let join = |field: usize, items: Vec<Value>, name: Option<&str>| PivotEdit::Join {
+        field,
+        items,
+        name: name.map(str::to_owned),
+    };
+    let chosen = values(&own, field, &items);
+    edit(&mut book, &[join(field, chosen.clone(), None)]);
+    let wanted = [
+        "Group1|22",
+        "Tula|2",
+        "Tver|20",
+        "Omsk|9",
+        "Omsk|9",
+        "Grand Total|31",
+    ];
+    assert_eq!(lines(&book, 0)[1..], wanted);
+    let (_, own) = pivot(&book, 0);
+    let groups = own.field("City2").unwrap();
+    assert_eq!(own.rows, [groups, city]);
+
+    // Между группами стоят их значения, выбирается внешнее поле.
+    let (field, items) = own.labels_in(area(1, 5)).unwrap();
+    assert_eq!((field, items.len()), (groups, 2));
+
+    // Имя группы меняется, занятое не подходит.
+    let first = vec![Value::text("group1")];
+    assert!(
+        book.edit_pivot(id, &[join(groups, first.clone(), Some("omsk"))])
+            .is_err()
+    );
+    edit(&mut book, &[join(groups, first, Some("West"))]);
+    assert_eq!(lines(&book, 0)[3], "West|22");
+    // Одиночного значения для группы мало, дат — тоже.
+    assert!(
+        book.edit_pivot(id, &[join(city, vec![Value::text("Omsk")], None)])
+            .is_err()
+    );
+    let date = own.field("Date").unwrap();
+    assert!(book.edit_pivot(id, &[join(date, chosen, None)]).is_err());
+
+    // Без групп поле уходит, сводная становится прежней.
+    let release = PivotEdit::Release {
+        field: groups,
+        items: vec![Value::text("West")],
+    };
+    edit(&mut book, &[release]);
+    let (_, own) = pivot(&book, 0);
+    assert_eq!(
+        (own.field("City2"), own.rows.as_slice()),
+        (None, &[city][..])
+    );
+    assert_eq!(
+        lines(&book, 0)[1..],
+        ["Omsk|9", "Tula|2", "Tver|20", "Grand Total|31"]
+    );
+}

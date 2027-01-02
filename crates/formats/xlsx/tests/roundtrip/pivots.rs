@@ -832,3 +832,47 @@ fn periods_survive_saving() {
         assert_eq!(own.fields[2].rule, rule);
     }
 }
+
+/// Собранная вручную группа записывается с номерами значений, как в Excel.
+#[test]
+fn joined_items_survive_saving() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let own = pivot(&opened);
+    let field = own.rows[0];
+    let items: Vec<Value> = own.fields[field]
+        .items
+        .iter()
+        .take(2)
+        .map(|own| own.value.clone())
+        .collect();
+    let join = PivotEdit::Join {
+        field,
+        items,
+        name: Some("Свои".into()),
+    };
+    let edit = opened.session.model().edit_pivot(id, &[join]).unwrap();
+    opened.session.commit(edit).unwrap();
+    let (package, mut again) = opened.save();
+    let cache = part(&package, "xl/pivotCache/pivotCacheDefinition1.xml");
+    assert!(cache.contains("<discretePr count="), "{cache}");
+    assert!(cache.contains("<s v=\"Свои\"/>"), "{cache}");
+    let (own, known) = (pivot(&again), pivot(&opened));
+    assert_eq!(own.lock, None);
+    assert_eq!(own.rows, known.rows);
+    let tidy = |own: &ro_sheets::PivotTable| {
+        let group = own.fields[own.rows[0]].group.as_ref();
+        group.unwrap().tidy()
+    };
+    assert_eq!(tidy(&own), tidy(&known));
+    // После повторного открытия группа разбирается.
+    let release = PivotEdit::Release {
+        field: own.rows[0],
+        items: Vec::new(),
+    };
+    let edit = again.session.model().edit_pivot(own.id, &[release]);
+    again.session.commit(edit.unwrap()).unwrap();
+    assert_eq!(pivot(&again).rows.len(), known.rows.len() - 1);
+}

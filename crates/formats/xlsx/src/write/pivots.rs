@@ -97,6 +97,7 @@ fn plain(own: &PivotTable) -> PivotTable {
             for item in &mut field.items {
                 item.is_empty = false;
             }
+            field.group = field.group.as_ref().map(ro_sheets::PivotGroup::tidy);
         }
         let is_date = field.is_date;
         for item in &mut field.items {

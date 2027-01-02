@@ -399,6 +399,10 @@ fn field_group(tree: &XmlTree, list: NodeId, node: NodeId, date_1904: bool) -> O
     let base = tree
         .children_named(list, ns::SHEET, "cacheField")
         .nth(base)?;
+    // Группы поверх других групп остаются как в файле.
+    if flag(tree, base, "databaseField") == Some(false) {
+        return None;
+    }
     let name = |node: NodeId| -> String {
         let name = tree.attribute(node, "name").unwrap_or_default();
         crate::text::decode(&name).into_owned()

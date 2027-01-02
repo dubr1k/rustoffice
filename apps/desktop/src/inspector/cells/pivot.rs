@@ -12,7 +12,7 @@ use ro_sheets::{
 use ro_shell::actions::{Action, CellAction, ChartAction};
 use ro_view_kit::Kit;
 
-use super::{analysis, pivot_field};
+use super::{analysis, pivot_field, pivot_join};
 use crate::inspector::heading;
 use crate::request::Request;
 
@@ -21,6 +21,8 @@ pub struct Panel {
     key: Option<(DocumentId, Revision, PivotId)>,
     name: String,
     field: pivot_field::State,
+    /// Имя группы, которую собирают.
+    group: String,
     formula: Formula,
 }
 
@@ -128,6 +130,8 @@ pub(super) fn show(
     if !is_model {
         calculated(ui, kit, own, &mut panel.formula, &mut edits);
     }
+    let area = session.selection().range();
+    pivot_join::show(ui, kit, (own, area), &mut panel.group, &mut edits);
     pivot_field::show(ui, kit, (book, own), &mut panel.field, &mut edits);
     look(ui, language, own, &mut edits);
     if is_model {

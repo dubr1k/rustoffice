@@ -267,6 +267,15 @@ pub struct PivotRanges {
     pub end: Option<serde_json::Value>,
 }
 
+/// Ручная группа из значений поля.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PivotJoin {
+    pub items: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 /// Отбор групп: по подписи, по итогу или первые по итогу.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -344,6 +353,12 @@ pub struct PivotSettings {
     /// Диапазоны чисел поля `field`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ranges: Option<PivotRanges>,
+    /// Собирает значения поля `field` в одну группу.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join: Option<PivotJoin>,
+    /// Разбирает группы с этими подписями. Пустой список — все.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<Vec<String>>,
     /// Формула вычисляемого поля `field` по-английски. Пусто убирает поле.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formula: Option<String>,
