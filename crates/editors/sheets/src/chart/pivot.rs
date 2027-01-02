@@ -114,6 +114,7 @@ impl Workbook {
             items.collect::<Vec<_>>().join(" - ")
         };
         let lines = &pivot.row_lines;
+        let is_split = pivot.splits_rows();
         let is_group = |index: usize| {
             let own = &lines[index].path;
             let next = lines.get(index + 1);
@@ -122,7 +123,10 @@ impl Workbook {
         let rows = lines
             .iter()
             .enumerate()
-            .filter(|(index, line)| line.kind == LineKind::Item && !is_group(*index))
+            .filter(|(index, line)| {
+                let is_item = line.kind == LineKind::Item && !line.is_title;
+                is_item && (is_split || !is_group(*index))
+            })
             .map(|(index, line)| {
                 let row = corner.row + index as u32;
                 let title = match pivot.rows.is_empty() {
@@ -130,11 +134,16 @@ impl Workbook {
                         let cell = Cell::new(row, pivot.range.start.column);
                         self.source_label(CellKey::new(sheet, cell))
                     }
-                    false => title(&pivot.rows, &line.path),
+                    false => {
+                        let name = pivot.values.get(line.value).filter(|_| is_split);
+                        let name = name.map(|own| own.name.clone());
+                        let parts = [Some(title(&pivot.rows, &line.path)), name];
+                        parts.into_iter().flatten().collect::<Vec<_>>().join(" - ")
+                    }
                 };
                 (row, title)
             });
-        let has_names = pivot.columns.is_empty() || pivot.values.len() > 1;
+        let has_names = !is_split && (pivot.columns.is_empty() || pivot.values.len() > 1);
         let columns = (corner.column..)
             .zip(&pivot.column_lines)
             .filter(|(_, line)| line.kind == LineKind::Item)

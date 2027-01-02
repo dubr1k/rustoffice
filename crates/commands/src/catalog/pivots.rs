@@ -34,6 +34,13 @@ const VALUES: Field = field(
     "итоги: field и, если нужно, total, show, name, number_format. Без total числа складываются, остальное считается. Для percent_of, difference_from, percent_difference_from, running_total и percent_running_total base_field — поле на оси, base_item — его значение, previous или next",
     "totals: field and, when needed, total, show, name, number_format. Without total numbers are summed and the rest is counted. For percent_of, difference_from, percent_difference_from, running_total and percent_running_total base_field is a field on an axis, base_item is its item, previous or next",
 );
+const ON_ROWS: Field = field(
+    "values_on_rows",
+    FieldType::Flag,
+    false,
+    "несколько значений друг под другом",
+    "several values one below another",
+);
 const LAYOUT: Field = field(
     "layout",
     FieldType::Choice(LAYOUTS),
@@ -76,6 +83,7 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
             COLUMNS,
             FILTERS,
             VALUES,
+            ON_ROWS,
             LAYOUT,
         ],
         example: Phrase::new(
@@ -104,6 +112,7 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
             COLUMNS,
             FILTERS,
             VALUES,
+            ON_ROWS,
             LAYOUT,
             field(
                 "row_totals",

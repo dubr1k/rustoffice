@@ -221,6 +221,10 @@ pub struct PivotTable {
     pub columns: Vec<usize>,
     pub pages: Vec<usize>,
     pub values: Vec<PivotValue>,
+    /// Несколько значений стоят друг под другом, внутренним уровнем строк, а не
+    /// рядом в столбцах.
+    #[serde(default)]
+    pub values_on_rows: bool,
     pub form: PivotForm,
     /// Общий итог справа, по каждой строке.
     pub row_totals: bool,
@@ -296,8 +300,21 @@ impl PivotTable {
     }
 
     /// Разделяются ли столбцы ещё и по значениям.
-    pub(crate) fn has_value_level(&self) -> bool {
-        self.values.len() > 1
+    pub fn splits_columns(&self) -> bool {
+        self.values.len() > 1 && !self.values_on_rows
+    }
+
+    /// Разделяются ли по значениям строки.
+    pub fn splits_rows(&self) -> bool {
+        self.values.len() > 1 && self.values_on_rows
+    }
+
+    /// Какое значение стоит на пересечении.
+    pub(crate) fn value_at(&self, row: &PivotLine, column: &PivotLine) -> usize {
+        match self.splits_rows() {
+            true => row.value,
+            false => column.value,
+        }
     }
 }
 

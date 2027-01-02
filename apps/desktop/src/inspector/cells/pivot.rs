@@ -383,6 +383,13 @@ fn values(
         return;
     }
     ui.label(RichText::new(language.pick("Значения", "Values")).weak());
+    if own.values.len() > 1 {
+        let mut is_on = own.values_on_rows;
+        let text = language.pick("Друг под другом", "One below another");
+        if ui.checkbox(&mut is_on, text).changed() {
+            edits.push(PivotEdit::ValuesOnRows(is_on));
+        }
+    }
     for (index, value) in own.values.iter().enumerate() {
         let mut new = value.clone();
         let mut is_gone = false;

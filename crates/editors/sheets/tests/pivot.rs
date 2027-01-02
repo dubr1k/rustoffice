@@ -638,3 +638,73 @@ fn crossing_group_totals_need_the_same_function() {
     assert_eq!(check(PivotTotal::Max), "2");
     assert_eq!(check(PivotTotal::Min), "");
 }
+
+/// Несколько значений друг под другом: у группы заголовок без чисел, итоги
+/// групп и всей сводной повторяются для каждого значения.
+#[test]
+fn values_stand_one_below_another() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City"]);
+    let (_, own) = pivot(&book, 0);
+    let mut count = own.values[0].clone();
+    count.total = ro_sheets::PivotTotal::Count;
+    count.name = "N".to_owned();
+    let values = vec![own.values[0].clone(), count];
+    edit(
+        &mut book,
+        &[PivotEdit::Values(values), PivotEdit::ValuesOnRows(true)],
+    );
+    let name = &own.values[0].name;
+    let shown = lines(&book, 0);
+    let wanted = [
+        "Row Labels|".to_owned(),
+        "Omsk|".to_owned(),
+        format!("{name}|11"),
+        "N|3".to_owned(),
+        "Tver|".to_owned(),
+        format!("{name}|20"),
+        "N|2".to_owned(),
+        format!("Total {name}|31"),
+        "Total N|5".to_owned(),
+    ];
+    assert_eq!(shown, wanted);
+
+    // В табличной форме у названий значений свой столбец.
+    edit(&mut book, &[PivotEdit::Form(PivotForm::Tabular)]);
+    let shown = lines(&book, 0);
+    assert_eq!(shown[0], "City|Values|");
+    assert_eq!(shown[1..3], [format!("Omsk|{name}|11"), "|N|3".to_owned()]);
+
+    // Формула листа находит значение по строке.
+    let (home, own) = pivot(&book, 0);
+    let title = book.book.sheet(home).unwrap().name.clone();
+    let corner = own.range.start;
+    let key = CellKey::new(sheet, Cell::new(20, 0));
+    let formula = format!("=GETPIVOTDATA(\"N\",{title}!{corner},\"City\",\"Tver\")");
+    book.book.enter_formula(key, &formula).expect("формула");
+    book.publish_pivots();
+    book.book.recalculate();
+    assert_eq!(book.shown(key, Language::English).text, "2");
+
+    // Итог внешней группы стоит под ней, по строке на значение.
+    let date = own.field("Date").unwrap();
+    let city = own.field("City").unwrap();
+    edit(
+        &mut book,
+        &[
+            PivotEdit::Form(PivotForm::Compact),
+            PivotEdit::Axes {
+                rows: vec![city, date],
+                columns: vec![],
+                pages: vec![],
+            },
+        ],
+    );
+    let shown = lines(&book, 0);
+    let at = shown
+        .iter()
+        .position(|line| *line == format!("Omsk {name}|11"));
+    assert_eq!(shown[at.unwrap() + 1], "Omsk N|3");
+    edit(&mut book, &[PivotEdit::ValuesOnRows(false)]);
+    assert!(lines(&book, 0)[0].contains("|N"));
+}

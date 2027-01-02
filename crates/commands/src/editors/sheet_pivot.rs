@@ -223,6 +223,7 @@ pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
             .maybe("columns", list(names(pivot, &pivot.columns)))
             .maybe("filters", list(names(pivot, &pivot.pages)))
             .with("values", values(book, pivot))
+            .maybe("values_on_rows", pivot.values_on_rows.then_some(true))
             .maybe("hidden", hidden(book, pivot))
             .maybe("subtotals", subtotals(pivot))
             .maybe(
@@ -311,6 +312,7 @@ fn create(book: &Workbook, fields: &PivotFields) -> Result<SheetsTransaction, Co
             .iter()
             .map(|own| measure(book, None, own))
             .collect(),
+        values_on_rows: fields.values_on_rows,
         form: fields.layout.map(PivotLayout::form).unwrap_or_default(),
     };
     let made = book.add_pivot(source(book, &fields.at)?, place, &spec);
@@ -390,6 +392,7 @@ fn structure(
         }
         edits.push(PivotEdit::Values(draft.values));
     }
+    edits.extend(settings.values_on_rows.map(PivotEdit::ValuesOnRows));
     edits.extend(settings.layout.map(|own| PivotEdit::Form(own.form())));
     edits.extend(settings.row_totals.map(PivotEdit::RowTotals));
     edits.extend(settings.column_totals.map(PivotEdit::ColumnTotals));

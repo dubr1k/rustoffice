@@ -85,7 +85,7 @@ impl PivotTable {
                 item.is_empty = !present.contains(&index);
             }
         }
-        self.header_rows = match (self.columns.len(), self.has_value_level()) {
+        self.header_rows = match (self.columns.len(), self.splits_columns()) {
             (0, _) => 1,
             (count, false) => count as u32 + 1,
             (count, true) => count as u32 + 2,
@@ -94,7 +94,7 @@ impl PivotTable {
             // Одни итоги без групп подписей слева не имеют.
             _ if self.rows.is_empty() && self.columns.is_empty() && !self.values.is_empty() => 0,
             PivotForm::Compact => 1,
-            _ => self.rows.len().max(1) as u32,
+            _ => (self.rows.len() + usize::from(self.splits_rows())).max(1) as u32,
         };
         let mut start = self.range.start;
         if !self.pages.is_empty() {
@@ -121,11 +121,11 @@ impl PivotTable {
         );
         for (down, line) in cells.into_iter().enumerate() {
             for (over, value) in line.into_iter().enumerate() {
-                let own = &self.column_lines[over];
+                let own = self.value_at(&self.row_lines[down], &self.column_lines[over]);
                 output.push(Placed {
                     cell: Cell::new(corner.row + down as u32, corner.column + over as u32),
                     value,
-                    number: self.values.get(own.value).and_then(|value| {
+                    number: self.values.get(own).and_then(|value| {
                         let share = || NumberFormat::new("0.00%");
                         let is_share = value.show.is_percentage();
                         value.number.clone().or_else(|| is_share.then(share))
@@ -247,6 +247,10 @@ impl PivotTable {
             for (column, field) in (0..).zip(&self.rows) {
                 output.push(text(at(last, column), self.fields[*field].title()));
             }
+            if self.splits_rows() {
+                let title = words.pick("Значения", "Values");
+                output.push(text(at(last, self.rows.len() as u32), title));
+            }
         }
         if let [only] = self.values.as_slice()
             && !self.columns.is_empty()
@@ -261,6 +265,10 @@ impl PivotTable {
             } else {
                 for (column, field) in (self.label_columns..).zip(&self.columns) {
                     output.push(text(at(0, column), self.fields[*field].title()));
+                }
+                if self.splits_columns() {
+                    let column = self.label_columns + self.columns.len() as u32;
+                    output.push(text(at(0, column), words.pick("Значения", "Values")));
                 }
             }
         }
@@ -283,13 +291,15 @@ impl PivotTable {
         let name = name.unwrap_or_default();
         let at = |row: u32| Cell::new(top.row + row, top.column);
         if self.columns.is_empty() {
+            // Названия значений на строках повторять сверху незачем.
+            let name = if self.splits_rows() { "" } else { name };
             output.push(text(at(0), name));
             return;
         }
         let is_first = line.value == 0;
         match line.kind {
             LineKind::Grand => {
-                let title = match self.has_value_level() {
+                let title = match self.splits_columns() {
                     true => format!("{} {name}", words.pick("Итог", "Total")),
                     false => self.grand(words).to_owned(),
                 };
@@ -299,7 +309,7 @@ impl PivotTable {
                 let depth = line.path.len() - 1;
                 let field = &self.fields[self.columns[depth]];
                 let title = item_text(field, &field.items[line.path[depth]], words);
-                let title = match (line.total, self.has_value_level()) {
+                let title = match (line.total, self.splits_columns()) {
                     (None, true) => format!("{title} {name}"),
                     (None, false) => format!("{title} {}", words.pick("Итог", "Total")),
                     (Some(own), true) => {
@@ -325,7 +335,7 @@ impl PivotTable {
                         number,
                     });
                 }
-                if self.has_value_level() {
+                if self.splits_columns() {
                     output.push(text(at(self.header_rows - 1), name));
                 }
             }
@@ -340,24 +350,33 @@ impl PivotTable {
             if self.label_columns == 0 {
                 continue;
             }
+            let is_split = self.splits_rows();
+            let own = self.values.get(line.value).filter(|_| is_split);
+            let own = own.map_or("", |value| value.name.as_str());
             if self.rows.is_empty() {
-                let name = self.values.first().map(|value| value.name.as_str());
-                let name = name.filter(|_| self.values.len() == 1);
+                let name = self.values.get(line.value).map(|value| value.name.as_str());
+                let name = name.filter(|_| self.values.len() == 1 || is_split);
                 let name = name.unwrap_or(words.pick("Итог", "Total"));
                 output.push(text(at(0), name));
                 continue;
             }
             let Some(depth) = line.path.len().checked_sub(1) else {
-                output.push(text(at(0), self.grand(words)));
+                let title = match is_split {
+                    true => format!("{} {own}", words.pick("Итог", "Total")),
+                    false => self.grand(words).to_owned(),
+                };
+                output.push(text(at(0), &title));
                 known = &[];
                 continue;
             };
             if line.kind == LineKind::Subtotal {
                 let field = &self.fields[self.rows[depth]];
                 let title = item_text(field, &field.items[line.path[depth]], words);
-                let word = match line.total {
-                    Some(own) => own.word().get(words.language),
-                    None => words.pick("Итог", "Total"),
+                let word = match (line.total, is_split) {
+                    (Some(total), true) => format!("{} {own}", total.word().get(words.language)),
+                    (None, true) => own.to_owned(),
+                    (Some(total), false) => total.word().get(words.language).to_owned(),
+                    (None, false) => words.pick("Итог", "Total").to_owned(),
                 };
                 let column = match self.form {
                     PivotForm::Compact => 0,
@@ -366,6 +385,18 @@ impl PivotTable {
                 output.push(text(at(column), &format!("{title} {word}")));
                 known = &[];
                 continue;
+            }
+            if is_split && !line.is_title {
+                let column = match self.form {
+                    PivotForm::Compact => 0,
+                    _ => self.rows.len(),
+                };
+                output.push(text(at(column), own));
+                // Подписи групп стоят в заголовке или у первого значения.
+                if self.form != PivotForm::Tabular || line.value > 0 {
+                    known = &line.path;
+                    continue;
+                }
             }
             let first = match self.form {
                 // В табличной форме внешние подписи стоят в первой строке группы.

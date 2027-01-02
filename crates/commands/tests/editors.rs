@@ -2477,6 +2477,31 @@ fn pivot_group_totals_take_functions_by_commands() {
     }
 }
 
+/// Значения сводной ставятся друг под другом при создании и правке.
+#[test]
+fn pivot_values_go_on_rows_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["City","Qty"],["Omsk",10],["Omsk",20],["Tver",5]]},
+            {"op":"create_pivot","at":"A1","to":"F3","name":"P","rows":["City"],"values_on_rows":true,
+             "values":[{"field":"Qty"},{"field":"Qty","total":"count","name":"N"}]},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "G5"), json!(30.0));
+        assert_eq!(value(&document, "G6"), json!(2.0));
+        let outline = overview(&document, language).outline;
+        let own = outline.iter().find(|item| item.kind == "pivot").unwrap();
+        assert_eq!(own.details["values_on_rows"], json!(true));
+        let back = json!([{"op":"set_pivot","at":"P","values_on_rows":false}]);
+        run(&mut document, back, language).unwrap();
+        assert_eq!(value(&document, "H4"), json!(2.0));
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]

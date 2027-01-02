@@ -30,8 +30,11 @@ pub struct PivotLine {
     /// Номера значений полей оси, начиная с внешнего.
     pub path: Vec<usize>,
     pub kind: LineKind,
-    /// Номер значения. У строк всегда ноль.
+    /// Номер значения. Ноль на той оси, где значений нет.
     pub value: usize,
+    /// Заголовок группы, под которым идут строки её значений.
+    #[serde(default)]
+    pub is_title: bool,
     /// Своя функция итога группы.
     #[serde(default)]
     pub total: Option<PivotTotal>,
@@ -172,12 +175,19 @@ impl<'a> Cube<'a> {
     pub fn row_lines(&self) -> Vec<PivotLine> {
         let mut output = Vec::new();
         let own = self.pivot;
+        let is_split = own.splits_rows();
+        let count = if is_split { own.values.len() } else { 1 };
         if own.rows.is_empty() {
             // Пока поля не расставлены, показывать нечего.
             let is_empty = own.columns.is_empty() && own.values.is_empty();
             return match is_empty {
                 true => output,
-                false => vec![PivotLine::default()],
+                false => (0..count)
+                    .map(|value| PivotLine {
+                        value,
+                        ..PivotLine::default()
+                    })
+                    .collect(),
             };
         }
         self.walk(
@@ -188,18 +198,34 @@ impl<'a> Cube<'a> {
                 let is_leaf = path.len() == self.pivot.rows.len() || self.is_collapsed(path);
                 let has_header = self.pivot.form != PivotForm::Tabular;
                 let mut push = |kind, total| {
-                    output.push(PivotLine {
+                    output.extend((0..count).map(|value| PivotLine {
                         path: path.to_vec(),
                         kind,
-                        value: 0,
+                        value,
                         total,
-                    });
+                        is_title: false,
+                    }));
                 };
                 match place {
+                    Step::Before if is_split => {
+                        // Числа стоят под заголовком, по строке на значение.
+                        if is_leaf {
+                            push(LineKind::Item, None);
+                        }
+                        if has_header {
+                            let at = output.len() - if is_leaf { count } else { 0 };
+                            let title = PivotLine {
+                                path: path.to_vec(),
+                                is_title: true,
+                                ..PivotLine::default()
+                            };
+                            output.insert(at, title);
+                        }
+                    }
                     Step::Before if is_leaf || has_header => push(LineKind::Item, None),
                     Step::After if !is_leaf => {
                         let field = &self.pivot.fields[self.pivot.rows[path.len() - 1]];
-                        for total in field.totals_after(has_header) {
+                        for total in field.totals_after(has_header && !is_split) {
                             push(LineKind::Subtotal, total);
                         }
                     }
@@ -208,23 +234,28 @@ impl<'a> Cube<'a> {
             },
         );
         if self.pivot.column_totals {
-            output.push(PivotLine {
+            output.extend((0..count).map(|value| PivotLine {
                 kind: LineKind::Grand,
+                value,
                 ..PivotLine::default()
-            });
+            }));
         }
         output
     }
 
     pub fn column_lines(&self) -> Vec<PivotLine> {
         let mut output = Vec::new();
-        let count = self.pivot.values.len().max(1);
+        let count = match self.pivot.splits_columns() {
+            true => self.pivot.values.len(),
+            false => 1,
+        };
         let push = |output: &mut Vec<PivotLine>, path: &[usize], kind, total| {
             output.extend((0..count).map(|value| PivotLine {
                 path: path.to_vec(),
                 kind,
                 value,
                 total,
+                is_title: false,
             }));
         };
         let columns = &self.pivot.columns;
@@ -483,27 +514,22 @@ impl<'a> Cube<'a> {
                 total: &total,
             };
             let (down, over) = (row.path.as_slice(), column.path.as_slice());
-            let place = Place {
-                down,
-                over,
-                value: column.value,
-            };
+            let value = self.pivot.value_at(row, column);
+            let place = Place { down, over, value };
             if let Some(value) = relative.value(place) {
                 return value;
             }
-            let Some(own) = total(down, over, column.value) else {
+            let Some(own) = total(down, over, value) else {
                 return Value::Blank;
             };
-            let whole = match values[column.value].show {
+            let whole = match values[value].show {
                 PivotShow::Index => {
-                    let get = |r: &[usize], c: &[usize]| {
-                        total(r, c, column.value).unwrap_or(Value::Blank)
-                    };
+                    let get = |r: &[usize], c: &[usize]| total(r, c, value).unwrap_or(Value::Blank);
                     return index(own, get(&[], &[]), get(down, &[]), get(&[], over));
                 }
-                PivotShow::PercentOfTotal => total(&[], &[], column.value),
-                PivotShow::PercentOfColumn => total(&[], over, column.value),
-                PivotShow::PercentOfRow => total(down, &[], column.value),
+                PivotShow::PercentOfTotal => total(&[], &[], value),
+                PivotShow::PercentOfColumn => total(&[], over, value),
+                PivotShow::PercentOfRow => total(down, &[], value),
                 _ => return own,
             };
             share(own, whole)

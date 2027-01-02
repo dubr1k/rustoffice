@@ -23,10 +23,11 @@ pub struct PivotData {
     pub areas: Vec<Range>,
     /// Имена каждого значения строчными буквами: своё и поля источника.
     pub values: Vec<Vec<String>>,
-    /// Строки листа и группы, итог которых в них стоит.
-    pub rows: Vec<(u32, Vec<PivotPlaceKey>)>,
-    /// Столбцы листа, номера значений и группы.
-    pub columns: Vec<(u32, usize, Vec<PivotPlaceKey>)>,
+    /// Строки листа, номера значений и группы, итог которых в них стоит. Номер
+    /// есть только на той оси, где стоят значения.
+    pub rows: Vec<(u32, Option<usize>, Vec<PivotPlaceKey>)>,
+    /// То же для столбцов.
+    pub columns: Vec<(u32, Option<usize>, Vec<PivotPlaceKey>)>,
     /// Поля фильтра, в которых выбрано одно значение.
     pub pages: Vec<PivotPlaceKey>,
 }

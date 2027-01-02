@@ -214,6 +214,9 @@ pub struct PivotFields {
     pub filters: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<PivotMeasure>,
+    /// Несколько значений стоят друг под другом, а не рядом.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub values_on_rows: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<PivotLayout>,
 }
@@ -236,6 +239,8 @@ pub struct PivotSettings {
     pub filters: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<Vec<PivotMeasure>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values_on_rows: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<PivotLayout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

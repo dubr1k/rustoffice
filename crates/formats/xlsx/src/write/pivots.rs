@@ -455,6 +455,7 @@ impl Writer<'_> {
             ("name", Some(escape_marks(&own.name))),
             ("rowGrandTotals", set(own.row_totals, true)),
             ("colGrandTotals", set(own.column_totals, true)),
+            ("dataOnRows", set(own.splits_rows(), false)),
             ("compact", set(is_compact, true)),
             ("compactData", set(is_compact, true)),
             ("outline", set(is_outline, false)),
@@ -531,7 +532,7 @@ impl Writer<'_> {
     fn body(&self) -> String {
         let (p, own) = (self.p, self.own);
         let first = match (own.columns.is_empty(), own.values.len()) {
-            (true, 2..) => 0,
+            (true, 2..) if !own.values_on_rows => 0,
             _ => 1,
         };
         let pages = match own.pages.len() {
@@ -547,16 +548,19 @@ impl Writer<'_> {
             output.push_str(&self.field(index, field));
         }
         output.push_str(&format!("</{p}pivotFields>"));
-        let has_values = own.values.len() > 1;
+        let (on_rows, on_columns) = (own.splits_rows(), own.splits_columns());
         let fields = |axis: &[usize]| axis.iter().map(|field| *field as i64).collect::<Vec<_>>();
-        let mut columns = fields(&own.columns);
-        if has_values {
+        let (mut rows, mut columns) = (fields(&own.rows), fields(&own.columns));
+        if on_rows {
+            rows.push(VALUES);
+        }
+        if on_columns {
             columns.push(VALUES);
         }
-        self.axis("rowFields", &fields(&own.rows), &mut output);
-        self.lines("rowItems", &own.row_lines, false, &mut output);
+        self.axis("rowFields", &rows, &mut output);
+        self.lines("rowItems", &own.row_lines, on_rows, &mut output);
         self.axis("colFields", &columns, &mut output);
-        self.lines("colItems", &own.column_lines, has_values, &mut output);
+        self.lines("colItems", &own.column_lines, on_columns, &mut output);
         self.pages(&mut output);
         self.values(&mut output);
         output
@@ -706,7 +710,7 @@ impl Writer<'_> {
             };
             match line.kind {
                 LineKind::Grand => path = vec![0],
-                LineKind::Item if has_values => path.push(line.value),
+                LineKind::Item if has_values && !line.is_title => path.push(line.value),
                 _ => {}
             }
             let same = before.iter().zip(&path).take_while(|(a, b)| a == b).count();

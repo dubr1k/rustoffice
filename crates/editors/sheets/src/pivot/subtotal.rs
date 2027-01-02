@@ -48,6 +48,9 @@ impl PivotField {
 
 impl PivotTable {
     pub(super) fn measure(&self, axis: &[usize], line: &PivotLine) -> Measure {
+        if line.is_title {
+            return Measure::Nothing;
+        }
         if let Some(total) = line.total {
             return Measure::Own(total);
         }

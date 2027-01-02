@@ -80,9 +80,11 @@ fn find(pivot: &PivotData, name: &str, wanted: &[(String, Value)]) -> Option<Cel
     let columns: Vec<_> = pivot
         .columns
         .iter()
-        .filter(|(_, own, keys)| *own == value && covers(keys))
+        .filter(|(_, own, keys)| own.is_none_or(|own| own == value) && covers(keys))
         .collect();
-    for (row, keys) in pivot.rows.iter().filter(|(_, keys)| covers(keys)) {
+    let rows = pivot.rows.iter();
+    let rows = rows.filter(|(_, own, keys)| own.is_none_or(|own| own == value) && covers(keys));
+    for (row, _, keys) in rows {
         let found = columns
             .iter()
             .find(|(_, _, own)| own.len() + keys.len() == rest.len());
@@ -110,10 +112,10 @@ mod tests {
             sheet: SheetId(0),
             areas: vec![Range::new(Cell::new(2, 0), Cell::new(5, 2))],
             values: vec![vec!["сумма по полю итог".into(), "итог".into()]],
-            rows: vec![(4, vec![north()]), (5, Vec::new())],
+            rows: vec![(4, None, vec![north()]), (5, None, Vec::new())],
             columns: vec![
-                (1, 0, vec![key("год", Value::Number(2026.0))]),
-                (2, 0, Vec::new()),
+                (1, Some(0), vec![key("год", Value::Number(2026.0))]),
+                (2, Some(0), Vec::new()),
             ],
             pages: Vec::new(),
         };

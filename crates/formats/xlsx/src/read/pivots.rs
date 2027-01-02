@@ -204,6 +204,7 @@ fn read(
         columns: Vec::new(),
         pages: Vec::new(),
         values: reader.values(),
+        values_on_rows: false,
         form: PivotForm::Compact,
         row_totals: shows("rowGrandTotals"),
         column_totals: shows("colGrandTotals"),
@@ -225,9 +226,18 @@ fn read(
     };
     let has_values = |axis: &[i64]| axis.contains(&VALUES);
     let (rows, columns) = (reader.axis("rowFields"), reader.axis("colFields"));
-    let is_last = columns.iter().position(|field| *field == VALUES);
-    let is_last = is_last.is_none_or(|at| at + 1 == columns.len());
-    if has_values(&rows) || !is_last || has_values(&columns) != (output.values.len() > 1) {
+    // Значения стоят только внутренним уровнем одной из осей.
+    let is_last = |axis: &[i64]| {
+        let place = axis.iter().position(|field| *field == VALUES);
+        place.is_none_or(|at| at + 1 == axis.len())
+    };
+    let is_several = output.values.len() > 1;
+    output.values_on_rows = has_values(&rows) && is_several;
+    let is_usual = match is_several {
+        true => has_values(&rows) != has_values(&columns),
+        false => !has_values(&rows) && !has_values(&columns),
+    };
+    if !is_usual || !is_last(&rows) || !is_last(&columns) {
         reader.note(SPECIAL);
     }
     let count = reader.fields.len();
@@ -245,13 +255,37 @@ fn read(
     output.pages = pages.iter().map(|(field, _)| *field).collect();
     reader.pivot_fields(&mut output, &pages);
     reader.bases(&mut output);
-    let is_multiple = output.values.len() > 1;
     output.row_lines = reader.lines("rowItems", false);
-    output.column_lines = reader.lines("colItems", is_multiple);
+    output.column_lines = reader.lines("colItems", output.splits_columns());
+    if output.splits_rows() {
+        mark_titles(&mut output);
+    }
     reader.check(&output, location);
     mark_idle(&mut output);
     output.lock = reader.lock;
     Some(output)
+}
+
+/// У строк с несколькими значениями последний номер — само значение. Без него
+/// это заголовок группы.
+fn mark_titles(output: &mut PivotTable) {
+    let (fields, rows) = (&output.fields, &output.rows);
+    for line in &mut output.row_lines {
+        if line.kind != LineKind::Item {
+            continue;
+        }
+        // Под свёрнутой группой идут сразу её значения.
+        let folded = line.path.iter().zip(rows).position(|(item, field)| {
+            let item = fields.get(*field).and_then(|own| own.items.get(*item));
+            item.is_some_and(|own| own.is_collapsed)
+        });
+        let depth = folded.map_or(rows.len(), |at| at + 1);
+        if line.path.len() > depth {
+            line.path.truncate(depth);
+        } else {
+            line.is_title = true;
+        }
+    }
 }
 
 /// Группы дат без записей. Файл перечисляет все месяцы, а занятые видны только
@@ -700,9 +734,10 @@ impl Reader<'_> {
     }
 
     /// Строки или столбцы готовой области. `r` — сколько уровней взято у
-    /// предыдущей.
+    /// предыдущей. При `has_values` последний номер — само значение.
     fn lines(&mut self, name: &str, has_values: bool) -> Vec<PivotLine> {
         let tree = self.tree;
+
         let mut output: Vec<PivotLine> = Vec::new();
         let mut before: Vec<usize> = Vec::new();
         for node in self.list(name).collect::<Vec<_>>() {
@@ -735,6 +770,7 @@ impl Reader<'_> {
                 kind,
                 value: number(tree, node, "i").unwrap_or(0),
                 total,
+                is_title: false,
             });
         }
         output
@@ -752,7 +788,7 @@ impl Reader<'_> {
                     && line.value < output.values.len().max(1)
             })
         };
-        let header = match (output.columns.len(), output.values.len() > 1) {
+        let header = match (output.columns.len(), output.splits_columns()) {
             (0, _) => 1,
             (count, false) => count + 1,
             (count, true) => count + 2,
@@ -761,7 +797,7 @@ impl Reader<'_> {
         let labels = match output.form {
             _ if !has_labels && !output.values.is_empty() => 0,
             PivotForm::Compact => 1,
-            _ => output.rows.len().max(1),
+            _ => (output.rows.len() + usize::from(output.splits_rows())).max(1),
         };
         let height = output.header_rows as usize + output.row_lines.len();
         let width = output.label_columns as usize + output.column_lines.len();
@@ -776,7 +812,6 @@ impl Reader<'_> {
             && output.fields.len() == self.list("pivotFields").count()
             && flag(tree, root, "showHeaders") != Some(false)
             && flag(tree, root, "mergeItem") != Some(true)
-            && flag(tree, root, "gridDropZones") != Some(true)
             && tree.child(root, ns::SHEET, "conditionalFormats").is_none();
         if tree.child(root, ns::SHEET, "filters").is_some() {
             self.note(FILTERED);

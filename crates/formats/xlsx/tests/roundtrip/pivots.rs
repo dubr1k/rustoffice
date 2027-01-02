@@ -509,3 +509,44 @@ fn own_group_totals_survive_saving() {
     assert!(xml.contains("<item t=\"default\"/>"), "{xml}");
     assert_eq!(pivot(&last).lock, None);
 }
+
+/// Значения на строках записываются внутренним полем строк и после открытия
+/// остаются живыми во всех формах.
+#[test]
+fn values_on_rows_survive_saving() {
+    use ro_sheets::PivotForm;
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let mut second = pivot(&opened).values[0].clone();
+    second.name = "Строк".to_owned();
+    second.total = PivotTotal::Count;
+    let values = vec![pivot(&opened).values[0].clone(), second];
+    for form in [PivotForm::Compact, PivotForm::Outline, PivotForm::Tabular] {
+        for rows in [vec![], vec![0], vec![1, 0]] {
+            let edits = [
+                PivotEdit::Form(form),
+                PivotEdit::Values(values.clone()),
+                PivotEdit::ValuesOnRows(true),
+                PivotEdit::Axes {
+                    rows: rows.clone(),
+                    columns: Vec::new(),
+                    pages: Vec::new(),
+                },
+            ];
+            let edit = opened.session.model().edit_pivot(id, &edits).unwrap();
+            opened.session.commit(edit).unwrap();
+            let (package, again) = opened.save();
+            let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+            assert!(xml.contains(" dataOnRows=\"1\""), "{xml}");
+            assert!(xml.contains("<field x=\"-2\"/></rowFields>"), "{xml}");
+            assert!(!xml.contains("<colFields"), "{xml}");
+            let (before, after) = (pivot(&opened), pivot(&again));
+            assert_eq!(after.lock, None, "{form:?} {rows:?}");
+            assert!(after.values_on_rows);
+            assert_eq!(after.row_lines, before.row_lines, "{form:?} {rows:?}");
+            assert_eq!(after.column_lines, before.column_lines);
+        }
+    }
+}

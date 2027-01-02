@@ -66,10 +66,16 @@ impl PivotTable {
                 })
                 .collect(),
             rows: rows
-                .map(|(row, line)| (row, keys(&self.rows, line)))
+                .map(|(row, line)| {
+                    let value = self.splits_rows().then_some(line.value);
+                    (row, value, keys(&self.rows, line))
+                })
                 .collect(),
             columns: columns
-                .map(|(column, line)| (column, line.value, keys(&self.columns, line)))
+                .map(|(column, line)| {
+                    let value = (!self.splits_rows()).then_some(line.value);
+                    (column, value, keys(&self.columns, line))
+                })
                 .collect(),
             pages: pages.collect(),
         }

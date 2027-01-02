@@ -95,6 +95,7 @@ pub struct PivotSpec {
     pub columns: Vec<String>,
     pub pages: Vec<String>,
     pub values: Vec<PivotValueSpec>,
+    pub values_on_rows: bool,
     pub form: PivotForm,
 }
 
@@ -109,6 +110,8 @@ pub enum PivotEdit {
         pages: Vec<usize>,
     },
     Values(Vec<PivotValue>),
+    /// Несколько значений стоят друг под другом, а не рядом.
+    ValuesOnRows(bool),
     /// Скрытые значения поля целиком.
     Hide {
         field: usize,
@@ -210,6 +213,7 @@ impl PivotTable {
                 }
                 self.values.clone_from(values);
             }
+            PivotEdit::ValuesOnRows(on) => self.values_on_rows = *on,
             PivotEdit::Hide { field, hidden } => {
                 let field = self.own_field(*field)?;
                 if hidden.iter().any(|item| *item >= field.items.len()) {
@@ -417,6 +421,7 @@ impl Workbook {
             columns: Vec::new(),
             pages: Vec::new(),
             values: Vec::new(),
+            values_on_rows: spec.values_on_rows,
             form: spec.form,
             row_totals: true,
             column_totals: true,
