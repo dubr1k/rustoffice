@@ -299,7 +299,7 @@ pub(super) fn apply(
             let edit = done(book.set_model_table(name, source, date_column.clone()))?;
             (name.clone(), String::new(), after, edit)
         }
-        Edit::UsePowerPivot => {
+        Edit::UsePowerPivot {} => {
             let edit = done(book.use_power_pivot())?;
             let after = edit.operations.iter().find_map(|own| match own {
                 ro_sheets::Operation::SetSources(sources) => {
