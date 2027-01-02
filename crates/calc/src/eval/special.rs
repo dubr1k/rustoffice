@@ -235,7 +235,9 @@ impl Evaluator<'_> {
             return Value::Error(ErrorKind::Value);
         }
         let known = self.unsupported.clone();
-        let value = self.eval(&arguments[0]);
+        // В обычной формуле столбец целиком даёт здесь одну свою ячейку, даже
+        // внутри функции массива: так посчитала книга, сохранённая Excel.
+        let value = self.as_ordinary(|own| own.eval(&arguments[0]));
         let value = self.dereference(value);
         if self.unsupported != known {
             // Неподдержанная функция — не ошибка данных, её нельзя скрыть.

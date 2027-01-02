@@ -733,3 +733,43 @@ fn many_changes_reach_every_dependent() {
     let total = 2_001_000.0;
     assert_eq!(found, [1.0, 156_550.0, total, total, total + 1.0, 0.0]);
 }
+
+/// Обычная формула берёт из столбца одну свою ячейку и внутри ЕСЛИОШИБКА.
+/// Ответы взяты из книги, которую сохранил Excel 2007.
+#[test]
+fn an_ordinary_formula_meets_whole_columns() {
+    let mut f = Fixture::new();
+    for (row, (kind, name)) in [("a", "x"), ("a", "x"), ("a", "y"), ("b", "z")]
+        .into_iter()
+        .enumerate()
+    {
+        f.put(&format!("A{}", row + 1), kind);
+        f.put(&format!("B{}", row + 1), name);
+    }
+    f.put("D1", "a");
+    f.put("D2", "b");
+    let text = |key: &str| {
+        format!(
+            "=SUM(SIGN(FREQUENCY(IFERROR(IF($A:$A={key},MATCH($B:$B,$B:$B,0)),\"\"),ROW($A$1:$A$9))))"
+        )
+    };
+    for (at, kind, key, wanted) in [
+        ("E2", FormulaKind::Legacy, "$D$1", Value::Number(1.0)),
+        // Условие ложно, а ветки «иначе» нет: ЧАСТОТА получает ЛОЖЬ.
+        (
+            "E3",
+            FormulaKind::Legacy,
+            "$D$2",
+            Value::Error(ErrorKind::Value),
+        ),
+        ("F2", FormulaKind::Dynamic, "$D$1", Value::Number(2.0)),
+    ] {
+        let key_at = f.at(at);
+        let formula = Formula::parse(&text(key), Language::English, kind, key_at.cell);
+        f.book
+            .set_formula(key_at, Arc::new(formula.expect("формула")))
+            .expect("ячейка");
+        f.recalculate();
+        assert_eq!(f.book.view(key_at).value, wanted, "{at}");
+    }
+}

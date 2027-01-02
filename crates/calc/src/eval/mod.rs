@@ -273,6 +273,15 @@ impl<'a> Evaluator<'a> {
         result
     }
 
+    /// Выключает режим массива, если формула введена обычным способом.
+    pub(super) fn as_ordinary<T>(&mut self, action: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = self.array_mode;
+        self.array_mode = previous && !self.is_ordinary;
+        let result = action(self);
+        self.array_mode = previous;
+        result
+    }
+
     /// Условие ЕСЛИ. Диапазон в условии обычной формулы даёт одну свою ячейку
     /// даже внутри СУММПРОИЗВ: поэтому Excel требует для такого выбора формулу
     /// массива. Готовый массив из функции раскладывается в СУММ(ЕСЛИ(…)), но не

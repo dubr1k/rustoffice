@@ -390,6 +390,10 @@ fn rank(call: Call2<'_, '_, '_>, averaged: bool) -> Output {
 }
 
 fn frequency(call: Call2<'_, '_, '_>) -> Output {
+    // Логическое значение вместо данных Excel не принимает.
+    if matches!(call.raw(0), Value::Bool(_)) {
+        return Err(ErrorKind::Value);
+    }
     let data = call.numbers_in(0)?;
     let bins = call.numbers_in(1)?;
     let mut order: Vec<usize> = (0..bins.len()).collect();

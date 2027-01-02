@@ -134,7 +134,11 @@ pub(super) const TABLE: &[Row] = &[
             _ => value,
         };
         if code.is_empty() {
-            return Ok(Value::text(""));
+            // Пустой формат прячет число, а текст остаётся собой.
+            return Ok(match value {
+                Value::Text(_) => value,
+                _ => Value::text(""),
+            });
         }
         let platform = c.evaluator.book.environment.platform;
         let format = FormatCode::for_text(&code, language, platform).ok_or(ErrorKind::Value)?;
