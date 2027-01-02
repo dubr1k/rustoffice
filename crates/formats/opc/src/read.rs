@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Seek};
 use std::sync::Arc;
 
 use ro_codecs::{CodecError, Limits};
@@ -42,6 +42,7 @@ pub(crate) fn archive(original: Arc<[u8]>, limits: Limits) -> Result<Package, Op
     if archive.has_duplicate_names() {
         return Err(OpcError::DuplicatePart("?".into()));
     }
+    let names = Names::of(&archive);
     let mut order = Vec::with_capacity(archive.len());
     let mut parts: BTreeMap<String, Arc<[u8]>> = BTreeMap::new();
     let mut folded: BTreeMap<String, ()> = BTreeMap::new();
@@ -53,7 +54,7 @@ pub(crate) fn archive(original: Arc<[u8]>, limits: Limits) -> Result<Package, Op
             }
             other => container(other),
         })?;
-        let name = entry.name().map_err(container)?.into_owned();
+        let name = names.plain(&entry.name().map_err(container)?);
         if entry.is_dir() {
             continue;
         }
@@ -75,11 +76,15 @@ pub(crate) fn archive(original: Arc<[u8]>, limits: Limits) -> Result<Package, Op
             .min(limits.max_total_bytes.saturating_sub(total));
         // Объявленному размеру не верим: читаем не больше бюджета и ещё один байт.
         let mut data = Vec::with_capacity(declared.min(RATIO_FLOOR) as usize);
-        entry
-            .by_ref()
-            .take(budget + 1)
-            .read_to_end(&mut data)
-            .map_err(|error| CodecError::malformed(name.clone(), error))?;
+        // Некоторые программы помечают пустую часть сжатой, но не пишут даже
+        // конца сжатых данных. Excel такие файлы открывает.
+        if declared > 0 || compressed > 0 {
+            entry
+                .by_ref()
+                .take(budget + 1)
+                .read_to_end(&mut data)
+                .map_err(|error| CodecError::malformed(name.clone(), error))?;
+        }
         let size = data.len() as u64;
         if size > budget {
             return Err(limit(
@@ -104,6 +109,33 @@ pub(crate) fn archive(original: Arc<[u8]>, limits: Limits) -> Result<Package, Op
         changed: BTreeMap::new(),
         limits,
     })
+}
+
+/// Как в архиве записаны имена частей.
+pub(crate) struct Names {
+    /// Все имена с обратными косыми чертами: так пишут старые программы на
+    /// .NET, Excel их понимает. Смесь обеих черт остаётся ошибкой.
+    is_reversed: bool,
+}
+
+impl Names {
+    pub fn of<R: Read + Seek>(archive: &ZipArchive<R>) -> Self {
+        let all = || archive.file_names().filter_map(Result::ok);
+        Self {
+            is_reversed: all().any(|name| name == "_rels\\.rels")
+                && !all().any(|name| name.contains('/')),
+        }
+    }
+
+    /// Имя части с обычными косыми чертами.
+    pub fn plain(&self, name: &str) -> String {
+        const TYPES: &str = "[Content_Types].xml";
+        match self.is_reversed {
+            true if name.eq_ignore_ascii_case(TYPES) => TYPES.to_owned(),
+            true => name.replace('\\', "/"),
+            false => name.to_owned(),
+        }
+    }
 }
 
 pub(crate) fn check_name(name: &str) -> Result<(), OpcError> {

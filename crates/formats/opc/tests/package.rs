@@ -310,3 +310,54 @@ fn archives_of_other_families_are_named() {
     assert_eq!(family("mimetype", b"application/epub+zip"), Family::Unknown);
     assert_eq!(family("notes.txt", b"text"), Family::Unknown);
 }
+
+/// Старые программы на .NET пишут обратные косые черты, а пустую часть помечают
+/// сжатой без самих данных. Excel такие файлы открывает.
+#[test]
+fn careless_archives_are_read_and_saved_clean() {
+    let mut bytes = archive(&[
+        (
+            "[Content_Types].xml",
+            TYPES.as_bytes(),
+            CompressionMethod::Deflated,
+        ),
+        ("_rels\\.rels", RELS.as_bytes(), CompressionMethod::Deflated),
+        ("word", b"", CompressionMethod::Stored),
+        (
+            "word\\document.xml",
+            "<d>Июнь</d>".as_bytes(),
+            CompressionMethod::Deflated,
+        ),
+    ]);
+    // Способ сжатия пустой записи меняем с «без сжатия» на Deflate в обоих
+    // заголовках: местном и в оглавлении архива.
+    let mut patched = 0;
+    for (sign, method, name) in [(b"PK\x03\x04", 8, 30), (b"PK\x01\x02", 10, 46)] {
+        for at in 0..bytes.len().saturating_sub(name + 5) {
+            let is_empty = bytes[at..].starts_with(sign)
+                && bytes[at + name..].starts_with(b"word")
+                && bytes[at + name + 4] != b'\\';
+            if is_empty && bytes[at + method] == 0 {
+                bytes[at + method] = 8;
+                patched += 1;
+            }
+        }
+    }
+    assert_eq!(patched, 2);
+    let mut package = Package::open(bytes, Limits::default()).unwrap();
+    assert_eq!(package.main_part().unwrap(), "word/document.xml");
+    assert!(package.part("word").unwrap().is_empty());
+    package
+        .replace("word/document.xml", "<d>Июль</d>".as_bytes().to_vec())
+        .unwrap();
+    let saved = Package::open(package.to_bytes().unwrap(), Limits::default()).unwrap();
+    assert_eq!(
+        saved.part("word/document.xml").unwrap(),
+        "<d>Июль</d>".as_bytes()
+    );
+    let mut zip = ZipArchive::new(Cursor::new(package.to_bytes().unwrap())).unwrap();
+    for index in 0..zip.len() {
+        let entry = zip.by_index_raw(index).unwrap();
+        assert!(!entry.name().unwrap().contains('\\'));
+    }
+}

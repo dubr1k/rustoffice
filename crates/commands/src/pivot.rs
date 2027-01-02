@@ -81,6 +81,9 @@ pub enum PivotShare {
     PercentRunningTotal,
     PercentOfParentRow,
     PercentOfParentColumn,
+    PercentOfParent,
+    RankAscending,
+    RankDescending,
 }
 
 pub(crate) const SHARES: &[&str] = &[
@@ -96,6 +99,9 @@ pub(crate) const SHARES: &[&str] = &[
     "percent_running_total",
     "percent_of_parent_row",
     "percent_of_parent_column",
+    "percent_of_parent",
+    "rank_ascending",
+    "rank_descending",
 ];
 
 impl PivotShare {
@@ -113,6 +119,9 @@ impl PivotShare {
             Self::PercentRunningTotal => PivotShow::PercentOfRunningTotal,
             Self::PercentOfParentRow => PivotShow::PercentOfParentRow,
             Self::PercentOfParentColumn => PivotShow::PercentOfParentColumn,
+            Self::PercentOfParent => PivotShow::PercentOfParent,
+            Self::RankAscending => PivotShow::RankAscending,
+            Self::RankDescending => PivotShow::RankDescending,
         }
     }
 
@@ -130,6 +139,9 @@ impl PivotShare {
             PivotShow::PercentOfRunningTotal => "percent_running_total",
             PivotShow::PercentOfParentRow => "percent_of_parent_row",
             PivotShow::PercentOfParentColumn => "percent_of_parent_column",
+            PivotShow::PercentOfParent => "percent_of_parent",
+            PivotShow::RankAscending => "rank_ascending",
+            PivotShow::RankDescending => "rank_descending",
         }
     }
 }

@@ -1,5 +1,5 @@
 //! Дополнительные вычисления: значение относительно другой группы того же поля,
-//! нарастающий итог и доля родительской группы.
+//! нарастающий итог, место среди групп и доля родительской группы.
 
 use ro_calc::{ErrorKind, Value};
 
@@ -64,7 +64,10 @@ impl<'a> Relative<'a> {
             | PivotShow::Difference
             | PivotShow::PercentDifference
             | PivotShow::RunningTotal
-            | PivotShow::PercentOfRunningTotal => {
+            | PivotShow::PercentOfRunningTotal
+            | PivotShow::PercentOfParent
+            | PivotShow::RankAscending
+            | PivotShow::RankDescending => {
                 Some(self.based(place, own).unwrap_or_else(Value::Error))
             }
             _ => None,
@@ -103,7 +106,13 @@ impl<'a> Relative<'a> {
         let Some(item) = axis.path.get(axis.depth).copied() else {
             return Ok(Value::Blank);
         };
+        if own.show == PivotShow::PercentOfParent {
+            return self.within(place, &axis);
+        }
         let siblings = self.siblings(&axis);
+        if own.show.is_rank() {
+            return self.rank(place, &axis, &siblings, own.show);
+        }
         if matches!(
             own.show,
             PivotShow::RunningTotal | PivotShow::PercentOfRunningTotal
@@ -136,6 +145,53 @@ impl<'a> Relative<'a> {
             (_, Some(current), Some(other)) => ratio(current - other, other),
             _ => Value::Error(ErrorKind::Null),
         })
+    }
+
+    /// Доля в итоге группы базового поля, в которую входит ячейка.
+    fn within(&self, place: Place<'a>, axis: &Axis<'a>) -> Result<Value, ErrorKind> {
+        let path = &axis.path[..=axis.depth];
+        let whole = self.at(match axis.is_row {
+            true => Place {
+                down: path,
+                ..place
+            },
+            false => Place {
+                over: path,
+                ..place
+            },
+        });
+        let (own, whole) = (number(self.at(place).as_ref())?, number(whole.as_ref())?);
+        Ok(match (own, whole) {
+            (Some(own), Some(whole)) => ratio(own, whole),
+            _ => Value::Blank,
+        })
+    }
+
+    /// Место ячейки среди других групп базового поля.
+    fn rank(
+        &self,
+        place: Place<'a>,
+        axis: &Axis<'a>,
+        siblings: &[usize],
+        show: PivotShow,
+    ) -> Result<Value, ErrorKind> {
+        let Some(current) = number(self.at(place).as_ref())? else {
+            return Ok(Value::Blank);
+        };
+        let mut ahead = Vec::new();
+        for own in siblings {
+            let Some(other) = number(self.moved(place, axis, *own).as_ref())? else {
+                continue;
+            };
+            let is_ahead = match show {
+                PivotShow::RankAscending => other < current,
+                _ => other > current,
+            };
+            if is_ahead && !ahead.contains(&other) {
+                ahead.push(other);
+            }
+        }
+        Ok(Value::Number(ahead.len() as f64 + 1.0))
     }
 
     /// Сумма групп от первой до этой и её доля во всём поле.

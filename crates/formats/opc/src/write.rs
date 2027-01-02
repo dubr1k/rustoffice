@@ -6,7 +6,7 @@ use zip::{CompressionMethod, DateTime, System, ZipArchive, ZipWriter};
 
 use crate::OpcError;
 use crate::package::{Change, Package};
-use crate::read::container;
+use crate::read::{Names, container};
 
 /// Дата и система записей одинаковы во всех сборках: файл не раскрывает время
 /// правки, а те же данные дают те же байты в Windows, macOS и Linux. Без явной
@@ -24,12 +24,17 @@ pub(crate) fn save(package: &Package) -> Result<Vec<u8>, OpcError> {
     }
     let mut archive =
         ZipArchive::new(Cursor::new(Arc::clone(&package.original))).map_err(container)?;
+    let names = Names::of(&archive);
     let mut writer = ZipWriter::new(Cursor::new(Vec::with_capacity(package.original.len())));
     for index in 0..archive.len() {
         let entry = archive.by_index_raw(index).map_err(container)?;
-        let name = entry.name().map_err(container)?.into_owned();
+        let own = entry.name().map_err(container)?.into_owned();
+        let name = names.plain(&own);
         match package.changed.get(&name) {
-            None => writer.raw_copy_file(entry).map_err(container)?,
+            None if name == own => writer.raw_copy_file(entry).map_err(container)?,
+            None => writer
+                .raw_copy_file_rename(entry, name.as_str())
+                .map_err(container)?,
             Some(Change::Removed) => {}
             Some(Change::Replaced | Change::Added) => {
                 drop(entry);

@@ -434,6 +434,14 @@ fn comparisons_survive_saving() {
         ),
         (PivotShow::PercentOfParentRow, None),
         (PivotShow::PercentOfParentColumn, None),
+        (
+            PivotShow::PercentOfParent,
+            base("Город", PivotNeighbour::Previous),
+        ),
+        (
+            PivotShow::RankDescending,
+            base("Город", PivotNeighbour::Previous),
+        ),
     ];
     let values = all.into_iter().enumerate().map(|(at, (show, base))| {
         let mut value = own.values[0].clone();

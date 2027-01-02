@@ -1177,3 +1177,82 @@ fn a_share_of_an_empty_group_is_zero() {
     let at = Cell::new(own.range.start.row + 2, own.range.start.column + 1);
     assert_eq!(book.book.value(CellKey::new(home, at)), Value::Number(0.0));
 }
+
+/// Равные итоги делят место, следующее место за ними не пропускается. Доля
+/// группы считается от итога выбранного поля.
+#[test]
+fn ranks_share_a_place_and_parents_give_shares() {
+    use ro_sheets::{PivotBase, PivotNeighbour, PivotShow, PivotValue};
+    let (mut book, sheet) = sample();
+    // Суммы 1, 2, 4, 4 и 16.
+    let operation = Operation::SetCell {
+        key: CellKey::new(sheet, Cell::new(4, 2)),
+        content: Content::Value(Value::Number(4.0)),
+    };
+    book.apply(&operation).unwrap();
+    let name = Operation::SetCell {
+        key: CellKey::new(sheet, Cell::new(4, 1)),
+        content: Content::Value(Value::text("Tula")),
+    };
+    book.apply(&name).unwrap();
+    add(&mut book, sheet, &["City", "Date"]);
+    let (_, own) = pivot(&book, 0);
+    let (city, date) = (own.field("City").unwrap(), own.field("Date").unwrap());
+    let show = |show: PivotShow| {
+        PivotEdit::Values(vec![PivotValue {
+            show,
+            base: Some(PivotBase {
+                field: "City".to_owned(),
+                item: PivotNeighbour::Previous,
+            }),
+            ..own.values[0].clone()
+        }])
+    };
+    let axes = |rows: Vec<usize>| PivotEdit::Axes {
+        rows,
+        columns: vec![],
+        pages: vec![],
+    };
+    edit(
+        &mut book,
+        &[axes(vec![city]), show(PivotShow::RankDescending)],
+    );
+    // Омск 3, Тула 4, Тверь 20.
+    let wanted = ["Omsk|3", "Tula|2", "Tver|1", "Grand Total|"];
+    assert_eq!(lines(&book, 0)[1..], wanted);
+    edit(&mut book, &[axes(vec![date])]);
+    let (_, now) = pivot(&book, 0);
+    let by_date = PivotEdit::Values(vec![PivotValue {
+        show: PivotShow::RankAscending,
+        base: Some(PivotBase {
+            field: "Date".to_owned(),
+            item: PivotNeighbour::Previous,
+        }),
+        ..now.values[0].clone()
+    }]);
+    edit(&mut book, &[by_date]);
+    let shown = lines(&book, 0);
+    let ranks: Vec<&str> = shown[1..]
+        .iter()
+        .map(|own| own.rsplit('|').next().unwrap())
+        .collect();
+    assert_eq!(ranks, ["1", "2", "3", "3", "4", ""]);
+
+    edit(
+        &mut book,
+        &[axes(vec![city, date]), show(PivotShow::PercentOfParent)],
+    );
+    let (home, own) = pivot(&book, 0);
+    let share = |row: u32| {
+        let at = Cell::new(own.range.start.row + row, own.range.start.column + 1);
+        book.book.value(CellKey::new(home, at))
+    };
+    // Омск целиком, затем 1 и 2 из 3. Общий итог ни в какую группу не входит.
+    let third = |own: f64| Value::Number(own / 3.0);
+    assert_eq!(
+        [share(1), share(2), share(3)],
+        [third(3.0), third(1.0), third(2.0)]
+    );
+    let last = own.range.rows() - 1;
+    assert_eq!(share(last), Value::Blank);
+}

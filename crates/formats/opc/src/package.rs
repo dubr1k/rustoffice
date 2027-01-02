@@ -106,7 +106,18 @@ impl Package {
         if !self.contains(&part) {
             return Ok(Vec::new());
         }
-        relationships::read(&self.xml(&part)?, source)
+        let mut all = relationships::read(&self.xml(&part)?, source)?;
+        // OPC не различает регистр имён частей.
+        for own in all.iter_mut().filter(|own| !own.is_external()) {
+            if !self.contains(&own.target) {
+                let mut names = self.part_names();
+                let known = names.find(|name| name.eq_ignore_ascii_case(&own.target));
+                if let Some(known) = known.map(str::to_owned) {
+                    own.target = known;
+                }
+            }
+        }
+        Ok(all)
     }
 
     /// Находит внутреннюю цель отношения по окончанию его типа, например `officeDocument`.
