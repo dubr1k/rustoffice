@@ -117,7 +117,7 @@ static TOOLS: [Tool; 16] = [
         name: "apply",
         title: Phrase::new("Запись копии", "Apply edits"),
         about: Phrase::new(
-            "Применяет правки из preview и пишет новую проверенную копию в output. Исходник и существующие файлы не меняются.",
+            "Применяет правки из preview и пишет проверенную копию в output. Исходник и другие файлы не меняются.",
             "Applies the same edits as preview and writes a new verified copy to output. The source is never modified and an existing file is never replaced.",
         ),
         writes: true,

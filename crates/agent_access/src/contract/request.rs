@@ -161,7 +161,7 @@ record! {
         path: String = "DOCX с полями MERGEFIELD, не меняется", "DOCX with MERGEFIELD fields, never modified";
         data: String = "XLSX с данными: первая строка — названия столбцов", "XLSX with the data: the first row holds column names";
         at: Option<String> = "лист или диапазон данных. По умолчанию первый видимый лист", "sheet or range with the data. The first visible sheet by default";
-        output: String = "путь новых файлов .docx или .pdf. Столбцы в имени — в фигурных скобках: Письмо {Имя}.docx, иначе файлы получают номера", "path of the new .docx or .pdf files. Columns in the name go in braces: Letter {Name}.docx, otherwise files are numbered";
+        output: String = "путь новых файлов .docx или .pdf. Столбцы в имени — в фигурных скобках: Письмо {Имя}.docx, иначе номера", "path of the new .docx or .pdf files. Columns in the name go in braces: Letter {Name}.docx, otherwise files are numbered";
         revision: Option<String> = "ожидаемая ревизия DOCX", "expected DOCX revision";
         data_revision: Option<String> = "ожидаемая ревизия XLSX", "expected XLSX revision";
         language: Option<String> = "ru или en", "ru or en";
