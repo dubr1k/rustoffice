@@ -158,4 +158,15 @@ fn a_measure_builds_a_report() {
     };
     assert_eq!(value(1, 0), Value::text("Казань"));
     assert_eq!(value(3, 1), Value::Number(22.0));
+
+    // Меру изменили: отчёт обновляется на том же листе.
+    fill(&mut desk, "Формула DAX", "SUM(Продажи[Сумма]) * 2");
+    desk.choose("Сохранить меру");
+    desk.choose("Обновить отчёты");
+    desk.wait("отчёт не обновлён", |desk| {
+        let model = sheets(desk);
+        let key = CellKey::new(sheet, Cell::new(3, 1));
+        model.book.view(key).value == Value::Number(44.0)
+    });
+    assert_eq!(sheets(&desk).layouts.len(), 2);
 }

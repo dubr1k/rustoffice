@@ -318,6 +318,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     ),
     operation(
+        "refresh_reports",
+        "Пересчитывает все отчёты по модели на их местах.",
+        "Recalculates every model report in place.",
+        &[FILES],
+        Phrase::new(r#"{"op":"refresh_reports"}"#, r#"{"op":"refresh_reports"}"#),
+    ),
+    operation(
         "load_dax",
         "Выполняет табличное выражение DAX и загружает ответ на новый лист.",
         "Evaluates a DAX table expression and loads the result to a new sheet.",

@@ -307,6 +307,7 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
             {"op":"set_measure","at":"Продажи","name":"Итого","formula":"SUM(Продажи[Сумма])"},
             {"op":"model_report","name":"Отчёт","plan":{"rows":["Группы[Группа]"],"values":[{"name":"Итого"}]}},
             {"op":"refresh_queries"},
+            {"op":"refresh_reports"},
         ],
     });
     let transform = json!({

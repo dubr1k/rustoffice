@@ -21,6 +21,6 @@ Use these operations when a formula or `transform_range` is not enough: joining 
 
 `{"op":"model_report","name":"Report","plan":{"rows":["Products[Group]"],"columns":["Calendar[Year]"],"values":[{"name":"Total"}]}}`
 
-Reports are plain values. Build them again after the data changes. For time intelligence add a calendar with `"formula":"CALENDARAUTO()"`, set `date_column` and relate the date column to it.
+A report does not follow the data by itself. `{"op":"refresh_reports"}` recalculates every report where it stands; list the files its queries read in `files`. A report is marked by a workbook name, so it survives inserted rows and a renamed sheet. If the report grows into a filled cell, the operation fails and names the cell. For time intelligence add a calendar with `"formula":"CALENDARAUTO()"`, set `date_column` and relate the date column to it.
 
 Excel opens the queries in its own editor. The RustOffice model is stored in the workbook, but Excel Power Pivot does not read it. An existing Excel model stays in the file unchanged and is not evaluated.

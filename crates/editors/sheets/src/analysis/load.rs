@@ -158,6 +158,129 @@ impl<'a> Writer<'a> {
             style: Some(style),
         });
     }
+
+    /// Ячейки отчёта от `start`. В прежней области `old` лишнее очищается, а
+    /// шрифт и заливка пользователя остаются.
+    fn report(
+        &mut self,
+        grid: &ro_model::Grid,
+        start: Cell,
+        old: Option<Range>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), EditError> {
+        let date_1904 = self.book.book.settings.date_1904;
+        let first = self.key(start.row, start.column);
+        let mut bold = None;
+        for (row, line) in grid.cells.iter().enumerate() {
+            if row % 1_024 == 0 && stop() {
+                return Err(EditError::Rule(CANCELLED));
+            }
+            for (column, value) in line.iter().enumerate() {
+                let key = self.key(start.row + row as u32, start.column + column as u32);
+                let (value, look) = report_cell(grid, column, value, date_1904);
+                let is_known = old.is_some_and(|own| own.contains(key.cell));
+                let view = self.book.book.view(key);
+                if view.formula.is_some() || view.value != value {
+                    self.value(key, value.clone());
+                }
+                if row < grid.header_rows {
+                    if !is_known && value != Value::Blank {
+                        let style = match bold {
+                            Some(style) => style,
+                            None => {
+                                let format = CellFormat {
+                                    bold: true,
+                                    ..self.book.formats[0].clone()
+                                };
+                                *bold.insert(self.book.intern(format, first, &mut self.operations))
+                            }
+                        };
+                        self.operations.push(Operation::SetStyle {
+                            key,
+                            style: Some(style),
+                        });
+                    }
+                } else if is_known {
+                    self.number(key, &look);
+                } else if value != Value::Blank {
+                    self.look(key, &look, key);
+                }
+            }
+        }
+        let Some(old) = old else {
+            return Ok(());
+        };
+        let (rows, columns) = (grid.cells.len() as u32, grid.cells[0].len() as u32);
+        for cell in old.cells() {
+            if cell.row < start.row + rows && cell.column < start.column + columns {
+                continue;
+            }
+            let key = CellKey::new(self.sheet, cell);
+            let view = self.book.book.view(key);
+            if view.formula.is_some() || view.value != Value::Blank {
+                self.value(key, Value::Blank);
+            }
+            self.operations
+                .push(Operation::SetStyle { key, style: None });
+        }
+        Ok(())
+    }
+
+    /// Меняет только числовой формат: после обновления в столбце может
+    /// оказаться другая мера.
+    fn number(&mut self, key: CellKey, look: &Look) {
+        let own = self.book.format(key);
+        let wanted = look.format(self.book.book.environment.language);
+        if own.number == wanted {
+            return;
+        }
+        let old = self.book.style(key);
+        let style = if let Some(style) = self.styles.get(&(look.clone(), old)) {
+            *style
+        } else {
+            let format = CellFormat {
+                number: wanted,
+                ..own.clone()
+            };
+            let style = self.book.intern(format, key, &mut self.operations);
+            self.styles.insert((look.clone(), old), style);
+            style
+        };
+        self.operations.push(Operation::SetStyle {
+            key,
+            style: Some(style),
+        });
+    }
+}
+
+/// Значение и формат ячейки отчёта. У столбцов мер формат свой.
+fn report_cell(
+    grid: &ro_model::Grid,
+    column: usize,
+    value: &ro_model::Scalar,
+    date_1904: bool,
+) -> (Value, Look) {
+    let (value, look) = super::grid::scalar(value, date_1904);
+    let own = &grid.formats[column];
+    if column >= grid.header_columns && !own.is_empty() {
+        return (value, Look::Custom(own.clone()));
+    }
+    (value, look)
+}
+
+/// Имя книги на месте отчёта.
+fn mark(area: &str, sheet: &str, range: Range) -> Operation {
+    let corner = |cell: Cell| format!("${}${}", ro_calc::column_name(cell.column), cell.row + 1);
+    Operation::SetName {
+        name: area.to_owned(),
+        scope: None,
+        formula: Some(format!(
+            "{}!{}:{}",
+            ro_calc::syntax::quote_sheet(sheet),
+            corner(range.start),
+            corner(range.end)
+        )),
+    }
 }
 
 impl Workbook {
@@ -436,57 +559,28 @@ impl Workbook {
         })
     }
 
-    /// Отчёт обычными ячейками: заголовки выделены, у мер свои форматы.
+    /// Отчёт обычными ячейками на новом листе и имя книги, которым отмечено его
+    /// место.
     pub(super) fn load_report(
         &self,
         grid: &ro_model::Grid,
         name: &str,
         stop: &dyn Fn() -> bool,
-    ) -> Result<Loaded, EditError> {
+    ) -> Result<(Loaded, String), EditError> {
         let width = grid.cells.first().map_or(0, Vec::len);
         check_size(width, grid.cells.len())?;
-        let edit = self.add_sheet(Some(&self.free_sheet_name(name)), None)?;
+        let title = self.free_sheet_name(name);
+        let edit = self.add_sheet(Some(&title), None)?;
         let sheet = edit.selection.ok_or(BookError::UnknownSheet)?.sheet;
         let mut writer = Writer::new(self, sheet, edit.operations);
-        let bold = CellFormat {
-            bold: true,
-            ..self.formats[0].clone()
-        };
-        let first = writer.key(0, 0);
-        let bold = self.intern(bold, first, &mut writer.operations);
-        for (row, line) in grid.cells.iter().enumerate() {
-            if row % 1_024 == 0 && stop() {
-                return Err(EditError::Rule(CANCELLED));
-            }
-            for (column, value) in line.iter().enumerate() {
-                let key = writer.key(row as u32, column as u32);
-                let (value, mut look) = super::grid::scalar(value, self.book.settings.date_1904);
-                if value == Value::Blank {
-                    continue;
-                }
-                writer.value(key, value);
-                if row < grid.header_rows {
-                    writer.operations.push(Operation::SetStyle {
-                        key,
-                        style: Some(bold),
-                    });
-                    continue;
-                }
-                if column >= grid.header_columns && !grid.formats[column].is_empty() {
-                    look = Look::Custom(grid.formats[column].clone());
-                }
-                writer.look(key, &look, key);
-            }
-        }
+        let start = Cell::new(0, 0);
+        writer.report(grid, start, None, stop)?;
         let language = self.book.environment.language;
         let lines = grid.cells.iter().map(|line| {
             let cells = line.iter().enumerate();
             cells
                 .map(|(column, value)| {
-                    let (value, mut look) = super::grid::scalar(value, false);
-                    if !grid.formats[column].is_empty() {
-                        look = Look::Custom(grid.formats[column].clone());
-                    }
+                    let (value, look) = report_cell(grid, column, value, false);
                     look.format(language)
                         .render(&value, language, false)
                         .text
@@ -495,15 +589,69 @@ impl Workbook {
                 .collect()
         });
         writer.widths(widths(width, lines));
+        let area = self.free_table(name);
+        let range = Range::new(
+            start,
+            Cell::new(grid.cells.len() as u32 - 1, width as u32 - 1),
+        );
+        writer.operations.push(mark(&area, &title, range));
         let label = Phrase::new("Отчёт по модели", "Model report");
-        Ok(Loaded {
+        let loaded = Loaded {
             edit: SheetsTransaction::new(label, writer.operations)
-                .select(Selection::cell(CellKey::new(sheet, Cell::new(0, 0)))),
+                .select(Selection::cell(CellKey::new(sheet, start))),
             sheet,
             table: String::new(),
             rows: grid.cells.len() - grid.header_rows,
             errors: 0,
-        })
+        };
+        Ok((loaded, area))
+    }
+
+    /// Переписывает отчёт на его месте. Ячейки рядом не затираются.
+    pub(super) fn refill_report(
+        &self,
+        area: &str,
+        grid: &ro_model::Grid,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<Operation>, EditError> {
+        let (sheet, old) = self.report_area(area).ok_or(BookError::UnknownSheet)?;
+        let title = &self.book.sheet(sheet).ok_or(BookError::UnknownSheet)?.name;
+        // Имя можно переписать вручную, хоть на весь лист.
+        if old.rows() as usize * old.columns() as usize > MAX_LOAD {
+            return Err(explained(
+                format!("имя {area} занимает больше {MAX_LOAD} ячеек, исправьте его"),
+                format!("the name {area} covers more than {MAX_LOAD} cells, correct it"),
+            ));
+        }
+        let width = grid.cells.first().map_or(0, Vec::len);
+        check_size(width, grid.cells.len())?;
+        let end = Cell::new(
+            old.start.row + grid.cells.len() as u32 - 1,
+            old.start.column + width as u32 - 1,
+        );
+        if end.row >= MAX_ROWS || end.column >= MAX_COLUMNS {
+            return Err(EditError::PastEdge);
+        }
+        let range = Range::new(old.start, end);
+        let occupied = self.occupied(sheet, range);
+        if let Some(key) = occupied.iter().find(|key| !old.contains(key.cell)) {
+            return Err(explained(
+                format!(
+                    "отчёту {area} мешает ячейка {}, освободите место",
+                    self.address(*key)
+                ),
+                format!(
+                    "the cell {} is in the way of the report {area}",
+                    self.address(*key)
+                ),
+            ));
+        }
+        let mut writer = Writer::new(self, sheet, Vec::new());
+        writer.report(grid, old.start, Some(old), stop)?;
+        if range != old {
+            writer.operations.push(mark(area, title, range));
+        }
+        Ok(writer.operations)
     }
 
     /// Имя листа без запрещённых знаков. Занятое имя дополняется номером.

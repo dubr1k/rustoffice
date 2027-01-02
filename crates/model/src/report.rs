@@ -14,7 +14,7 @@ pub struct ReportField {
     pub column: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportFilter {
     pub table: String,
     pub column: String,
@@ -31,7 +31,7 @@ pub struct ReportValue {
     pub formula: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Report {
     #[serde(default)]
     pub rows: Vec<ReportField>,

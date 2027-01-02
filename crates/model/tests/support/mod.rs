@@ -187,6 +187,7 @@ pub fn model() -> Model {
                 format: String::new(),
             })
             .collect(),
+        ..Model::default()
     }
 }
 

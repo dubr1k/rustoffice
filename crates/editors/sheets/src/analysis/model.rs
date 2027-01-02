@@ -4,13 +4,15 @@ use ro_calc::{CellKey, Range, SheetId, Value};
 use ro_i18n::Phrase;
 use ro_mashup::{EXCEL_EPOCH, TICKS_PER_DAY, Value as QueryValue};
 use ro_model::{
-    CalculatedColumn, Dataset, Kind, Limits, Measure, Model, ModelTable, Relation, Report, Scalar,
-    SourceColumn, SourceTable, TableSource,
+    CalculatedColumn, Dataset, Kind, Limits, Measure, Model, ModelTable, PlacedReport, Relation,
+    Report, Scalar, SourceColumn, SourceTable, TableSource,
 };
 
 use super::host::{named_range, plain};
 use super::load::Loaded;
 use super::{QueryAccess, QueryGrid, explained, model_error};
+use ro_session::Model as _;
+
 use crate::{EditError, SheetsTransaction, Workbook};
 
 const MODEL: Phrase = Phrase::new("Модель данных", "Data model");
@@ -255,7 +257,8 @@ impl Workbook {
         Ok(QueryGrid::from_answer(answer, self.book.settings.date_1904))
     }
 
-    /// Строит отчёт по модели на новом листе.
+    /// Строит отчёт по модели на новом листе. План сохраняется в книге, поэтому
+    /// отчёт можно обновить.
     pub fn add_report(
         &self,
         name: &str,
@@ -264,7 +267,58 @@ impl Workbook {
         stop: &(dyn Fn() -> bool + Sync),
     ) -> Result<Loaded, EditError> {
         let grid = self.run_report(report, access, stop)?;
-        self.load_report(&grid, name, stop)
+        let (mut loaded, area) = self.load_report(&grid, name, stop)?;
+        let edit = self.change_model(|model| {
+            model.reports.retain(|own| !same(&own.area, &area));
+            model.reports.push(PlacedReport {
+                area,
+                plan: report.clone(),
+            });
+            Ok(())
+        })?;
+        loaded.edit.operations.extend(edit.operations);
+        Ok(loaded)
+    }
+
+    /// Где на листе лежит отчёт. `None`, если лист или имя удалены.
+    pub fn report_area(&self, area: &str) -> Option<(SheetId, Range)> {
+        let own = self.book.names().iter().find(|own| same(&own.name, area))?;
+        named_range(self, &own.source, own.scope)
+    }
+
+    /// Пересчитывает все отчёты на их местах одной правкой. Модель читается
+    /// один раз. Отчёты с удалённым листом пропускаются.
+    pub fn refresh_reports(
+        &self,
+        access: &dyn QueryAccess,
+        stop: &(dyn Fn() -> bool + Sync),
+    ) -> Result<(SheetsTransaction, usize), EditError> {
+        let reports = &self.sources.definition.reports;
+        let placed: Vec<_> = reports
+            .iter()
+            .filter(|own| self.report_area(&own.area).is_some())
+            .collect();
+        if placed.is_empty() {
+            return Err(explained(
+                "в книге нет отчётов по модели",
+                "the workbook has no model reports",
+            ));
+        }
+        let data = self.load_model(access, stop)?;
+        let mut draft = self.clone();
+        let mut operations = Vec::new();
+        for own in &placed {
+            let grid = data
+                .report(&own.plan, stop)
+                .map_err(|fault| model_error(&fault))?;
+            let edit = draft.refill_report(&own.area, &grid, stop)?;
+            for operation in &edit {
+                draft.apply(operation)?;
+            }
+            operations.extend(edit);
+        }
+        let label = Phrase::new("Обновление отчётов", "Refresh reports");
+        Ok((SheetsTransaction::new(label, operations), placed.len()))
     }
 
     pub fn run_report(

@@ -347,3 +347,94 @@ fn the_model_accepts_queries_and_explains_mistakes() {
         .expect_err("таблицы нет");
     assert!(error.localize(Language::Russian).contains("Products"));
 }
+
+#[test]
+fn a_report_is_refreshed_where_it_stands() {
+    let (mut book, _) = sample();
+    with_model(&mut book);
+    let report = Report {
+        rows: vec![ReportField {
+            table: "Products".to_owned(),
+            column: "Name".to_owned(),
+        }],
+        values: vec![ReportValue {
+            name: "Revenue".to_owned(),
+            formula: String::new(),
+        }],
+        ..Report::default()
+    };
+    let loaded = book
+        .add_report("My report", &report, &NoAccess, &|| false)
+        .expect("отчёт");
+    apply(&mut book, &loaded.edit);
+    let sheet = loaded.sheet;
+    let area = book.data_model().reports[0].area.clone();
+    assert_eq!(area, "My_report");
+    let place = |address: &str| key(sheet, address);
+    let shown = |book: &Workbook, address: &str| book.book.view(place(address)).value.clone();
+
+    // Отчёт сдвинули на строку, заметка справа не входит в него.
+    let edit = book
+        .edit_structure(
+            sheet,
+            ro_calc::syntax::StructureEdit::InsertRows { at: 0, count: 1 },
+        )
+        .expect("вставка");
+    apply(&mut book, &edit);
+    let edit = book.set_value(place("D2"), text("note"));
+    apply(&mut book, &edit);
+
+    // Остаётся один товар: строк становится меньше.
+    let only = Report {
+        filters: vec![ro_model::ReportFilter {
+            table: "Products".to_owned(),
+            column: "Name".to_owned(),
+            values: vec!["Apple".to_owned()],
+        }],
+        ..report
+    };
+    let before = shown(&book, "A5");
+    assert_eq!(before, text("Grand Total"));
+    let mut sources = (*book.sources).clone();
+    sources.definition.reports[0].plan = only;
+    let edit = SheetsTransaction::single(
+        ro_i18n::Phrase::new("План", "Plan"),
+        Operation::SetSources(sources.into()),
+    );
+    let full = book.clone();
+    apply(&mut book, &edit);
+    let (edit, count) = book
+        .refresh_reports(&NoAccess, &|| false)
+        .expect("обновление");
+    apply(&mut book, &edit);
+    assert_eq!(count, 1);
+    assert_eq!(shown(&book, "A4"), text("Grand Total"));
+    assert_eq!(shown(&book, "A5"), Value::Blank);
+    assert_eq!(shown(&book, "D2"), text("note"));
+    let (_, range) = book.report_area(&area).expect("место");
+    assert_eq!((range.start.row, range.end.row), (1, 3));
+
+    // Отчёт растёт обратно, но на пути чужая ячейка.
+    let mut blocked = book.clone();
+    let edit = blocked.set_value(place("B5"), number(1.0));
+    apply(&mut blocked, &edit);
+    let edit = SheetsTransaction::single(
+        ro_i18n::Phrase::new("План", "Plan"),
+        Operation::SetSources(full.sources.clone()),
+    );
+    apply(&mut blocked, &edit);
+    apply(&mut book, &edit);
+    let error = blocked
+        .refresh_reports(&NoAccess, &|| false)
+        .expect_err("место занято");
+    assert!(error.localize(Language::English).contains("B5"));
+    let (edit, _) = book.refresh_reports(&NoAccess, &|| false).expect("рост");
+    apply(&mut book, &edit);
+    assert_eq!(shown(&book, "B5"), number(49.0));
+    assert_eq!(book.shown(place("B4"), Language::English).text, "15.00");
+
+    // Без листа обновлять нечего.
+    let edit = book.remove_sheet(sheet).expect("удаление листа");
+    apply(&mut book, &edit);
+    assert!(book.refresh_reports(&NoAccess, &|| false).is_err());
+}

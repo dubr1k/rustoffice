@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::report::Report;
+
 /// Откуда таблица модели берёт строки.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,6 +58,15 @@ fn yes() -> bool {
     true
 }
 
+/// Отчёт, построенный на листе. Место хранит имя книги: оно само следует за
+/// вставкой строк и переименованием листа.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacedReport {
+    /// Имя книги, которое указывает на ячейки отчёта.
+    pub area: String,
+    pub plan: Report,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Model {
     #[serde(default)]
@@ -64,6 +75,8 @@ pub struct Model {
     pub relations: Vec<Relation>,
     #[serde(default)]
     pub measures: Vec<Measure>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reports: Vec<PlacedReport>,
 }
 
 pub(crate) fn same(a: &str, b: &str) -> bool {
@@ -72,7 +85,10 @@ pub(crate) fn same(a: &str, b: &str) -> bool {
 
 impl Model {
     pub fn is_empty(&self) -> bool {
-        self.tables.is_empty() && self.relations.is_empty() && self.measures.is_empty()
+        self.tables.is_empty()
+            && self.relations.is_empty()
+            && self.measures.is_empty()
+            && self.reports.is_empty()
     }
 
     pub fn table(&self, name: &str) -> Option<&ModelTable> {

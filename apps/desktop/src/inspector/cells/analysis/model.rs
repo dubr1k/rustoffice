@@ -511,6 +511,16 @@ fn report(
         let task = panel.task(session, work);
         panel.start(task, output);
     }
+    let book = session.model();
+    let mut reports = book.data_model().reports.iter();
+    if reports.any(|own| book.report_area(&own.area).is_some()) {
+        let title = language.pick("Обновить отчёты", "Refresh reports");
+        let is_free = panel.pending.is_none();
+        if ui.add_enabled(is_free, Button::new(title)).clicked() {
+            let task = panel.task(session, Work::RefreshReports);
+            panel.start(task, output);
+        }
+    }
 }
 
 fn dax(

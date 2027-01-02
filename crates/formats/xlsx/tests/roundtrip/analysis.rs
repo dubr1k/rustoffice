@@ -2,7 +2,7 @@
 
 use ro_codecs::xml::XmlTree;
 use ro_codecs::{Limits, base64};
-use ro_model::{Measure, TableSource};
+use ro_model::{Measure, Report, ReportField, ReportValue, TableSource};
 use ro_opc::Package;
 use ro_sheets::NoAccess;
 
@@ -143,6 +143,23 @@ fn the_model_and_loaded_tables_survive_saving() {
         .set_measure("Всего <&>", Some(measure))
         .unwrap();
     commit(&mut opened, edit);
+    let report = Report {
+        rows: vec![ReportField {
+            table: "Rows".to_owned(),
+            column: "k".to_owned(),
+        }],
+        values: vec![ReportValue {
+            name: "v".to_owned(),
+            formula: "SUM(Rows[v])".to_owned(),
+        }],
+        ..Report::default()
+    };
+    let report = opened
+        .session
+        .model()
+        .add_report("Отчёт за год", &report, &NoAccess, &|| false)
+        .unwrap();
+    commit(&mut opened, report.edit);
     let (_, again) = opened.save();
     let model = again.session.model();
     assert_eq!(model.sources, opened.session.model().sources);
@@ -151,4 +168,8 @@ fn the_model_and_loaded_tables_survive_saving() {
         .run_dax("{[Всего <&>]}", &NoAccess, &|| false)
         .unwrap();
     assert_eq!(grid.rows[0][0].0, ro_calc::Value::text("3"));
+    // Отчёт обновляется и в заново открытой книге.
+    assert!(model.report_area("Отчёт_за_год").is_some());
+    let (_, count) = model.refresh_reports(&NoAccess, &|| false).unwrap();
+    assert_eq!(count, 1);
 }

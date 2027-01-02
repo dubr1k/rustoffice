@@ -363,6 +363,21 @@ pub(super) fn apply(
                 .map_err(|error| message(&error))?;
             return placed(scratch, loaded, "", language);
         }
+        Edit::RefreshReports { inputs, .. } => {
+            let access = Inputs {
+                files: inputs,
+                language,
+            };
+            let (edit, count) = book
+                .refresh_reports(&access, &never)
+                .map_err(|error| message(&error))?;
+            let after = tr!(
+                language,
+                "Обновлено отчётов: {count}",
+                "Reports refreshed: {count}"
+            );
+            (String::new(), String::new(), after, edit)
+        }
         Edit::LoadDax {
             name, text, inputs, ..
         } => {
@@ -429,6 +444,11 @@ pub(super) fn outline(book: &Workbook) -> Vec<Item> {
                     (!own.format.is_empty()).then(|| own.format.clone()),
                 ),
         );
+    }
+    for own in &model.reports {
+        if book.report_area(&own.area).is_some() {
+            output.push(Item::new(own.area.clone(), "model_report", &own.area));
+        }
     }
     output
 }

@@ -15,7 +15,9 @@ mod scalar;
 pub mod syntax;
 
 pub use dataset::{Dataset, Limits, SourceColumn, SourceTable};
-pub use definition::{CalculatedColumn, Measure, Model, ModelTable, Relation, TableSource};
+pub use definition::{
+    CalculatedColumn, Measure, Model, ModelTable, PlacedReport, Relation, TableSource,
+};
 pub use eval::{Answer, AnswerColumn};
 pub use fault::Fault;
 pub use functions::names as function_names;
