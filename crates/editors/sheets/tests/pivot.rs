@@ -1,0 +1,308 @@
+//! Группы дат в сводной таблице: годы, кварталы и месяцы.
+
+use ro_calc::{Cell, CellKey, Range, SheetId, Value};
+use ro_i18n::Language;
+use ro_session::Model as _;
+use ro_sheets::{
+    Content, DatePart, Operation, PivotEdit, PivotPlace, PivotSource, PivotSpec, PivotTable,
+    PivotValueSpec, SheetsTransaction, Workbook,
+};
+
+fn apply(book: &mut Workbook, edit: &SheetsTransaction) {
+    for operation in &edit.operations {
+        book.apply(operation).expect("операция");
+    }
+}
+
+/// Даты, города и суммы. Последняя строка без даты.
+fn sample() -> (Workbook, SheetId) {
+    let mut book = Workbook::with_sheet("Data").expect("книга");
+    book.book.environment.language = Language::English;
+    let sheet = book.first_sheet().expect("лист");
+    let rows = [
+        ("2024-01-15", "Omsk", 1.0),
+        ("2024-02-15", "Omsk", 2.0),
+        ("2024-08-15", "Tver", 4.0),
+        ("2025-01-15", "Omsk", 8.0),
+        ("", "Tver", 16.0),
+    ];
+    let mut put = |row: u32, column: u32, value: Value| {
+        let key = CellKey::new(sheet, Cell::new(row, column));
+        let operation = Operation::SetCell {
+            key,
+            content: Content::Value(value),
+        };
+        book.apply(&operation).expect("ячейка");
+    };
+    for (column, title) in ["Date", "City", "Sum"].into_iter().enumerate() {
+        put(0, column as u32, Value::text(title));
+    }
+    for (row, (_, city, sum)) in (1..).zip(rows) {
+        put(row, 1, Value::text(city));
+        put(row, 2, Value::Number(sum));
+    }
+    for (row, (date, ..)) in (1..).zip(rows) {
+        if !date.is_empty() {
+            let key = CellKey::new(sheet, Cell::new(row, 0));
+            let edit = book.enter(key, date, Language::English).expect("дата");
+            apply(&mut book, &edit);
+        }
+    }
+    (book, sheet)
+}
+
+fn pivot(book: &Workbook, at: usize) -> (SheetId, PivotTable) {
+    let (sheet, own) = book.pivots().nth(at).expect("сводная");
+    (sheet, own.clone())
+}
+
+fn lines(book: &Workbook, at: usize) -> Vec<String> {
+    let (sheet, own) = pivot(book, at);
+    let Range { start, end } = own.range;
+    (start.row..=end.row)
+        .map(|row| {
+            let cells = (start.column..=end.column).map(|column| {
+                let key = CellKey::new(sheet, Cell::new(row, column));
+                book.shown(key, Language::English).text
+            });
+            cells.collect::<Vec<_>>().join("|")
+        })
+        .collect()
+}
+
+fn add(book: &mut Workbook, sheet: SheetId, rows: &[&str]) {
+    let source = PivotSource::Cells {
+        sheet,
+        range: Range::parse("A1:C6").unwrap(),
+    };
+    let spec = PivotSpec {
+        rows: rows.iter().map(|own| (*own).to_owned()).collect(),
+        values: vec![PivotValueSpec {
+            field: "Sum".into(),
+            ..PivotValueSpec::default()
+        }],
+        ..PivotSpec::default()
+    };
+    let edit = book.add_pivot(source, PivotPlace::NewSheet, &spec);
+    apply(book, &edit.expect("сводная"));
+}
+
+fn edit(book: &mut Workbook, edits: &[PivotEdit]) {
+    let (_, own) = pivot(book, 0);
+    let done = book.edit_pivot(own.id, edits).expect("правка");
+    apply(book, &done);
+}
+
+#[test]
+fn dates_are_grouped_by_years_quarters_and_months() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Date"]);
+    let (_, own) = pivot(&book, 0);
+    assert!(own.fields[0].is_date && own.parts_of(0).is_empty());
+    edit(
+        &mut book,
+        &[PivotEdit::Group {
+            field: 0,
+            parts: vec![DatePart::Months, DatePart::Years],
+        }],
+    );
+    let (_, own) = pivot(&book, 0);
+    let names: Vec<&str> = own.fields.iter().map(|own| own.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Date", "City", "Sum", "Months (Date)", "Years (Date)"]
+    );
+    // Годы снаружи, месяцы внутри, столбца с датами на оси больше нет.
+    assert_eq!(own.rows, [4, 3]);
+    assert_eq!(
+        lines(&book, 0),
+        [
+            "Row Labels|Sum of Sum",
+            "(blank)|16",
+            "(blank)|16",
+            "2024|7",
+            "Jan|1",
+            "Feb|2",
+            "Aug|4",
+            "2025|8",
+            "Jan|8",
+            "Grand Total|31"
+        ]
+    );
+
+    // Кварталы вместо месяцев и отбор по году.
+    edit(
+        &mut book,
+        &[PivotEdit::Group {
+            field: 0,
+            parts: vec![DatePart::Years, DatePart::Quarters],
+        }],
+    );
+    let (_, own) = pivot(&book, 0);
+    let years = own.field("Years (Date)").expect("годы");
+    let shown = vec![Value::Number(2024.0)];
+    edit(
+        &mut book,
+        &[PivotEdit::Show {
+            field: years,
+            values: shown,
+        }],
+    );
+    assert_eq!(
+        lines(&book, 0),
+        ["Row Labels|Sum of Sum", "2024|7", "Grand Total|7"]
+    );
+    let (_, own) = pivot(&book, 0);
+    let quarters = own.field("Quarters (Date)").expect("кварталы");
+    edit(
+        &mut book,
+        &[PivotEdit::Axes {
+            rows: vec![quarters],
+            columns: vec![years],
+            pages: vec![],
+        }],
+    );
+    assert_eq!(
+        lines(&book, 0)[1..],
+        [
+            "Row Labels|2024|Grand Total",
+            "Qtr1|3|3",
+            "Qtr3|4|4",
+            "Grand Total|7|7"
+        ]
+    );
+
+    // Без группировки остаются прежние столбцы.
+    edit(
+        &mut book,
+        &[PivotEdit::Group {
+            field: 0,
+            parts: vec![],
+        }],
+    );
+    let (_, own) = pivot(&book, 0);
+    assert_eq!((own.fields.len(), own.rows.len()), (3, 0));
+}
+
+#[test]
+fn new_years_appear_after_a_refresh_and_text_is_refused() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Date"]);
+    let group = |field| PivotEdit::Group {
+        field,
+        parts: vec![DatePart::Years],
+    };
+    let (_, own) = pivot(&book, 0);
+    assert!(book.edit_pivot(own.id, &[group(1)]).is_err());
+    edit(&mut book, &[group(0)]);
+    let (_, own) = pivot(&book, 0);
+    let years = own.field("Years (Date)").expect("годы");
+    let value = ro_sheets::PivotValue {
+        field: years,
+        ..own.values[0].clone()
+    };
+    assert!(
+        book.edit_pivot(own.id, &[PivotEdit::Values(vec![value])])
+            .is_err()
+    );
+
+    let key = CellKey::new(sheet, Cell::new(1, 0));
+    let done = book.set_value(key, Value::Number(46_402.0)); // 15.01.2027
+    apply(&mut book, &done);
+    edit(&mut book, &[PivotEdit::Refresh]);
+    assert_eq!(
+        lines(&book, 0)[1..],
+        ["(blank)|16", "2024|6", "2025|8", "2027|1", "Grand Total|31"]
+    );
+    let order = PivotEdit::Order {
+        field: years,
+        order: ro_sheets::PivotOrder::Descending,
+    };
+    edit(&mut book, &[order]);
+    assert_eq!(lines(&book, 0)[1], "2027|1");
+}
+
+/// ПОЛУЧИТЬ.ДАННЫЕ.СВОДНОЙ.ТАБЛИЦЫ называет квартал номером, месяц — именем или
+/// номером.
+#[test]
+fn totals_of_groups_are_found_by_formulas() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Date"]);
+    edit(
+        &mut book,
+        &[PivotEdit::Group {
+            field: 0,
+            parts: DatePart::ALL.to_vec(),
+        }],
+    );
+    let (home, own) = pivot(&book, 0);
+    let title = book.book.sheet(home).unwrap().name.clone();
+    let corner = own.range.start;
+    for (row, (text, wanted)) in (20..).zip([
+        ("\"Years (Date)\",2024", 7.0),
+        ("\"Years (Date)\",2024,\"Quarters (Date)\",1", 3.0),
+        (
+            "\"Years (Date)\",2024,\"Quarters (Date)\",3,\"Months (Date)\",8",
+            4.0,
+        ),
+        (
+            "\"Years (Date)\",2024,\"Quarters (Date)\",\"Qtr1\",\"Months (Date)\",\"Feb\"",
+            2.0,
+        ),
+    ]) {
+        let key = CellKey::new(sheet, Cell::new(row, 0));
+        let formula = format!("=GETPIVOTDATA(\"Sum\",{title}!{corner},{text})");
+        book.book.enter_formula(key, &formula).expect("формула");
+        book.book.recalculate();
+        assert_eq!(book.book.value(key), Value::Number(wanted), "{formula}");
+    }
+}
+
+/// Две сводные с общими данными: группы появляются и уходят у обеих, их поля и
+/// значения остаются на местах.
+#[test]
+fn pivots_on_the_same_data_share_date_groups() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Date"]);
+    add(&mut book, sheet, &["City"]);
+    let (home, mut other) = pivot(&book, 1);
+    other.cache = pivot(&book, 0).1.cache;
+    book.apply(&Operation::SetPivots {
+        sheet: home,
+        pivots: vec![other],
+    })
+    .expect("общие данные");
+    // Новый лист встаёт сразу за данными, поэтому вторая по порядку — по датам.
+    let start = lines(&book, 1);
+    assert_eq!(start.len(), 7);
+    let group = |parts: &[DatePart]| PivotEdit::Group {
+        field: 0,
+        parts: parts.to_vec(),
+    };
+    let names = |book: &Workbook, at| -> Vec<String> {
+        let (_, own) = pivot(book, at);
+        own.fields.iter().map(|own| own.name.clone()).collect()
+    };
+    edit(&mut book, &[group(&DatePart::ALL)]);
+    assert_eq!(names(&book, 0).len(), 6);
+    assert_eq!(names(&book, 1), names(&book, 0));
+    assert_eq!(lines(&book, 1), start);
+
+    // Вторая сводная ставит годы на столбцы, первая снимает месяцы.
+    let (_, own) = pivot(&book, 1);
+    let axes = PivotEdit::Axes {
+        rows: own.rows.clone(),
+        columns: vec![own.field("Years (Date)").expect("годы")],
+        pages: vec![],
+    };
+    let done = book.edit_pivot(own.id, &[axes]).expect("оси");
+    apply(&mut book, &done);
+    let before = lines(&book, 1);
+    assert_eq!(before[1], "Row Labels|(blank)|2024|2025|Grand Total");
+    edit(&mut book, &[group(&[DatePart::Years])]);
+    assert_eq!(names(&book, 1), ["Date", "City", "Sum", "Years (Date)"]);
+    assert_eq!(lines(&book, 1), before);
+    edit(&mut book, &[group(&[])]);
+    assert_eq!(names(&book, 1), ["Date", "City", "Sum"]);
+    assert_eq!(lines(&book, 1), start);
+}

@@ -4,9 +4,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ro_calc::{BookError, Cell, CellKey, Range, SheetId, Value};
-use ro_i18n::Phrase;
+use ro_i18n::{Language, Phrase};
 
 use super::arrange::Placed;
+use super::group::{DatePart, NOT_VALUE};
 use super::model::{ONLY_VALUE, PivotData};
 use super::records::Key;
 use super::{
@@ -125,6 +126,12 @@ pub enum PivotEdit {
         order: PivotOrder,
     },
     Subtotal(usize, bool),
+    /// Годы, кварталы и месяцы столбца с датами. Пустой список снимает
+    /// группировку.
+    Group {
+        field: usize,
+        parts: Vec<DatePart>,
+    },
     RowTotals(bool),
     ColumnTotals(bool),
     Form(PivotForm),
@@ -134,7 +141,7 @@ pub enum PivotEdit {
 
 impl PivotTable {
     /// Меняет описание. Готовая область обновится при расстановке.
-    fn change(&mut self, edit: &PivotEdit) -> Result<(), EditError> {
+    fn change(&mut self, edit: &PivotEdit, language: Language) -> Result<(), EditError> {
         let count = self.fields.len();
         let is_field = |field: &usize| *field < count;
         match edit {
@@ -164,6 +171,10 @@ impl PivotTable {
             PivotEdit::Values(values) => {
                 if !values.iter().map(|value| &value.field).all(is_field) {
                     return Err(EditError::Rule(NO_FIELD));
+                }
+                let mut fields = values.iter().map(|value| &self.fields[value.field]);
+                if fields.any(|own| own.group.is_some()) {
+                    return Err(EditError::Rule(NOT_VALUE));
                 }
                 self.values.clone_from(values);
             }
@@ -203,6 +214,10 @@ impl PivotTable {
             }
             PivotEdit::Order { field, order } => self.own_field(*field)?.order = *order,
             PivotEdit::Subtotal(field, shown) => self.own_field(*field)?.has_subtotal = *shown,
+            PivotEdit::Group { field, parts } => {
+                self.own_field(*field)?;
+                self.group(*field, parts, language)?;
+            }
             PivotEdit::RowTotals(shown) => self.row_totals = *shown,
             PivotEdit::ColumnTotals(shown) => self.column_totals = *shown,
             PivotEdit::Form(form) => self.form = *form,
@@ -382,7 +397,7 @@ impl Workbook {
             columns: find(&spec.columns)?,
             pages: find(&spec.pages)?,
         };
-        pivot.change(&axes)?;
+        pivot.change(&axes, self.book.environment.language)?;
         for value in &spec.values {
             let value = self.pivot_value(&pivot, value)?;
             pivot.values.push(value);
@@ -432,17 +447,22 @@ impl Workbook {
     ) -> Result<SheetsTransaction, EditError> {
         let mut changed: HashMap<PivotId, PivotTable> = HashMap::new();
         let mut sources: HashMap<u32, PivotSource> = HashMap::new();
+        let mut grouped: HashMap<u32, PivotTable> = HashMap::new();
         for (id, edits) in changes {
             let (_, own) = self.pivot(*id).ok_or(EditError::Rule(NO_PIVOT))?;
             let mut new = own.clone();
             for edit in edits {
-                new.change(edit)?;
+                new.change(edit, self.book.environment.language)?;
             }
             if new.name != own.name {
                 self.check_pivot_name(&new)?;
             }
             // Новый источник относится ко всем сводным с этими данными.
             sources.insert(new.cache, new.source.clone());
+            let is_group = |own: &PivotEdit| matches!(own, PivotEdit::Group { .. });
+            if edits.iter().any(is_group) {
+                grouped.insert(new.cache, new.clone());
+            }
             changed.insert(*id, new);
         }
         let is_refresh = |(_, edits): &(PivotId, Vec<PivotEdit>)| {
@@ -457,10 +477,14 @@ impl Workbook {
             let Some(source) = sources.get(&pivot.cache) else {
                 continue;
             };
-            let new = changed.remove(&pivot.id).unwrap_or_else(|| PivotTable {
+            let is_edited = changed.contains_key(&pivot.id);
+            let mut new = changed.remove(&pivot.id).unwrap_or_else(|| PivotTable {
                 source: source.clone(),
                 ..pivot.clone()
             });
+            if let Some(other) = grouped.get(&pivot.cache).filter(|_| !is_edited) {
+                new.adopt(other);
+            }
             all.push((home, pivot, new));
         }
         let mut operations = Vec::new();

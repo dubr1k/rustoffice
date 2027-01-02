@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use ro_calc::{Cell, Range, Value};
 use ro_i18n::Language;
 
+use super::group::View;
 use super::lines::Cube;
 use super::model::PivotData;
 use super::records::update_items;
@@ -43,25 +44,34 @@ impl PivotTable {
     ) -> Result<Vec<Placed>, EditError> {
         let model = match data {
             PivotData::Cells(records) => {
-                self.follow(records)?;
+                let view = self.view(records, words.date_1904);
+                self.follow(&view, words.date_1904, Some(records))?;
                 None
             }
             PivotData::Model(model) => {
                 let (records, members) = model.records(self)?;
-                self.follow(&records)?;
+                self.follow(&View::plain(&records), words.date_1904, None)?;
                 model.sort(self, &members);
                 model.describe(self);
                 Some((model, members))
             }
         };
+        // Номера полей уже новые, поэтому столбцы собираются ещё раз.
+        let view = match data {
+            PivotData::Cells(records) => Some(self.view(records, words.date_1904)),
+            PivotData::Model(_) => None,
+        };
         let cube = match (data, &model) {
-            (PivotData::Cells(records), _) => Cube::new(self, records),
+            (PivotData::Cells(_), _) => Cube::new(self, view.as_ref().ok_or(EditError::PastEdge)?),
             (_, Some((model, members))) => model.cube(self, members)?,
             (PivotData::Model(model), None) => model.cube(self, &HashMap::new())?,
         };
         let (rows, columns) = (cube.row_lines(), cube.column_lines());
         let cells = cube.cells(&rows, &columns);
-        let sliced = (0..self.fields.len()).filter(|field| self.fields[*field].is_sliced);
+        let sliced = (0..self.fields.len()).filter(|field| {
+            let own = &self.fields[*field];
+            own.is_sliced || own.group.is_some() && !own.items.is_empty()
+        });
         let present: Vec<_> = sliced.map(|field| (field, cube.present(field))).collect();
         for (field, present) in present {
             for (index, item) in self.fields[field].items.iter_mut().enumerate() {
@@ -122,7 +132,12 @@ impl PivotTable {
 
     /// Сопоставляет поля со столбцами источника по именам. Поле исчезнувшего
     /// столбца уходит, для нового появляется.
-    fn follow(&mut self, records: &PivotRecords) -> Result<(), EditError> {
+    fn follow(
+        &mut self,
+        records: &View<'_>,
+        date_1904: bool,
+        source: Option<&PivotRecords>,
+    ) -> Result<(), EditError> {
         let same =
             |field: &PivotField, name: &String| field.name.to_lowercase() == name.to_lowercase();
         let mut old = std::mem::take(&mut self.fields)
@@ -156,7 +171,16 @@ impl PivotTable {
         for index in 0..self.fields.len() {
             let axes = [&self.rows, &self.columns, &self.pages];
             let is_used = axes.iter().any(|axis| axis.contains(&index));
-            if is_used || self.fields[index].is_sliced {
+            let group = self.fields[index].group.clone().filter(|_| is_used);
+            if let (Some(group), Some(source)) = (group, source) {
+                // Excel перечисляет все месяцы, даже без записей.
+                let base = group.base.to_lowercase();
+                let names = &source.names;
+                let base = names.iter().position(|own| own.to_lowercase() == base);
+                let dates = base.map_or(&[][..], |at| &source.columns[at]);
+                let domain = group.part.domain(dates, date_1904);
+                update_items(&mut self.fields[index], &domain)?;
+            } else if is_used || self.fields[index].is_sliced {
                 update_items(&mut self.fields[index], &records.columns[index])?;
             } else {
                 self.fields[index].items.clear();
@@ -171,7 +195,11 @@ impl PivotTable {
         };
         for (row, field) in (area.start.row..).zip(&self.pages) {
             let field = &self.fields[*field];
-            let mut shown = field.items.iter().filter(|item| !item.is_hidden);
+            let is_idle = |item: &PivotItem| field.group.is_some() && item.is_empty;
+            let mut shown = field
+                .items
+                .iter()
+                .filter(|item| !item.is_hidden && !is_idle(item));
             let (first, second) = (shown.next(), shown.next());
             let (value, number) = match (first, second) {
                 (Some(item), None) if field.items.len() > 1 => label(field, item, words),
@@ -367,6 +395,9 @@ fn text(cell: Cell, text: &str) -> Placed {
 fn label(field: &PivotField, item: &PivotItem, words: Words) -> (Value, Option<NumberFormat>) {
     if let Some(caption) = &item.caption {
         return (Value::text(caption), None);
+    }
+    if let (Some(group), Value::Number(number)) = (&field.group, &item.value) {
+        return (Value::text(group.part.label(*number, words.language)), None);
     }
     match &item.value {
         Value::Blank => (Value::text(words.pick("(пусто)", "(blank)")), None),

@@ -168,6 +168,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "итоги групп поля",
                 "subtotals of the field",
             ),
+            field(
+                "group",
+                FieldType::Names,
+                false,
+                "группы дат поля: years, quarters, months, пустой список снимает их. Новые поля называются «Годы (Дата)»",
+                "date groups of the field: years, quarters, months, an empty list removes them. New fields are named like Years (Date)",
+            ),
         ],
         example: Phrase::new(
             r#"{"op":"set_pivot","at":"По городам","filters":["Год"],"field":"Город","hidden":["Тверь"],"sort":"descending"}"#,

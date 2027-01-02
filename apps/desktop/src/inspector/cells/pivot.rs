@@ -6,8 +6,8 @@ use ro_i18n::Language;
 use ro_session::{DocumentId, Revision};
 use ro_sheets::charts::ChartKind;
 use ro_sheets::{
-    PivotEdit, PivotForm, PivotId, PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue,
-    PivotValueSpec, SheetsSession, Workbook,
+    DatePart, PivotEdit, PivotForm, PivotId, PivotShow, PivotSource, PivotTable, PivotTotal,
+    PivotValue, PivotValueSpec, SheetsSession, Workbook,
 };
 use ro_shell::actions::{Action, CellAction, ChartAction};
 use ro_view_kit::Kit;
@@ -173,8 +173,12 @@ fn fields(
                     });
                 list.response.labelled_by(label.id);
             }
+            if field.is_date && field.group.is_none() && own.source != PivotSource::Model {
+                groups(ui, language, own, index, edits);
+            }
             let hint = language.pick("Добавить в значения", "Add to values");
-            if sign(ui, "Σ", &format!("{hint}: {}", field.title()), true) {
+            if field.group.is_none() && sign(ui, "Σ", &format!("{hint}: {}", field.title()), true)
+            {
                 let spec = PivotValueSpec {
                     field: field.name.clone(),
                     ..PivotValueSpec::default()
@@ -220,6 +224,38 @@ fn fields(
             });
         }
     }
+}
+
+/// Годы, кварталы и месяцы столбца с датами.
+fn groups(
+    ui: &mut Ui,
+    language: Language,
+    own: &PivotTable,
+    field: usize,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let known = own.parts_of(field);
+    ui.menu_button(language.pick("Группы", "Groups"), |ui| {
+        for part in DatePart::ALL {
+            let mut is_on = known.contains(&part);
+            if ui
+                .checkbox(&mut is_on, part.title().get(language))
+                .changed()
+            {
+                let mut parts = known.clone();
+                match is_on {
+                    true => parts.push(part),
+                    false => parts.retain(|own| *own != part),
+                }
+                edits.push(PivotEdit::Group { field, parts });
+            }
+        }
+    })
+    .response
+    .on_hover_text(language.pick(
+        "Свести даты по годам, кварталам и месяцам",
+        "Summarize the dates by years, quarters and months",
+    ));
 }
 
 /// Правка, после которой на оси стоит этот список полей.

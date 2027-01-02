@@ -1,12 +1,23 @@
 //! Карта готовых сводных для функции ПОЛУЧИТЬ.ДАННЫЕ.СВОДНОЙ.ТАБЛИЦЫ.
 
-use ro_calc::{PivotData, PivotPlaceKey, SheetId};
+use ro_calc::{PivotData, PivotPlaceKey, SheetId, Value};
+use ro_i18n::Language;
 
-use super::{PivotLine, PivotTable};
+use super::{PivotField, PivotItem, PivotLine, PivotTable};
 use crate::Workbook;
 
+/// Подпись значения. Группу дат называют и подписью, и номером.
+fn caption(field: &PivotField, item: &PivotItem, language: Language) -> Option<String> {
+    item.caption
+        .clone()
+        .or_else(|| match (&field.group, &item.value) {
+            (Some(group), Value::Number(number)) => Some(group.part.label(*number, language)),
+            _ => None,
+        })
+}
+
 impl PivotTable {
-    fn data(&self, sheet: SheetId) -> PivotData {
+    fn data(&self, sheet: SheetId, language: Language) -> PivotData {
         let keys = |axis: &[usize], line: &PivotLine| -> Vec<PivotPlaceKey> {
             axis.iter()
                 .zip(&line.path)
@@ -16,7 +27,7 @@ impl PivotTable {
                     Some(PivotPlaceKey {
                         names: vec![field.name.to_lowercase(), field.title().to_lowercase()],
                         value: item.value.clone(),
-                        caption: item.caption.clone(),
+                        caption: caption(field, item, language),
                     })
                 })
                 .collect()
@@ -31,7 +42,7 @@ impl PivotTable {
             Some(PivotPlaceKey {
                 names: vec![field.name.to_lowercase(), field.title().to_lowercase()],
                 value: item.value.clone(),
-                caption: item.caption.clone(),
+                caption: caption(field, item, language),
             })
         });
         PivotData {
@@ -60,7 +71,10 @@ impl PivotTable {
 impl Workbook {
     /// Сообщает движку формул, где лежат итоги сводных.
     pub fn publish_pivots(&mut self) {
-        let data = self.pivots().map(|(sheet, pivot)| pivot.data(sheet));
+        let language = self.book.environment.language;
+        let data = self
+            .pivots()
+            .map(|(sheet, pivot)| pivot.data(sheet, language));
         let data = data.collect();
         self.book.set_pivots(data);
     }

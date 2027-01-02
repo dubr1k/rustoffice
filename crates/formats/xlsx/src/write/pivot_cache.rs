@@ -4,8 +4,9 @@ use ro_calc::Value;
 use ro_calc::datetime::{OFFSET_1904, from_serial, split_time};
 use ro_codecs::Patch;
 use ro_codecs::xml::{NodeId, XmlTree, escape_attribute};
+use ro_i18n::Language;
 use ro_opc::{Package, ns};
-use ro_sheets::{PivotRecords, PivotSource, SharedItems, Workbook};
+use ro_sheets::{NumberFormat, PivotField, PivotRecords, PivotSource, SharedItems, Workbook};
 
 use super::cell::file_value;
 use super::parts::{HEAD, free_part};
@@ -27,6 +28,9 @@ pub(super) struct Cache<'a> {
     /// Общие значения полей, стоящих на осях хотя бы одной сводной.
     pub shared: Vec<Option<SharedItems>>,
     pub source: &'a PivotSource,
+    /// Поля сводной: за столбцами источника идут группы дат.
+    pub fields: &'a [PivotField],
+    pub language: Language,
     pub date_1904: bool,
 }
 
@@ -100,7 +104,7 @@ impl Cache<'_> {
     }
 
     fn fields(&self, p: &str, known: &[(String, String)]) -> String {
-        let mut output = format!("<{p}cacheFields count=\"{}\">", self.records.names.len());
+        let mut output = format!("<{p}cacheFields count=\"{}\">", self.fields.len());
         for (index, name) in self.records.names.iter().enumerate() {
             let is_date = self.records.dates[index];
             let own = known.iter().find(|(known, _)| known == name);
@@ -110,12 +114,87 @@ impl Cache<'_> {
                 None => "0",
             };
             output.push_str(&format!(
-                "<{p}cacheField name=\"{}\" numFmtId=\"{format}\">{}</{p}cacheField>",
+                "<{p}cacheField name=\"{}\" numFmtId=\"{format}\">{}{}</{p}cacheField>",
                 escape_attribute(&escape_marks(name)),
                 self.shared_items(p, index),
+                self.group(p, index),
+            ));
+        }
+        for (index, field) in self
+            .fields
+            .iter()
+            .enumerate()
+            .skip(self.records.names.len())
+        {
+            output.push_str(&format!(
+                "<{p}cacheField name=\"{}\" numFmtId=\"0\" databaseField=\"0\">{}</{p}cacheField>",
+                escape_attribute(&escape_marks(&field.name)),
+                self.group(p, index),
             ));
         }
         output + &format!("</{p}cacheFields>")
+    }
+
+    /// Группы поля: ссылка на последнее поле с группами этого столбца и
+    /// перечень самих групп.
+    fn group(&self, p: &str, index: usize) -> String {
+        let name = self.fields[index].name.to_lowercase();
+        let is_over = |own: &PivotField| {
+            let group = own.group.as_ref();
+            group.is_some_and(|group| group.base.to_lowercase() == name)
+        };
+        let parent = self.fields.iter().rposition(is_over);
+        let parent = parent.filter(|at| *at != index);
+        let parent = parent.map_or_else(String::new, |at| format!(" par=\"{at}\""));
+        let Some(group) = &self.fields[index].group else {
+            return match parent.is_empty() {
+                true => String::new(),
+                false => format!("<{p}fieldGroup{parent}/>"),
+            };
+        };
+        let wanted = group.base.to_lowercase();
+        let mut names = self.records.names.iter();
+        let Some(base) = names.position(|own| own.to_lowercase() == wanted) else {
+            return String::new();
+        };
+        let dates = &self.records.columns[base];
+        let numbers = dates.iter().filter_map(|own| match own {
+            Value::Number(number) => Some(*number),
+            _ => None,
+        });
+        let (low, high) = numbers.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), own| {
+            (low.min(own), high.max(own))
+        });
+        let (low, high) = (low.floor(), high.floor() + 1.0);
+        let has_blank = dates.iter().any(|own| !matches!(own, Value::Number(_)));
+        let code = self.language.pick("dd.mm.yyyy", "m/d/yyyy");
+        let day = |serial: f64| {
+            let format = NumberFormat::new(code);
+            let value = Value::Number(serial);
+            format.render(&value, self.language, self.date_1904).text
+        };
+        let domain = group.part.domain(dates, self.date_1904);
+        let items: String = domain
+            .iter()
+            .map(|own| {
+                let text = match own {
+                    Value::Blank if has_blank => "(blank)".to_owned(),
+                    Value::Blank => format!("<{}", day(low)),
+                    Value::Number(number) => group.part.label(*number, self.language),
+                    _ => format!(">{}", day(high)),
+                };
+                format!("<{p}s v=\"{}\"/>", escape_attribute(&text))
+            })
+            .collect();
+        let edge = |serial| date(serial, self.date_1904).unwrap_or_default();
+        format!(
+            "<{p}fieldGroup{parent} base=\"{base}\"><{p}rangePr groupBy=\"{}\" startDate=\"{}\" endDate=\"{}\"/>\
+             <{p}groupItems count=\"{}\">{items}</{p}groupItems></{p}fieldGroup>",
+            group.part.name(),
+            edge(low),
+            edge(high),
+            domain.len(),
+        )
     }
 
     fn shared_items(&self, p: &str, index: usize) -> String {

@@ -79,9 +79,9 @@ pub use operation::{Content, Operation};
 pub use pasted::{PastedCell, PastedLook};
 pub use picture::{PictureData, PictureEdit, PictureId, SheetPicture};
 pub use pivot::{
-    LineKind, PivotCaptions, PivotEdit, PivotField, PivotForm, PivotId, PivotItem, PivotLine,
-    PivotOrder, PivotPlace, PivotRecords, PivotShow, PivotSource, PivotSpec, PivotTable,
-    PivotTotal, PivotValue, PivotValueSpec, SharedItems,
+    DatePart, LineKind, PivotCaptions, PivotEdit, PivotField, PivotForm, PivotGroup, PivotId,
+    PivotItem, PivotLine, PivotOrder, PivotPlace, PivotRecords, PivotShow, PivotSource, PivotSpec,
+    PivotTable, PivotTotal, PivotValue, PivotValueSpec, SharedItems,
 };
 pub use print::{BandFields, BandRun, Paper, PrintScale, PrintSetup, band_sections};
 pub use protection::{BookProtection, SheetProtection, SheetRight};

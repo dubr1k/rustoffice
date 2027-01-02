@@ -85,6 +85,15 @@ fn plain(own: &PivotTable) -> PivotTable {
         ..own.clone()
     };
     for field in &mut output.fields {
+        if field.group.is_some() {
+            // Пустые группы и порядок календаря файл отдельно не отмечает.
+            if field.order == PivotOrder::Manual {
+                field.order = PivotOrder::Ascending;
+            }
+            for item in &mut field.items {
+                item.is_empty = false;
+            }
+        }
         let is_date = field.is_date;
         for item in &mut field.items {
             item.value = stored(&item.value, is_date);
@@ -290,20 +299,46 @@ fn write_cache(
 ) -> Result<Written, XlsxError> {
     let records = group.iter().find_map(|own| own.new.records.as_deref());
     let records = records.ok_or(XlsxError::Unsupported(NO_RECORDS))?;
-    let shared = (0..records.names.len()).map(|field| {
+    let fields = &group[0].new.fields;
+    let date_1904 = workbook.book.settings.date_1904;
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let shared = (0..fields.len()).map(|field| {
         let is_on = |own: &Own<'_>| {
             let axes = [&own.new.rows, &own.new.columns, &own.new.pages];
             let is_sliced = own.new.fields.get(field).is_some_and(|own| own.is_sliced);
             is_sliced || axes.iter().any(|axis| axis.contains(&field))
         };
-        let column = &records.columns[field];
-        group.iter().any(is_on).then(|| SharedItems::new(column))
+        // Группы ссылаются на перечень дат столбца.
+        let is_base = || {
+            let mut groups = fields.iter().filter_map(|own| own.group.as_ref());
+            groups.any(|own| same(&own.base, &fields[field].name))
+        };
+        let Some(column) = records.columns.get(field) else {
+            let own = fields[field].group.as_ref()?;
+            let mut names = records.names.iter();
+            let base = names.position(|name| same(name, &own.base))?;
+            return Some(SharedItems::new(
+                &own.part.domain(&records.columns[base], date_1904),
+            ));
+        };
+        (is_base() || group.iter().any(is_on)).then(|| SharedItems::new(column))
     });
     let cache = Cache {
         records,
         shared: shared.collect(),
         source: &group[0].new.source,
-        date_1904: workbook.book.settings.date_1904,
+        fields,
+        language: workbook.book.environment.language,
+        date_1904,
+    };
+    // Значения сгруппированного столбца — группы, а не его даты.
+    let grouped = |(field, shared): (usize, Option<SharedItems>)| {
+        let own = fields.get(field).and_then(|own| own.group.as_ref());
+        let column = records.columns.get(field);
+        match (own, column) {
+            (Some(own), Some(dates)) => Some(SharedItems::new(&own.part.domain(dates, date_1904))),
+            _ => shared,
+        }
     };
     let mut known = group.iter().filter_map(|own| own.old.as_ref());
     let known = match known.next() {
@@ -321,7 +356,7 @@ fn write_cache(
     Ok(Written {
         name,
         is_known,
-        shared: cache.shared,
+        shared: (0..fields.len()).zip(cache.shared).map(grouped).collect(),
     })
 }
 
@@ -555,6 +590,7 @@ impl Writer<'_> {
         }
         match field.order {
             PivotOrder::Manual => {}
+            PivotOrder::Ascending if field.group.is_some() => {}
             PivotOrder::Ascending
             | PivotOrder::ByValue {
                 descending: false, ..

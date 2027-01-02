@@ -20,6 +20,10 @@ const MODEL: Phrase = Phrase::new(
     "срез работает со сводной по листу, в сводной по модели поставьте поле в фильтр",
     "slicers work with sheet pivot tables, put the field in the filter of a model pivot table",
 );
+const GROUP: Phrase = Phrase::new(
+    "срез по группе дат не ставится, отберите значения в самом поле",
+    "a slicer cannot use a date group, choose the items in the field itself",
+);
 const NO_FIELD: Phrase = Phrase::new(
     "в сводной нет такого поля",
     "the pivot table has no such field",
@@ -178,6 +182,9 @@ impl Workbook {
         let known = own.fields.get(field).ok_or(EditError::Rule(NO_FIELD))?;
         if own.source == crate::PivotSource::Model {
             return Err(EditError::Rule(MODEL));
+        }
+        if known.group.is_some() {
+            return Err(EditError::Rule(GROUP));
         }
         let edits = [PivotEdit::Slicer(field, true)];
         let mut operations = self.edit_pivot(pivot, &edits)?.operations;

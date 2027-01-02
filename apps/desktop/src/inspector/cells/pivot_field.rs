@@ -2,7 +2,7 @@
 
 use egui::{ComboBox, RichText, ScrollArea, Ui};
 use ro_i18n::Language;
-use ro_sheets::{PivotEdit, PivotField, PivotOrder, PivotTable, Workbook};
+use ro_sheets::{PivotEdit, PivotField, PivotItem, PivotOrder, PivotTable, Workbook};
 use ro_view_kit::Kit;
 
 /// Больше значений разом в списке не нужно: остальные находит поиск.
@@ -141,8 +141,11 @@ fn items(
             .desired_width(f32::INFINITY),
     );
     let wanted = search.trim().to_lowercase();
+    // Месяцы и годы без записей в списке только мешают.
+    let is_idle = |item: &PivotItem| field.group.is_some() && item.is_empty && !item.is_hidden;
     let all = field.items.iter().enumerate();
     let mut found = all
+        .filter(|(_, item)| !is_idle(item))
         .map(|(at, item)| (at, book.pivot_item(field, item)))
         .filter(|(_, title)| title.to_lowercase().contains(&wanted));
     let shown: Vec<(usize, String)> = found.by_ref().take(MAX_SHOWN).collect();

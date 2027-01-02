@@ -221,7 +221,20 @@ pub(super) fn update_items(field: &mut PivotField, values: &[Value]) -> Result<(
         PivotOrder::Ascending | PivotOrder::ByValue { .. } => Some(false),
     };
     if let Some(descending) = descending {
-        items.sort_by_cached_key(|item| Ordered(Rank::new(&item.value), descending));
+        if field.group.is_some() {
+            // Порядок групп задаёт календарь: пустые даты идут перед первой.
+            let place = |item: &PivotItem| match &item.value {
+                Value::Blank => f64::NEG_INFINITY,
+                Value::Number(number) => *number,
+                _ => f64::INFINITY,
+            };
+            items.sort_by(|a, b| place(a).total_cmp(&place(b)));
+            if descending {
+                items.reverse();
+            }
+        } else {
+            items.sort_by_cached_key(|item| Ordered(Rank::new(&item.value), descending));
+        }
     }
     field.items = items;
     Ok(())

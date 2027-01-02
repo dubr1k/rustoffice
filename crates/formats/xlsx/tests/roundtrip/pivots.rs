@@ -256,3 +256,84 @@ fn pivot_index_uses_filtered_totals_and_keeps_number_format() {
         Value::Error(ro_calc::ErrorKind::Div0)
     );
 }
+
+/// Группы дат записываются как в Excel: отдельными полями со ссылкой на столбец,
+/// и после открытия сводная остаётся живой.
+#[test]
+fn date_groups_survive_saving() {
+    use ro_sheets::{DatePart, PivotOrder};
+    let mut opened = open(Parts::default());
+    for (row, values) in [
+        ["Дата", "Сумма"],
+        ["15.01.2024", "1"],
+        ["15.08.2024", "2"],
+        ["15.01.2026", "4"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (column, value) in ["H", "I"].into_iter().zip(values) {
+            opened.enter(&format!("Данные!{column}{}", row + 1), value);
+        }
+    }
+    let book = opened.session.model();
+    let sheet = book.first_sheet().unwrap();
+    let source = PivotSource::Cells {
+        sheet,
+        range: Range::parse("H1:I4").unwrap(),
+    };
+    let spec = PivotSpec {
+        rows: vec!["Дата".into()],
+        values: vec![PivotValueSpec {
+            field: "Сумма".into(),
+            ..PivotValueSpec::default()
+        }],
+        ..PivotSpec::default()
+    };
+    let place = PivotPlace::Cell(CellKey::new(sheet, Cell::parse("L3").unwrap()));
+    let edit = book.add_pivot(source, place, &spec).unwrap();
+    opened.session.commit(edit).unwrap();
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let group = PivotEdit::Group {
+        field: 0,
+        parts: DatePart::ALL.to_vec(),
+    };
+    let edit = opened
+        .session
+        .model()
+        .edit_pivot(pivot(&opened).id, &[group]);
+    opened.session.commit(edit.unwrap()).unwrap();
+
+    let (package, mut again) = opened.save();
+    let cache = part(&package, "xl/pivotCache/pivotCacheDefinition1.xml");
+    for text in [
+        "<cacheFields count=\"5\">",
+        "</sharedItems><fieldGroup par=\"4\"/></cacheField>",
+        "name=\"Месяцы (Дата)\" numFmtId=\"0\" databaseField=\"0\"><fieldGroup base=\"0\">",
+        "<rangePr groupBy=\"quarters\" startDate=\"2024-01-15T00:00:00\" endDate=\"2026-01-16T00:00:00\"/>",
+        "<groupItems count=\"14\"><s v=\"&lt;15.01.2024\"/><s v=\"янв\"/>",
+        "<groupItems count=\"5\"><s v=\"&lt;15.01.2024\"/><s v=\"2024\"/><s v=\"2025\"/><s v=\"2026\"/><s v=\"&gt;16.01.2026\"/>",
+    ] {
+        assert!(cache.contains(text), "{text}\n{cache}");
+    }
+    let records = part(&package, "xl/pivotCache/pivotCacheRecords1.xml");
+    assert!(
+        records.contains("<r><x v=\"0\"/><n v=\"1\"/></r>"),
+        "{records}"
+    );
+
+    let own = pivot(&again);
+    assert_eq!(own.lock, None);
+    assert_eq!(own.fields[own.rows[0]].order, PivotOrder::Ascending);
+    assert_eq!(own.parts_of(0).len(), 3);
+    assert_eq!(again.value("Данные!L4"), Value::text("2024"));
+    again.enter("Данные!I2", "10");
+    let edit = again
+        .session
+        .model()
+        .edit_pivot(own.id, &[PivotEdit::Refresh]);
+    again.session.commit(edit.unwrap()).unwrap();
+    assert_eq!(again.value("Данные!M4"), Value::Number(12.0));
+    let (_, third) = again.save();
+    assert_eq!(pivot(&third).lock, None);
+}

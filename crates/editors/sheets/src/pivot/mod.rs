@@ -4,6 +4,7 @@
 mod arrange;
 mod commands;
 mod data;
+mod group;
 mod guard;
 mod lines;
 mod look;
@@ -17,6 +18,7 @@ use ro_calc::{Cell, Range, SheetId, Value};
 use ro_i18n::{Language, Phrase};
 
 pub use commands::{PivotEdit, PivotPlace, PivotSpec, PivotValueSpec};
+pub use group::{DatePart, PivotGroup};
 pub use lines::{LineKind, PivotLine};
 pub use records::{PivotRecords, SharedItems};
 pub use total::{PivotShow, PivotTotal};
@@ -107,6 +109,9 @@ pub struct PivotField {
     /// Мера модели: её можно поставить только в значения.
     #[serde(default)]
     pub is_measure: bool,
+    /// Группа дат другого столбца.
+    #[serde(default)]
+    pub group: Option<PivotGroup>,
 }
 
 impl PivotField {
@@ -120,6 +125,7 @@ impl PivotField {
             is_date: false,
             is_sliced: false,
             is_measure: false,
+            group: None,
         }
     }
 

@@ -7,9 +7,10 @@ use std::collections::{HashMap, HashSet};
 use ro_calc::Value;
 use ro_calc::order::Rank;
 
+use super::group::View;
 use super::records::Key;
 use super::total::Running;
-use super::{PivotForm, PivotOrder, PivotRecords, PivotShow, PivotTable};
+use super::{PivotForm, PivotOrder, PivotShow, PivotTable};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum LineKind {
@@ -49,13 +50,13 @@ type TotalAt<'t> = &'t dyn Fn(&[usize], &[usize], usize) -> Option<Value>;
 
 /// Откуда берутся итоги.
 enum Totals<'a> {
-    Records(&'a PivotRecords),
+    Records(&'a View<'a>),
     /// Готовые ответы модели для каждой пары групп.
     Ready(HashMap<Pair, Vec<Value>>),
 }
 
 impl<'a> Cube<'a> {
-    pub fn new(pivot: &'a PivotTable, records: &'a PivotRecords) -> Self {
+    pub fn new(pivot: &'a PivotTable, records: &'a View<'a>) -> Self {
         let places: Vec<Vec<usize>> = pivot
             .fields
             .iter()

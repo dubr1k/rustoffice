@@ -9,8 +9,9 @@ use ro_codecs::xml::{NodeId, XmlTree};
 use ro_i18n::Phrase;
 use ro_opc::{Package, ns};
 use ro_sheets::{
-    LineKind, NumberFormat, PivotCaptions, PivotField, PivotForm, PivotId, PivotItem, PivotLine,
-    PivotOrder, PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue, Workbook,
+    DatePart, LineKind, NumberFormat, PivotCaptions, PivotField, PivotForm, PivotGroup, PivotId,
+    PivotItem, PivotLine, PivotOrder, PivotShow, PivotSource, PivotTable, PivotTotal, PivotValue,
+    Workbook,
 };
 
 use super::slicers::{self, SlicerCache};
@@ -76,6 +77,7 @@ pub(crate) struct CacheField {
     pub items: Vec<Value>,
     is_date: bool,
     lock: Option<Phrase>,
+    group: Option<PivotGroup>,
 }
 
 /// Отборы срезов книги и номер листа сводной.
@@ -255,17 +257,74 @@ pub(crate) fn cache_fields(tree: &XmlTree, date_1904: bool) -> Vec<CacheField> {
             && tree.attribute(node, "formula").is_none()
             && flag(tree, node, "databaseField") != Some(false);
         let items = shared.into_iter().flat_map(|shared| tree.elements(shared));
+        if let Some(found) = date_group(tree, list, node) {
+            return found;
+        }
+        // У столбца, чьи группы стоят отдельными полями, есть только ссылка.
+        let is_own = is_own || is_plain_base(tree, node);
         CacheField {
             name: crate::text::decode(&tree.attribute(node, "name").unwrap_or_default())
                 .into_owned(),
             items: items.map(|item| value(tree, item, date_1904)).collect(),
             is_date: shared.is_some_and(|node| flag(tree, node, "containsDate") == Some(true)),
             lock: (!is_own).then_some(GROUPED),
+            group: None,
         }
     };
     tree.children_named(list, ns::SHEET, "cacheField")
         .map(read)
         .collect()
+}
+
+/// Только ссылка на поле с группами: сам столбец остался прежним.
+fn is_plain_base(tree: &XmlTree, node: NodeId) -> bool {
+    let group = tree.child(node, ns::SHEET, "fieldGroup");
+    group.is_some_and(|group| tree.elements(group).next().is_none())
+        && tree.attribute(node, "formula").is_none()
+        && flag(tree, node, "databaseField") != Some(false)
+}
+
+/// Группа дат по годам, кварталам или месяцам с обычными границами.
+fn date_group(tree: &XmlTree, list: NodeId, node: NodeId) -> Option<CacheField> {
+    let group = tree.child(node, ns::SHEET, "fieldGroup")?;
+    let range = tree.child(group, ns::SHEET, "rangePr")?;
+    let part = DatePart::from_name(&tree.attribute(range, "groupBy")?)?;
+    let is_bounded = ["autoStart", "autoEnd"]
+        .into_iter()
+        .any(|name| flag(tree, range, name) == Some(false));
+    if is_bounded || tree.attribute(node, "formula").is_some() {
+        return None;
+    }
+    let base = number::<usize>(tree, group, "base")?;
+    let base = tree
+        .children_named(list, ns::SHEET, "cacheField")
+        .nth(base)?;
+    let name = |node: NodeId| -> String {
+        let name = tree.attribute(node, "name").unwrap_or_default();
+        crate::text::decode(&name).into_owned()
+    };
+    let items = tree.child(group, ns::SHEET, "groupItems")?;
+    let items: Vec<NodeId> = tree.elements(items).collect();
+    let last = items.len().checked_sub(1)?;
+    let values = items.iter().enumerate().map(|(at, item)| match at {
+        0 => Some(Value::Blank),
+        at if at == last => Some(Value::text(DatePart::LATE)),
+        _ if part == DatePart::Years => {
+            let text = tree.attribute(*item, "v")?;
+            text.trim().parse().ok().map(Value::Number)
+        }
+        at => Some(Value::Number(at as f64)),
+    });
+    Some(CacheField {
+        name: name(node),
+        items: values.collect::<Option<_>>()?,
+        is_date: false,
+        lock: None,
+        group: Some(PivotGroup {
+            base: name(base),
+            part,
+        }),
+    })
 }
 
 fn value(tree: &XmlTree, node: NodeId, date_1904: bool) -> Value {
@@ -363,6 +422,7 @@ impl Reader<'_> {
         for index in 0..self.fields.len() {
             let mut field = PivotField::new(&self.fields[index].name);
             field.is_date = self.fields[index].is_date;
+            field.group.clone_from(&self.fields[index].group);
             if let Some(reason) = self.fields[index].lock {
                 self.note(reason);
             }
@@ -415,6 +475,16 @@ impl Reader<'_> {
                     self.note(SPECIAL);
                 }
                 forms.push(form);
+            }
+            if field.group.is_some() && field.order == PivotOrder::Manual {
+                // Excel не отмечает календарный порядок групп.
+                let place = |item: &PivotItem| {
+                    let known = self.fields[index].items.iter();
+                    known.into_iter().position(|own| *own == item.value)
+                };
+                if field.items.iter().map(place).is_sorted() {
+                    field.order = PivotOrder::Ascending;
+                }
             }
             output.fields.push(field);
         }

@@ -3,8 +3,8 @@
 use ro_calc::{CellKey, Range, SheetId};
 use ro_i18n::{Language, Phrase, tr};
 use ro_sheets::{
-    NoAccess, NumberFormat, Operation, PivotEdit, PivotField, PivotForm, PivotOrder, PivotPlace,
-    PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
+    DatePart, NoAccess, NumberFormat, Operation, PivotEdit, PivotField, PivotForm, PivotOrder,
+    PivotPlace, PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
 };
 use serde_json::{Value, json};
 
@@ -363,7 +363,8 @@ fn details(
         || settings.collapsed.is_some()
         || settings.sort.is_some()
         || settings.sort_by.is_some()
-        || settings.subtotal.is_some();
+        || settings.subtotal.is_some()
+        || settings.group.is_some();
     let Some(name) = &settings.field else {
         return match has_details {
             true => Err(CommandError::invalid(&Phrase::new(
@@ -421,6 +422,21 @@ fn details(
         order,
     }));
     edits.extend(settings.subtotal.map(|own| PivotEdit::Subtotal(index, own)));
+    if let Some(list) = &settings.group {
+        let parts = list.iter().map(|name| {
+            DatePart::from_name(name.trim()).ok_or_else(|| {
+                CommandError::invalid(&Phrase::new(
+                    "в group перечисляются years, quarters и months",
+                    "group lists years, quarters and months",
+                ))
+            })
+        });
+        // Группы меняют номера полей, поэтому идут последними.
+        edits.push(PivotEdit::Group {
+            field: index,
+            parts: parts.collect::<Result<_, _>>()?,
+        });
+    }
     Ok(edits)
 }
 

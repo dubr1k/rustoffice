@@ -2399,6 +2399,30 @@ fn pdf_renumber_preview_reports_the_old_and_new_values() {
     assert!(!document.is_dirty());
 }
 
+/// Поля групп называются на языке книги.
+#[test]
+fn pivot_dates_are_grouped_by_commands() {
+    let mut document = blank(DocumentKind::Sheets);
+    let data = json!([
+        {"op":"set_cells","at":"A1","values":[["Date","Sum"],["2024-01-15",1],["2024-08-15",2],["2025-01-15",4]],"interpret":true},
+        {"op":"create_pivot","at":"A1:B4","to":"E3","name":"P","rows":["Date"],"values":[{"field":"Sum"}]},
+        {"op":"set_pivot","at":"P","field":"Date","group":["months","years"]},
+        {"op":"set_pivot","at":"P","rows":["Годы (Date)"],"columns":["Месяцы (Date)"]},
+    ]);
+    run(&mut document, data, Language::English).unwrap();
+    let value = |at: &str| {
+        items(&document, Some(at), Language::English).unwrap()[0].details["value"].clone()
+    };
+    assert_eq!(value("E5"), json!("2024"));
+    assert_eq!([value("F4"), value("G4")], [json!("янв"), json!("авг")]);
+    assert_eq!([value("F7"), value("H7")], [json!(5.0), json!(7.0)]);
+    for group in [json!(["weeks"]), json!("years")] {
+        let bad = json!([{"op":"set_pivot","at":"P","field":"Date","group":group}]);
+        let bad: Result<Vec<Edit>, _> = serde_json::from_value(bad);
+        assert!(bad.is_err() || plan(&document, &bad.unwrap(), LABEL, Language::English).is_err());
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]
