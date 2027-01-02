@@ -55,9 +55,12 @@ pub(super) const TABLE: &[Row] = &[
     ("IRR", "as?", internal_rate),
     ("MIRR", "ass", modified_rate),
     ("XNPV", "srr", |c| {
+        if matches!(c.raw(0), Value::Bool(_)) {
+            return Err(ErrorKind::Value);
+        }
         let rate = c.number(0)?;
         let flows = dated_flows(c, 1, 2)?;
-        if rate <= -1.0 {
+        if rate <= 0.0 {
             return Err(ErrorKind::Num);
         }
         Ok(Value::number(dated_value(rate, &flows)))
@@ -351,6 +354,16 @@ fn dated_flows(
     dates: usize,
 ) -> Result<Vec<(f64, f64)>, ErrorKind> {
     let language = call.language();
+    // У одиночного аргумента Excel проверяет тип до сравнения длин рядов.
+    for index in [values, dates] {
+        match call.raw(index) {
+            Value::Bool(_) => return Err(ErrorKind::Value),
+            Value::Text(_) => {
+                call.number(index)?;
+            }
+            _ => {}
+        }
+    }
     let amounts = call.array(values)?;
     let days = call.array(dates)?;
     if amounts.len() != days.len() {
@@ -379,6 +392,9 @@ fn dated_value(rate: f64, flows: &[(f64, f64)]) -> f64 {
 
 fn dated_rate(call: &mut Call<'_, '_>) -> Output {
     let flows = dated_flows(call, 0, 1)?;
+    if matches!(call.raw(2), Value::Bool(_)) {
+        return Err(ErrorKind::Value);
+    }
     let guess = call.number_or(2, 0.1)?;
     if guess <= -1.0 {
         return Err(ErrorKind::Num);

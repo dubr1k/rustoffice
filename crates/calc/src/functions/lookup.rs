@@ -421,21 +421,29 @@ fn matches(call: &mut Call<'_, '_>) -> Output {
 fn table_lookup(call: &mut Call<'_, '_>, horizontal: bool) -> Output {
     let wanted = wanted(call)?;
     let (rows, columns) = size(call, 1)?;
+    if matches!(call.raw(1), Value::Text(_)) {
+        call.number(1)?;
+    }
+    // Ошибка вычисления номера передаётся сразу. Границы таблицы важны,
+    // только если найдено совпадение, в том числе при поиске по индексу.
+    let number = call.integer(2)?;
+    let offset = || {
+        if number < 1 {
+            Err(ErrorKind::Value)
+        } else if number as usize > if horizontal { rows } else { columns } {
+            Err(ErrorKind::Ref)
+        } else {
+            Ok(number as usize - 1)
+        }
+    };
     // Пропущенный признак поиска — это ЛОЖЬ, а отсутствующий — ИСТИНА.
     let close = if call.len() > 3 && call.is_missing(3) {
         false
     } else {
         call.bool_or(3, true)?
     };
-    // Номер столбца, который не стал числом, Excel считает ошибкой ссылки.
-    if let Value::Text(_) | Value::Error(_) = call.value(2)
-        && call.integer(2).is_err()
-    {
-        return Err(ErrorKind::Ref);
-    }
-    let number = call.integer(2)?;
-    if number >= 1 && number as usize > if horizontal { rows } else { columns } {
-        return Err(ErrorKind::Ref);
+    if !matches!(call.raw(1), Value::Reference(_) | Value::Array(_)) {
+        return Err(ErrorKind::Na);
     }
     if !close
         && !horizontal
@@ -445,10 +453,7 @@ fn table_lookup(call: &mut Call<'_, '_>, horizontal: bool) -> Output {
         keys.end.column = start.column;
         if let Some(found) = located(call, Area::new(area.sheet, keys), &wanted) {
             let at = found.ok_or(ErrorKind::Na)?;
-            if number < 1 {
-                return Err(ErrorKind::Value);
-            }
-            return pick(call, 1, at, number as usize - 1);
+            return pick(call, 1, at, offset()?);
         }
     }
     // Из диапазона читаем только ключи и одну ячейку результата.
@@ -481,13 +486,10 @@ fn table_lookup(call: &mut Call<'_, '_>, horizontal: bool) -> Output {
         exact(&wanted, &keys, true)
     };
     let at = found.ok_or(ErrorKind::Na)?;
-    if number < 1 {
-        return Err(ErrorKind::Value);
-    }
     let (row, column) = if horizontal {
-        (number as usize - 1, at)
+        (offset()?, at)
     } else {
-        (at, number as usize - 1)
+        (at, offset()?)
     };
     pick(call, 1, row, column)
 }

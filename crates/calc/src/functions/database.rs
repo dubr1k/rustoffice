@@ -129,7 +129,7 @@ fn selected(call: &mut Call<'_, '_>) -> Result<Vec<Value>, ErrorKind> {
     };
     let area = call.area(2)?;
     let conditions = call.array(2)?;
-    if conditions.rows() < 2 {
+    if data.rows() < 2 || conditions.rows() < 2 {
         return Err(ErrorKind::Value);
     }
     let mut alternatives: Vec<Vec<Test>> = Vec::new();

@@ -773,3 +773,39 @@ fn an_ordinary_formula_meets_whole_columns() {
         assert_eq!(f.book.view(key_at).value, wanted, "{at}");
     }
 }
+
+#[test]
+fn excel_reports_the_argument_error_before_the_size_error() {
+    let mut f = Fixture::new();
+    for (at, text) in [
+        ("A1", "-10"),
+        ("A2", "11"),
+        ("B1", "40000"),
+        ("B2", "40365"),
+    ] {
+        f.put(at, text);
+    }
+    for (text, error) in [
+        ("=XNPV(0,A1:A2,B1:B2)", ErrorKind::Num),
+        ("=XNPV(-0.2,A1:A2,B1:B2)", ErrorKind::Num),
+        ("=XNPV(TRUE,A1:A2,B1:B2)", ErrorKind::Value),
+        ("=XIRR(A1:A2,B1:B2,TRUE)", ErrorKind::Value),
+        ("=XIRR(\"abc\",B1:B2)", ErrorKind::Value),
+        ("=XIRR(A1:A2,TRUE)", ErrorKind::Value),
+        ("=XIRR(A1:A2,1)", ErrorKind::Num),
+        ("=BESSELJ(TRUE,2)", ErrorKind::Value),
+        ("=BESSELK(1,TRUE)", ErrorKind::Value),
+        ("=DCOUNTA(A1,1,B1:B2)", ErrorKind::Value),
+        ("=VLOOKUP(15,A1:B2,3,FALSE)", ErrorKind::Na),
+        ("=VLOOKUP(4,0,1)", ErrorKind::Na),
+        ("=VLOOKUP(30,0,1/0,TRUE)", ErrorKind::Div0),
+        ("=VLOOKUP(11,A1:B2,3,FALSE)", ErrorKind::Ref),
+        ("=HLOOKUP(10,A1:B2,3,FALSE)", ErrorKind::Na),
+        ("=VLOOKUP(11,A1:B2,1/0,#N/A)", ErrorKind::Div0),
+        ("=VLOOKUP(11,\"abc\",2,FALSE)", ErrorKind::Value),
+    ] {
+        f.put("C1", text);
+        f.recalculate();
+        assert_eq!(f.value("C1"), Value::Error(error), "{text}");
+    }
+}
