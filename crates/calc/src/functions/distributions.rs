@@ -333,13 +333,21 @@ fn beta(call: &mut Call<'_, '_>, cumulative: bool, bounds: usize) -> Output {
 }
 
 fn beta_inverse(call: &mut Call<'_, '_>) -> Output {
-    let p = open_share(call.number(0)?)?;
+    let p = call.number(0)?;
+    // Вероятность 1 допустима и даёт верхнюю границу, ноль — ошибка.
+    if p <= 0.0 || p > 1.0 {
+        return Err(ErrorKind::Num);
+    }
     let (a, b) = (positive(call.number(1)?)?, positive(call.number(2)?)?);
     let (low, high) = (call.number_or(3, 0.0)?, call.number_or(4, 1.0)?);
     if low >= high {
         return Err(ErrorKind::Num);
     }
-    Ok(Value::number(low + (high - low) * dist::beta_inv(p, a, b)))
+    Ok(Value::number(if p >= 1.0 {
+        high
+    } else {
+        low + (high - low) * dist::beta_inv(p, a, b)
+    }))
 }
 
 fn binomial(call: &mut Call<'_, '_>) -> Output {

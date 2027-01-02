@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 ro-agent-access.workspace = true
+ro-calc.workspace = true
 ro-codecs.workspace = true
 ro-commands.workspace = true
 ro-documents.workspace = true
@@ -20,6 +21,7 @@ ro-ocr.workspace = true
 ro-opc.workspace = true
 ro-pdf.workspace = true
 ro-render-pdf.workspace = true
+ro-sheets.workspace = true
 ro-slides.workspace = true
 ro-tasks.workspace = true
 serde_json.workspace = true

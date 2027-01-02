@@ -4491,6 +4491,7 @@ name = "ro-compat"
 version = "0.1.4"
 dependencies = [
  "ro-agent-access",
+ "ro-calc",
  "ro-codecs",
  "ro-commands",
  "ro-documents",
@@ -4501,6 +4502,7 @@ dependencies = [
  "ro-opc",
  "ro-pdf",
  "ro-render-pdf",
+ "ro-sheets",
  "ro-slides",
  "ro-tasks",
  "serde_json",
@@ -4579,8 +4581,10 @@ dependencies = [
  "ro-macros",
  "ro-markdown",
  "ro-markdown-view",
+ "ro-mashup",
  "ro-media",
  "ro-merge",
+ "ro-model",
  "ro-ocr",
  "ro-pdf",
  "ro-pdf-view",

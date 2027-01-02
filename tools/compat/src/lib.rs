@@ -7,6 +7,7 @@
 mod check;
 mod markdown;
 mod office;
+pub mod parity;
 mod pdf;
 mod report;
 mod safety;

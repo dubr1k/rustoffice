@@ -1,6 +1,10 @@
 //! Выполняет сценарии и печатает отчёт в Markdown.
 //!
 //! `cargo run -p ro-compat -- fixtures/synthetic [soffice]`
+//!
+//! Сверка формул с Excel:
+//! `cargo run --release -p ro-compat -- parity make сверка.xlsx`, затем пересчитать
+//! и сохранить книгу в Excel и выполнить `… -- parity check сверка.xlsx расхождения.tsv`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -22,8 +26,48 @@ fn print(outcome: &Outcome) {
     }
 }
 
+fn parity(arguments: &[PathBuf]) -> Result<ExitCode, String> {
+    let failed = |error: std::io::Error| error.to_string();
+    match arguments {
+        [mode, path] if mode.as_os_str() == "make" => {
+            let (bytes, count, functions) = ro_compat::parity::make()?;
+            std::fs::write(path, bytes).map_err(failed)?;
+            println!(
+                "Проверок: {count}, функций: {functions}. {}",
+                path.display()
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        [mode, path, rest @ ..] if mode.as_os_str() == "check" => {
+            let bytes = std::fs::read(path).map_err(failed)?;
+            let (text, table) = ro_compat::parity::check(bytes)?;
+            print!("{text}");
+            if let Some(path) = rest.first() {
+                std::fs::write(path, &table).map_err(failed)?;
+            }
+            let is_same = table.lines().count() == 1;
+            Ok(if is_same {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        _ => Err("parity make <книга> или parity check <книга> [расхождения.tsv]".to_owned()),
+    }
+}
+
 fn main() -> ExitCode {
-    let mut arguments = std::env::args_os().skip(1).map(PathBuf::from);
+    let mut arguments = std::env::args_os().skip(1).map(PathBuf::from).peekable();
+    if arguments
+        .next_if(|own| own.as_os_str() == "parity")
+        .is_some()
+    {
+        let arguments: Vec<PathBuf> = arguments.collect();
+        return parity(&arguments).unwrap_or_else(|error| {
+            eprintln!("{error}");
+            ExitCode::from(2)
+        });
+    }
     let Some(samples) = arguments.next() else {
         eprintln!("ro-compat <папка эталонов> [программа LibreOffice]");
         return ExitCode::from(2);

@@ -26,7 +26,7 @@
 - Проверенный Excel вернул ошибку имени — ENCODEURL, EUROCONVERT, JIS, REGEXEXTRACT, REGEXREPLACE, REGEXTEST.
 - Примера в этих таблицах нет — ENTITY, FIELDVALUE, FILTERXML, FORMATNUMBER, GETPIVOTDATA, HYPERLINK, NOW, TODAY.
 
-Один совпавший пример не подтверждает все аргументы, границы и ошибки функции.
+Один совпавший пример не подтверждает все аргументы, границы и ошибки функции. Для массовой сверки граничных значений есть [книга на 16 880 проверок](compatibility-results/2027-01-02-analysis-linux.md#как-сверить-с-excel). Результата из Excel пока нет.
 
 ## Пересчёт и внешние функции, 1 января 2027 года
 
