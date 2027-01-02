@@ -296,7 +296,7 @@ fn date_groups_survive_saving() {
     let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
     let group = PivotEdit::Group {
         field: 0,
-        parts: DatePart::ALL.to_vec(),
+        parts: DatePart::CALENDAR.to_vec(),
     };
     let edit = opened
         .session
@@ -711,4 +711,74 @@ fn number_ranges_survive_saving() {
         .edit_pivot(own.id, &[PivotEdit::Refresh]);
     again.session.commit(edit.unwrap()).unwrap();
     assert_eq!(again.value("Данные!L4"), Value::text("15-29"));
+}
+
+/// Недели, дни и часы записываются так же, как их описывает Excel, и читаются
+/// обратно.
+#[test]
+fn days_and_hours_survive_saving() {
+    use ro_sheets::DatePart;
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    for (row, text) in ["05.01.2026 9:30", "06.01.2026 13:45", "20.01.2026"]
+        .into_iter()
+        .enumerate()
+    {
+        opened.enter(&format!("Данные!J{}", row + 2), text);
+    }
+    let id = create(&mut opened);
+    let pivot = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let change = |opened: &mut Opened, edits: &[PivotEdit]| {
+        let edit = opened.session.model().edit_pivot(id, edits).unwrap();
+        opened.session.commit(edit).unwrap();
+    };
+    let rows = PivotEdit::Axes {
+        rows: vec![2],
+        columns: Vec::new(),
+        pages: Vec::new(),
+    };
+    let weeks = PivotEdit::Ranges {
+        field: 2,
+        steps: Some((None, None, 7.0)),
+    };
+    change(&mut opened, &[rows, weeks]);
+    assert_eq!(
+        opened.value("Данные!L4"),
+        Value::text("05.01.2026 - 11.01.2026")
+    );
+    let (package, again) = opened.save();
+    let cache = part(&package, "xl/pivotCache/pivotCacheDefinition1.xml");
+    let wanted = "groupBy=\"days\" startDate=\"2026-01-05T00:00:00\" endDate=\"2026-01-21T00:00:00\" groupInterval=\"7\"/><groupItems count=\"5\">";
+    assert!(cache.contains(wanted), "{cache}");
+    let own = pivot(&again);
+    assert_eq!(own.lock, None);
+    assert_eq!(own.fields[2].group, pivot(&opened).fields[2].group);
+
+    let none = PivotEdit::Ranges {
+        field: 2,
+        steps: None,
+    };
+    change(&mut opened, &[none]);
+    let parts = PivotEdit::Group {
+        field: 2,
+        parts: vec![DatePart::Days, DatePart::Hours],
+    };
+    change(&mut opened, &[parts]);
+    assert_eq!(opened.value("Данные!L4"), Value::text("05.янв"));
+    assert_eq!(opened.value("Данные!L5"), Value::text("09"));
+    let (package, again) = opened.save();
+    let cache = part(&package, "xl/pivotCache/pivotCacheDefinition1.xml");
+    for text in ["<groupItems count=\"368\">", "<groupItems count=\"26\">"] {
+        assert!(cache.contains(text), "{text}\n{cache}");
+    }
+    let (own, known) = (pivot(&again), pivot(&opened));
+    assert_eq!(own.lock, None);
+    let groups = |own: &ro_sheets::PivotTable| {
+        own.fields
+            .iter()
+            .map(|own| own.group.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(groups(&own), groups(&known));
+    assert_eq!(again.value("Данные!L5"), Value::text("09"));
 }

@@ -312,7 +312,7 @@ fn calculated(
         });
 }
 
-/// Годы, кварталы и месяцы столбца с датами.
+/// Части столбца с датами: от годов до секунд.
 fn groups(
     ui: &mut Ui,
     language: Language,
@@ -339,8 +339,8 @@ fn groups(
     })
     .response
     .on_hover_text(language.pick(
-        "Свести даты по годам, кварталам и месяцам",
-        "Summarize the dates by years, quarters and months",
+        "Свести даты по годам, месяцам, дням или времени",
+        "Summarize the dates by years, months, days or time",
     ));
 }
 

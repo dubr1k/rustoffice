@@ -389,6 +389,15 @@ impl crate::Workbook {
         self.date_in(text, ro_i18n::Language::English)
     }
 
+    /// День в записи 2026-05-01.
+    pub fn iso_date(&self, serial: f64) -> String {
+        let format = crate::NumberFormat::new("yyyy-mm-dd");
+        let is_1904 = self.book.settings.date_1904;
+        format
+            .render(&Value::Number(serial), ro_i18n::Language::English, is_1904)
+            .text
+    }
+
     pub fn date_in(&self, text: &str, language: ro_i18n::Language) -> Option<f64> {
         let today = self.book.environment.now;
         match crate::parse_entry(text, language, today) {

@@ -2598,6 +2598,33 @@ fn pivot_numbers_are_put_into_ranges_by_commands() {
     }
 }
 
+/// Даты складываются по неделям с заданного дня.
+#[test]
+fn pivot_dates_are_put_into_weeks_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["Day","Qty"],["2026-01-07",1],["2026-01-11",2],["2026-01-12",4]],"interpret":true},
+            {"op":"create_pivot","at":"A1","to":"F3","name":"P","rows":["Day"],"values":[{"field":"Qty"}]},
+            {"op":"set_pivot","at":"P","field":"Day","ranges":{"step":7,"start":"2026-01-05"}},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value =
+            |at: &str| items(&document, Some(at), language).unwrap()[0].details["value"].clone();
+        assert_eq!(value("G4"), json!(3.0));
+        assert_eq!(value("G5"), json!(4.0));
+        let outline = overview(&document, language).outline;
+        let pivot = outline.iter().find(|own| own.kind == "pivot").unwrap();
+        assert_eq!(
+            pivot.details["ranges"],
+            json!({"Day": {"step": 7.0, "start": "2026-01-05"}})
+        );
+        let wrong =
+            json!([{"op":"set_pivot","at":"P","field":"Day","ranges":{"step":7,"start":"x"}}]);
+        assert!(run(&mut document, wrong, language).is_err());
+    }
+}
+
 /// Сводная по модели строится, меняется и обновляется без отдельного чтения
 /// модели.
 #[test]

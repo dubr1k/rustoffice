@@ -154,13 +154,13 @@ pub enum PivotEdit {
         field: usize,
         totals: Vec<PivotTotal>,
     },
-    /// Годы, кварталы и месяцы столбца с датами. Пустой список снимает
+    /// Части столбца с датами: от годов до секунд. Пустой список снимает
     /// группировку.
     Group {
         field: usize,
         parts: Vec<DatePart>,
     },
-    /// Диапазоны чисел столбца: начало, конец и шаг. Без начала и конца они
+    /// Диапазоны чисел столбца или группы по несколько дней: начало, конец и шаг. Без начала и конца они
     /// берутся по данным, `None` снимает диапазоны.
     Ranges {
         field: usize,
@@ -463,6 +463,7 @@ impl Workbook {
             values_on_rows: spec.values_on_rows,
             form: spec.form,
             indent: 0,
+            fits_columns: true,
             row_totals: true,
             column_totals: true,
             style: Some(PivotTable::STYLE.to_owned()),
@@ -758,6 +759,9 @@ impl Workbook {
             });
         }
         for (sheet, old, ready) in &all {
+            if old.is_some() && ready.pivot.fits_columns {
+                self.widen(*sheet, ready, operations);
+            }
             self.write_cells(*sheet, *old, ready, operations);
             let own = &ready.pivot;
             let is_moved = old.is_none_or(|old| old.range != own.range);
@@ -906,16 +910,27 @@ impl Workbook {
         }
     }
 
-    /// Расширяет столбцы новой сводной под подписи.
+    /// Расширяет столбцы сводной под подписи и числа. Сужать их незачем: рядом
+    /// могут стоять другие данные.
     fn widen(&self, sheet: SheetId, ready: &Ready, operations: &mut Vec<Operation>) {
+        let language = self.book.environment.language;
         let mut widths: std::collections::BTreeMap<u32, f64> = Default::default();
         for placed in &ready.placed {
-            if let Value::Text(text) = &placed.value {
-                let indent = f64::from(placed.indent.unwrap_or(0)) * 9.0;
-                let wanted = (text.chars().count() as f64 * 5.6 + 12.0 + indent).min(220.0);
-                let width = widths.entry(placed.cell.column).or_default();
-                *width = width.max(wanted);
-            }
+            let count = match &placed.value {
+                Value::Text(text) => text.chars().count(),
+                Value::Number(_) => {
+                    let known = self.format(CellKey::new(sheet, placed.cell)).number.clone();
+                    let number = placed.number.as_ref().unwrap_or(&known);
+                    let is_1904 = self.book.settings.date_1904;
+                    let shown = number.render(&placed.value, language, is_1904);
+                    shown.text.chars().count()
+                }
+                _ => continue,
+            };
+            let indent = f64::from(placed.indent.unwrap_or(0)) * 9.0;
+            let wanted = (count as f64 * 5.6 + 12.0 + indent).min(220.0);
+            let width = widths.entry(placed.cell.column).or_default();
+            *width = width.max(wanted);
         }
         let layout = self.layout(sheet);
         for (column, width) in widths {

@@ -232,7 +232,7 @@ fn totals_of_groups_are_found_by_formulas() {
         &mut book,
         &[PivotEdit::Group {
             field: 0,
-            parts: DatePart::ALL.to_vec(),
+            parts: DatePart::CALENDAR.to_vec(),
         }],
     );
     let (home, own) = pivot(&book, 0);
@@ -283,7 +283,7 @@ fn pivots_on_the_same_data_share_date_groups() {
         let (_, own) = pivot(book, at);
         own.fields.iter().map(|own| own.name.clone()).collect()
     };
-    edit(&mut book, &[group(&DatePart::ALL)]);
+    edit(&mut book, &[group(&DatePart::CALENDAR)]);
     assert_eq!(names(&book, 0).len(), 6);
     assert_eq!(names(&book, 1), names(&book, 0));
     assert_eq!(lines(&book, 1), start);
@@ -844,4 +844,52 @@ fn numbers_are_put_into_ranges() {
             .is_err()
     };
     assert!(wrong("City", 1.0) && wrong("Date", 1.0) && wrong("Sum", 0.0));
+}
+
+/// Даты складываются в недели на месте самого поля, дни и время — в отдельные
+/// поля.
+#[test]
+fn dates_are_put_into_weeks_and_days() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["Date"]);
+    let (_, own) = pivot(&book, 0);
+    let (id, field) = (own.id, own.field("Date").unwrap());
+    let total = |book: &Workbook| lines(book, 0).last().unwrap().clone();
+    let all = total(&book);
+    let weeks = |step: f64| PivotEdit::Ranges {
+        field,
+        steps: Some((None, None, step)),
+    };
+    edit(&mut book, &[weeks(7.0)]);
+    let shown = lines(&book, 0);
+    // Пустая дата стоит первой, как и в группах по годам.
+    assert_eq!(
+        shown[1..4],
+        [
+            "(blank)|16",
+            "1/15/2024 - 1/21/2024|1",
+            "2/12/2024 - 2/18/2024|2"
+        ]
+    );
+    assert_eq!(total(&book), all);
+    // Вместе с годами такие группы не ставятся, их сначала снимают.
+    let parts = |parts: &[DatePart]| PivotEdit::Group {
+        field,
+        parts: parts.to_vec(),
+    };
+    assert!(book.edit_pivot(id, &[parts(&[DatePart::Years])]).is_err());
+    assert!(book.edit_pivot(id, &[weeks(2.5)]).is_err());
+    // Столбец стал шире вместе с подписями.
+    let (home, own) = pivot(&book, 0);
+    let layout = book.layout(home).unwrap();
+    let wide = layout.width(own.range.start.column);
+    assert!(wide > 120.0, "{wide}");
+    let none = PivotEdit::Ranges { field, steps: None };
+    edit(&mut book, &[none]);
+    edit(&mut book, &[parts(&[DatePart::Months, DatePart::Days])]);
+    assert!(book.edit_pivot(id, &[weeks(7.0)]).is_err());
+    let (_, own) = pivot(&book, 0);
+    assert_eq!(own.parts_of(field), [DatePart::Days, DatePart::Months]);
+    assert_eq!(own.rows.len(), 2);
+    assert_eq!(total(&book), all);
 }

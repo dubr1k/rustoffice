@@ -178,10 +178,20 @@ impl Cache<'_> {
                 ];
                 let keeps = keeps.into_iter().filter(|(_, keeps)| *keeps);
                 let keeps: String = keeps.map(|(name, _)| format!(" {name}=\"0\"")).collect();
-                format!(
-                    "<{p}rangePr{keeps} startNum=\"{}\" endNum=\"{}\" groupInterval=\"{}\"/>",
-                    steps.start, steps.end, steps.step
-                )
+                if steps.is_date {
+                    let edge = |serial| date(serial, self.date_1904).unwrap_or_default();
+                    several_days(
+                        p,
+                        &keeps,
+                        (&edge(steps.start), &edge(steps.stop())),
+                        steps.step,
+                    )
+                } else {
+                    format!(
+                        "<{p}rangePr{keeps} startNum=\"{}\" endNum=\"{}\" groupInterval=\"{}\"/>",
+                        steps.start, steps.end, steps.step
+                    )
+                }
             }
             GroupBy::Items { .. } => {
                 let known = SharedItems::new(&domain);
@@ -208,7 +218,9 @@ impl Cache<'_> {
                     (_, _, GroupBy::Items { .. }) => return self.item(p, own, false),
                     (Some(text), ..) => text,
                     (None, Value::Blank, _) if has_blank => "(blank)".to_owned(),
-                    (None, Value::Blank, GroupBy::Numbers(steps)) => format!("<{}", steps.start),
+                    (None, Value::Blank, GroupBy::Numbers(steps)) if !steps.is_date => {
+                        format!("<{}", steps.start)
+                    }
                     (None, Value::Blank, _) => format!("<{}", self.day(low)),
                     _ => format!(">{}", self.day(high)),
                 };
@@ -298,6 +310,13 @@ impl Cache<'_> {
         output.push_str("</pivotCacheRecords>");
         output
     }
+}
+
+/// Описание групп по несколько дней.
+fn several_days(p: &str, keeps: &str, (start, end): (&str, &str), step: f64) -> String {
+    format!(
+        "<{p}rangePr{keeps} groupBy=\"days\" startDate=\"{start}\" endDate=\"{end}\" groupInterval=\"{step}\"/>"
+    )
 }
 
 /// Первый день столбца и день после последнего.

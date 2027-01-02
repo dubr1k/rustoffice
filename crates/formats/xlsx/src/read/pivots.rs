@@ -207,6 +207,7 @@ fn read(
         values_on_rows: false,
         form: PivotForm::Compact,
         indent: number(tree, root, "indent").unwrap_or(1),
+        fits_columns: flag(tree, root, "useAutoFormatting") == Some(true),
         row_totals: shows("rowGrandTotals"),
         column_totals: shows("colGrandTotals"),
         style: style.and_then(|node| tree.attribute(node, "name").map(|name| name.into_owned())),
@@ -444,7 +445,7 @@ fn field_group(tree: &XmlTree, list: NodeId, node: NodeId, date_1904: bool) -> O
                     let text = tree.attribute(*item, "v")?;
                     text.trim().parse().ok().map(Value::Number)
                 }
-                at => Some(Value::Number(at as f64)),
+                at => Some(Value::Number((at - 1 + part.first()) as f64)),
             });
             values.collect::<Option<_>>()?
         }
@@ -484,6 +485,7 @@ fn ranges(
             keeps_start,
             keeps_end,
             is_whole: is_whole && step.fract() == 0.0,
+            is_date: false,
         }));
     };
     let part = DatePart::from_name(&part)?;
@@ -496,6 +498,20 @@ fn ranges(
             serial
         })
     };
+    let step = number::<f64>(tree, range, "groupInterval").unwrap_or(1.0);
+    if part == DatePart::Days && step > 1.0 {
+        let end = day("endDate")?;
+        return Some(GroupBy::Numbers(NumberSteps {
+            start: day("startDate")?.floor(),
+            // Без заданной границы в файле стоит день после последнего.
+            end: if keeps_end { end } else { end.ceil() - 1.0 },
+            step,
+            keeps_start,
+            keeps_end,
+            is_whole: true,
+            is_date: true,
+        }));
+    }
     let bounds = match keeps_start || keeps_end {
         true => Some((day("startDate")?, day("endDate")?)),
         false => None,

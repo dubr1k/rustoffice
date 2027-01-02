@@ -157,8 +157,8 @@ impl FieldType {
                 "type": "object",
                 "properties": {
                     "step": {"type": "number", "minimum": 0},
-                    "start": {"type": "number"},
-                    "end": {"type": "number"},
+                    "start": {"type": ["string", "number"]},
+                    "end": {"type": ["string", "number"]},
                 },
                 "required": ["step"],
                 "additionalProperties": false,

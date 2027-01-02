@@ -4,8 +4,8 @@ use egui::{ComboBox, PopupCloseBehavior, RichText, ScrollArea, Ui};
 use ro_calc::Value;
 use ro_i18n::Language;
 use ro_sheets::{
-    GroupBy, PivotEdit, PivotField, PivotItem, PivotOrder, PivotRule, PivotSource, PivotTable,
-    PivotTotal, Workbook,
+    GroupBy, PivotEdit, PivotField, PivotGroup, PivotItem, PivotOrder, PivotRule, PivotSource,
+    PivotTable, PivotTotal, Workbook,
 };
 use ro_view_kit::Kit;
 
@@ -99,7 +99,7 @@ fn step_of(field: &PivotField, language: Language) -> String {
     }
 }
 
-/// Складывает числа поля в диапазоны одной ширины.
+/// Складывает числа поля в диапазоны одной ширины, а даты — по несколько дней.
 fn ranges(
     ui: &mut Ui,
     language: Language,
@@ -112,21 +112,29 @@ fn ranges(
     let is_number = |item: &PivotItem| matches!(item.value, Value::Number(_) | Value::Blank);
     let is_known = match &field.group {
         Some(group) => matches!(group.by, GroupBy::Numbers(_)),
-        None => !field.is_date && !field.items.is_empty() && field.items.iter().all(is_number),
+        None if field.is_date => own.parts_of(index).is_empty(),
+        None => !field.items.is_empty() && field.items.iter().all(is_number),
     };
+    let is_date = field.is_date || field.group.as_ref().is_some_and(PivotGroup::is_days);
     if !is_known || own.source == PivotSource::Model {
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        let label = ui.label(language.pick("Диапазоны по", "Ranges of"));
+        let label = ui.label(match is_date {
+            true => language.pick("Дней в группе", "Days in a group"),
+            false => language.pick("Диапазоны по", "Ranges of"),
+        });
         ui.add(
             ro_view_kit::singleline(text)
-                .hint_text("10")
+                .hint_text(if is_date { "7" } else { "10" })
                 .desired_width(56.0),
         )
         .labelled_by(label.id);
         let step = text.trim().replace(',', ".").parse::<f64>();
-        let step = step.ok().filter(|own| *own > 0.0);
+        let step = step.ok().filter(|own| match is_date {
+            true => *own >= 2.0 && own.fract() == 0.0,
+            false => *own > 0.0,
+        });
         let title = language.pick("Сложить", "Group");
         let button = ui.add_enabled(step.is_some(), egui::Button::new(title));
         if button.clicked() {

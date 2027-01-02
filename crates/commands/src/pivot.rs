@@ -252,16 +252,17 @@ pub(crate) const TESTS: &[&str] = &[
 
 pub(crate) const UNITS: &[&str] = &["items", "percent", "sum"];
 
-/// Диапазоны одной ширины. Без границ они берутся по данным, нулевой шаг снимает
+/// Диапазоны одной ширины, у дат — группы по `step` дней. Без границ они берутся по данным, нулевой шаг снимает
 /// диапазоны.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PivotRanges {
     pub step: f64,
+    /// Дата пишется как 2026-05-01.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start: Option<f64>,
+    pub start: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end: Option<f64>,
+    pub end: Option<serde_json::Value>,
 }
 
 /// Отбор групп: по подписи, по итогу или первые по итогу.
@@ -334,7 +335,8 @@ pub struct PivotSettings {
     /// Свои функции итогов групп. Пустой список возвращает обычный итог.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtotals: Option<Vec<PivotFunction>>,
-    /// Части дат поля `field`: years, quarters, months. Пусто — без групп.
+    /// Части дат поля `field`: years, quarters, months, days, hours,
+    /// minutes, seconds. Пусто — без групп.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Vec<String>>,
     /// Диапазоны чисел поля `field`.

@@ -3,9 +3,9 @@
 use ro_calc::{CellKey, Range, SheetId};
 use ro_i18n::{Language, Phrase, tr};
 use ro_sheets::{
-    DatePart, NoAccess, NumberFormat, Operation, PivotBase, PivotEdit, PivotField, PivotForm,
-    PivotNeighbour, PivotOrder, PivotPlace, PivotRule, PivotSource, PivotSpec, PivotTable,
-    PivotTest, PivotTop, PivotValueSpec, SheetsTransaction, Workbook,
+    DatePart, GroupBy, NoAccess, NumberFormat, Operation, PivotBase, PivotEdit, PivotField,
+    PivotForm, PivotNeighbour, PivotOrder, PivotPlace, PivotRule, PivotSource, PivotSpec,
+    PivotTable, PivotTest, PivotTop, PivotValueSpec, SheetsTransaction, Workbook,
 };
 use serde_json::{Value, json};
 
@@ -226,6 +226,7 @@ pub(super) fn outline(book: &Workbook, language: Language) -> Vec<Item> {
             .maybe("values_on_rows", pivot.values_on_rows.then_some(true))
             .maybe("hidden", hidden(book, pivot))
             .maybe("subtotals", subtotals(pivot))
+            .maybe("ranges", groups(book, pivot))
             .maybe("filter", conditions(pivot))
             .maybe(
                 "layout",
@@ -461,6 +462,48 @@ const TESTS: [PivotTest; 14] = [
     PivotTest::Between,
     PivotTest::NotBetween,
 ];
+
+/// Граница диапазонов: число или дата.
+fn edge(book: &Workbook, own: Option<&Value>) -> Result<Option<f64>, CommandError> {
+    let Some(own) = own else {
+        return Ok(None);
+    };
+    let found = match own {
+        Value::String(text) => book
+            .date_of(text.trim())
+            .or_else(|| text.trim().replace(',', ".").parse().ok()),
+        own => own.as_f64(),
+    };
+    found.map(Some).ok_or_else(|| {
+        CommandError::invalid(&Phrase::new(
+            "в start и end нужно число или дата 2026-05-01",
+            "start and end take a number or a date like 2026-05-01",
+        ))
+    })
+}
+
+/// Группы полей: шаг диапазонов и части дат.
+fn groups(book: &Workbook, pivot: &PivotTable) -> Option<Value> {
+    let lists = pivot.fields.iter().filter_map(|field| {
+        let GroupBy::Numbers(steps) = &field.group.as_ref()?.by else {
+            return None;
+        };
+        let edge = |number: f64| match steps.is_date {
+            true => json!(book.iso_date(number)),
+            false => json!(number),
+        };
+        let mut own = json!({"step": steps.step});
+        if steps.keeps_start {
+            own["start"] = edge(steps.start);
+        }
+        if steps.keeps_end {
+            own["end"] = edge(steps.end);
+        }
+        Some((field.name.clone(), own))
+    });
+    let lists: serde_json::Map<String, Value> = lists.collect();
+    (!lists.is_empty()).then(|| lists.into())
+}
 
 /// Условие отбора из запроса.
 fn condition(
@@ -707,15 +750,22 @@ fn details(
     if let Some(own) = &settings.ranges {
         edits.push(PivotEdit::Ranges {
             field: index,
-            steps: (own.step != 0.0).then_some((own.start, own.end, own.step)),
+            steps: match own.step != 0.0 {
+                true => Some((
+                    edge(book, own.start.as_ref())?,
+                    edge(book, own.end.as_ref())?,
+                    own.step,
+                )),
+                false => None,
+            },
         });
     }
     if let Some(list) = &settings.group {
         let parts = list.iter().map(|name| {
             DatePart::from_name(name.trim()).ok_or_else(|| {
                 CommandError::invalid(&Phrase::new(
-                    "в group перечисляются years, quarters и months",
-                    "group lists years, quarters and months",
+                    "в group перечисляются years, quarters, months, days, hours, minutes и seconds",
+                    "group lists years, quarters, months, days, hours, minutes and seconds",
                 ))
             })
         });

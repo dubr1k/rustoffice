@@ -1,11 +1,11 @@
-//! Группы дат: годы, кварталы и месяцы. Каждая группа — отдельное поле рядом со
+//! Группы дат от годов до секунд. Каждая группа — отдельное поле рядом со
 //! столбцами источника, как в Excel.
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
 use ro_calc::Value;
-use ro_calc::datetime::{OFFSET_1904, from_serial};
+use ro_calc::datetime::{Date, OFFSET_1904, from_serial, split_time, to_serial};
 use ro_i18n::{Language, Phrase};
 
 use super::steps::GroupBy;
@@ -15,6 +15,10 @@ use crate::EditError;
 pub(super) const NO_DATES: Phrase = Phrase::new(
     "группировать можно только столбец с датами",
     "only a column with dates can be grouped",
+);
+const HAS_DAYS: Phrase = Phrase::new(
+    "сначала снимите с поля группы по несколько дней",
+    "remove the groups of several days from the field first",
 );
 pub(super) const NOT_VALUE: Phrase = Phrase::new(
     "группу дат нельзя поставить в значения",
@@ -29,7 +33,15 @@ pub enum DatePart {
     Years,
     Quarters,
     Months,
+    Days,
+    Hours,
+    Minutes,
+    Seconds,
 }
+
+/// День перед 1 января високосного 2000 года. Дни года нумеруются по нему,
+/// поэтому 29 февраля есть всегда, как в Excel.
+const LEAP: f64 = 36_525.0;
 
 /// Группа по значениям столбца `base`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -39,7 +51,17 @@ pub struct PivotGroup {
 }
 
 impl DatePart {
-    pub const ALL: [Self; 3] = [Self::Years, Self::Quarters, Self::Months];
+    pub const ALL: [Self; 7] = [
+        Self::Years,
+        Self::Quarters,
+        Self::Months,
+        Self::Days,
+        Self::Hours,
+        Self::Minutes,
+        Self::Seconds,
+    ];
+    /// Части календаря без дней и времени.
+    pub const CALENDAR: [Self; 3] = [Self::Years, Self::Quarters, Self::Months];
 
     /// Имя в описании сводной Excel.
     pub fn name(self) -> &'static str {
@@ -47,6 +69,10 @@ impl DatePart {
             Self::Years => "years",
             Self::Quarters => "quarters",
             Self::Months => "months",
+            Self::Days => "days",
+            Self::Hours => "hours",
+            Self::Minutes => "minutes",
+            Self::Seconds => "seconds",
         }
     }
 
@@ -59,10 +85,22 @@ impl DatePart {
             Self::Years => Phrase::new("Годы", "Years"),
             Self::Quarters => Phrase::new("Кварталы", "Quarters"),
             Self::Months => Phrase::new("Месяцы", "Months"),
+            Self::Days => Phrase::new("Дни", "Days"),
+            Self::Hours => Phrase::new("Часы", "Hours"),
+            Self::Minutes => Phrase::new("Минуты", "Minutes"),
+            Self::Seconds => Phrase::new("Секунды", "Seconds"),
         }
     }
 
-    /// Подпись группы: «янв», «Кв-л2», «2026».
+    /// Номер первой группы: часы, минуты и секунды идут с нуля.
+    pub fn first(self) -> usize {
+        match self {
+            Self::Hours | Self::Minutes | Self::Seconds => 0,
+            _ => 1,
+        }
+    }
+
+    /// Подпись группы: «янв», «Кв-л2», «2026», «05.янв».
     pub fn label(self, number: f64, language: Language) -> String {
         let place = number as usize;
         match self {
@@ -82,6 +120,24 @@ impl DatePart {
                 let name = place.checked_sub(1).and_then(|at| names.get(at));
                 name.copied().unwrap_or_default().to_owned()
             }
+            Self::Days => {
+                let Some(date) = from_serial(LEAP + number) else {
+                    return String::new();
+                };
+                let month = Self::Months.label(f64::from(date.month), language);
+                match language {
+                    Language::Russian => format!("{:02}.{month}", date.day),
+                    Language::English => format!("{}-{month}", date.day),
+                }
+            }
+            Self::Hours => match language {
+                Language::Russian => format!("{place:02}"),
+                Language::English => {
+                    let half = if place < 12 { "AM" } else { "PM" };
+                    format!("{} {half}", (place + 11) % 12 + 1)
+                }
+            },
+            Self::Minutes | Self::Seconds => format!(":{place:02}"),
         }
     }
 
@@ -90,6 +146,16 @@ impl DatePart {
         let Value::Number(serial) = value else {
             return Value::Blank;
         };
+        let (hours, minutes, seconds, _) = split_time(*serial);
+        let time = match self {
+            Self::Hours => Some(hours),
+            Self::Minutes => Some(minutes),
+            Self::Seconds => Some(seconds),
+            _ => None,
+        };
+        if let Some(time) = time {
+            return Value::Number(f64::from(time));
+        }
         let shift = if date_1904 { OFFSET_1904 } else { 0.0 };
         let Some(date) = from_serial(serial + shift) else {
             return Value::Blank;
@@ -97,16 +163,21 @@ impl DatePart {
         Value::Number(match self {
             Self::Years => f64::from(date.year),
             Self::Quarters => f64::from((date.month - 1) / 3 + 1),
-            Self::Months => f64::from(date.month),
+            Self::Days => to_serial(Date { year: 2000, ..date }).max(LEAP + 1.0) - LEAP,
+            _ => f64::from(date.month),
         })
     }
 
     /// Все группы столбца по порядку. Первой идёт группа пустых и ранних дат,
     /// последней — поздних: так их перечисляет Excel.
     pub fn domain(self, dates: &[Value], date_1904: bool) -> Vec<Value> {
+        let fixed = |range: std::ops::RangeInclusive<u32>| range.map(f64::from).collect();
         let numbers: Vec<f64> = match self {
-            Self::Months => (1..=12).map(f64::from).collect(),
-            Self::Quarters => (1..=4).map(f64::from).collect(),
+            Self::Quarters => fixed(1..=4),
+            Self::Months => fixed(1..=12),
+            Self::Days => fixed(1..=366),
+            Self::Hours => fixed(0..=23),
+            Self::Minutes | Self::Seconds => fixed(0..=59),
             Self::Years => {
                 let years: BTreeSet<i64> = dates
                     .iter()
@@ -233,6 +304,9 @@ impl PivotTable {
         language: Language,
     ) -> Result<(), EditError> {
         let own = &self.fields[field];
+        if own.group.as_ref().is_some_and(PivotGroup::is_days) {
+            return Err(EditError::Rule(HAS_DAYS));
+        }
         if !own.is_date || own.group.is_some() {
             return Err(EditError::Rule(NO_DATES));
         }
