@@ -7,6 +7,7 @@ use ro_calc::{BookError, Cell, CellKey, Range, SheetId, Value};
 use ro_i18n::{Language, Phrase};
 
 use super::arrange::Placed;
+use super::formula;
 use super::group::{DatePart, NOT_VALUE};
 use super::model::{ONLY_VALUE, PivotData};
 use super::records::Key;
@@ -132,6 +133,13 @@ pub enum PivotEdit {
         field: usize,
         parts: Vec<DatePart>,
     },
+    /// Вычисляемое поле. Без формулы оно убирается.
+    Formula {
+        name: String,
+        formula: Option<String>,
+        /// На каком языке записаны функции и числа.
+        language: Language,
+    },
     RowTotals(bool),
     ColumnTotals(bool),
     Form(PivotForm),
@@ -159,6 +167,9 @@ impl PivotTable {
                     }
                     if self.fields[*field].is_measure {
                         return Err(EditError::Rule(ONLY_VALUE));
+                    }
+                    if self.fields[*field].formula.is_some() {
+                        return Err(EditError::Rule(formula::ONLY_VALUE));
                     }
                     if !seen.insert(*field) {
                         return Err(EditError::Rule(TWICE));
@@ -217,6 +228,13 @@ impl PivotTable {
             PivotEdit::Group { field, parts } => {
                 self.own_field(*field)?;
                 self.group(*field, parts, language)?;
+            }
+            PivotEdit::Formula {
+                name,
+                formula,
+                language,
+            } => {
+                self.calculate(name, formula.as_deref(), *language)?;
             }
             PivotEdit::RowTotals(shown) => self.row_totals = *shown,
             PivotEdit::ColumnTotals(shown) => self.column_totals = *shown,
@@ -281,6 +299,9 @@ impl Workbook {
         let field = field.ok_or(EditError::Rule(NO_FIELD))?;
         let is_number = |value: &Value| matches!(value, Value::Number(_) | Value::Blank);
         let total = spec.total.unwrap_or_else(|| {
+            if pivot.fields[field].formula.is_some() {
+                return PivotTotal::Sum;
+            }
             if pivot.source == PivotSource::Model {
                 return self.model_total(&pivot.fields[field].name);
             }
@@ -459,7 +480,9 @@ impl Workbook {
             }
             // Новый источник относится ко всем сводным с этими данными.
             sources.insert(new.cache, new.source.clone());
-            let is_group = |own: &PivotEdit| matches!(own, PivotEdit::Group { .. });
+            let is_group = |own: &PivotEdit| {
+                matches!(own, PivotEdit::Group { .. } | PivotEdit::Formula { .. })
+            };
             if edits.iter().any(is_group) {
                 grouped.insert(new.cache, new.clone());
             }

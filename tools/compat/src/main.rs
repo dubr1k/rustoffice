@@ -91,6 +91,20 @@ fn saved(arguments: &[PathBuf]) -> Result<ExitCode, String> {
     })
 }
 
+fn pivots(arguments: &[PathBuf]) -> Result<ExitCode, String> {
+    let [folder, output] = arguments else {
+        return Err("pivots <папка> <сводные.tsv>".to_owned());
+    };
+    let (totals, table) = ro_compat::pivots::check(folder);
+    std::fs::write(output, table).map_err(|error| error.to_string())?;
+    println!(
+        "Книг Excel со сводными: {}. Сводных совпало: {}, чисел в них {}, из них закрыто для \
+         правки {}. Отличается: {}, не построено: {}.",
+        totals.books, totals.same, totals.numbers, totals.locked, totals.different, totals.failed
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1).map(PathBuf::from).peekable();
     if arguments
@@ -109,6 +123,16 @@ fn main() -> ExitCode {
     {
         let arguments: Vec<PathBuf> = arguments.collect();
         return saved(&arguments).unwrap_or_else(|error| {
+            eprintln!("{error}");
+            ExitCode::from(2)
+        });
+    }
+    if arguments
+        .next_if(|own| own.as_os_str() == "pivots")
+        .is_some()
+    {
+        let arguments: Vec<PathBuf> = arguments.collect();
+        return pivots(&arguments).unwrap_or_else(|error| {
             eprintln!("{error}");
             ExitCode::from(2)
         });

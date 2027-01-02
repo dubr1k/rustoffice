@@ -2416,6 +2416,21 @@ fn pivot_dates_are_grouped_by_commands() {
     assert_eq!(value("E5"), json!("2024"));
     assert_eq!([value("F4"), value("G4")], [json!("янв"), json!("авг")]);
     assert_eq!([value("F7"), value("H7")], [json!(5.0), json!(7.0)]);
+    let data = json!([
+        {"op":"set_pivot","at":"P","field":"Tax","formula":"ROUND(Sum*0.5,0)","rows":["Годы (Date)"],"columns":[],"values":[{"field":"Tax","name":"T"}]},
+    ]);
+    run(&mut document, data, Language::English).unwrap();
+    let value = |at: &str| {
+        items(&document, Some(at), Language::English).unwrap()[0].details["value"].clone()
+    };
+    assert_eq!(
+        [value("F3"), value("F4"), value("F6")],
+        [json!("T"), json!(2.0), json!(4.0)]
+    );
+    let bad = json!([{"op":"set_pivot","at":"P","field":"Sum","formula":"1"}]);
+    assert!(plan(&document, &edits(bad), LABEL, Language::English).is_err());
+    let data = json!([{"op":"set_pivot","at":"P","field":"Tax","formula":""}]);
+    run(&mut document, data, Language::English).unwrap();
     for group in [json!(["weeks"]), json!("years")] {
         let bad = json!([{"op":"set_pivot","at":"P","field":"Date","group":group}]);
         let bad: Result<Vec<Edit>, _> = serde_json::from_value(bad);

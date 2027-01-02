@@ -2,7 +2,7 @@
 
 use crate::buttons::pill;
 use egui::{ComboBox, RichText, Ui};
-use ro_i18n::Language;
+use ro_i18n::{Language, Localize as _};
 use ro_session::{DocumentId, Revision};
 use ro_sheets::charts::ChartKind;
 use ro_sheets::{
@@ -21,6 +21,15 @@ pub struct Panel {
     key: Option<(DocumentId, Revision, PivotId)>,
     name: String,
     field: pivot_field::State,
+    formula: Formula,
+}
+
+/// Вычисляемое поле, которое сейчас набирают.
+#[derive(Default)]
+struct Formula {
+    name: String,
+    text: String,
+    problem: Option<String>,
 }
 
 /// Ось, на которой стоит поле.
@@ -116,6 +125,9 @@ pub(super) fn show(
     });
     fields(ui, language, book, own, &mut edits);
     values(ui, language, own, &mut edits);
+    if !is_model {
+        calculated(ui, kit, own, &mut panel.formula, &mut edits);
+    }
     pivot_field::show(ui, kit, (book, own), &mut panel.field, &mut edits);
     look(ui, language, own, &mut edits);
     if is_model {
@@ -163,6 +175,8 @@ fn fields(
             let label = ui.add(egui::Label::new(field.title()).truncate());
             if field.is_measure {
                 label.on_hover_text(language.pick("Мера модели", "Model measure"));
+            } else if let Some(formula) = own.formula_of(index, language) {
+                label.on_hover_text(formula);
             } else {
                 let list = ComboBox::from_id_salt(("pivot axis", index))
                     .selected_text(chosen.title(language))
@@ -224,6 +238,79 @@ fn fields(
             });
         }
     }
+}
+
+/// Вычисляемые поля: формула над суммами других полей.
+fn calculated(
+    ui: &mut Ui,
+    kit: &Kit,
+    own: &PivotTable,
+    form: &mut Formula,
+    edits: &mut Vec<PivotEdit>,
+) {
+    let language = kit.language;
+    let title = language.pick("Вычисляемые поля", "Calculated fields");
+    egui::CollapsingHeader::new(title)
+        .id_salt("pivot formulas")
+        .show(ui, |ui| {
+            for (index, field) in own.fields.iter().enumerate() {
+                let Some(formula) = own.formula_of(index, language) else {
+                    continue;
+                };
+                ui.horizontal(|ui| {
+                    let hint = language.pick("Убрать поле", "Remove the field");
+                    if sign(ui, "×", &format!("{hint}: {}", field.name), true) {
+                        edits.push(PivotEdit::Formula {
+                            name: field.name.clone(),
+                            formula: None,
+                            language,
+                        });
+                    }
+                    let text = format!("{} {formula}", field.name);
+                    let label = egui::Label::new(text)
+                        .truncate()
+                        .sense(egui::Sense::click());
+                    let hint = language.pick("Нажмите, чтобы изменить", "Click to change");
+                    if ui.add(label).on_hover_text(hint).clicked() {
+                        form.name.clone_from(&field.name);
+                        form.text = formula;
+                    }
+                });
+            }
+            let label = ui.label(language.pick("Имя поля", "Field name"));
+            ui.add(ro_view_kit::singleline(&mut form.name).desired_width(f32::INFINITY))
+                .labelled_by(label.id);
+            let label = ui.label(language.pick("Формула поля", "Field formula"));
+            let hint = language.pick("=Сумма*0,2", "=Amount*0.2");
+            ui.add(
+                ro_view_kit::singleline(&mut form.text)
+                    .hint_text(hint)
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(label.id);
+            ui.small(language.pick(
+                "Имя поля означает его сумму. Имя с пробелами пишите в апострофах.",
+                "A field name means its sum. Put a name with spaces in apostrophes.",
+            ));
+            let is_ready = !form.name.trim().is_empty() && !form.text.trim().is_empty();
+            let title = language.pick("Сохранить поле", "Save the field");
+            if ui.add_enabled(is_ready, egui::Button::new(title)).clicked() {
+                match own.check_formula(&form.name, &form.text, language) {
+                    Ok(()) => {
+                        edits.push(PivotEdit::Formula {
+                            name: form.name.trim().to_owned(),
+                            formula: Some(form.text.clone()),
+                            language,
+                        });
+                        *form = Formula::default();
+                    }
+                    Err(error) => form.problem = Some(error.localize(language)),
+                }
+            }
+            if let Some(problem) = &form.problem {
+                ui.label(RichText::new(problem).color(kit.colors.error));
+            }
+        });
 }
 
 /// Годы, кварталы и месяцы столбца с датами.

@@ -306,3 +306,93 @@ fn pivots_on_the_same_data_share_date_groups() {
     assert_eq!(names(&book, 1), ["Date", "City", "Sum"]);
     assert_eq!(lines(&book, 1), start);
 }
+
+/// Формула считается по суммам полей, а не по строкам, в том числе в итогах.
+#[test]
+fn calculated_fields_use_the_sums_of_other_fields() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City"]);
+    let formula = |name: &str, text: Option<&str>| PivotEdit::Formula {
+        name: name.to_owned(),
+        formula: text.map(str::to_owned),
+        language: Language::English,
+    };
+    edit(
+        &mut book,
+        &[
+            formula("Square", Some("=Sum*Sum")),
+            formula("Per \"row\"", Some("IF(Square>100, Square/10, 1/0)")),
+        ],
+    );
+    let (_, own) = pivot(&book, 0);
+    let value = |field: &str| {
+        let spec = PivotValueSpec {
+            field: field.to_owned(),
+            ..PivotValueSpec::default()
+        };
+        book.pivot_value(&own, &spec).expect("значение")
+    };
+    let mut values = own.values.clone();
+    values.extend([value("Square"), value("Per \"row\"")]);
+    let axes = PivotEdit::Axes {
+        rows: vec![own.field("Square").unwrap()],
+        columns: vec![],
+        pages: vec![],
+    };
+    assert!(book.edit_pivot(own.id, &[axes]).is_err());
+    edit(&mut book, &[PivotEdit::Values(values)]);
+    assert_eq!(
+        lines(&book, 0),
+        [
+            "Row Labels|Sum of Sum|Sum of Square|Sum of Per \"row\"",
+            "Omsk|11|121|12.1",
+            "Tver|20|400|40",
+            "Grand Total|31|961|96.1"
+        ]
+    );
+    // Там, где записей нет, Excel считает формулу над нулями.
+    let (_, own) = pivot(&book, 0);
+    let wide = PivotEdit::Axes {
+        rows: own.rows.clone(),
+        columns: vec![own.field("Date").unwrap()],
+        pages: vec![],
+    };
+    let square = own.values[1].clone();
+    let done = book.edit_pivot(own.id, &[wide, PivotEdit::Values(vec![square])]);
+    let mut other = book.clone();
+    apply(&mut other, &done.expect("столбцы"));
+    assert_eq!(lines(&other, 0)[2], "Omsk|1|4|0|64|0|121");
+    // Порядок по вычисляемому полю и деление на ноль.
+    let (_, own) = pivot(&book, 0);
+    let order = PivotEdit::Order {
+        field: own.rows[0],
+        order: ro_sheets::PivotOrder::ByValue {
+            value: 1,
+            descending: true,
+        },
+    };
+    edit(&mut book, &[order, formula("Square", Some("SQRT(Sum-20)"))]);
+    let shown = lines(&book, 0);
+    // По убыванию ошибки идут первыми, как и в обычном порядке.
+    assert_eq!(shown[1], "Omsk|11|#NUM!|#NUM!");
+    assert_eq!(shown[2], "Tver|20|0|#DIV/0!");
+
+    for wrong in ["Per*2", "'Per \"row\"'+1", "A1", ""] {
+        let (_, own) = pivot(&book, 0);
+        let edit = formula("Square", Some(wrong));
+        assert!(book.edit_pivot(own.id, &[edit]).is_err(), "{wrong}");
+    }
+    let (_, own) = pivot(&book, 0);
+    assert!(
+        book.edit_pivot(own.id, &[formula("City", Some("1"))])
+            .is_err()
+    );
+    // Пока на поле ссылается другое, убрать его нельзя.
+    assert!(book.edit_pivot(own.id, &[formula("Square", None)]).is_err());
+    edit(
+        &mut book,
+        &[formula("Per \"row\"", None), formula("Square", None)],
+    );
+    let (_, own) = pivot(&book, 0);
+    assert_eq!((own.fields.len(), own.values.len()), (3, 1));
+}

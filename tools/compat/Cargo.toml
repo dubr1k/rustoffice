@@ -22,6 +22,7 @@ ro-ocr.workspace = true
 ro-opc.workspace = true
 ro-pdf.workspace = true
 ro-render-pdf.workspace = true
+ro-session.workspace = true
 ro-sheets.workspace = true
 ro-slides.workspace = true
 ro-tasks.workspace = true

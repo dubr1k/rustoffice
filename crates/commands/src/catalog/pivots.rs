@@ -175,6 +175,13 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "группы дат поля: years, quarters, months, пустой список снимает их. Новые поля называются «Годы (Дата)»",
                 "date groups of the field: years, quarters, months, an empty list removes them. New fields are named like Years (Date)",
             ),
+            field(
+                "formula",
+                FieldType::Text,
+                false,
+                "создаёт вычисляемое поле с именем field: формула по-английски над суммами полей, например 'Цена за шт'*0.2, пустая убирает поле",
+                "makes a calculated field named field: a formula over the sums of fields, such as 'Unit price'*0.2, empty removes the field",
+            ),
         ],
         example: Phrase::new(
             r#"{"op":"set_pivot","at":"По городам","filters":["Год"],"field":"Город","hidden":["Тверь"],"sort":"descending"}"#,

@@ -42,7 +42,7 @@ pub struct Totals {
     pub functions: BTreeSet<String>,
 }
 
-fn books(folder: &Path, output: &mut Vec<PathBuf>) {
+pub(crate) fn books(folder: &Path, output: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };
@@ -67,7 +67,7 @@ fn is_near(a: f64, b: f64) -> bool {
     a == b || (a - b).abs() <= NEAR * a.abs().max(b.abs()).max(1e-300) || (a - b).abs() < 1e-14
 }
 
-fn same(saved: &Value, own: &Value) -> bool {
+pub(crate) fn same(saved: &Value, own: &Value) -> bool {
     match (saved, own) {
         (Value::Number(a), Value::Number(b)) => is_near(*a, *b),
         // Пустой результат формулы файл хранит пустым текстом или никак.
@@ -76,7 +76,7 @@ fn same(saved: &Value, own: &Value) -> bool {
     }
 }
 
-fn shown(value: &Value) -> String {
+pub(crate) fn shown(value: &Value) -> String {
     match value {
         Value::Blank => "пусто".to_owned(),
         Value::Number(number) => format!("{number:?}"),
@@ -85,6 +85,19 @@ fn shown(value: &Value) -> String {
         Value::Error(kind) => kind.code().to_owned(),
         other => format!("{other:?}"),
     }
+}
+
+/// Программа, которая записала старый файл XLS.
+pub(crate) fn program(bytes: &[u8]) -> Option<String> {
+    let root = ro_compound::open(bytes, &Limits::default()).ok()?;
+    ro_compound::program(&root)
+}
+
+/// То же для книг OOXML.
+pub(crate) fn application(book: &ro_sheets::Workbook) -> String {
+    let mut all = book.properties.technical.iter();
+    let own = all.find(|(name, _)| name == "Application");
+    own.map_or_else(String::new, |(_, value)| value.clone())
 }
 
 /// Сверяет все книги папки. Возвращает итоги и таблицу расхождений.
@@ -103,21 +116,14 @@ pub fn check(folder: &Path) -> (Totals, String) {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
-        let mut program = ro_compound::open(&bytes, &Limits::default())
-            .ok()
-            .and_then(|own| ro_compound::program(&own))
-            .unwrap_or_default();
+        let known = program(&bytes);
         let opened = OpenDocument::open(bytes, &OpenOptions::default());
         let Ok(OpenDocument::Sheets(opened)) = opened else {
             totals.failed.push(name);
             continue;
         };
         totals.books += 1;
-        for (name, value) in &opened.session.model().properties.technical {
-            if name == "Application" {
-                program.clone_from(value);
-            }
-        }
+        let program = known.unwrap_or_else(|| application(opened.session.model()));
         let is_excel = program.contains("Excel");
         let mut book = opened.session.model().book.clone();
         let mut saved: BTreeMap<CellKey, Value> = BTreeMap::new();

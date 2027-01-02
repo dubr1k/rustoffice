@@ -7,10 +7,12 @@ use std::collections::{HashMap, HashSet};
 use ro_calc::Value;
 use ro_calc::order::Rank;
 
+use super::formula::Compiled;
 use super::group::View;
 use super::records::Key;
 use super::total::Running;
-use super::{PivotForm, PivotOrder, PivotShow, PivotTable};
+use super::{PivotForm, PivotOrder, PivotShow, PivotTable, PivotTotal};
+use crate::EditError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum LineKind {
@@ -40,6 +42,8 @@ pub(super) struct Cube<'a> {
     passed: Vec<usize>,
     /// Записи столбцов, если они свои.
     across: Option<Vec<usize>>,
+    /// Формулы значений, которые стоят на вычисляемых полях.
+    formulas: Vec<Option<Compiled>>,
 }
 
 /// Путь группы строк и путь группы столбцов.
@@ -56,7 +60,7 @@ enum Totals<'a> {
 }
 
 impl<'a> Cube<'a> {
-    pub fn new(pivot: &'a PivotTable, records: &'a View<'a>) -> Self {
+    pub fn new(pivot: &'a PivotTable, records: &'a View<'a>) -> Result<Self, EditError> {
         let places: Vec<Vec<usize>> = pivot
             .fields
             .iter()
@@ -73,15 +77,27 @@ impl<'a> Cube<'a> {
                 column.iter().map(place).collect()
             })
             .collect();
+        let formulas: Result<Vec<_>, _> = pivot
+            .values
+            .iter()
+            .map(|value| {
+                let own = &pivot.fields[value.field];
+                let formula = own.formula.as_ref();
+                formula
+                    .map(|_| Compiled::new(value.field, &pivot.fields))
+                    .transpose()
+            })
+            .collect();
         let mut output = Self {
             pivot,
             totals: Totals::Records(records),
             places,
             passed: Vec::new(),
             across: None,
+            formulas: formulas?,
         };
         output.passed = output.filtered(None);
-        output
+        Ok(output)
     }
 
     /// Группы, которые уже посчитала модель. Отбор в них учтён.
@@ -111,6 +127,7 @@ impl<'a> Cube<'a> {
             places,
             passed: (0..rows.len()).collect(),
             across: Some((rows.len()..count).collect()),
+            formulas: Vec::new(),
         }
     }
 
@@ -293,12 +310,20 @@ impl<'a> Cube<'a> {
                 return own.cloned().unwrap_or(Value::Blank);
             }
         };
-        let value = &self.pivot.values[value];
-        let mut running = Running::default();
-        for record in records {
-            running.add(&source.columns[value.field][*record]);
+        let sum = |field: usize, total: PivotTotal| {
+            let mut running = Running::default();
+            for record in records {
+                running.add(&source.columns[field][*record]);
+            }
+            running.total(total)
+        };
+        if let Some(formula) = self.formulas.get(value).and_then(Option::as_ref) {
+            let sums = formula.fields.iter();
+            let sums = sums.map(|field| sum(*field, PivotTotal::Sum)).collect();
+            return formula.values(&[sums]).pop().unwrap_or(Value::Blank);
         }
-        running.total(value.total)
+        let value = &self.pivot.values[value];
+        sum(value.field, value.total)
     }
 
     /// Значения готовой области по строкам.
@@ -316,6 +341,18 @@ impl<'a> Cube<'a> {
                 });
             }
         };
+        // Вычисляемому полю нужны суммы всех полей его формулы.
+        let wanted: Vec<(usize, PivotTotal)> = values
+            .iter()
+            .enumerate()
+            .flat_map(|(at, value)| match &self.formulas[at] {
+                Some(formula) => {
+                    let sums = formula.fields.iter();
+                    sums.map(|field| (*field, PivotTotal::Sum)).collect()
+                }
+                None => vec![(value.field, value.total)],
+            })
+            .collect();
         let sides = (Side::new(rows), Side::new(columns));
         let mut totals: HashMap<(usize, usize), Vec<Running>> = HashMap::new();
         // Обе оси имеют постоянную глубину. Буферы нужны только на время
@@ -334,17 +371,58 @@ impl<'a> Cube<'a> {
                 for over in &across {
                     let cell = totals
                         .entry((down, *over))
-                        .or_insert_with(|| vec![Running::default(); values.len()]);
-                    for (running, value) in cell.iter_mut().zip(values) {
-                        running.add(&source.columns[value.field][*record]);
+                        .or_insert_with(|| vec![Running::default(); wanted.len()]);
+                    for (running, (field, _)) in cell.iter_mut().zip(&wanted) {
+                        running.add(&source.columns[*field][*record]);
                     }
                 }
             }
         }
+        let totals = self.computed(totals, &wanted);
+        // Без записей суммы равны нулю, и формула всё равно считается.
+        let empty: Vec<Option<Value>> = self
+            .formulas
+            .iter()
+            .map(|own| {
+                let own = own.as_ref()?;
+                own.values(&[vec![Value::Number(0.0); own.fields.len()]])
+                    .pop()
+            })
+            .collect();
         self.laid(rows, columns, &|down, over, value| {
             let pair = (sides.0.find(down)?, sides.1.find(over)?);
-            Some(totals.get(&pair)?[value].total(values[value].total))
+            let known = totals.get(&pair).and_then(|own| own.get(value));
+            known.or(empty[value].as_ref()).cloned()
         })
+    }
+
+    /// Итоги значений из накопленного по записям. Формула считается сразу для
+    /// всех пар групп.
+    fn computed(
+        &self,
+        totals: HashMap<(usize, usize), Vec<Running>>,
+        wanted: &[(usize, PivotTotal)],
+    ) -> HashMap<(usize, usize), Vec<Value>> {
+        let (pairs, totals): (Vec<_>, Vec<_>) = totals.into_iter().unzip();
+        let mut output = vec![Vec::with_capacity(self.formulas.len()); pairs.len()];
+        let mut at = 0;
+        for formula in &self.formulas {
+            let count = formula.as_ref().map_or(1, |own| own.fields.len());
+            let sums = totals.iter().map(|own| {
+                let own = own[at..at + count].iter().zip(&wanted[at..at + count]);
+                own.map(|(running, (_, total))| running.total(*total))
+                    .collect::<Vec<_>>()
+            });
+            let values = match formula {
+                Some(formula) => formula.values(&sums.collect::<Vec<_>>()),
+                None => sums.filter_map(|mut own| own.pop()).collect(),
+            };
+            for (line, value) in output.iter_mut().zip(values) {
+                line.push(value);
+            }
+            at += count;
+        }
+        pairs.into_iter().zip(output).collect()
     }
 
     /// Раскладывает итоги по ячейкам. Доли берутся от итогов после отбора, даже

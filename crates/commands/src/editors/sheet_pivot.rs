@@ -353,6 +353,25 @@ fn items(book: &Workbook, field: &PivotField, list: &[String]) -> Result<Vec<usi
     list.iter().map(find).collect()
 }
 
+/// Вычисляемое поле. Оно появляется раньше расстановки, чтобы его можно было
+/// сразу поставить в значения.
+fn calculated(settings: &PivotSettings) -> Result<Vec<PivotEdit>, CommandError> {
+    let Some(formula) = &settings.formula else {
+        return Ok(Vec::new());
+    };
+    let name = settings.field.clone().ok_or_else(|| {
+        CommandError::invalid(&Phrase::new(
+            "имя вычисляемого поля задаётся в field",
+            "the name of the calculated field goes in field",
+        ))
+    })?;
+    Ok(vec![PivotEdit::Formula {
+        name,
+        formula: Some(formula.clone()).filter(|own| !own.trim().is_empty()),
+        language: Language::English,
+    }])
+}
+
 /// Настройки одного поля.
 fn details(
     book: &Workbook,
@@ -374,6 +393,9 @@ fn details(
             false => Ok(Vec::new()),
         };
     };
+    if !has_details {
+        return Ok(Vec::new());
+    }
     let index = pivot.field(name).ok_or_else(|| unknown_field(name))?;
     let field = &pivot.fields[index];
     let mut edits = Vec::new();
@@ -457,7 +479,7 @@ fn set(
     let before = summary(scratch.model(), sheet, own, language);
     let mut is_changed = false;
     // Каждый шаг опирается на поля и значения, которые дал предыдущий.
-    for step in 0..3 {
+    for step in 0..4 {
         let book = scratch.model();
         let (_, own) = book.pivot(id).ok_or_else(|| unknown_field(&settings.at))?;
         let edits = match step {
@@ -465,7 +487,8 @@ fn set(
                 Some(at) => vec![PivotEdit::Source(source(book, at)?)],
                 None => Vec::new(),
             },
-            1 => structure(book, own, settings)?,
+            1 => calculated(settings)?,
+            2 => structure(book, own, settings)?,
             _ => details(book, own, settings)?,
         };
         if !edits.is_empty() {

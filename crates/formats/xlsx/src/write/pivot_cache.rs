@@ -126,6 +126,14 @@ impl Cache<'_> {
             .enumerate()
             .skip(self.records.names.len())
         {
+            if let Some(formula) = &field.formula {
+                output.push_str(&format!(
+                    "<{p}cacheField name=\"{}\" numFmtId=\"0\" formula=\"{}\" databaseField=\"0\"/>",
+                    escape_attribute(&escape_marks(&field.name)),
+                    escape_attribute(&escape_marks(formula)),
+                ));
+                continue;
+            }
             output.push_str(&format!(
                 "<{p}cacheField name=\"{}\" numFmtId=\"0\" databaseField=\"0\">{}</{p}cacheField>",
                 escape_attribute(&escape_marks(&field.name)),

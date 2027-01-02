@@ -229,4 +229,7 @@ pub struct PivotSettings {
     /// Части дат поля `field`: years, quarters, months. Пусто — без групп.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Vec<String>>,
+    /// Формула вычисляемого поля `field` по-английски. Пусто убирает поле.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formula: Option<String>,
 }

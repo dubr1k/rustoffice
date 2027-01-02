@@ -603,8 +603,13 @@ impl Writer<'_> {
         if !field.has_subtotal {
             set("defaultSubtotal", "0");
         }
-        if let Some(extra) = self.extra.get(&field.name.to_lowercase()) {
-            output.push_str(extra);
+        match self.extra.get(&field.name.to_lowercase()) {
+            Some(extra) => output.push_str(extra),
+            // Вычисляемое поле Excel пускает только в значения.
+            None if field.formula.is_some() => {
+                output.push_str(" dragToRow=\"0\" dragToCol=\"0\" dragToPage=\"0\"");
+            }
+            None => {}
         }
         let mut inner = String::new();
         if axis.is_some() || field.is_sliced {

@@ -4504,6 +4504,7 @@ dependencies = [
  "ro-opc",
  "ro-pdf",
  "ro-render-pdf",
+ "ro-session",
  "ro-sheets",
  "ro-slides",
  "ro-tasks",

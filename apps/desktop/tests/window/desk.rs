@@ -138,6 +138,13 @@ impl Desk {
             .nodes
             .iter()
             .find(|(_, node)| node.labelled_by().iter().any(|id| named.contains(id)));
+        // Поле без отдельной подписи называет себя само.
+        let found = found.or_else(|| {
+            let mut nodes = tree.nodes.iter();
+            nodes.find(|(_, node)| {
+                node.role() == egui::accesskit::Role::TextInput && node.label() == Some(label)
+            })
+        });
         let (id, _) = found.unwrap_or_else(|| panic!("нет поля «{label}»"));
         let event = egui::accesskit::ActionRequest {
             action: egui::accesskit::Action::Focus,

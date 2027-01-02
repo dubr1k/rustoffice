@@ -262,6 +262,45 @@ fn a_measure_builds_a_report() {
     );
 }
 
+/// Вычисляемое поле: ошибка объясняется и не стирает формулу, верная формула
+/// сразу доступна в значениях.
+#[test]
+fn a_calculated_field_is_added_in_the_panel() {
+    let root = folder("pivot-formula");
+    let path = book(&root);
+    let mut document = OpenDocument::open(fs::read(&path).unwrap(), &options()).unwrap();
+    let edits: Vec<ro_commands::Edit> = serde_json::from_value(serde_json::json!([
+        {"op":"create_pivot","at":"Продажи","to":"E3","rows":["Город"],"values":[{"field":"Сумма"}]},
+    ]))
+    .unwrap();
+    let label = ro_i18n::Phrase::new("Сводная", "Pivot");
+    let plan = ro_commands::plan(&document, &edits, label, Language::Russian);
+    plan.ok().unwrap().apply(&mut document).unwrap();
+    fs::write(&path, document.write().unwrap()).unwrap();
+
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    desk.wait("книга не открылась", |desk| {
+        desk.sees("Модель данных")
+    });
+    fill(&mut desk, "Адрес ячейки", "E4");
+    desk.press(Key::Enter, egui::Modifiers::NONE);
+    desk.wait("панели нет", |desk| desk.sees("Имя сводной"));
+    desk.choose("Вычисляемые поля");
+    fill(&mut desk, "Имя поля", "Налог");
+    fill(&mut desk, "Формула поля", "=ОКРУГЛ(Суммы*0,2;0)");
+    desk.choose("Сохранить поле");
+    desk.wait("нет объяснения", |desk| {
+        desk.stage.text().contains("формула поля не разобрана")
+    });
+    fill(&mut desk, "Формула поля", "=ОКРУГЛ(Сумма*0,2;0)");
+    desk.choose("Сохранить поле");
+    desk.choose("Добавить в значения: Налог");
+    let own = sheets(&desk).pivots().next().unwrap().1;
+    assert_eq!(own.values.len(), 2);
+    let end = CellKey::new(sheets(&desk).first_sheet().unwrap(), own.range.end);
+    assert_eq!(sheets(&desk).book.view(end).value, Value::Number(4.0));
+}
+
 /// Сводная по модели: поля и меры расставляются в панели, итоги считает мера.
 #[test]
 fn a_pivot_table_is_built_from_the_model() {

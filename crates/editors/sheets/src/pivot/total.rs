@@ -182,6 +182,10 @@ impl Running {
     }
 
     pub fn total(&self, kind: PivotTotal) -> Value {
+        if self.filled == 0 {
+            // Из одних пустых ячеек Excel не считает даже их число.
+            return Value::Blank;
+        }
         match kind {
             PivotTotal::Count => return Value::Number(self.filled as f64),
             PivotTotal::Numbers => return Value::Number(self.numbers as f64),
@@ -235,10 +239,15 @@ mod tests {
         assert_eq!(total(PivotTotal::Average), Value::Number(5.0));
         assert_eq!(total(PivotTotal::Product), Value::Number(72.0));
         assert_eq!(total(PivotTotal::Variance), Value::Number(13.0));
-        let empty = Running::default();
-        assert_eq!(
-            empty.total(PivotTotal::Average),
-            Value::Error(ErrorKind::Div0)
-        );
+        let mut texts = Running::default();
+        texts.add(&Value::text("нет"));
+        let average = texts.total(PivotTotal::Average);
+        assert_eq!(average, Value::Error(ErrorKind::Div0));
+        assert_eq!(texts.total(PivotTotal::Sum), Value::Number(0.0));
+        let mut empty = Running::default();
+        empty.add(&Value::Blank);
+        for kind in PivotTotal::ALL {
+            assert_eq!(empty.total(kind), Value::Blank);
+        }
     }
 }

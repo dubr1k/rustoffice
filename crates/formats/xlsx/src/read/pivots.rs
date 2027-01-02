@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use ro_calc::datetime::OFFSET_1904;
 use ro_calc::{Range, SheetId, Value};
 use ro_codecs::xml::{NodeId, XmlTree};
-use ro_i18n::Phrase;
+use ro_i18n::{Language, Phrase};
 use ro_opc::{Package, ns};
 use ro_sheets::{
     DatePart, LineKind, NumberFormat, PivotCaptions, PivotField, PivotForm, PivotGroup, PivotId,
@@ -78,6 +78,7 @@ pub(crate) struct CacheField {
     is_date: bool,
     lock: Option<Phrase>,
     group: Option<PivotGroup>,
+    formula: Option<String>,
 }
 
 /// Отборы срезов книги и номер листа сводной.
@@ -262,13 +263,24 @@ pub(crate) fn cache_fields(tree: &XmlTree, date_1904: bool) -> Vec<CacheField> {
         }
         // У столбца, чьи группы стоят отдельными полями, есть только ссылка.
         let is_own = is_own || is_plain_base(tree, node);
+        // Вычисляемое поле описано одной формулой. Вычисляемые значения поля
+        // записаны иначе и не поддерживаются.
+        let has_items = tree
+            .child(tree.root(), ns::SHEET, "calculatedItems")
+            .is_some();
+        let formula = tree.attribute(node, "formula").filter(|_| {
+            let group = tree.child(node, ns::SHEET, "fieldGroup");
+            group.is_none() && !has_items
+        });
+        let formula = formula.map(|own| crate::text::decode(&own).into_owned());
         CacheField {
             name: crate::text::decode(&tree.attribute(node, "name").unwrap_or_default())
                 .into_owned(),
             items: items.map(|item| value(tree, item, date_1904)).collect(),
             is_date: shared.is_some_and(|node| flag(tree, node, "containsDate") == Some(true)),
-            lock: (!is_own).then_some(GROUPED),
+            lock: (!is_own && formula.is_none()).then_some(GROUPED),
             group: None,
+            formula,
         }
     };
     tree.children_named(list, ns::SHEET, "cacheField")
@@ -324,6 +336,7 @@ fn date_group(tree: &XmlTree, list: NodeId, node: NodeId) -> Option<CacheField> 
             base: name(base),
             part,
         }),
+        formula: None,
     })
 }
 
@@ -401,7 +414,11 @@ impl Reader<'_> {
             let is_plain = |code: &&String| {
                 *code == NumberFormat::GENERAL || show.is_percentage() && *code == "0.00%"
             };
-            let name = tree.attribute(node, "name").unwrap_or_default();
+            // Имя может отсутствовать, тогда Excel составляет его сам.
+            let name = tree.attribute(node, "name").unwrap_or_else(|| {
+                let title = total.unwrap_or_default().title().get(Language::English);
+                format!("{title} of {}", self.fields[field].name).into()
+            });
             output.push(PivotValue {
                 field,
                 total: total.unwrap_or_default(),
@@ -423,6 +440,7 @@ impl Reader<'_> {
             let mut field = PivotField::new(&self.fields[index].name);
             field.is_date = self.fields[index].is_date;
             field.group.clone_from(&self.fields[index].group);
+            field.formula.clone_from(&self.fields[index].formula);
             if let Some(reason) = self.fields[index].lock {
                 self.note(reason);
             }

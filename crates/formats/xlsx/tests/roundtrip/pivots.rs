@@ -337,3 +337,61 @@ fn date_groups_survive_saving() {
     let (_, third) = again.save();
     assert_eq!(pivot(&third).lock, None);
 }
+
+/// Вычисляемое поле хранится формулой на английском и остаётся живым.
+#[test]
+fn a_calculated_field_survives_saving() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let own = |opened: &Opened| opened.session.model().pivots().next().unwrap().1.clone();
+    let formula = |text: &str| PivotEdit::Formula {
+        name: "Налог & сбор".into(),
+        formula: Some(text.to_owned()),
+        language: ro_i18n::Language::Russian,
+    };
+    let edit = opened
+        .session
+        .model()
+        .edit_pivot(id, &[formula("=ОКРУГЛ(Сумма*0,15;0)")]);
+    opened.session.commit(edit.unwrap()).unwrap();
+    let spec = PivotValueSpec {
+        field: "Налог & сбор".into(),
+        ..PivotValueSpec::default()
+    };
+    let before = own(&opened);
+    let value = opened.session.model().pivot_value(&before, &spec).unwrap();
+    let edit = opened
+        .session
+        .model()
+        .edit_pivot(id, &[PivotEdit::Values(vec![value])]);
+    opened.session.commit(edit.unwrap()).unwrap();
+    let total = own(&opened).range.end.to_string();
+    assert_eq!(opened.value(&format!("Данные!{total}")), Value::Number(9.0));
+
+    let (package, mut again) = opened.save();
+    let cache = part(&package, "xl/pivotCache/pivotCacheDefinition1.xml");
+    let field = "<cacheField name=\"Налог &amp; сбор\" numFmtId=\"0\" formula=\"ROUND(Сумма*0.15,0)\" databaseField=\"0\"/>";
+    assert!(cache.contains(field), "{cache}");
+    let table = part(&package, "xl/pivotTables/pivotTable1.xml");
+    assert!(
+        table.contains("dataField=\"1\" showAll=\"0\" defaultSubtotal=\"0\" dragToRow=\"0\""),
+        "{table}"
+    );
+    let known = own(&again);
+    assert_eq!(known.lock, None);
+    let field = known.field("Налог & сбор").unwrap();
+    let shown = known.formula_of(field, ro_i18n::Language::Russian);
+    assert_eq!(shown.as_deref(), Some("=ОКРУГЛ(Сумма*0,15;0)"));
+    let edit = again
+        .session
+        .model()
+        .edit_pivot(known.id, &[formula("=Сумма*2")]);
+    again.session.commit(edit.unwrap()).unwrap();
+    assert_eq!(
+        again.value(&format!("Данные!{total}")),
+        Value::Number(120.0)
+    );
+    let (_, third) = again.save();
+    assert_eq!(own(&third).lock, None);
+}

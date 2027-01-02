@@ -9,6 +9,7 @@ mod markdown;
 mod office;
 pub mod parity;
 mod pdf;
+pub mod pivots;
 mod report;
 mod safety;
 mod sample;

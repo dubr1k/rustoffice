@@ -4,6 +4,7 @@
 mod arrange;
 mod commands;
 mod data;
+mod formula;
 mod group;
 mod guard;
 mod lines;
@@ -112,6 +113,9 @@ pub struct PivotField {
     /// Группа дат другого столбца.
     #[serde(default)]
     pub group: Option<PivotGroup>,
+    /// Формула вычисляемого поля в записи файла, без знака равенства.
+    #[serde(default)]
+    pub formula: Option<String>,
 }
 
 impl PivotField {
@@ -126,6 +130,7 @@ impl PivotField {
             is_sliced: false,
             is_measure: false,
             group: None,
+            formula: None,
         }
     }
 
@@ -230,6 +235,11 @@ impl PivotTable {
                 Cell::new(row + count - 1, start.column + 1),
             )
         })
+    }
+
+    /// Формула вычисляемого поля на языке программы.
+    pub fn formula_of(&self, field: usize, language: Language) -> Option<String> {
+        formula::shown(self.fields.get(field)?, &self.fields, language)
     }
 
     /// Обычное имя значения.

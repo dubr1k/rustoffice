@@ -62,7 +62,7 @@ impl PivotTable {
             PivotData::Model(_) => None,
         };
         let cube = match (data, &model) {
-            (PivotData::Cells(_), _) => Cube::new(self, view.as_ref().ok_or(EditError::PastEdge)?),
+            (PivotData::Cells(_), _) => Cube::new(self, view.as_ref().ok_or(EditError::PastEdge)?)?,
             (_, Some((model, members))) => model.cube(self, members)?,
             (PivotData::Model(model), None) => model.cube(self, &HashMap::new())?,
         };
@@ -407,6 +407,14 @@ fn label(field: &PivotField, item: &PivotItem, words: Words) -> (Value, Option<N
                 false => NumberFormat::DATE_TIME,
             };
             (item.value.clone(), Some(NumberFormat::new(code)))
+        }
+        // Подпись ЛОЖЬ в сводной — текст, сама ячейка логической не бывает.
+        Value::Bool(flag) => {
+            let text = match flag {
+                true => words.pick("ИСТИНА", "TRUE"),
+                false => words.pick("ЛОЖЬ", "FALSE"),
+            };
+            (Value::text(text), None)
         }
         value => (value.clone(), None),
     }

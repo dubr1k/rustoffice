@@ -182,7 +182,17 @@ impl PivotTable {
     /// исчезнувшего столбца пропадает вместе с ним.
     pub(super) fn view<'a>(&self, records: &'a PivotRecords, date_1904: bool) -> View<'a> {
         let mut output = View::plain(records);
-        for (name, group) in self.groups() {
+        for own in &self.fields {
+            if own.formula.is_some() {
+                // Своих записей у вычисляемого поля нет.
+                output.names.push(own.name.clone());
+                output.dates.push(false);
+                output.columns.push(Cow::Owned(Vec::new()));
+                continue;
+            }
+            let (name, Some(group)) = (&own.name, &own.group) else {
+                continue;
+            };
             let base = records.names.iter().position(|own| same(own, &group.base));
             let Some(base) = base else {
                 continue;
@@ -194,7 +204,7 @@ impl PivotTable {
                 output.columns[base] = Cow::Owned(values);
                 output.dates[base] = false;
             } else {
-                output.names.push(name.to_owned());
+                output.names.push(name.clone());
                 output.dates.push(false);
                 output.columns.push(Cow::Owned(values));
             }
@@ -289,23 +299,31 @@ impl PivotTable {
         Ok(())
     }
 
-    /// Сводным с общими данными нужны одни и те же поля.
+    /// Сводным с общими данными нужны одни и те же группы и вычисляемые поля.
     pub(super) fn adopt(&mut self, other: &Self) {
-        let wanted: Vec<(&str, &PivotGroup)> = other.groups().collect();
+        let is_made = |own: &PivotField| own.group.is_some() || own.formula.is_some();
+        let wanted: Vec<&PivotField> = other.fields.iter().filter(|own| is_made(own)).collect();
         let mut places = Vec::with_capacity(self.fields.len());
         let mut fields = Vec::new();
         for own in &self.fields {
-            let keeps = own.group.is_none() || wanted.iter().any(|(name, _)| same(name, &own.name));
+            let known = wanted.iter().find(|known| same(&known.name, &own.name));
+            let keeps = !is_made(own) || known.is_some();
             places.push(keeps.then_some(fields.len()));
             if keeps {
-                fields.push(own.clone());
+                fields.push(PivotField {
+                    formula: known.and_then(|known| known.formula.clone()),
+                    ..own.clone()
+                });
             }
         }
-        for (name, group) in wanted {
-            if !fields.iter().any(|own| same(&own.name, name)) {
+        for made in wanted {
+            if !fields.iter().any(|own| same(&own.name, &made.name)) {
                 fields.push(PivotField {
-                    group: Some(group.clone()),
-                    ..PivotField::new(name)
+                    group: made.group.clone(),
+                    formula: made.formula.clone(),
+                    has_subtotal: made.formula.is_none(),
+                    order: made.order,
+                    ..PivotField::new(&made.name)
                 });
             }
         }
