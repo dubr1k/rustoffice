@@ -9,7 +9,7 @@ use std::time::Duration;
 use egui::{Button, ComboBox, TextEdit, Ui};
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
-use ro_mashup::{DatabaseRequest, Fault, FileEntry, PageTable, Table, WebRequest};
+use ro_mashup::{DatabaseRequest, Fault, FileEntry, PageNode, PageTable, Table, WebRequest};
 use ro_sheets::{QueryAccess, Workbook};
 use ro_tasks::Cancel;
 use ureq::Agent;
@@ -223,6 +223,15 @@ impl QueryAccess for Access {
         Ok(ro_commands::page_tables(data))
     }
 
+    fn select_page(
+        &self,
+        data: &[u8],
+        row: Option<&str>,
+        columns: &[&str],
+    ) -> Result<Vec<Vec<Option<PageNode>>>, Fault> {
+        ro_commands::select_page(data, row, columns)
+    }
+
     fn open(&self, data: &[u8]) -> Result<Workbook, Fault> {
         match OpenDocument::open(data.to_vec(), &self.options) {
             Ok(OpenDocument::Sheets(opened)) => Ok(opened.session.model().clone()),
@@ -243,10 +252,18 @@ pub(super) enum Content {
     Csv,
     Json,
     Workbook,
+    /// Веб-служба OData.
+    Service,
 }
 
 impl Content {
-    pub const ALL: [Self; 4] = [Self::Page, Self::Csv, Self::Json, Self::Workbook];
+    pub const ALL: [Self; 5] = [
+        Self::Page,
+        Self::Csv,
+        Self::Json,
+        Self::Workbook,
+        Self::Service,
+    ];
 
     pub fn title(self, language: Language) -> &'static str {
         match self {
@@ -254,6 +271,7 @@ impl Content {
             Self::Csv => "CSV",
             Self::Json => "JSON",
             Self::Workbook => language.pick("книгу Excel", "an Excel workbook"),
+            Self::Service => language.pick("службу OData", "an OData service"),
         }
     }
 
@@ -317,6 +335,14 @@ fn steps(contents: &str, kind: Content, start: &[u8], language: Language) -> Str
             format!(
                 "let\n    {source} = Excel.Workbook({contents}),\n    {sheet} = {source}{{0}}[Data],\n    {header} = {}\nin\n    {header}",
                 promoted(sheet)
+            )
+        }
+        Content::Service => {
+            // По корню службы приходит список таблиц, берётся первая.
+            let table = language.pick("Таблица", "Table");
+            let feed = contents.replacen("Web.Contents", "OData.Feed", 1);
+            format!(
+                "let\n    {source} = {feed},\n    {table} = if {source} is table and Table.HasColumns({source}, {{\"Name\", \"Data\", \"Signature\"}}) then {source}{{0}}[Data] else {source}\nin\n    {table}"
             )
         }
         Content::Page => {
@@ -587,6 +613,35 @@ mod tests {
         served.join().unwrap();
         assert_eq!(run.grid.columns, ["Код", "Курс"]);
         assert_eq!(run.grid.rows[0][0].0, ro_calc::Value::text("USD"));
+    }
+
+    #[test]
+    fn page_elements_are_chosen_by_selectors() {
+        let access = Access {
+            allowed: Vec::new(),
+            asked: Mutex::default(),
+            options: OpenOptions::default(),
+            cancel: Cancel::new(),
+            bases: Bases::default(),
+        };
+        let book = Workbook::with_sheet("S").unwrap();
+        // В тексте страницы объявлена чужая кодировка, буквы от неё не портятся.
+        let page = "<meta charset=windows-1251><a href='/1'>Чай</a><i>5</i><a>Сок</a>";
+        let run = |columns: &str| {
+            let text = format!("Html.Table(\"{page}\", {columns}, [RowSelector=\"a\"])");
+            book.try_query("Q", &text, None, &access, &|| false)
+        };
+        let made = run(
+            "{{\"Имя\", \"a\"}, {\"Цена\", \"i\"}, {\"Адрес\", \"a\", each [Attributes][href]?}}",
+        );
+        let made = made.unwrap();
+        assert_eq!(made.grid.columns, ["Имя", "Цена", "Адрес"]);
+        let text = |row: usize, at: usize| made.grid.rows[row][at].0.clone();
+        assert_eq!(text(0, 0), ro_calc::Value::text("Чай"));
+        assert_eq!(text(0, 1), ro_calc::Value::text("5"));
+        assert_eq!(text(0, 2), ro_calc::Value::text("/1"));
+        assert_eq!(text(1, 1), ro_calc::Value::Blank);
+        assert!(run("{{\"Имя\", \"a:hover\"}}").is_err());
     }
 
     #[test]

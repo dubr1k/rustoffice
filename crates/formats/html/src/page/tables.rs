@@ -130,7 +130,7 @@ fn table(nodes: &[Node], id: usize, left: &mut usize) -> PageTable {
 }
 
 /// Текст узла: пробелы подряд сжаты, `<br>` начинает строку.
-fn content(nodes: &[Node], id: usize) -> String {
+pub(super) fn content(nodes: &[Node], id: usize) -> String {
     let mut output = String::new();
     let mut stack: Vec<(usize, usize)> = vec![(id, 0)];
     while let Some((id, depth)) = stack.pop() {

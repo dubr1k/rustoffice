@@ -60,6 +60,13 @@ pub struct DatabaseRequest {
     pub seconds: Option<u64>,
 }
 
+/// Элемент веб-страницы: текст и атрибуты.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageNode {
+    pub text: String,
+    pub attributes: Vec<(String, String)>,
+}
+
 /// Всё, что запрос может получить извне. По умолчанию закрыто.
 pub trait Host: Sync {
     fn current_workbook(&self) -> Result<Vec<CurrentItem>, Fault> {
@@ -95,6 +102,21 @@ pub trait Host: Sync {
     /// Таблицы веб-страницы. Сценарии страницы не выполняются.
     fn read_page(&self, data: &[u8]) -> Result<Vec<PageTable>, Fault> {
         let _ = data;
+        Err(Fault::source(
+            "чтение веб-страниц здесь недоступно",
+            "reading web pages is not available here",
+        ))
+    }
+
+    /// Элементы страницы по селекторам CSS: строка на каждый `row`, в ней по
+    /// одному элементу на столбец.
+    fn select_page(
+        &self,
+        data: &[u8],
+        row: Option<&str>,
+        columns: &[&str],
+    ) -> Result<Vec<Vec<Option<PageNode>>>, Fault> {
+        let _ = (data, row, columns);
         Err(Fault::source(
             "чтение веб-страниц здесь недоступно",
             "reading web pages is not available here",

@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use ro_codecs::charset;
 
-use super::{Arguments, Row, json, option, tables, wrong_type};
-use crate::eval::Eval;
+use super::{Arguments, Row, json, option, pairs_of, tables, wrong_type};
+use crate::eval::{Eval, contained};
 use crate::fault::Fault;
 use crate::host::{FileEntry, WebRequest};
 use crate::table::{Names, Table};
-use crate::value::{Cell, Value};
+use crate::value::{Cell, Record, Value};
 
 /// Больше столбцов в CSV не бывает и в Excel.
 const MAX_COLUMNS: usize = 16_384;
@@ -57,6 +57,7 @@ pub(super) const TABLE: &[Row] = &[
     ("Folder.Files", 1, 2, |e, a| {
         files(e.host.read_folder(a.text(0)?, true)?)
     }),
+    ("Html.Table", 2, 3, html),
     ("Json.Document", 1, 2, |_, a| {
         json::parse(&decoded(a.at(0), a.at(1))?)
     }),
@@ -140,10 +141,7 @@ pub(super) const TABLE: &[Row] = &[
         Ok(Value::Binary(e.host.fetch(&request)?.into()))
     }),
     ("Web.Page", 1, 1, |e, a| {
-        let data = match a.at(0) {
-            Value::Text(text) => Arc::from(text.as_bytes()),
-            _ => a.binary(0)?.clone(),
-        };
+        let data = page_bytes(a.at(0))?;
         let pages = e.host.read_page(&data)?;
         let mut rows = Vec::with_capacity(pages.len());
         for own in pages {
@@ -166,6 +164,57 @@ pub(super) const TABLE: &[Row] = &[
 pub(super) fn named(names: &[&str], rows: Vec<Arc<[Cell]>>) -> Cell {
     let names = Names::new(names.iter().map(|own| Arc::from(*own)).collect())?;
     Ok(Value::Table(Table::new(names, rows)))
+}
+
+/// Страница байтами. У текста кодировка уже известна, что бы ни говорила сама
+/// страница.
+fn page_bytes(value: &Value) -> Result<Arc<[u8]>, Fault> {
+    match value {
+        Value::Text(text) => Ok(format!("\u{feff}{text}").into_bytes().into()),
+        Value::Binary(bytes) => Ok(bytes.clone()),
+        other => Err(wrong_type(other, "binary")),
+    }
+}
+
+/// Таблица из элементов страницы: столбцы заданы селекторами CSS, третья часть
+/// столбца — функция над записью с текстом и атрибутами элемента.
+fn html(eval: &mut Eval<'_>, a: &[Value]) -> Cell {
+    let data = page_bytes(a.at(0))?;
+    let columns = pairs_of(a.at(1))?;
+    let (mut names, mut selectors) = (Vec::new(), Vec::new());
+    for column in &columns {
+        names.push(column.text(0)?.clone());
+        selectors.push(&**column.text(1)?);
+    }
+    let row = match option(a.at(2), "RowSelector")? {
+        Some(Value::Text(row)) => Some(&**row),
+        _ => None,
+    };
+    let found = eval.host.select_page(&data, row, &selectors)?;
+    eval.spend(found.len() * columns.len())?;
+    let mut rows = Vec::with_capacity(found.len());
+    for line in found {
+        let mut cells = Vec::with_capacity(columns.len());
+        for (own, column) in line.into_iter().zip(&columns) {
+            cells.push(match own {
+                None => Ok(Value::Null),
+                Some(own) if column.has(2) => {
+                    let attributes = own.attributes.into_iter();
+                    let attributes =
+                        attributes.map(|(name, value)| (name.into(), Ok(Value::text(value))));
+                    let attributes = Record::new(attributes.collect())?;
+                    let record = Record::new(vec![
+                        ("TextContent".into(), Ok(Value::text(own.text))),
+                        ("Attributes".into(), Ok(Value::Record(attributes))),
+                    ])?;
+                    contained(eval.call(column.function(2)?, &[Value::Record(record)]))?
+                }
+                Some(own) => Ok(Value::text(own.text)),
+            });
+        }
+        rows.push(cells.into());
+    }
+    Ok(Value::Table(Table::new(Names::new(names)?, rows)))
 }
 
 /// Таблица страницы. Повторные и пустые заголовки получают номер.

@@ -3,8 +3,14 @@ use std::sync::Arc;
 
 use ro_i18n::Language;
 
-use crate::host::DatabaseRequest;
+use crate::host::{DatabaseRequest, WebRequest};
 use crate::value::Value;
+
+/// Таблица, которую прочитают при обращении к ней.
+pub(crate) enum Later {
+    Database(DatabaseRequest),
+    Feed(WebRequest),
+}
 
 /// Ошибка M: причина, сообщение и подробности, как в записи `error`.
 #[derive(Clone)]
@@ -17,8 +23,8 @@ struct Content {
     detail: Value,
     /// Отмена и превышение лимитов. `try` такие ошибки не перехватывает.
     is_final: bool,
-    /// Таблица базы, которую ещё не читали.
-    later: Option<Arc<DatabaseRequest>>,
+    /// Таблица, которую ещё не читали.
+    later: Option<Arc<Later>>,
 }
 
 impl Fault {
@@ -45,7 +51,7 @@ impl Fault {
 
     /// Ячейка с таблицей базы данных. Читается при обращении к полю, а до
     /// этого ведёт себя как ошибка с объяснением.
-    pub(crate) fn postponed(request: DatabaseRequest) -> Self {
+    pub(crate) fn postponed(request: Later) -> Self {
         Self(Arc::new(Content {
             reason: "DataSource.Error".into(),
             russian: "таблица базы ещё не прочитана, обратитесь к ней через [Data]".into(),
@@ -61,7 +67,7 @@ impl Fault {
         self.0.later.is_some()
     }
 
-    pub(crate) fn later(&self) -> Option<&Arc<DatabaseRequest>> {
+    pub(crate) fn later(&self) -> Option<&Arc<Later>> {
         self.0.later.as_ref()
     }
 

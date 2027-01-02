@@ -2,6 +2,7 @@
 
 mod document;
 mod markup;
+mod select;
 mod sheet;
 mod table;
 mod tables;
@@ -13,6 +14,7 @@ use ro_manuscript::Manuscript;
 use crate::read;
 
 pub use markup::page;
+pub use select::{PageNode, PageRow, select_rows};
 pub use tables::{PageTable, page_tables};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

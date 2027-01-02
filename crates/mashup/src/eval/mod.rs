@@ -11,7 +11,7 @@ use scope::Scope;
 use ro_i18n::Language;
 
 use crate::culture::Culture;
-use crate::fault::Fault;
+use crate::fault::{Fault, Later};
 use crate::host::Host;
 use crate::kind::Kind;
 use crate::library;
@@ -535,14 +535,19 @@ fn raised(value: &Value) -> Result<Fault, Fault> {
 }
 
 impl Eval<'_> {
-    /// Читает отложенную таблицу базы. Остальные значения не меняет.
+    /// Читает отложенную таблицу базы или службы. Остальные значения не меняет.
     pub(crate) fn ready(&mut self, cell: Cell) -> Cell {
         let Some(request) = cell.as_ref().err().and_then(Fault::later) else {
             return cell;
         };
-        let table = self.host.read_database(request)?;
-        self.spend(table.rows.len() * table.width())?;
-        Ok(Value::Table(table))
+        match &**request {
+            Later::Database(request) => {
+                let table = self.host.read_database(request)?;
+                self.spend(table.rows.len() * table.width())?;
+                Ok(Value::Table(table))
+            }
+            Later::Feed(request) => library::read_feed(self, request),
+        }
     }
 }
 

@@ -13,6 +13,7 @@ mod functional;
 mod json;
 mod lists;
 mod numbers;
+mod odata;
 mod records;
 mod tables;
 mod text;
@@ -22,6 +23,7 @@ mod uri;
 mod xml;
 
 pub(crate) use formats::Reader;
+pub(crate) use odata::read as read_feed;
 pub(crate) use types::function;
 
 use std::collections::HashMap;
@@ -50,6 +52,7 @@ static LIBRARY: LazyLock<HashMap<&'static str, Value>> = LazyLock::new(|| {
         functional::TABLE,
         lists::TABLE,
         numbers::TABLE,
+        odata::TABLE,
         records::TABLE,
         tables::columns::TABLE,
         tables::fuzzy::TABLE,

@@ -35,6 +35,13 @@ impl Node {
         self.name.is_none()
     }
 
+    /// Имена и значения всех атрибутов.
+    pub fn attributes(&self) -> Vec<(String, String)> {
+        let all = self.attributes.iter();
+        all.map(|own| (own.name.local.to_string(), own.value.to_string()))
+            .collect()
+    }
+
     pub fn attribute(&self, name: &str) -> Option<&str> {
         let mut all = self.attributes.iter();
         all.find(|own| &*own.name.local == name)

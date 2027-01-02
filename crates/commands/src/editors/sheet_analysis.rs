@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
-use ro_mashup::{Fault, FileEntry, PageTable};
+use ro_mashup::{Fault, FileEntry, PageNode, PageTable};
 use ro_model::{
     Kpi, Measure, Relation, Report, ReportField, ReportFilter, ReportValue, TableSource,
 };
@@ -77,6 +77,15 @@ impl QueryAccess for Inputs<'_> {
         Ok(page_tables(data))
     }
 
+    fn select_page(
+        &self,
+        data: &[u8],
+        row: Option<&str>,
+        columns: &[&str],
+    ) -> Result<Vec<Vec<Option<PageNode>>>, Fault> {
+        select_page(data, row, columns)
+    }
+
     fn open(&self, data: &[u8]) -> Result<Workbook, Fault> {
         let opened = OpenDocument::open(data.to_vec(), &OpenOptions::default());
         match opened {
@@ -102,6 +111,28 @@ pub fn page_tables(data: &[u8]) -> Vec<PageTable> {
             has_header: own.has_header,
         })
         .collect()
+}
+
+/// Элементы веб-страницы по селекторам CSS для запроса.
+pub fn select_page(
+    data: &[u8],
+    row: Option<&str>,
+    columns: &[&str],
+) -> Result<Vec<Vec<Option<PageNode>>>, Fault> {
+    let rows = ro_html::select_rows(data, row, columns).map_err(|selector| {
+        Fault::expression(
+            format!("селектор CSS записан с ошибкой или не поддерживается: {selector}"),
+            format!("the CSS selector is invalid or not supported: {selector}"),
+        )
+    })?;
+    let node = |own: ro_html::PageNode| PageNode {
+        text: own.text,
+        attributes: own.attributes,
+    };
+    let rows = rows.into_iter();
+    Ok(rows
+        .map(|row| row.into_iter().map(|own| own.map(node)).collect())
+        .collect())
 }
 
 /// `Таблица[Столбец]` или `'Моя таблица'[Столбец]`.

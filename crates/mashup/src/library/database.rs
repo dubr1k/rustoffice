@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::{Arguments, Row, option, wrong_type};
 use crate::eval::Eval;
-use crate::fault::Fault;
+use crate::fault::{Fault, Later};
 use crate::host::DatabaseRequest;
 use crate::table::{Names, Table};
 use crate::value::{Cell, Value};
@@ -61,7 +61,10 @@ pub(super) const TABLE: &[Row] = &[
             .rows
             .iter()
             .flat_map(|row| row.iter())
-            .find_map(|cell| cell.as_ref().err()?.later());
+            .find_map(|cell| match &**cell.as_ref().err()?.later()? {
+                Later::Database(source) => Some(source),
+                Later::Feed(_) => None,
+            });
         let source = source.ok_or_else(|| {
             Fault::expression(
                 "первым аргументом нужна база данных: PostgreSQL.Database(…)",
@@ -70,7 +73,7 @@ pub(super) const TABLE: &[Row] = &[
         })?;
         let request = DatabaseRequest {
             text: a.text(1)?.to_string(),
-            ..(**source).clone()
+            ..source.clone()
         };
         e.host.read_database(&request).map(Value::Table)
     }),
@@ -90,10 +93,10 @@ fn navigation(eval: &mut Eval<'_>, request: &DatabaseRequest) -> Cell {
         let [Ok(Value::Text(schema)), Ok(Value::Text(item)), Ok(kind)] = &row[..] else {
             continue;
         };
-        let data = Fault::postponed(DatabaseRequest {
+        let data = Fault::postponed(Later::Database(DatabaseRequest {
             text: format!("SELECT * FROM {}.{}", quoted(schema), quoted(item)),
             ..request.clone()
-        });
+        }));
         rows.push(Arc::from([
             Ok(Value::text(format!("{schema}.{item}"))),
             Err(data),
