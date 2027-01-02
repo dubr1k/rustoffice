@@ -103,6 +103,9 @@ pub struct Table {
     pub columns: Vec<TableColumn>,
     pub has_header: bool,
     pub has_totals: bool,
+    /// Строки таблицы скрывает её собственный фильтр, а не пользователь.
+    #[serde(default)]
+    pub is_filtered: bool,
 }
 
 impl Table {

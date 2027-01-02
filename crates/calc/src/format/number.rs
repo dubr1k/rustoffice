@@ -77,13 +77,21 @@ pub(super) fn render(
         .iter()
         .filter(|token| matches!(token, Token::Percent))
         .count();
-    let value = value * 100f64.powi(percents as i32);
+    let has_exponent = tokens
+        .iter()
+        .any(|token| matches!(token, Token::Exponent(..)));
+    // В экспоненциальной записи знак процента число не меняет.
+    let value = if has_exponent {
+        value
+    } else {
+        value * 100f64.powi(percents as i32)
+    };
     if let Some(slash) = tokens.iter().position(|token| *token == Token::Slash) {
         return fraction(tokens, slash, value, language, group_mark);
     }
     if let Some(at) = tokens
         .iter()
-        .position(|token| matches!(token, Token::Exponent(_)))
+        .position(|token| matches!(token, Token::Exponent(..)))
     {
         return scientific(tokens, at, value, language, group_mark);
     }
@@ -142,6 +150,13 @@ fn decimal(tokens: &[Token], value: f64, language: Language, group_mark: char) -
             output.push(group_mark);
         }
     };
+    // Пустое место `?` занимает и разделитель справа от него.
+    let push_space = |output: &mut String, right: usize| {
+        output.push('\u{2007}');
+        if grouped && right > 0 && right.is_multiple_of(3) {
+            output.push('\u{2007}');
+        }
+    };
     let mut slot = 0;
     for token in &tokens[..point] {
         if let Token::Digit(kind) = token {
@@ -156,7 +171,7 @@ fn decimal(tokens: &[Token], value: f64, language: Language, group_mark: char) -
             } else {
                 match kind {
                     '0' => push(&mut output, '0', right),
-                    '?' => output.push('\u{2007}'),
+                    '?' => push_space(&mut output, right),
                     _ => {}
                 }
             }
@@ -203,6 +218,12 @@ fn scientific(
     group_mark: char,
 ) -> String {
     let (mantissa, rest) = tokens.split_at(at);
+    // Запятая в конце мантиссы здесь не делит на тысячу.
+    let end = mantissa
+        .iter()
+        .rposition(|token| *token != Token::Group)
+        .map_or(0, |index| index + 1);
+    let mantissa = &mantissa[..end];
     let point = mantissa
         .iter()
         .position(|token| *token == Token::Point)
@@ -233,27 +254,54 @@ fn scientific(
     } else {
         value * power
     };
-    let mut output = decimal(mantissa, reduced, language, group_mark);
-    let Token::Exponent(plus) = rest[0] else {
+    // Ноль заполняет все места целой части, даже `#`.
+    let mut shown = mantissa.to_vec();
+    if value == 0.0 {
+        for token in &mut shown[..point] {
+            if let Token::Digit(kind) = token {
+                *kind = '0';
+            }
+        }
+    }
+    let mut output = decimal(&shown, reduced, language, group_mark);
+    let Token::Exponent(mark, plus) = rest[0] else {
         return output;
     };
-    let width = digits(rest);
-    output.push('E');
-    if exponent < 0 {
-        output.push('-');
-    } else if plus {
-        output.push('+');
+    output.push(mark);
+    // Литералы внутри степени остаются на своих местах, а знак стоит перед
+    // первой цифрой.
+    let tail = &rest[1..];
+    let slots = digits(tail);
+    let shown: Vec<char> = exponent.unsigned_abs().to_string().chars().collect();
+    let sign = match exponent {
+        ..0 => "-",
+        _ if plus => "+",
+        _ => "",
+    };
+    let mut slot = 0;
+    for token in tail {
+        let Token::Digit(kind) = token else {
+            output.push_str(&literal(token, language));
+            continue;
+        };
+        if slot == 0 {
+            output.push_str(sign);
+            if shown.len() > slots {
+                output.extend(&shown[..shown.len() - slots]);
+            }
+        }
+        let right = slots - slot - 1;
+        slot += 1;
+        if right < shown.len() {
+            output.push(shown[shown.len() - right - 1]);
+        } else {
+            match kind {
+                '0' => output.push('0'),
+                '?' => output.push(' '),
+                _ => {}
+            }
+        }
     }
-    output.push_str(&format!("{:0width$}", exponent.abs()));
-    let tail = rest
-        .iter()
-        .rposition(|token| matches!(token, Token::Digit(_)))
-        .unwrap_or(0);
-    output.extend(
-        rest[tail + 1..]
-            .iter()
-            .map(|token| literal(token, language)),
-    );
     output
 }
 
@@ -272,6 +320,78 @@ fn approximate(value: f64, limit: u64) -> (u64, u64) {
     best
 }
 
+/// Цифры по знакам `0`, `#`, `?` без разделителей. Знаки правее `0` сами
+/// становятся нулями.
+fn slots(kinds: &[char], shown: &str) -> String {
+    let digits: Vec<char> = shown.chars().collect();
+    let extra = digits.len().saturating_sub(kinds.len());
+    let mut output: String = digits[..extra].iter().collect();
+    let mut is_zero = false;
+    for (at, kind) in kinds.iter().enumerate() {
+        let right = kinds.len() - at - 1;
+        is_zero |= *kind == '0';
+        if right < digits.len() {
+            output.push(digits[digits.len() - right - 1]);
+        } else if is_zero {
+            output.push('0');
+        } else if *kind == '?' {
+            output.push(' ');
+        }
+    }
+    output
+}
+
+/// Части дробного формата: целая часть, разделитель, числитель, литералы до и
+/// после черты, знаменатель и остаток.
+struct Parts<'t> {
+    whole: &'t [Token],
+    gap: &'t [Token],
+    top: Vec<char>,
+    before: &'t [Token],
+    after: &'t [Token],
+    bottom: Vec<char>,
+    tail: &'t [Token],
+}
+
+impl<'t> Parts<'t> {
+    fn new(tokens: &'t [Token], slash: usize) -> Self {
+        let is_digit = |token: &Token| matches!(token, Token::Digit(_));
+        let kinds = |tokens: &[Token]| {
+            let kinds = tokens.iter().filter_map(|token| match token {
+                Token::Digit(kind) => Some(*kind),
+                _ => None,
+            });
+            kinds.collect()
+        };
+        let (left, right) = (&tokens[..slash], &tokens[slash + 1..]);
+        // Числитель — ближайшая к черте группа цифр, между ними могут стоять
+        // литералы.
+        let end = left.iter().rposition(is_digit).map_or(0, |at| at + 1);
+        let start = left[..end]
+            .iter()
+            .rposition(|token| !is_digit(token))
+            .map_or(0, |at| at + 1);
+        let last = left[..start]
+            .iter()
+            .rposition(is_digit)
+            .map_or(0, |at| at + 1);
+        let first = right.iter().position(is_digit).unwrap_or(0);
+        let count = right[first..]
+            .iter()
+            .take_while(|own| is_digit(own))
+            .count();
+        Self {
+            whole: &left[..last],
+            gap: &left[last..start],
+            top: kinds(&left[start..end]),
+            before: &left[end..],
+            after: &right[..first],
+            bottom: kinds(&right[first..first + count]),
+            tail: &right[first + count..],
+        }
+    }
+}
+
 fn fraction(
     tokens: &[Token],
     slash: usize,
@@ -279,80 +399,113 @@ fn fraction(
     language: Language,
     group_mark: char,
 ) -> String {
-    // Числитель — группа цифр прямо перед чертой, целая часть — всё до неё.
-    let start = tokens[..slash]
-        .iter()
-        .rposition(|token| !matches!(token, Token::Digit(_)))
-        .map_or(0, |index| index + 1);
-    let after = &tokens[slash + 1..];
-    let end = after
-        .iter()
-        .position(|token| !matches!(token, Token::Digit(_)))
-        .unwrap_or(after.len());
-    let top_width = slash - start;
-    let has_whole = tokens[..start]
-        .iter()
-        .any(|token| matches!(token, Token::Digit(_)));
+    let parts = Parts::new(tokens, slash);
+    let text = |tokens: &[Token]| -> String {
+        tokens
+            .iter()
+            .map(|token| literal(token, language))
+            .collect()
+    };
+    let has_whole = !parts.whole.is_empty();
     let size = value.abs();
-    let whole = if has_whole { size.floor() } else { 0.0 };
-    let fixed: Option<u64> = match after.first() {
-        Some(Token::Literal(text)) => text
-            .chars()
-            .take_while(char::is_ascii_digit)
-            .collect::<String>()
-            .parse()
-            .ok(),
+    let mut whole = if has_whole { size.floor() } else { 0.0 };
+    // Знаменатель может быть задан числом: `# ?/8`.
+    let fixed = match tokens.get(slash + 1) {
+        Some(Token::Literal(own)) => {
+            let digits: String = own.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse::<u64>().ok().filter(|own| *own > 0)
+        }
         _ => None,
     };
-    let (mut whole, mut top, bottom) = match fixed {
-        Some(bottom) if bottom > 0 => (
-            whole,
-            ((size - whole) * bottom as f64).round() as u64,
-            bottom,
-        ),
-        _ => {
-            let limit = 10u64.pow(end.clamp(1, 4) as u32) - 1;
-            let (top, bottom) = approximate(size - whole, limit);
-            (whole, top, bottom)
+    let (mut top, bottom) = match fixed {
+        Some(bottom) => (((size - whole) * bottom as f64).round() as u64, bottom),
+        None => {
+            let limit = 10u64.pow(parts.bottom.len().clamp(1, 4) as u32) - 1;
+            approximate(size - whole, limit)
         }
     };
     if has_whole && top == bottom {
         whole += 1.0;
         top = 0;
     }
+    let has = |kind: char| move |token: &Token| matches!(token, Token::Digit(own) if *own == kind);
+    let (whole_zero, whole_space) = (
+        parts.whole.iter().any(has('0')),
+        parts.whole.iter().any(has('?')),
+    );
+    let top_zero = parts.top.contains(&'0');
     let mut output = String::new();
     if has_whole {
-        let hide_zero = whole == 0.0 && top != 0;
-        let mut own = tokens[..start].to_vec();
-        // Ноль без дробной части виден, даже если у целой только знаки `#`.
-        if whole == 0.0
-            && top == 0
-            && let Some(last) = own.iter_mut().rfind(|own| matches!(own, Token::Digit(_)))
-        {
-            *last = Token::Digit('0');
-        }
-        output = decimal(&own, whole, language, group_mark);
-        if hide_zero {
-            output = output.replace('0', "");
+        let is_blank = top == 0 && !top_zero;
+        let is_hidden = whole == 0.0 && !whole_zero && (top != 0 || top_zero && !whole_space);
+        if is_hidden {
+            // Нулевая целая часть не видна. Разделитель уходит вместе с ней,
+            // если `?` не требует сохранить ширину.
+            let shown = decimal(parts.whole, 0.0, language, group_mark);
+            output.push_str(&shown);
+            let gap = text(parts.gap).chars().count();
+            if whole_space || parts.top.contains(&'?') {
+                output.push_str(&" ".repeat(gap));
+            }
+        } else {
+            let mut own = parts.whole.to_vec();
+            // Ноль без дробной части виден, даже если у целой только знаки `#`.
+            if whole == 0.0
+                && let Some(last) = own.last_mut()
+            {
+                *last = Token::Digit('0');
+            }
+            output = decimal(&own, whole, language, group_mark);
+            if is_blank {
+                // Дробной части нет. Место под неё остаётся, если в формате
+                // есть `?`.
+                let keeps = whole_space || parts.top.contains(&'?') || parts.bottom.contains(&'?');
+                if keeps || fixed.is_some() {
+                    let width = text(parts.gap).chars().count()
+                        + parts.top.len()
+                        + text(parts.before).chars().count()
+                        + 1
+                        + text(parts.after).chars().count()
+                        + parts.bottom.len();
+                    output.push_str(&" ".repeat(width));
+                }
+                let rest = match (fixed, tokens.get(slash + 1)) {
+                    (Some(_), Some(Token::Literal(own))) => {
+                        let own = own.trim_start_matches(|c: char| c.is_ascii_digit());
+                        format!("{own}{}", text(&tokens[slash + 2..]))
+                    }
+                    _ => text(parts.tail),
+                };
+                output.push_str(&rest);
+                return if value < 0.0 {
+                    format!("-{output}")
+                } else {
+                    output
+                };
+            }
+            output.push_str(&text(parts.gap));
         }
     } else {
-        output.extend(tokens[..start].iter().map(|token| literal(token, language)));
+        output.push_str(&text(parts.gap));
     }
-    let bottom_width = if fixed.is_some() { 0 } else { end };
-    if top == 0 && has_whole {
-        // Дробной части нет: место под неё остаётся пустым.
-        output.push_str(&" ".repeat(top_width + 1 + bottom_width));
+    output.push_str(&slots(&parts.top, &top.to_string()));
+    output.push_str(&text(parts.before));
+    output.push('/');
+    if fixed.is_some() {
+        // Число знаменателя стоит в самом литерале.
+        output.push_str(&text(&tokens[slash + 1..]));
     } else {
-        output.push_str(&format!("{top:>top_width$}/{bottom:<bottom_width$}"));
-    }
-    let tail = match after.first() {
-        Some(Token::Literal(text)) if fixed.is_some() => {
-            output.push_str(text.trim_start_matches(|c: char| c.is_ascii_digit()));
-            1
+        output.push_str(&text(parts.after));
+        let shown = bottom.to_string();
+        let width = parts.bottom.len();
+        if parts.bottom.contains(&'0') {
+            output.push_str(&format!("{shown:0>width$}"));
+        } else {
+            let spaces = parts.bottom.iter().filter(|own| **own == '?').count();
+            output.push_str(&format!("{shown:<spaces$}"));
         }
-        _ => end,
-    };
-    output.extend(after[tail..].iter().map(|token| literal(token, language)));
+        output.push_str(&text(parts.tail));
+    }
     if value < 0.0 {
         format!("-{output}")
     } else {

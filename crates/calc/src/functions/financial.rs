@@ -52,8 +52,8 @@ pub(super) const TABLE: &[Row] = &[
         }
         Ok(Value::number(discounted(rate, &flows) / (1.0 + rate)))
     }),
-    ("IRR", "rs?", internal_rate),
-    ("MIRR", "rss", modified_rate),
+    ("IRR", "as?", internal_rate),
+    ("MIRR", "ass", modified_rate),
     ("XNPV", "srr", |c| {
         let rate = c.number(0)?;
         let flows = dated_flows(c, 1, 2)?;
@@ -335,7 +335,10 @@ fn modified_rate(call: &mut Call<'_, '_>) -> Output {
     let (finance, reinvest) = (call.number(1)?, call.number(2)?);
     let negative: Vec<f64> = flows.iter().map(|x| x.min(0.0)).collect();
     let positive: Vec<f64> = flows.iter().map(|x| x.max(0.0)).collect();
-    both_signs(flows.iter().copied()).map_err(|_| ErrorKind::Div0)?;
+    // Без поступлений Excel отвечает −100 %, без вложений делить не на что.
+    if negative.iter().all(|own| *own == 0.0) {
+        return Err(ErrorKind::Div0);
+    }
     let last = flows.len() as f64 - 1.0;
     let gained = discounted(reinvest, &positive) * (1.0 + reinvest).powf(last);
     let spent = -discounted(finance, &negative);

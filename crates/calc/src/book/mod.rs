@@ -161,8 +161,14 @@ impl Book {
         let Some(data) = self.sheets.iter_mut().find(|data| data.id == sheet) else {
             return BTreeSet::new();
         };
-        let changed: BTreeSet<u32> = set(data).symmetric_difference(&rows).copied().collect();
+        let mut changed: BTreeSet<u32> = set(data).symmetric_difference(&rows).copied().collect();
+        let had_filter = !data.filtered_rows.is_empty();
         let old = std::mem::replace(set(data), rows);
+        // С первым фильтром из итогов уходят и строки, скрытые вручную, с
+        // последним — возвращаются.
+        if had_filter == data.filtered_rows.is_empty() {
+            changed.extend(&data.hidden_rows);
+        }
         if !changed.is_empty() {
             self.changed.extend(
                 data.values()

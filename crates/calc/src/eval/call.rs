@@ -265,9 +265,12 @@ impl<'e, 'b> Call<'e, 'b> {
         let language = self.language();
         let mut output = Vec::new();
         for index in from..self.len() {
+            // Логические значения учитываются в ячейках, но не в массиве.
+            let is_array = matches!(self.raw(index), Value::Array(_));
             self.visit(index, |value, direct| {
                 match value {
                     Value::Number(number) => output.push(*number),
+                    Value::Bool(_) if is_array => {}
                     Value::Bool(flag) => output.push(f64::from(u8::from(*flag))),
                     Value::Error(kind) => return Err(*kind),
                     Value::Text(_) if !direct => output.push(0.0),

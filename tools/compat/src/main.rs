@@ -5,6 +5,9 @@
 //! Сверка формул с Excel:
 //! `cargo run --release -p ro-compat -- parity make сверка.xlsx`, затем пересчитать
 //! и сохранить книгу в Excel и выполнить `… -- parity check сверка.xlsx расхождения.tsv`.
+//!
+//! Сверка с ответами, сохранёнными в готовых книгах:
+//! `… -- saved <папка с книгами> расхождения.tsv`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -56,6 +59,38 @@ fn parity(arguments: &[PathBuf]) -> Result<ExitCode, String> {
     }
 }
 
+fn saved(arguments: &[PathBuf]) -> Result<ExitCode, String> {
+    let [folder, output] = arguments else {
+        return Err("saved <папка> <расхождения.tsv>".to_owned());
+    };
+    let (totals, table) = ro_compat::saved::check(folder);
+    std::fs::write(output, table).map_err(|error| error.to_string())?;
+    println!(
+        "Книг: {}, не открылось: {}. Книги Excel: совпало {}, отличается {}, функций в \
+         совпавших формулах {}. Книги других программ: совпало {}, отличается {}. \
+         Не считалось: {}, зависит от времени и случая: {}.",
+        totals.books,
+        totals.failed.len(),
+        totals.same,
+        totals.different,
+        totals.functions.len(),
+        totals.foreign_same,
+        totals.foreign,
+        totals.skipped,
+        totals.moving
+    );
+    let functions: Vec<&str> = totals.functions.iter().map(String::as_str).collect();
+    println!("Функции: {}.", functions.join(", "));
+    for name in &totals.failed {
+        println!("не открылась: {name}");
+    }
+    Ok(if totals.different == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1).map(PathBuf::from).peekable();
     if arguments
@@ -64,6 +99,16 @@ fn main() -> ExitCode {
     {
         let arguments: Vec<PathBuf> = arguments.collect();
         return parity(&arguments).unwrap_or_else(|error| {
+            eprintln!("{error}");
+            ExitCode::from(2)
+        });
+    }
+    if arguments
+        .next_if(|own| own.as_os_str() == "saved")
+        .is_some()
+    {
+        let arguments: Vec<PathBuf> = arguments.collect();
+        return saved(&arguments).unwrap_or_else(|error| {
             eprintln!("{error}");
             ExitCode::from(2)
         });

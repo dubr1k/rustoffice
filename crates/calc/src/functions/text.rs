@@ -129,6 +129,8 @@ pub(super) const TABLE: &[Row] = &[
             Value::Error(kind) => return Err(*kind),
             Value::Blank | Value::Missing => Value::Number(0.0),
             Value::Text(text) => coerce::parse_number(text, language).map_or(value, Value::Number),
+            // Логическое значение показывает текстовый раздел: `;;;@`.
+            Value::Bool(flag) => Value::text(language.boolean(*flag)),
             _ => value,
         };
         if code.is_empty() {
@@ -136,6 +138,13 @@ pub(super) const TABLE: &[Row] = &[
         }
         let platform = c.evaluator.book.environment.platform;
         let format = FormatCode::for_text(&code, language, platform).ok_or(ErrorKind::Value)?;
+        // Число, под которое не подошло ни одно условие, остаётся без формата.
+        let format = match &value {
+            Value::Number(number) if !format.covers(*number) => {
+                FormatCode::parse("General", Language::English)
+            }
+            _ => format,
+        };
         let shown = format.render_on(&value, language, date_1904, platform);
         if shown.text.starts_with("####") {
             Err(ErrorKind::Value)

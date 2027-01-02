@@ -4494,6 +4494,7 @@ dependencies = [
  "ro-calc",
  "ro-codecs",
  "ro-commands",
+ "ro-compound",
  "ro-documents",
  "ro-fixtures",
  "ro-i18n",

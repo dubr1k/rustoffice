@@ -121,7 +121,11 @@ fn selected(call: &mut Call<'_, '_>) -> Result<Vec<Value>, ErrorKind> {
             let start = area.range.start;
             let cell = Cell::new(start.row + row as u32, start.column + column as u32);
             let key = CellKey::new(area.sheet, cell);
-            match header(&data, conditions.get(0, column)) {
+            let title = conditions.get(0, column);
+            if title.is_error() && !value.is_blank() {
+                return Err(ErrorKind::Value);
+            }
+            match header(&data, title) {
                 Some(index) if !value.is_blank() => {
                     tests.push(Test::Field(index, criterion(value, call)))
                 }

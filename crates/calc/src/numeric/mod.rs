@@ -54,6 +54,17 @@ pub fn round15(number: f64) -> f64 {
     format!("{number:.14e}").parse().unwrap_or(number)
 }
 
+/// Сдвигает запятую в 15 значащих цифрах числа. Умножение на степень десяти
+/// добавило бы свою погрешность: 939.0138241923374 дало бы лишнюю половину.
+fn shifted(number: f64, digits: i32) -> f64 {
+    let text = format!("{number:.14e}");
+    let moved = text.split_once('e').and_then(|(digits_text, power)| {
+        let power: i32 = power.parse().ok()?;
+        format!("{digits_text}e{}", power + digits).parse().ok()
+    });
+    moved.unwrap_or(number)
+}
+
 /// Множитель `10^digits` для округления.
 fn scale(number: f64, digits: i32, round: impl Fn(f64) -> f64) -> f64 {
     if digits > 300 || number == 0.0 || !number.is_finite() {
@@ -69,9 +80,9 @@ fn scale(number: f64, digits: i32, round: impl Fn(f64) -> f64) -> f64 {
             return number;
         }
         // 2.675*100 = 267.49999999999994, но десятичное число равно 267.5.
-        round(round15(scaled)) / factor
+        round(shifted(number, digits)) / factor
     } else {
-        round(round15(number / factor)) * factor
+        round(shifted(number, digits)) * factor
     }
 }
 
@@ -100,6 +111,8 @@ mod tests {
 
     #[test]
     fn rounds_decimal_halves() {
+        // Умножение на 1e12 дало бы здесь ровно половину и лишнюю единицу.
+        assert_eq!(round(939.013_824_192_337_4, 12), 939.013_824_192_337);
         assert_eq!(round(2.675, 2), 2.68);
         assert_eq!(round(-1.475, 2), -1.48);
         assert_eq!(round(1.005, 2), 1.01);

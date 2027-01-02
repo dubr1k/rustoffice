@@ -8,7 +8,7 @@ mod read;
 mod storage;
 mod write;
 
-pub use properties::{properties, set_properties};
+pub use properties::{program, properties, set_properties};
 pub use read::{is_compound, open};
 pub use storage::{Class, Node, Storage};
 pub use write::write;

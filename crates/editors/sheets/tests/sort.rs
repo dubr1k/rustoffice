@@ -436,6 +436,7 @@ fn window_command_finds_the_whole_table() {
             columns: vec![column("Имя"), column("Город")],
             has_header: true,
             has_totals: true,
+            is_filtered: false,
         });
     });
     assert_eq!(desk.area("B2").unwrap(), ("A1:B3".into(), true));

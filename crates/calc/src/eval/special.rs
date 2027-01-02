@@ -33,8 +33,7 @@ impl Evaluator<'_> {
         if !(1..=3).contains(&arguments.len()) {
             return Value::Error(ErrorKind::Value);
         }
-        let condition = self.eval(&arguments[0]);
-        let condition = self.dereference(condition);
+        let condition = self.condition(&arguments[0]);
         let language = self.language();
         let Value::Array(tests) = &condition else {
             return match coerce::to_bool(&condition, language) {
@@ -43,10 +42,13 @@ impl Evaluator<'_> {
                 Err(kind) => Value::Error(kind),
             };
         };
-        let on_true = self.optional(arguments, 1, Value::Bool(true));
-        let on_true = self.dereference(on_true);
-        let on_false = self.optional(arguments, 2, Value::Bool(false));
-        let on_false = self.dereference(on_false);
+        // IF({1,0},B:B,A:A) переставляет столбцы и в обычной формуле.
+        let [on_true, on_false] = [(1, true), (2, false)].map(|(at, missing)| {
+            self.in_array_mode(|own| {
+                let value = own.optional(arguments, at, Value::Bool(missing));
+                own.dereference(value)
+            })
+        });
         let (mut rows, mut columns) = (tests.rows(), tests.columns());
         for branch in [&on_true, &on_false] {
             if let Value::Array(array) = branch {
@@ -199,8 +201,10 @@ impl Evaluator<'_> {
             if let Ok(at) = locate(cell)
                 && values[at].is_none()
             {
-                let value = self.optional(choices, at, Value::Blank);
-                let value = self.dereference(value);
+                let value = self.in_array_mode(|own| {
+                    let value = own.optional(choices, at, Value::Blank);
+                    own.dereference(value)
+                });
                 if let Value::Array(array) = &value {
                     rows = rows.max(array.rows());
                     columns = columns.max(array.columns());
@@ -257,7 +261,7 @@ impl Evaluator<'_> {
                     },
                 ))
             }
-            Value::Blank => Value::text(""),
+            // Пустая ячейка остаётся пустой: в арифметике это ноль.
             _ => value,
         }
     }

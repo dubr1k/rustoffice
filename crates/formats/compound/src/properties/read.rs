@@ -6,7 +6,7 @@ use ro_codecs::charset::Charset;
 use ro_properties::Properties;
 
 use super::{
-    CODE_PAGE, CREATED, DOCUMENT, EPOCH, IN_DOCUMENT, IN_SUMMARY, MODIFIED, NAMES, SUMMARY,
+    CODE_PAGE, CREATED, DOCUMENT, EPOCH, IN_DOCUMENT, IN_SUMMARY, MODIFIED, NAMES, PROGRAM, SUMMARY,
 };
 use crate::Storage;
 
@@ -150,6 +150,12 @@ fn iso(moment: Moment) -> String {
     let text = moment.to_iso();
     let whole = text.split('.').next().unwrap_or_default();
     format!("{whole}Z")
+}
+
+/// Программа, которая записала файл.
+pub fn program(root: &Storage) -> Option<String> {
+    let sets = Set::all(root.stream(SUMMARY)?);
+    sets.first()?.text(PROGRAM)
 }
 
 /// Свойства документа. Повреждённые наборы пропускаются: на содержимое они не

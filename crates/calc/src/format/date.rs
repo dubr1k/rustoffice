@@ -5,7 +5,7 @@ mod names;
 
 use ro_i18n::Language;
 
-use super::parse::{Calendar, Section, Token, Unit};
+use super::parse::{Calendar, Half, Section, Token, Unit};
 use crate::datetime;
 
 /// Показывает дату и время. `None`, если значение вне календаря Excel.
@@ -40,6 +40,15 @@ pub(super) fn render(
     }
     for token in &section.tokens {
         match token {
+            // Повтор единицы, которая уже накоплена в скобках, показывает то же.
+            Token::Date(unit, count)
+                if section
+                    .tokens
+                    .iter()
+                    .any(|own| matches!(own, Token::Elapsed(known, _) if known == unit)) =>
+            {
+                output.push_str(&format!("{:0width$}", clock.elapsed(*unit), width = *count));
+            }
             Token::Date(unit, count) => {
                 let count = *count;
                 let padded = |value: u64| {
@@ -79,10 +88,12 @@ pub(super) fn render(
             Token::Fraction(count) => {
                 clock.write_fraction(&mut output, language.pick(',', '.'), *count);
             }
-            Token::Half(long) => {
-                let text = if hour < 12 { "AM" } else { "PM" };
-                output.push_str(if *long { text } else { &text[..1] });
-            }
+            Token::Half(half) => match half {
+                Half::Full => output.push_str(if hour < 12 { "AM" } else { "PM" }),
+                Half::Letter(before, after) => {
+                    output.push(if hour < 12 { *before } else { *after });
+                }
+            },
             Token::Literal(text) => output.push_str(text),
             Token::Skip(_) => output.push(' '),
             Token::Slash => output.push('/'),

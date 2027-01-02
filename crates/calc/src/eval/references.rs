@@ -80,7 +80,9 @@ impl Evaluator<'_> {
             let expr = defined.expr_at(self.home.cell);
             // Имя вычисляется без доступа к переменным вызывающей формулы.
             let scope = self.scope.take();
+            let is_ordinary = std::mem::replace(&mut self.is_ordinary, false);
             let value = self.in_array_mode(|inner| inner.eval(&expr));
+            self.is_ordinary = is_ordinary;
             self.scope = scope;
             return value;
         }
@@ -325,6 +327,10 @@ impl Evaluator<'_> {
                 let home = self.home.cell;
                 let cell = if range.is_single() {
                     range.start
+                } else if range.rows() > 1 && range.columns() > 1 && range.contains(home) {
+                    // Прямоугольник другого листа пересекается в ячейке с тем
+                    // же адресом.
+                    home
                 } else if range.columns() == 1
                     && (range.start.row..=range.end.row).contains(&home.row)
                 {

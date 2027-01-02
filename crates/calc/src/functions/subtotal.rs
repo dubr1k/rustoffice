@@ -26,6 +26,12 @@ pub(super) const TABLE: &[Row] = &[
             errors: false,
             nested: true,
         };
+        // Разрушенная ссылка — ошибка и для счёта ячеек.
+        for index in 1..c.len() {
+            if let Value::Error(kind) = c.raw(index) {
+                return Err(*kind);
+            }
+        }
         let values = collect(c, 1, c.len(), skip)?;
         total(kind, values)
     }),
@@ -129,12 +135,20 @@ fn visible(call: &mut Call<'_, '_>, area: Area, skip: Skip, output: &mut Vec<Val
     let Some(sheet) = book.sheet(area.sheet) else {
         return;
     };
+    // Пока на листе действует фильтр, Excel не различает, чем скрыта строка:
+    // в итог не входит ни одна скрытая строка листа.
+    let has_filter = !sheet.filtered_rows.is_empty()
+        || book
+            .tables()
+            .iter()
+            .any(|own| own.sheet == area.sheet && own.is_filtered);
     output.extend(
         cells
             .into_iter()
             .filter(|(cell, value)| {
+                let is_hidden = sheet.hidden_rows.contains(&cell.row);
                 let filtered = sheet.filtered_rows.contains(&cell.row);
-                let hidden = skip.hidden && sheet.hidden_rows.contains(&cell.row);
+                let hidden = is_hidden && (skip.hidden || has_filter);
                 let nested = skip.nested && is_subtotal(call, CellKey::new(area.sheet, *cell));
                 !(filtered || hidden || nested || (skip.errors && value.is_error()))
             })

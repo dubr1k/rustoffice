@@ -37,6 +37,8 @@ fn flags(call: &mut Call<'_, '_>) -> Result<Vec<bool>, ErrorKind> {
                 Value::Number(number) => output.push(*number != 0.0),
                 Value::Error(kind) => return Err(*kind),
                 Value::Text(_) if direct => output.push(coerce::to_bool(value, language)?),
+                // Пустое значение самого аргумента, а не ячейки диапазона.
+                Value::Blank if direct => output.push(false),
                 Value::Missing => output.push(false),
                 _ => {}
             }

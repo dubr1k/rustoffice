@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::Row;
 use super::wildcard::Pattern;
-use crate::address::{Area, Cell, MAX_COLUMNS, MAX_ROWS, Range, column_name};
+use crate::address::{Area, Cell, CellKey, MAX_COLUMNS, MAX_ROWS, Range, column_name};
 use crate::coerce;
 use crate::eval::Call;
 use crate::syntax::{Expr, RefStyle, parse, quote_sheet};
@@ -16,19 +16,19 @@ type Output = Result<Value, ErrorKind>;
 pub(super) const TABLE: &[Row] = &[
     ("ROW", "r?", |c| position(c, true)),
     ("COLUMN", "r?", |c| position(c, false)),
-    ("ROWS", "r", |c| Ok(Value::Number(size(c, 0)?.0 as f64))),
-    ("COLUMNS", "r", |c| Ok(Value::Number(size(c, 0)?.1 as f64))),
+    ("ROWS", "a", |c| Ok(Value::Number(size(c, 0)?.0 as f64))),
+    ("COLUMNS", "a", |c| Ok(Value::Number(size(c, 0)?.1 as f64))),
     ("AREAS", "r", |c| {
         Ok(Value::Number(c.areas(0)?.len() as f64))
     }),
     ("ADDRESS", "sss?s?s?", address),
-    ("INDEX", "rss?s?", index),
+    ("INDEX", "ass?s?", index),
     ("OFFSET", "rsss?s?", offset),
     ("INDIRECT", "ss?", indirect),
     ("MATCH", "srs?", matches),
     ("VLOOKUP", "srss?", |c| table_lookup(c, false)),
     ("HLOOKUP", "srss?", |c| table_lookup(c, true)),
-    ("LOOKUP", "srr?", lookup),
+    ("LOOKUP", "saa?", lookup),
     ("XMATCH", "srs?s?", |c| {
         let mode = c.integer_or(2, 0)?;
         let search = c.integer_or(3, 1)?;
@@ -120,7 +120,15 @@ fn address(call: &mut Call<'_, '_>) -> Output {
         return Ok(Value::from(text));
     }
     let sheet = call.text(4)?;
-    Ok(Value::from(format!("{}!{text}", quote_sheet(&sheet))))
+    // Имя книги в скобках само по себе кавычек не требует.
+    let plain = sheet
+        .strip_prefix('[')
+        .and_then(|own| own.split_once(']'))
+        .filter(|(book, own)| quote_sheet(book) == *book && quote_sheet(own) == *own);
+    Ok(Value::from(match plain {
+        Some(_) => format!("{sheet}!{text}"),
+        None => format!("{}!{text}", quote_sheet(&sheet)),
+    }))
 }
 
 /// Номер строки или столбца: 0 означает «все», больше размера — #REF!.
@@ -151,6 +159,18 @@ fn index(call: &mut Call<'_, '_>) -> Output {
         Value::Error(kind) => return Err(*kind),
         _ => (1, 1),
     };
+    if first < 0 || second < 0 {
+        return Err(ErrorKind::Value);
+    }
+    // Обычная формула не может показать строку таблицы целиком.
+    if only_one
+        && rows > 1
+        && columns > 1
+        && matches!(source, Value::Reference(_))
+        && call.evaluator.is_legacy()
+    {
+        return Err(ErrorKind::Ref);
+    }
     // Для одной строки единственный номер означает столбец.
     let (row, column) = if only_one && rows == 1 && columns > 1 {
         (0, first)
@@ -264,32 +284,52 @@ fn same_kind(a: &Value, b: &Value) -> bool {
     )
 }
 
-/// Двоичный поиск последнего значения, которое не больше искомого. Ячейки
-/// другого типа пропускаются, как это делает Excel.
+/// Двоичный поиск последнего значения, которое не больше искомого.
+///
+/// Порядок проверок повторяет Excel: в неупорядоченных данных от него зависит
+/// ответ. Ячейки другого типа пропускаются.
 fn approximate(wanted: &Value, values: &[Value], descending: bool) -> Option<usize> {
-    let (mut low, mut high) = (0usize, values.len());
-    let mut best = None;
-    while low < high {
+    let compared = |at: usize| {
+        let own = &values[at];
+        same_kind(own, wanted).then(|| {
+            let order = coerce::compare(wanted, own);
+            if descending { order.reverse() } else { order }
+        })
+    };
+    // Границы стоят снаружи промежутка.
+    let (mut low, mut high) = (0usize, values.len() + 1);
+    'search: while high - low > 1 {
         let middle = usize::midpoint(low, high);
-        // Ближайшая сопоставимая ячейка справа, затем слева.
-        let Some(probe) = (middle..high).find(|at| same_kind(&values[*at], wanted)) else {
-            high = middle;
-            continue;
+        let mut at = middle;
+        let order = loop {
+            match compared(at - 1) {
+                Some(Ordering::Less) if at != middle && at + 1 == high => {
+                    high = middle;
+                    continue 'search;
+                }
+                Some(order) => break order,
+                None => {
+                    at += 1;
+                    if at == high {
+                        high = middle;
+                        continue 'search;
+                    }
+                }
+            }
         };
-        let order = coerce::compare(&values[probe], wanted);
-        let fits = if descending {
-            order.is_ge()
-        } else {
-            order.is_le()
-        };
-        if fits {
-            best = Some(probe);
-            low = probe + 1;
-        } else {
-            high = middle;
+        match order {
+            // Из равных подряд берётся последнее.
+            Ordering::Equal => {
+                let more = (at..high - 1)
+                    .take_while(|next| compared(*next) == Some(Ordering::Equal))
+                    .count();
+                return Some(at - 1 + more);
+            }
+            Ordering::Less => high = at,
+            Ordering::Greater => low = at,
         }
     }
-    best
+    low.checked_sub(1)
 }
 
 fn exact(wanted: &Value, values: &[Value], wildcards: bool) -> Option<usize> {
@@ -337,12 +377,20 @@ fn matches(call: &mut Call<'_, '_>) -> Output {
 fn table_lookup(call: &mut Call<'_, '_>, horizontal: bool) -> Output {
     let wanted = wanted(call)?;
     let (rows, columns) = size(call, 1)?;
-    let number = call.integer(2)?;
-    let close = call.bool_or(3, true)?;
-    if number < 1 {
-        return Err(ErrorKind::Value);
+    // Пропущенный признак поиска — это ЛОЖЬ, а отсутствующий — ИСТИНА.
+    let close = if call.len() > 3 && call.is_missing(3) {
+        false
+    } else {
+        call.bool_or(3, true)?
+    };
+    // Номер столбца, который не стал числом, Excel считает ошибкой ссылки.
+    if let Value::Text(_) | Value::Error(_) = call.value(2)
+        && call.integer(2).is_err()
+    {
+        return Err(ErrorKind::Ref);
     }
-    if number as usize > if horizontal { rows } else { columns } {
+    let number = call.integer(2)?;
+    if number >= 1 && number as usize > if horizontal { rows } else { columns } {
         return Err(ErrorKind::Ref);
     }
     // Из диапазона читаем только ключи и одну ячейку результата.
@@ -375,6 +423,9 @@ fn table_lookup(call: &mut Call<'_, '_>, horizontal: bool) -> Output {
         exact(&wanted, &keys, true)
     };
     let at = found.ok_or(ErrorKind::Na)?;
+    if number < 1 {
+        return Err(ErrorKind::Value);
+    }
     let (row, column) = if horizontal {
         (number as usize - 1, at)
     } else {
@@ -390,7 +441,8 @@ fn pick(call: &mut Call<'_, '_>, index: usize, row: usize, column: usize) -> Out
             let area = call.area(index)?;
             let start = area.range.start;
             let cell = Cell::new(start.row + row as u32, start.column + column as u32);
-            Ok(Value::area(Area::new(area.sheet, Range::cell(cell))))
+            // Ответ — значение, а не ссылка: пустая ячейка для И и ИЛИ — ложь.
+            Ok(call.evaluator.read(CellKey::new(area.sheet, cell)))
         }
         _ => Ok(call.array(index)?.get(row, column).clone()),
     }

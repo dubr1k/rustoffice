@@ -94,6 +94,11 @@ impl FormatCode {
         }
     }
 
+    /// Есть ли в формате раздел для этого числа. У `[<10]0` его нет для 10.
+    pub(crate) fn covers(&self, value: f64) -> bool {
+        self.section_for(value).0.is_some()
+    }
+
     /// Формат показывает дату или время.
     pub fn is_date(&self) -> bool {
         self.sections.first().is_some_and(Section::is_date)

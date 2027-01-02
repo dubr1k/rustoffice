@@ -30,6 +30,12 @@ pub(super) enum Unit {
     Second,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Half {
+    Full,
+    Letter(char, char),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Token {
     /// `0`, `#` или `?`.
@@ -37,8 +43,8 @@ pub(super) enum Token {
     Point,
     Group,
     Percent,
-    /// `E+` или `E-`: нужен ли знак плюс.
-    Exponent(bool),
+    /// `E+` или `E-`: знак степени, как он записан, и нужен ли плюс.
+    Exponent(char, bool),
     Slash,
     Literal(String),
     General,
@@ -52,8 +58,8 @@ pub(super) enum Token {
     Elapsed(Unit, usize),
     /// Доли секунды.
     Fraction(usize),
-    /// Половина дня: `true` для `AM/PM`, `false` для `A/P`.
-    Half(bool),
+    /// Половина дня. Короткая запись `A/P` сохраняет регистр каждой буквы.
+    Half(Half),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -277,8 +283,13 @@ impl Parser {
         }
         for (word, long) in [("AM/PM", true), ("A/P", false)] {
             if self.rest_starts(word) {
+                let half = if long {
+                    Half::Full
+                } else {
+                    Half::Letter(self.symbols[self.at], self.symbols[self.at + 2])
+                };
                 self.at += word.chars().count();
-                self.section.tokens.push(Token::Half(long));
+                self.section.tokens.push(Token::Half(half));
                 return;
             }
         }
@@ -321,7 +332,7 @@ impl Parser {
             {
                 let plus = self.symbols[self.at] == '+';
                 self.at += 1;
-                self.section.tokens.push(Token::Exponent(plus));
+                self.section.tokens.push(Token::Exponent(symbol, plus));
             }
             _ if symbol == decimal => self.decimal(),
             _ if (symbol == group || (group == ' ' && symbol == '\u{A0}'))
@@ -447,7 +458,10 @@ fn resolve_minutes(tokens: &mut [Token]) {
         let Token::Date(Unit::Month, count) = tokens[*index] else {
             continue;
         };
-        let after_hour = place > 0 && is_time(&tokens[significant[place - 1]], Unit::Hour);
+        let after_hour = place > 0
+            && [Unit::Hour, Unit::Second]
+                .iter()
+                .any(|unit| is_time(&tokens[significant[place - 1]], *unit));
         let before_second = significant
             .get(place + 1)
             .is_some_and(|next| is_time(&tokens[*next], Unit::Second));

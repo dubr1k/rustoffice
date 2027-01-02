@@ -156,6 +156,7 @@ impl Workbook {
             columns,
             has_header: true,
             has_totals: false,
+            is_filtered: false,
         };
         operations.push(set(None, Some(SheetTable { table, look })));
         let label = Phrase::new("Новая таблица", "New table");

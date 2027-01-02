@@ -12,6 +12,7 @@ mod pdf;
 mod report;
 mod safety;
 mod sample;
+pub mod saved;
 mod sheets;
 mod slides;
 mod writer;

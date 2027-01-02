@@ -93,6 +93,10 @@ pub(crate) struct Evaluator<'a> {
     pub home: CellKey,
     /// Диапазоны читаются массивами, а не через неявное пересечение.
     array_mode: bool,
+    /// Формула введена обычным способом, не как формула массива.
+    is_ordinary: bool,
+    /// Выражение стоит на месте одного значения: это аргумент-число или слагаемое.
+    wants_value: bool,
     /// Читать ли число вместе с его форматом и полями. Обычным функциям нужно
     /// само число.
     keeps_rich: bool,
@@ -115,6 +119,8 @@ impl<'a> Evaluator<'a> {
             book,
             home,
             array_mode,
+            is_ordinary: !array_mode,
+            wants_value: false,
             keeps_rich: true,
             seen_rich: false,
             scope: None,
@@ -135,6 +141,11 @@ impl<'a> Evaluator<'a> {
             unsupported: self.unsupported,
             uncertain: self.uncertain,
         }
+    }
+
+    /// Обычная формула: массив в ней виден только первым значением.
+    pub(crate) fn is_legacy(&self) -> bool {
+        !self.array_mode
     }
 
     pub fn language(&self) -> Language {
@@ -197,14 +208,14 @@ impl<'a> Evaluator<'a> {
             Expr::Function(name) => Value::Lambda(Arc::new(Lambda::Builtin(name))),
             Expr::Structured(reference) => self.structured(reference),
             Expr::Unary(op, inner) => {
-                let value = self.eval(inner);
+                let value = self.operand(|own| own.eval(inner));
                 self.unary(*op, value)
             }
             Expr::Percent(inner) => {
-                let value = self.eval(inner);
+                let value = self.operand(|own| own.eval(inner));
                 self.percent(value)
             }
-            Expr::Binary(op, left, right) => self.binary(*op, left, right),
+            Expr::Binary(op, left, right) => self.operand(|own| own.binary(*op, left, right)),
             Expr::Call(name, arguments) => self.call(name, arguments),
             Expr::Invoke(callee, arguments) => {
                 let name = match callee.as_ref() {
@@ -234,12 +245,49 @@ impl<'a> Evaluator<'a> {
         }
     }
 
+    /// Вычисляет слагаемое: на его месте ожидается одно значение.
+    fn operand<T>(&mut self, action: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = std::mem::replace(&mut self.wants_value, true);
+        let result = action(self);
+        self.wants_value = previous;
+        result
+    }
+
     /// Выполняет вычисление в режиме массива и возвращает прежний режим.
     fn in_array_mode<T>(&mut self, action: impl FnOnce(&mut Self) -> T) -> T {
         let previous = std::mem::replace(&mut self.array_mode, true);
         let result = action(self);
         self.array_mode = previous;
         result
+    }
+
+    /// Условие ЕСЛИ. Диапазон в условии обычной формулы даёт одну свою ячейку
+    /// даже внутри СУММПРОИЗВ: поэтому Excel требует для такого выбора формулу
+    /// массива. Готовый массив из функции раскладывается в СУММ(ЕСЛИ(…)), но не
+    /// там, где нужно одно значение: СУММ(ABS(ЕСЛИ(…))). Массив, записанный в
+    /// самом условии, раскладывается всегда.
+    fn condition(&mut self, expr: &Expr) -> Value {
+        fn has_list(expr: &Expr) -> bool {
+            match expr {
+                Expr::Array(_) => true,
+                Expr::Paren(own) | Expr::Unary(_, own) | Expr::Percent(own) => has_list(own),
+                Expr::Binary(_, left, right) => has_list(left) || has_list(right),
+                _ => false,
+            }
+        }
+        if !self.is_ordinary || has_list(expr) {
+            let value = self.eval(expr);
+            return self.dereference(value);
+        }
+        let previous = std::mem::replace(&mut self.array_mode, false);
+        let value = self.eval(expr);
+        let value = self.dereference(value);
+        self.array_mode = previous;
+        if self.wants_value && !previous {
+            self.first_cell(value)
+        } else {
+            value
+        }
     }
 
     /// Вычисляет выражение, построенное функцией: текст INDIRECT или условие базы.
@@ -254,18 +302,27 @@ impl<'a> Evaluator<'a> {
         let Some(spec) = functions::find(name) else {
             return self.unsupported(name);
         };
+        let outer = self.wants_value;
         let mut values = Vec::with_capacity(arguments.len());
         for (index, argument) in arguments.iter().enumerate() {
             let value = match spec.class(index) {
                 Class::Scalar => {
+                    self.wants_value = true;
                     let value = self.eval(argument);
                     self.dereference(value)
                 }
-                Class::Any => self.eval(argument),
-                Class::Array => self.in_array_mode(|inner| inner.eval(argument)),
+                Class::Any => {
+                    self.wants_value = false;
+                    self.eval(argument)
+                }
+                Class::Array => {
+                    self.wants_value = false;
+                    self.in_array_mode(|inner| inner.eval(argument))
+                }
             };
             values.push(value);
         }
+        self.wants_value = outer;
         self.apply(spec, values)
     }
 

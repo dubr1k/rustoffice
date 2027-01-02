@@ -13,6 +13,7 @@ ro-agent-access.workspace = true
 ro-calc.workspace = true
 ro-codecs.workspace = true
 ro-commands.workspace = true
+ro-compound.workspace = true
 ro-documents.workspace = true
 ro-fixtures.workspace = true
 ro-i18n.workspace = true

@@ -5,7 +5,7 @@ mod write;
 
 use ro_properties::Property;
 
-pub use read::properties;
+pub use read::{program, properties};
 pub use write::set_properties;
 
 const SUMMARY: &str = "\u{5}SummaryInformation";
@@ -28,6 +28,7 @@ const IN_DOCUMENT: [(u32, Property); 3] = [
 ];
 const CREATED: u32 = 12;
 const MODIFIED: u32 = 13;
+const PROGRAM: u32 = 18;
 /// Имена свойств, добавленных пользователем.
 const NAMES: u32 = 0;
 const CODE_PAGE: u32 = 1;

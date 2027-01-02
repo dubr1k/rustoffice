@@ -111,6 +111,9 @@ fn read(tree: &XmlTree, sheet: &SheetPart, index: usize) -> Option<SheetTable> {
         columns: columns.unwrap_or_default(),
         has_header: number::<u32>(tree, root, "headerRowCount").unwrap_or(1) > 0,
         has_totals: number::<u32>(tree, root, "totalsRowCount").unwrap_or(0) > 0,
+        is_filtered: tree
+            .child(root, ns::SHEET, "autoFilter")
+            .is_some_and(|node| tree.child(node, ns::SHEET, "filterColumn").is_some()),
     };
     Some(SheetTable { table, look })
 }

@@ -672,6 +672,8 @@ fn sum_product(call: &mut Call<'_, '_>) -> Output {
             *product *= match cell {
                 Value::Number(x) => *x,
                 Value::Error(kind) => return Err(*kind),
+                // Одна ячейка — уже не массив, и текст в ней не пропускается.
+                Value::Text(_) if first.len() == 1 => return Err(ErrorKind::Value),
                 _ => 0.0,
             };
         }
@@ -681,6 +683,9 @@ fn sum_product(call: &mut Call<'_, '_>) -> Output {
 
 fn pairwise(call: &mut Call<'_, '_>, function: fn(f64, f64) -> f64) -> Output {
     let pairs = call.pairs(0, 1)?;
+    if pairs.is_empty() {
+        return Err(ErrorKind::Div0);
+    }
     Ok(Value::number(numeric::sum(
         pairs.into_iter().map(|(x, y)| function(x, y)),
     )))

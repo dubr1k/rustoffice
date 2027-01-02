@@ -382,6 +382,7 @@ fn table_references_follow_columns() {
             .to_vec(),
         has_header: true,
         has_totals: false,
+        is_filtered: false,
     });
     f.put("D1", "=SUM(Продажи[Сумма])");
     f.put("D2", "=Продажи[@Сумма]*2");
@@ -461,6 +462,60 @@ fn inventory() -> Fixture {
     f.book.set_hidden_rows(f.sheet, [4, 8], []);
     f.recalculate();
     f
+}
+
+/// Пока на листе действует фильтр, Excel не считает ни одной скрытой строки,
+/// даже если её скрыл пользователь и она далеко от фильтра.
+#[test]
+fn any_filter_on_the_sheet_drops_all_hidden_rows_from_totals() {
+    let mut f = Fixture::new();
+    for row in 1..=6 {
+        f.put(&format!("A{row}"), &row.to_string());
+    }
+    f.put("C9", "=SUBTOTAL(9,A4:A6)");
+    f.put("D9", "=SUBTOTAL(109,A4:A6)");
+    let both = |f: &mut Fixture| {
+        f.recalculate();
+        [f.number("C9"), f.number("D9")]
+    };
+    f.book.replace_hidden_rows(f.sheet, [4].into());
+    assert_eq!(both(&mut f), [15.0, 10.0]);
+    f.book.replace_filtered_rows(f.sheet, [1].into());
+    assert_eq!(both(&mut f), [10.0, 10.0]);
+    f.book.replace_filtered_rows(f.sheet, [].into());
+    assert_eq!(both(&mut f), [15.0, 10.0]);
+}
+
+/// Обычная формула берёт из диапазона на месте числа свою ячейку.
+#[test]
+fn old_formulas_take_their_own_cell_from_a_wide_range() {
+    let mut f = Fixture::new();
+    for (address, text) in [("A1", "1"), ("B1", "2"), ("A2", "3"), ("B2", "4")] {
+        f.put(address, text);
+    }
+    let mut old = |address: &str, text: &str| {
+        let key = f.at(address);
+        let formula = Formula::parse(text, Language::English, FormulaKind::Legacy, key.cell);
+        f.book.set_formula(key, Arc::new(formula.unwrap())).unwrap();
+        f.recalculate();
+        f.book.value(key)
+    };
+    // Номер без столбца по прямоугольнику Excel не понимает.
+    assert_eq!(old("D1", "=INDEX(A1:B2,1)"), Value::Error(ErrorKind::Ref));
+    assert_eq!(old("D2", "=A1:B2*2"), Value::Error(ErrorKind::Value));
+    // На месте одного значения ЕСЛИ выбирает ветвь по первому элементу. Из
+    // диапазона условие берёт свою ячейку. Массив в самой формуле раскладывается.
+    let text = "=AVERAGE(ABS(IF((FREQUENCY(A1:B2,{1;2})-1)>0,1,7)+{1;2;3}))";
+    assert_eq!(old("D3", text), Value::Number(9.0));
+    let text = "=SUM(IF(FREQUENCY(A1:B2,{1;2})>0,1,0))";
+    assert_eq!(old("D4", text), Value::Number(3.0));
+    let text = "=SUMPRODUCT(IF(A1:A2>2,10,1)*{1;1})";
+    assert_eq!(old("E2", text), Value::Number(20.0));
+    assert_eq!(old("E3", text), Value::Error(ErrorKind::Value));
+    let text = "=VLOOKUP(4,IF({1,0},B1:B2,A1:A2),2,FALSE)";
+    assert_eq!(old("E4", text), Value::Number(3.0));
+    let text = "=VLOOKUP(4,CHOOSE({1,2},B1:B2,A1:A2),2,FALSE)";
+    assert_eq!(old("E5", text), Value::Number(3.0));
 }
 
 /// Ссылка имени без `$` отсчитывается от ячейки, где имя использовано.
@@ -613,6 +668,7 @@ fn tables_grow_by_rows_and_keep_their_shape() {
         columns: vec![],
         has_header: true,
         has_totals: true,
+        is_filtered: false,
     });
     let range = |f: &Fixture| f.book.tables()[0].range.to_string();
     let mut apply = |edit| f.book.restructure(f.sheet, edit).map(|_| ());

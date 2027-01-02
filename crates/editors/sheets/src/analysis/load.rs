@@ -434,6 +434,7 @@ impl Workbook {
                         .collect(),
                     has_header: true,
                     has_totals: false,
+                    is_filtered: false,
                 },
                 look: TableLook::new(&table),
             })),

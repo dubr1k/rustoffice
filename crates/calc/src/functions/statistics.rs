@@ -67,9 +67,9 @@ pub(super) const TABLE: &[Row] = &[
     ("SKEW", "r+", |c| skew(c.numbers(0)?, true)),
     ("SKEW.P", "r+", |c| skew(c.numbers(0)?, false)),
     ("KURT", "r+", kurtosis),
-    ("MODE", "r+", mode),
-    ("MODE.SNGL", "r+", mode),
-    ("MODE.MULT", "r+", modes),
+    ("MODE", "a+", mode),
+    ("MODE.SNGL", "a+", mode),
+    ("MODE.MULT", "a+", modes),
     ("TRIMMEAN", "rs", trimmed_mean),
     ("LARGE", "rr", |c| ordered(c, true)),
     ("SMALL", "rr", |c| ordered(c, false)),
@@ -93,17 +93,17 @@ pub(super) const TABLE: &[Row] = &[
         }
         Ok(Value::number((x - mean) / deviation))
     }),
-    ("CORREL", "rr", |c| correlation(c, |r| r)),
-    ("PEARSON", "rr", |c| correlation(c, |r| r)),
-    ("RSQ", "rr", |c| correlation(c, |r| r * r)),
-    ("COVAR", "rr", |c| covariance(c, 0.0)),
-    ("COVARIANCE.P", "rr", |c| covariance(c, 0.0)),
-    ("COVARIANCE.S", "rr", |c| covariance(c, 1.0)),
-    ("SLOPE", "rr", |c| line(c, 0, 1, None)),
-    ("INTERCEPT", "rr", |c| line(c, 0, 1, Some(0.))),
-    ("STEYX", "rr", steyx),
-    ("FORECAST", "srr", forecast),
-    ("FORECAST.LINEAR", "srr", forecast),
+    ("CORREL", "aa", |c| correlation(c, |r| r)),
+    ("PEARSON", "aa", |c| correlation(c, |r| r)),
+    ("RSQ", "aa", |c| correlation(c, |r| r * r)),
+    ("COVAR", "aa", |c| covariance(c, 0.0)),
+    ("COVARIANCE.P", "aa", |c| covariance(c, 0.0)),
+    ("COVARIANCE.S", "aa", |c| covariance(c, 1.0)),
+    ("SLOPE", "aa", |c| line(c, 0, 1, None)),
+    ("INTERCEPT", "aa", |c| line(c, 0, 1, Some(0.))),
+    ("STEYX", "aa", steyx),
+    ("FORECAST", "saa", forecast),
+    ("FORECAST.LINEAR", "saa", forecast),
     ("LINEST", "ra?s?s?", |c| estimate(c, false)),
     ("LOGEST", "ra?s?s?", |c| estimate(c, true)),
     ("TREND", "ra?a?s?", |c| predict(c, false)),
@@ -111,10 +111,10 @@ pub(super) const TABLE: &[Row] = &[
     ("PROB", "aas?s?", probability),
     ("CHITEST", "aa", chi_test),
     ("CHISQ.TEST", "aa", chi_test),
-    ("FTEST", "rr", f_test),
-    ("F.TEST", "rr", f_test),
-    ("TTEST", "rrss", t_test),
-    ("T.TEST", "rrss", t_test),
+    ("FTEST", "aa", f_test),
+    ("F.TEST", "aa", f_test),
+    ("TTEST", "aass", t_test),
+    ("T.TEST", "aass", t_test),
     ("ZTEST", "rss?", z_test),
     ("Z.TEST", "rss?", z_test),
     ("PERCENTOF", "rr", |c| {
@@ -232,12 +232,30 @@ pub(super) fn most_common(numbers: &[f64]) -> Output {
     Ok(Value::number(most_frequent(numbers)?[0]))
 }
 
+/// Числа для моды. Текст, написанный прямо в формуле, числом не считается.
+fn mode_numbers(call: Call2<'_, '_, '_>) -> Result<Vec<f64>, ErrorKind> {
+    for at in 0..call.len() {
+        let value = call.raw(at).clone();
+        // Ссылка на одну ячейку для этой функции — то же прямое значение.
+        let is_cell = matches!(&value, Value::Reference(_)) && call.array(at)?.len() == 1;
+        let value = if is_cell {
+            call.evaluator.dereference(value)
+        } else {
+            value
+        };
+        if matches!(value, Value::Text(_)) || is_cell && value.is_blank() {
+            return Err(ErrorKind::Value);
+        }
+    }
+    call.numbers(0)
+}
+
 fn mode(call: Call2<'_, '_, '_>) -> Output {
-    most_common(&call.numbers(0)?)
+    most_common(&mode_numbers(call)?)
 }
 
 fn modes(call: Call2<'_, '_, '_>) -> Output {
-    let found = most_frequent(&call.numbers(0)?)?;
+    let found = most_frequent(&mode_numbers(call)?)?;
     Ok(Value::array(Array::column(
         found.into_iter().map(Value::Number).collect(),
     )))
