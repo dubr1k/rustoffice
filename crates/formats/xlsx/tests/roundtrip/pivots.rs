@@ -876,3 +876,95 @@ fn joined_items_survive_saving() {
     again.session.commit(edit.unwrap()).unwrap();
     assert_eq!(pivot(&again).rows.len(), known.rows.len() - 1);
 }
+
+/// Макет прежних версий Excel: имя значения в углу, над числами «Итог». Высота
+/// заголовка и тексты взяты из книг, которые сохранил Excel.
+#[test]
+fn classic_layout_is_kept() {
+    const PART: &str = "xl/pivotTables/pivotTable1.xml";
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let axes = [
+        PivotEdit::Axes {
+            rows: vec![0],
+            columns: Vec::new(),
+            pages: Vec::new(),
+        },
+        PivotEdit::SubtotalsBelow(true),
+        PivotEdit::RepeatLabels(true),
+    ];
+    let edit = opened.session.model().edit_pivot(id, &axes).unwrap();
+    opened.session.commit(edit).unwrap();
+    let (mut package, _) = opened.save();
+    let xml = part(&package, PART);
+    assert!(xml.contains(" subtotalTop=\"0\""), "{xml}");
+    assert!(
+        xml.contains("<x14:pivotField fillDownLabels=\"1\"/>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<location ref=\"L3:M6\""), "{xml}");
+    let classic = xml
+        .replacen(" name=", " gridDropZones=\"1\" name=", 1)
+        .replace("ref=\"L3:M6\"", "ref=\"L3:M7\"")
+        .replace("firstDataRow=\"1\"", "firstDataRow=\"2\"");
+    package.replace(PART, classic.into_bytes()).unwrap();
+    let mut again = Opened::from_package(&package);
+    let own = again.session.model().pivots().next().unwrap().1.clone();
+    assert_eq!(own.lock, None);
+    assert!(own.is_classic && own.fields[0].subtotal_below && own.fields[0].repeats_label);
+    let edit = again
+        .session
+        .model()
+        .edit_pivot(own.id, &[PivotEdit::Refresh]);
+    again.session.commit(edit.unwrap()).unwrap();
+    for (at, text) in [
+        ("L3", "Сумма по полю Сумма"),
+        ("L4", "Названия строк"),
+        ("M4", "Итог"),
+        ("L7", "Общий итог"),
+    ] {
+        assert_eq!(again.value(&format!("Данные!{at}")), Value::text(text));
+    }
+    let (package, _) = again.save();
+    let xml = part(&package, PART);
+    assert!(xml.contains("gridDropZones=\"1\""), "{xml}");
+    assert!(
+        xml.contains("<location ref=\"L3:M7\" firstHeaderRow=\"1\" firstDataRow=\"2\""),
+        "{xml}"
+    );
+}
+
+/// Объединённые подписи пишутся и свойством сводной, и областями листа.
+#[test]
+fn merged_labels_survive_saving() {
+    let mut opened = open(Parts::default());
+    fill(&mut opened);
+    let id = create(&mut opened);
+    let edits = [
+        PivotEdit::Axes {
+            rows: vec![1, 0],
+            columns: Vec::new(),
+            pages: Vec::new(),
+        },
+        PivotEdit::Form(ro_sheets::PivotForm::Tabular),
+        PivotEdit::MergeLabels(true),
+    ];
+    let edit = opened.session.model().edit_pivot(id, &edits).unwrap();
+    opened.session.commit(edit).unwrap();
+    let merged = |opened: &Opened| {
+        let book = opened.session.model();
+        let layout = book.layout(book.first_sheet().unwrap()).unwrap();
+        let mut all: Vec<String> = layout.merged.iter().map(|own| own.to_string()).collect();
+        all.sort_unstable();
+        all
+    };
+    let known = merged(&opened);
+    assert!(!known.is_empty());
+    let (package, again) = opened.save();
+    let xml = part(&package, "xl/pivotTables/pivotTable1.xml");
+    assert!(xml.contains(" mergeItem=\"1\""), "{xml}");
+    assert_eq!(merged(&again), known);
+    let own = again.session.model().pivots().next().unwrap().1;
+    assert!(own.merges_labels && own.lock.is_none());
+}

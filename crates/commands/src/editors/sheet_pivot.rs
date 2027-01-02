@@ -399,6 +399,9 @@ fn structure(
     edits.extend(settings.layout.map(|own| PivotEdit::Form(own.form())));
     edits.extend(settings.row_totals.map(PivotEdit::RowTotals));
     edits.extend(settings.column_totals.map(PivotEdit::ColumnTotals));
+    edits.extend(settings.subtotals_below.map(PivotEdit::SubtotalsBelow));
+    edits.extend(settings.merge_labels.map(PivotEdit::MergeLabels));
+    edits.extend(settings.repeat_labels.map(PivotEdit::RepeatLabels));
     if let Some(name) = &settings.style {
         edits.push(PivotEdit::Style(style(name)?));
     }

@@ -145,9 +145,13 @@ impl Workbook {
         let mut used = HashSet::new();
         for column in range.start.column..=range.end.column {
             let at = |row| CellKey::new(sheet, Cell::new(row, column));
-            let title = self.source_label(at(range.start.row));
-            let title = title.trim();
-            if title.is_empty() {
+            // Пробелы по краям заголовка Excel сохраняет, по ним узнаётся поле.
+            // Денежный формат дописывает к показанному тексту свои.
+            let title = match self.book.value(at(range.start.row)) {
+                Value::Text(text) => text.to_string(),
+                _ => self.source_label(at(range.start.row)).trim().to_owned(),
+            };
+            if title.trim().is_empty() {
                 return Err(EditError::Rule(NO_NAME));
             }
             // Повторный заголовок получает номер, как в Excel.

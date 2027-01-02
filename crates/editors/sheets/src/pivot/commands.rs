@@ -19,7 +19,7 @@ use crate::analysis::mark;
 use crate::commands::MAX_CELLS;
 use crate::{
     Content, EditError, HorizontalAlign, NumberFormat, Operation, Selection, SheetsTransaction,
-    StyleId, Workbook,
+    StyleId, VerticalAlign, Workbook,
 };
 
 const NEW: Phrase = Phrase::new("Новая сводная таблица", "New pivot table");
@@ -186,6 +186,12 @@ pub enum PivotEdit {
         language: Language,
     },
     RowTotals(bool),
+    /// Итоги групп строк стоят под группами, а не в их заголовках.
+    SubtotalsBelow(bool),
+    /// Подписи групп занимают объединённые ячейки.
+    MergeLabels(bool),
+    /// Подписи внешних групп повторяются в каждой строке.
+    RepeatLabels(bool),
     ColumnTotals(bool),
     Form(PivotForm),
     Style(Option<String>),
@@ -327,6 +333,17 @@ impl PivotTable {
                 self.calculate(name, formula.as_deref(), *language)?;
             }
             PivotEdit::RowTotals(shown) => self.row_totals = *shown,
+            PivotEdit::SubtotalsBelow(on) => {
+                for field in &mut self.fields {
+                    field.subtotal_below = *on;
+                }
+            }
+            PivotEdit::MergeLabels(on) => self.merges_labels = *on,
+            PivotEdit::RepeatLabels(on) => {
+                for field in &mut self.fields {
+                    field.repeats_label = *on;
+                }
+            }
             PivotEdit::ColumnTotals(shown) => self.column_totals = *shown,
             PivotEdit::Form(form) => self.form = *form,
             PivotEdit::Style(style) => self.style.clone_from(style),
@@ -484,6 +501,9 @@ impl Workbook {
             form: spec.form,
             indent: 0,
             fits_columns: true,
+            is_classic: false,
+            merges_labels: false,
+            values_row: false,
             row_totals: true,
             column_totals: true,
             style: Some(PivotTable::STYLE.to_owned()),
@@ -671,6 +691,10 @@ impl Workbook {
                 formula: None,
             });
         }
+        let merged = apart(&layout.merged, [own]);
+        if merged != layout.merged {
+            operations.push(Operation::SetMerged { sheet, merged });
+        }
         for area in own.areas() {
             let keys = self.occupied(sheet, area).into_iter();
             operations.extend(keys.map(|key| Operation::SetCell {
@@ -781,6 +805,18 @@ impl Workbook {
                 sheet: *sheet,
                 pivots,
             });
+            let here = || all.iter().filter(|(home, ..)| home == sheet);
+            let old = here().filter_map(|(_, old, _)| *old);
+            let known = self.layout(*sheet).map(|layout| layout.merged.as_slice());
+            let known = known.unwrap_or_default();
+            let mut merged = apart(known, old);
+            merged.extend(here().flat_map(|(.., ready)| ready.pivot.merges()));
+            if merged != known {
+                operations.push(Operation::SetMerged {
+                    sheet: *sheet,
+                    merged,
+                });
+            }
         }
         for (sheet, old, ready) in &all {
             if old.is_some() && ready.pivot.fits_columns {
@@ -809,6 +845,8 @@ impl Workbook {
                 let mut areas = ready.pivot.areas();
                 areas.any(|area| area.intersection(known).is_some())
             };
+            let old = all.iter().filter(|(home, ..)| home == sheet);
+            let merged = apart(&layout.merged, old.filter_map(|(_, old, _)| *old));
             let moving: Vec<PivotId> = all.iter().map(|(.., ready)| ready.pivot.id).collect();
             let still = layout
                 .pivots
@@ -825,7 +863,7 @@ impl Workbook {
             let mut busy = still
                 .chain(others)
                 .chain(tables.map(|table| table.range))
-                .chain(layout.merged.iter().copied())
+                .chain(merged)
                 .chain(filter);
             if busy.any(|known| is_over(&known)) {
                 return Err(EditError::Rule(OCCUPIED));
@@ -870,7 +908,10 @@ impl Workbook {
         left.retain(|cell| !filled.contains_key(cell));
         left.sort_unstable();
         left.dedup();
-        let mut formats: Vec<((StyleId, NumberFormat, u8), StyleId)> = Vec::new();
+        type Align = Option<(HorizontalAlign, VerticalAlign)>;
+        let mut formats: Vec<((StyleId, NumberFormat, u8, Align), StyleId)> = Vec::new();
+        let centers = ready.pivot.merged_cells();
+        let old_centers = old.map(PivotTable::merged_cells).unwrap_or_default();
         let blank = Placed {
             cell: Cell::default(),
             value: Value::Blank,
@@ -905,10 +946,17 @@ impl Workbook {
                 None if was_label => 0,
                 None => known.indent,
             };
-            if number == known.number && indent == known.indent {
+            // Excel ставит объединённую подпись посередине.
+            let align = match (centers.contains(&cell), old_centers.contains(&cell)) {
+                (true, _) => Some((HorizontalAlign::Center, VerticalAlign::Center)),
+                (false, true) => Some((HorizontalAlign::General, VerticalAlign::Bottom)),
+                _ => None,
+            };
+            let align = align.filter(|own| *own != (known.horizontal, known.vertical));
+            if number == known.number && indent == known.indent && align.is_none() {
                 continue;
             }
-            let pattern = (self.style(key), number, indent);
+            let pattern = (self.style(key), number, indent, align);
             let ready = formats.iter().find(|(known, _)| *known == pattern);
             let style = match ready {
                 Some((_, style)) => *style,
@@ -921,6 +969,9 @@ impl Workbook {
                         if indent == 0 && format.horizontal == HorizontalAlign::Left {
                             format.horizontal = HorizontalAlign::General;
                         }
+                    }
+                    if let Some((horizontal, vertical)) = align {
+                        (format.horizontal, format.vertical) = (horizontal, vertical);
                     }
                     let style = self.intern(format, key, operations);
                     formats.push((pattern, style));
@@ -952,7 +1003,7 @@ impl Workbook {
                 _ => continue,
             };
             let indent = f64::from(placed.indent.unwrap_or(0)) * 9.0;
-            let wanted = (count as f64 * 5.6 + 12.0 + indent).min(220.0);
+            let wanted = (count as f64 * 6.2 + 12.0 + indent).min(220.0);
             let width = widths.entry(placed.cell.column).or_default();
             *width = width.max(wanted);
         }
@@ -967,6 +1018,20 @@ impl Workbook {
             }
         }
     }
+}
+
+/// Объединения листа, которые стоят вне этих сводных.
+fn apart<'a>(merged: &[Range], pivots: impl IntoIterator<Item = &'a PivotTable>) -> Vec<Range> {
+    let owners: Vec<Range> = pivots
+        .into_iter()
+        .filter(|own| own.merges_labels)
+        .map(|own| own.range)
+        .collect();
+    let is_own = |range: &Range| {
+        let mut owners = owners.iter();
+        owners.any(|own| own.intersection(range).is_some())
+    };
+    merged.iter().copied().filter(|own| !is_own(own)).collect()
 }
 
 /// Посчитанная сводная и её ячейки.

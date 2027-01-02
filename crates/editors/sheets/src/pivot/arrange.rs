@@ -1,6 +1,6 @@
 //! Расстановка готовой сводной по ячейкам: заголовки, подписи и значения.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ro_calc::{Cell, Range, Value};
 use ro_i18n::Language;
@@ -94,7 +94,8 @@ impl PivotTable {
             }
         }
         self.header_rows = match (self.columns.len(), self.splits_columns()) {
-            (0, _) => 1,
+            (0, true) => 1 + u32::from(self.shows_values_row()),
+            (0, false) => 1 + u32::from(self.names_corner()),
             (count, false) => count as u32 + 1,
             (count, true) => count as u32 + 2,
         };
@@ -162,9 +163,16 @@ impl PivotTable {
             .collect::<Vec<_>>();
         let mut places = vec![None; old.len()];
         for (index, name) in records.names.iter().enumerate() {
-            let known = old
-                .iter()
-                .position(|field| field.as_ref().is_some_and(|field| same(field, name)));
+            let find = |is_own: &dyn Fn(&PivotField) -> bool| {
+                let mut all = old.iter();
+                all.position(|field| field.as_ref().is_some_and(is_own))
+            };
+            // Прежние версии RustOffice убирали пробелы по краям имени.
+            let alike = |field: &PivotField| {
+                let (own, name) = (field.name.trim(), name.trim());
+                own.to_lowercase() == name.to_lowercase() && !records.names.contains(&field.name)
+            };
+            let known = find(&|field| same(field, name)).or_else(|| find(&alike));
             let field = known.and_then(|at| {
                 places[at] = Some(index);
                 old[at].take()
@@ -262,14 +270,17 @@ impl PivotTable {
                 output.push(text(at(last, column), self.fields[*field].title()));
             }
             if self.splits_rows() {
-                let title = words.pick("Значения", "Values");
+                let title = self.values_title(words);
                 output.push(text(at(last, self.rows.len() as u32), title));
             }
         }
         if let [only] = self.values.as_slice()
-            && !self.columns.is_empty()
+            && (!self.columns.is_empty() || self.names_corner())
         {
             output.push(text(at(0, 0), &only.name));
+        }
+        if self.columns.is_empty() && self.splits_columns() && self.shows_values_row() {
+            output.push(text(at(0, self.label_columns), self.values_title(words)));
         }
         if !self.columns.is_empty() {
             let title = self.captions.columns.as_deref();
@@ -282,7 +293,7 @@ impl PivotTable {
                 }
                 if self.splits_columns() {
                     let column = self.label_columns + self.columns.len() as u32;
-                    output.push(text(at(0, column), words.pick("Значения", "Values")));
+                    output.push(text(at(0, column), self.values_title(words)));
                 }
             }
         }
@@ -306,8 +317,14 @@ impl PivotTable {
         let at = |row: u32| Cell::new(top.row + row, top.column);
         if self.columns.is_empty() {
             // Названия значений на строках повторять сверху незачем.
-            let name = if self.splits_rows() { "" } else { name };
-            output.push(text(at(0), name));
+            let total = words.pick("Итог", "Total");
+            let name = match self.splits_rows() {
+                true if self.is_classic => total,
+                true => "",
+                false if self.names_corner() => total,
+                false => name,
+            };
+            output.push(text(at(self.header_rows - 1), name));
             return;
         }
         let is_first = line.value == 0;
@@ -361,6 +378,7 @@ impl PivotTable {
         let start = self.range.start;
         let first = output.len();
         self.place_names(words, output);
+        self.repeat_labels(words, output, first);
         for placed in &mut output[first..] {
             let row = placed.cell.row - start.row - self.header_rows;
             let depth = match self.form {
@@ -369,6 +387,49 @@ impl PivotTable {
             };
             let step = self.indent.saturating_add(1);
             placed.indent = Some(depth.saturating_mul(step));
+        }
+    }
+
+    /// Стоит ли имя единственного значения в углу над подписями строк.
+    fn names_corner(&self) -> bool {
+        self.is_classic
+            && self.columns.is_empty()
+            && self.values.len() == 1
+            && !self.rows.is_empty()
+    }
+
+    fn values_title(&self, words: Words) -> &str {
+        let own = self.captions.values.as_deref();
+        own.unwrap_or(words.pick("Значения", "Values"))
+    }
+
+    /// Повторяет подписи внешних групп в строках, где они не стоят.
+    fn repeat_labels(&self, words: Words, output: &mut Vec<Placed>, first: usize) {
+        let repeats = |field: &usize| self.fields[*field].repeats_label;
+        let is_idle = self.form == PivotForm::Compact || self.merges_labels;
+        if is_idle || !self.rows.iter().any(repeats) {
+            return;
+        }
+        let known: HashSet<Cell> = output[first..].iter().map(|own| own.cell).collect();
+        let start = self.range.start;
+        for (row, line) in (start.row + self.header_rows..).zip(&self.row_lines) {
+            // В строке итога повторяются только группы снаружи неё.
+            let depth = line.path.len() - usize::from(line.kind == LineKind::Subtotal);
+            for (level, item) in line.path.iter().enumerate().take(depth) {
+                let cell = Cell::new(row, start.column + level as u32);
+                let field = self.rows[level];
+                if !repeats(&field) || known.contains(&cell) {
+                    continue;
+                }
+                let field = &self.fields[field];
+                let (value, number) = label(field, &field.items[*item], words);
+                output.push(Placed {
+                    cell,
+                    value,
+                    number,
+                    indent: None,
+                });
+            }
         }
     }
 

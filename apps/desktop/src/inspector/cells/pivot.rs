@@ -554,6 +554,27 @@ fn look(ui: &mut Ui, language: Language, own: &PivotTable, edits: &mut Vec<Pivot
     if ui.checkbox(&mut is_on, text).changed() {
         edits.push(PivotEdit::ColumnTotals(is_on));
     }
+    let has_groups = own.form == PivotForm::Tabular && own.rows.len() > 1;
+    let has_heads = own.columns.len() + usize::from(own.splits_columns()) > 1;
+    let mut is_on = own.merges_labels;
+    let text = language.pick("Объединять подписи", "Merge the labels");
+    if (is_on || has_groups || has_heads) && ui.checkbox(&mut is_on, text).changed() {
+        edits.push(PivotEdit::MergeLabels(is_on));
+    }
+    // Остальное видно, только когда на строках несколько полей.
+    if let [outer, _, ..] = own.rows.as_slice() {
+        let outer = &own.fields[*outer];
+        let mut is_on = outer.subtotal_below;
+        let text = language.pick("Итоги под группами", "Subtotals below the groups");
+        if own.form != PivotForm::Tabular && ui.checkbox(&mut is_on, text).changed() {
+            edits.push(PivotEdit::SubtotalsBelow(is_on));
+        }
+        let mut is_on = outer.repeats_label;
+        let text = language.pick("Повторять подписи групп", "Repeat the group labels");
+        if own.form != PivotForm::Compact && ui.checkbox(&mut is_on, text).changed() {
+            edits.push(PivotEdit::RepeatLabels(is_on));
+        }
+    }
     style(ui, language, own, edits);
 }
 

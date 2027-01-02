@@ -2633,6 +2633,31 @@ fn pivot_dates_are_put_into_weeks_by_commands() {
     }
 }
 
+/// Итоги уходят под группы, подписи повторяются и объединяются.
+#[test]
+fn pivot_labels_are_laid_out_by_commands() {
+    for language in Language::ALL {
+        let mut document = blank(DocumentKind::Sheets);
+        let data = json!([
+            {"op":"set_cells","at":"A1","values":[["City","Kind","Qty"],["Omsk","a",1],["Omsk","b",2],["Tver","a",4]]},
+            {"op":"create_pivot","at":"A1","to":"F3","name":"P","rows":["City","Kind"],"values":[{"field":"Qty"}]},
+            {"op":"set_pivot","at":"P","subtotals_below":true},
+        ]);
+        run(&mut document, data, language).unwrap();
+        let value = |document: &OpenDocument, at: &str| {
+            items(document, Some(at), language).unwrap()[0].details["value"].clone()
+        };
+        assert_eq!(value(&document, "G7"), json!(3.0));
+        let data = json!([{"op":"set_pivot","at":"P","layout":"tabular","repeat_labels":true}]);
+        run(&mut document, data, language).unwrap();
+        assert_eq!(value(&document, "F5"), json!("Omsk"));
+        let data = json!([{"op":"set_pivot","at":"P","merge_labels":true}]);
+        run(&mut document, data, language).unwrap();
+        let merged = items(&document, Some("F5"), language).unwrap();
+        assert!(merged.is_empty(), "{merged:?}");
+    }
+}
+
 /// Значения поля собираются в группу и разбираются.
 #[test]
 fn pivot_items_are_joined_by_commands() {

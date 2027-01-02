@@ -207,6 +207,9 @@ fn read(
         values_on_rows: false,
         form: PivotForm::Compact,
         indent: number(tree, root, "indent").unwrap_or(1),
+        merges_labels: flag(tree, root, "mergeItem") == Some(true),
+        is_classic: flag(tree, root, "gridDropZones") == Some(true),
+        values_row: !hides_values_row(tree),
         fits_columns: flag(tree, root, "useAutoFormatting") == Some(true),
         row_totals: shows("rowGrandTotals"),
         column_totals: shows("colGrandTotals"),
@@ -215,6 +218,8 @@ fn read(
             rows: text("rowHeaderCaption"),
             columns: text("colHeaderCaption"),
             total: text("grandTotalCaption"),
+            // Excel пишет английское имя по умолчанию и показывает своё.
+            values: text("dataCaption").filter(|own| !own.is_empty() && own != "Values"),
         },
         range,
         header_rows: number(tree, location, "firstDataRow")?,
@@ -269,6 +274,15 @@ fn read(
     mark_idle(&mut output);
     output.lock = reader.lock;
     Some(output)
+}
+
+/// Скрыта ли строка «Значения». Об этом говорит только расширение Excel 2010.
+fn hides_values_row(tree: &XmlTree) -> bool {
+    let mut nodes = tree.descendants(tree.root());
+    nodes.any(|own| {
+        tree.local_name(own) == "pivotTableDefinition"
+            && flag(tree, own, "hideValuesRow") == Some(true)
+    })
 }
 
 /// У строк с несколькими значениями последний номер — само значение. Без него
@@ -680,6 +694,11 @@ impl Reader<'_> {
                 .into_iter()
                 .filter(|(_, name)| flag(tree, node, &format!("{name}Subtotal")) == Some(true));
             field.subtotals = own.map(|(total, _)| total).collect();
+            field.subtotal_below = !is_on("subtotalTop");
+            field.repeats_label = tree.descendants(node).any(|own| {
+                tree.local_name(own) == "pivotField"
+                    && flag(tree, own, "fillDownLabels") == Some(true)
+            });
             field.has_subtotal = is_on("defaultSubtotal") || !field.subtotals.is_empty();
             field.order = self.order(node);
             let title = field.name.to_lowercase();
@@ -710,9 +729,6 @@ impl Reader<'_> {
                     (false, true) => PivotForm::Outline,
                     (_, false) => PivotForm::Tabular,
                 };
-                if form != PivotForm::Tabular && !is_on("subtotalTop") && output.rows.len() > 1 {
-                    self.note(SPECIAL);
-                }
                 forms.push(form);
             }
             if field.group.is_some() && field.order == PivotOrder::Manual {
@@ -885,7 +901,11 @@ impl Reader<'_> {
             })
         };
         let header = match (output.columns.len(), output.splits_columns()) {
-            (0, _) => 1,
+            (0, true) => 1 + usize::from(output.shows_values_row()),
+            (0, false) => {
+                let is_single = output.values.len() == 1 && !output.rows.is_empty();
+                1 + usize::from(output.is_classic && is_single)
+            }
             (count, false) => count + 1,
             (count, true) => count + 2,
         };
@@ -907,7 +927,8 @@ impl Reader<'_> {
             && !is_wrapped
             && output.fields.len() == self.list("pivotFields").count()
             && flag(tree, root, "showHeaders") != Some(false)
-            && flag(tree, root, "mergeItem") != Some(true)
+            // Образца с объединением в форме структуры нет.
+            && !(output.merges_labels && output.form == PivotForm::Outline)
             && tree.child(root, ns::SHEET, "conditionalFormats").is_none();
         if !is_plain {
             self.note(SPECIAL);

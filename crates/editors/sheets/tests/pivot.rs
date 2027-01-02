@@ -5,7 +5,7 @@ use ro_i18n::Language;
 use ro_session::Model as _;
 use ro_sheets::{
     Content, DatePart, Operation, PeriodUnit, PivotEdit, PivotForm, PivotPeriod, PivotPlace,
-    PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, Workbook,
+    PivotSource, PivotSpec, PivotTable, PivotValueSpec, SheetsTransaction, VerticalAlign, Workbook,
 };
 
 fn apply(book: &mut Workbook, edit: &SheetsTransaction) {
@@ -994,4 +994,162 @@ fn items_are_joined_by_hand() {
         lines(&book, 0)[1..],
         ["Omsk|9", "Tula|2", "Tver|20", "Grand Total|31"]
     );
+}
+
+/// Итоги групп переходят под группы, внешние подписи повторяются в строках.
+#[test]
+fn group_totals_go_below_and_labels_repeat() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City", "Sum"]);
+    let shown = |book: &Workbook| lines(book, 0)[1..].to_vec();
+    let above = [
+        "Omsk|11",
+        "1|1",
+        "2|2",
+        "8|8",
+        "Tver|20",
+        "4|4",
+        "16|16",
+        "Grand Total|31",
+    ];
+    assert_eq!(shown(&book), above);
+    edit(&mut book, &[PivotEdit::SubtotalsBelow(true)]);
+    let below = [
+        "Omsk|",
+        "1|1",
+        "2|2",
+        "8|8",
+        "Omsk Total|11",
+        "Tver|",
+        "4|4",
+        "16|16",
+        "Tver Total|20",
+        "Grand Total|31",
+    ];
+    assert_eq!(shown(&book), below);
+
+    let edits = [
+        PivotEdit::Form(PivotForm::Tabular),
+        PivotEdit::RepeatLabels(true),
+    ];
+    edit(&mut book, &edits);
+    let repeated = [
+        "Omsk|1|1",
+        "Omsk|2|2",
+        "Omsk|8|8",
+        "Omsk Total||11",
+        "Tver|4|4",
+        "Tver|16|16",
+        "Tver Total||20",
+        "Grand Total||31",
+    ];
+    assert_eq!(shown(&book), repeated);
+    // В сжатой форме повторять нечего, итоги возвращаются в заголовки.
+    let edits = [
+        PivotEdit::Form(PivotForm::Compact),
+        PivotEdit::SubtotalsBelow(false),
+    ];
+    edit(&mut book, &edits);
+    assert_eq!(shown(&book), above);
+}
+
+/// Подписи объединяются так же, как в книге, которую сохранил Excel: группа —
+/// вниз до своего итога, итоги — вправо, заголовки столбцов — над значениями.
+#[test]
+fn labels_are_merged_like_in_excel() {
+    let (mut book, sheet) = sample();
+    add(&mut book, sheet, &["City", "Sum"]);
+    let (home, own) = pivot(&book, 0);
+    let corner = own.range.start;
+    let merged = |book: &Workbook| {
+        let layout = book.layout(home).unwrap();
+        let place = |cell: Cell| (cell.row - corner.row, cell.column - corner.column);
+        let mut all: Vec<_> = layout
+            .merged
+            .iter()
+            .map(|own| (place(own.start), place(own.end)))
+            .collect();
+        all.sort_unstable();
+        all
+    };
+    let edits = [
+        PivotEdit::Form(PivotForm::Tabular),
+        PivotEdit::MergeLabels(true),
+    ];
+    edit(&mut book, &edits);
+    let wanted = [
+        ((1, 0), (3, 0)),
+        ((4, 0), (4, 1)),
+        ((5, 0), (6, 0)),
+        ((7, 0), (7, 1)),
+        ((8, 0), (8, 1)),
+    ];
+    assert_eq!(merged(&book), wanted);
+    let label = CellKey::new(home, Cell::new(corner.row + 1, corner.column));
+    assert_eq!(book.format(label).vertical, VerticalAlign::Center);
+    // Повторное обновление объединения не удваивает, снятие их убирает.
+    edit(&mut book, &[PivotEdit::Refresh]);
+    assert_eq!(merged(&book), wanted);
+    edit(&mut book, &[PivotEdit::MergeLabels(false)]);
+    assert!(merged(&book).is_empty());
+    assert_eq!(book.format(label).vertical, VerticalAlign::Bottom);
+
+    // Имя группы столбцов стоит над двумя значениями, общий итог — на обе строки.
+    let (_, own) = pivot(&book, 0);
+    let (city, sum) = (own.field("City").unwrap(), own.field("Sum").unwrap());
+    let mut second = own.values[0].clone();
+    second.name = "Count".to_owned();
+    second.total = ro_sheets::PivotTotal::Count;
+    let edits = [
+        PivotEdit::Values(vec![own.values[0].clone(), second]),
+        PivotEdit::Axes {
+            rows: vec![sum],
+            columns: vec![city],
+            pages: vec![],
+        },
+        PivotEdit::MergeLabels(true),
+    ];
+    edit(&mut book, &edits);
+    let wanted = [
+        ((1, 1), (1, 2)),
+        ((1, 3), (1, 4)),
+        ((1, 5), (2, 5)),
+        ((1, 6), (2, 6)),
+    ];
+    assert_eq!(merged(&book), wanted);
+
+    // Удалённая сводная забирает объединения с собой.
+    edit(&mut book, &[PivotEdit::MergeLabels(true)]);
+    let (_, own) = pivot(&book, 0);
+    let removed = book.remove_pivot(own.id).unwrap();
+    apply(&mut book, &removed);
+    assert!(book.layout(home).unwrap().merged.is_empty());
+}
+
+/// Пробел в конце заголовка — часть имени: после обновления поле остаётся на
+/// месте вместе со своими итогами.
+#[test]
+fn spaces_around_a_header_are_kept() {
+    let (mut book, sheet) = sample();
+    let operation = Operation::SetCell {
+        key: CellKey::new(sheet, Cell::new(0, 2)),
+        content: Content::Value(Value::text("Sum ")),
+    };
+    book.apply(&operation).unwrap();
+    // Формат ячейки заголовка имени не меняет.
+    let header = ro_sheets::Selection::cell(CellKey::new(sheet, Cell::new(0, 1)));
+    let number = ro_sheets::NumberFormat::new("_-* #,##0_-;_-* \\-_-;_-@_-");
+    let styled = book
+        .restyle(&header, |format| format.number = number.clone())
+        .unwrap();
+    apply(&mut book, &styled);
+    add(&mut book, sheet, &["City"]);
+    let (_, own) = pivot(&book, 0);
+    assert_eq!(own.fields[1].name, "City");
+    let known = lines(&book, 0);
+    assert_eq!(own.fields[2].name, "Sum ");
+    assert_eq!(own.field("sum"), Some(2));
+    edit(&mut book, &[PivotEdit::Refresh]);
+    assert_eq!(lines(&book, 0), known);
+    assert_eq!(pivot(&book, 0).1.values.len(), own.values.len());
 }

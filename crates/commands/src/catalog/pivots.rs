@@ -122,6 +122,27 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
                 "the grand total on the right",
             ),
             field(
+                "subtotals_below",
+                FieldType::Flag,
+                false,
+                "итоги групп под ними, а не в заголовках",
+                "subtotals below the groups instead of in their headers",
+            ),
+            field(
+                "merge_labels",
+                FieldType::Flag,
+                false,
+                "объединяет ячейки подписей групп, на строках — в форме tabular",
+                "merges the cells of group labels, on rows in the tabular form",
+            ),
+            field(
+                "repeat_labels",
+                FieldType::Flag,
+                false,
+                "подписи внешних групп в каждой строке, кроме формы compact",
+                "outer labels on every row, except in the compact form",
+            ),
+            field(
                 "column_totals",
                 FieldType::Flag,
                 false,

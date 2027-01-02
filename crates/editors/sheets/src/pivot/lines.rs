@@ -240,7 +240,8 @@ impl<'a> Cube<'a> {
                     Step::Before if is_leaf || has_header => push(LineKind::Item, None),
                     Step::After if !is_leaf => {
                         let field = &self.pivot.fields[self.pivot.rows[path.len() - 1]];
-                        for total in field.totals_after(has_header && !is_split) {
+                        let is_above = has_header && !is_split && !field.subtotal_below;
+                        for total in field.totals_after(is_above) {
                             push(LineKind::Subtotal, total);
                         }
                     }

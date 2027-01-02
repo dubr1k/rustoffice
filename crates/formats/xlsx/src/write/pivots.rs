@@ -58,7 +58,7 @@ const REBUILT: [&str; 8] = [
 ];
 
 /// Свойства поля, которые знает модель. Остальные переносятся как есть.
-const KNOWN: [&str; 11] = [
+const KNOWN: [&str; 12] = [
     "measureFilter",
     "axis",
     "name",
@@ -66,6 +66,7 @@ const KNOWN: [&str; 11] = [
     "outline",
     "dataField",
     "showAll",
+    "subtotalTop",
     "sortType",
     "defaultSubtotal",
     "multipleItemSelectionAllowed",
@@ -457,6 +458,7 @@ impl Writer<'_> {
             ("name", Some(escape_marks(&own.name))),
             ("rowGrandTotals", set(own.row_totals, true)),
             ("colGrandTotals", set(own.column_totals, true)),
+            ("mergeItem", set(own.merges_labels, false)),
             ("dataOnRows", set(own.splits_rows(), false)),
             ("compact", set(is_compact, true)),
             ("compactData", set(is_compact, true)),
@@ -547,7 +549,7 @@ impl Writer<'_> {
     fn body(&self) -> String {
         let (p, own) = (self.p, self.own);
         let first = match (own.columns.is_empty(), own.values.len()) {
-            (true, 2..) if !own.values_on_rows => 0,
+            (true, 2..) if !own.values_on_rows && !own.shows_values_row() => 0,
             _ => 1,
         };
         let pages = match own.pages.len() {
@@ -646,6 +648,9 @@ impl Writer<'_> {
         if !field.has_subtotal {
             set("defaultSubtotal", "0");
         }
+        if field.subtotal_below {
+            set("subtotalTop", "0");
+        }
         for name in totals(field) {
             set(&format!("{name}Subtotal"), "1");
         }
@@ -664,6 +669,11 @@ impl Writer<'_> {
         if let PivotOrder::ByValue { value, .. } = field.order {
             inner.push_str(&format!(
                 "<{p}autoSortScope><{p}pivotArea dataOnly=\"0\" outline=\"0\" fieldPosition=\"0\"><{p}references count=\"1\"><{p}reference field=\"4294967294\" count=\"1\" selected=\"0\"><{p}x v=\"{value}\"/></{p}reference></{p}references></{p}pivotArea></{p}autoSortScope>"
+            ));
+        }
+        if field.repeats_label {
+            inner.push_str(&format!(
+                "<{p}extLst><{p}ext uri=\"{{2946ED86-A175-432a-8AC1-64E0C546D7DE}}\" xmlns:x14=\"{X14}\"><x14:pivotField fillDownLabels=\"1\"/></{p}ext></{p}extLst>"
             ));
         }
         match inner.is_empty() {

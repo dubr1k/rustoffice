@@ -90,7 +90,14 @@ impl Workbook {
                     !renewed.contains(&key.sheet) && self.pivot_at(*key).is_some()
                 }
                 Operation::SetMerged { sheet, merged } => {
-                    merged.iter().any(|range| self.has_pivot(*sheet, *range))
+                    // Свои объединения сводная меняет сама, чужие рядом с ней
+                    // остаются доступны.
+                    let known = self.layout(*sheet).map(|layout| layout.merged.as_slice());
+                    let inside = |all: &[Range]| -> HashSet<Range> {
+                        let all = all.iter().copied();
+                        all.filter(|range| self.has_pivot(*sheet, *range)).collect()
+                    };
+                    !renewed.contains(sheet) && inside(merged) != inside(known.unwrap_or_default())
                 }
                 _ => false,
             };

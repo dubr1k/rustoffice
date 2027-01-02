@@ -322,6 +322,15 @@ pub struct PivotSettings {
     pub row_totals: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub column_totals: Option<bool>,
+    /// Итоги групп стоят под ними.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtotals_below: Option<bool>,
+    /// Подписи групп занимают объединённые ячейки.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_labels: Option<bool>,
+    /// Подписи внешних групп стоят в каждой строке.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_labels: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
     /// Поле, к которому относятся настройки ниже.

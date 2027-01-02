@@ -11,6 +11,7 @@ mod group;
 mod guard;
 mod lines;
 mod look;
+mod merge;
 mod model;
 mod period;
 mod records;
@@ -117,6 +118,12 @@ pub struct PivotField {
     #[serde(default)]
     pub rule: Option<PivotRule>,
     pub has_subtotal: bool,
+    /// Итог стоит под группой, а не в строке её заголовка.
+    #[serde(default)]
+    pub subtotal_below: bool,
+    /// Подпись повторяется в каждой строке группы. В сжатой форме не действует.
+    #[serde(default)]
+    pub repeats_label: bool,
     /// Свои функции итогов группы. Пусто — та же функция, что у значения.
     #[serde(default)]
     pub subtotals: Vec<PivotTotal>,
@@ -143,6 +150,8 @@ impl PivotField {
             order: PivotOrder::default(),
             rule: None,
             has_subtotal: true,
+            subtotal_below: false,
+            repeats_label: false,
             subtotals: Vec::new(),
             is_date: false,
             is_sliced: false,
@@ -223,6 +232,9 @@ pub struct PivotCaptions {
     pub rows: Option<String>,
     pub columns: Option<String>,
     pub total: Option<String>,
+    /// Заголовок над именами значений.
+    #[serde(default)]
+    pub values: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -250,6 +262,16 @@ pub struct PivotTable {
     /// Столбцы расширяются под подписи при каждом обновлении.
     #[serde(default)]
     pub fits_columns: bool,
+    /// Макет прежних версий Excel: имя единственного значения стоит в углу, а
+    /// над числами — «Итог».
+    #[serde(default)]
+    pub is_classic: bool,
+    /// Подписи групп и итогов занимают объединённые ячейки.
+    #[serde(default)]
+    pub merges_labels: bool,
+    /// Строка «Значения» над именами нескольких значений.
+    #[serde(default)]
+    pub values_row: bool,
     /// Общий итог справа, по каждой строке.
     pub row_totals: bool,
     /// Общий итог снизу, по каждому столбцу.
@@ -318,9 +340,17 @@ impl PivotTable {
 
     pub fn field(&self, name: &str) -> Option<usize> {
         let wanted = name.trim().to_lowercase();
-        let is_same = |known: &str| known.to_lowercase() == wanted;
+        let is_same = |known: &str| known.trim().to_lowercase() == wanted;
         let named = |field: &PivotField| is_same(&field.name) || is_same(field.title());
-        self.fields.iter().position(named)
+        // Поля «Город» и «Город » различаются только при точном имени.
+        let exact = self.fields.iter().position(|field| field.name == name);
+        exact.or_else(|| self.fields.iter().position(named))
+    }
+
+    /// Видна ли строка «Значения», когда на столбцах только они. Классический
+    /// макет показывает её всегда.
+    pub fn shows_values_row(&self) -> bool {
+        self.values_row || self.is_classic
     }
 
     /// Разделяются ли столбцы ещё и по значениям.

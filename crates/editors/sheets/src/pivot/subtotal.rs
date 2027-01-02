@@ -66,6 +66,7 @@ impl PivotTable {
             line.kind == LineKind::Item && line.path.len() < axis.len() && !item.is_collapsed;
         match (field.has_subtotal, field.subtotals.as_slice()) {
             _ if !is_header => Measure::Usual,
+            _ if field.subtotal_below => Measure::Nothing,
             (true, []) => Measure::Usual,
             (true, [only]) => Measure::Own(*only),
             _ => Measure::Nothing,

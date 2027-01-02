@@ -229,6 +229,18 @@ impl Opened {
         self.session.model().book.value(self.key(address))
     }
 
+    /// Открывает пакет, в котором изменили часть.
+    pub fn from_package(package: &Package) -> Self {
+        let bytes = package.to_bytes().unwrap();
+        let (file, workbook) =
+            XlsxFile::open(bytes.clone(), Limits::default(), environment()).unwrap();
+        Self {
+            file,
+            session: SheetsSession::new(workbook),
+            bytes,
+        }
+    }
+
     pub fn save(&self) -> (Package, Opened) {
         let bytes = self.file.write(self.session.model()).unwrap();
         let (file, workbook) =
