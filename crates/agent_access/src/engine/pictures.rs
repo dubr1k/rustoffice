@@ -82,7 +82,7 @@ impl Engine {
             if let Edit::LoadQuery { files, inputs, .. }
             | Edit::RefreshQueries { files, inputs }
             | Edit::ModelReport { files, inputs, .. }
-            | Edit::RefreshReports { files, inputs }
+            | Edit::RefreshModel { files, inputs }
             | Edit::LoadDax { files, inputs, .. } = edit
             {
                 // Запрос видит файл под тем именем, которым его назвали.

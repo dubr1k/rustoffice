@@ -363,20 +363,15 @@ pub(super) fn apply(
                 .map_err(|error| message(&error))?;
             return placed(scratch, loaded, "", language);
         }
-        Edit::RefreshReports { inputs, .. } => {
+        Edit::RefreshModel { inputs, .. } => {
             let access = Inputs {
                 files: inputs,
                 language,
             };
-            let (edit, count) = book
-                .refresh_reports(&access, &never)
+            let (edit, done) = book
+                .refresh_model(&access, &never)
                 .map_err(|error| message(&error))?;
-            let after = tr!(
-                language,
-                "Обновлено отчётов: {count}",
-                "Reports refreshed: {count}"
-            );
-            (String::new(), String::new(), after, edit)
+            (String::new(), String::new(), done.localize(language), edit)
         }
         Edit::LoadDax {
             name, text, inputs, ..

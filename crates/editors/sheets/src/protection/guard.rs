@@ -305,6 +305,7 @@ impl Group<'_> {
             | Operation::SetProperties(_)
             | Operation::SetMacros(_)
             | Operation::SetSources(_)
+            | Operation::SetCube(_)
             | Operation::SetName { .. }
             | Operation::SetFrozen { .. }
             | Operation::SetBookLinks(_)

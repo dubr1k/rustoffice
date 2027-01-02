@@ -456,7 +456,7 @@ impl Surface for Workbook {
             | Edit::SetRelation { .. }
             | Edit::RemoveRelation { .. }
             | Edit::ModelReport { .. }
-            | Edit::RefreshReports { .. }
+            | Edit::RefreshModel { .. }
             | Edit::LoadDax { .. } => sheet_analysis::apply(scratch, edit, language),
             Edit::TransformRange { at, name, plan } => {
                 let (sheet, range) = resolve(scratch.model(), at)?;

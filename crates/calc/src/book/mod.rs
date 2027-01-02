@@ -1,6 +1,7 @@
 //! Книга: ячейки, имена, таблицы и пересчёт.
 
 mod cells;
+mod cube;
 mod display;
 mod error;
 mod fields;
@@ -80,6 +81,7 @@ pub struct Book {
     links: Vec<std::sync::Arc<BookLink>>,
     pivots: Vec<PivotData>,
     web: HashMap<String, std::sync::Arc<str>>,
+    cube: Option<std::sync::Arc<dyn crate::cube::Cube>>,
     graph: Graph,
     /// Изменённые ячейки, последствия которых ещё не посчитаны.
     changed: BTreeSet<CellKey>,

@@ -170,6 +170,6 @@ fn the_model_and_loaded_tables_survive_saving() {
     assert_eq!(grid.rows[0][0].0, ro_calc::Value::text("3"));
     // Отчёт обновляется и в заново открытой книге.
     assert!(model.report_area("Отчёт_за_год").is_some());
-    let (_, count) = model.refresh_reports(&NoAccess, &|| false).unwrap();
-    assert_eq!(count, 1);
+    let (_, done) = model.refresh_model(&NoAccess, &|| false).unwrap();
+    assert_eq!(done.reports, 1);
 }

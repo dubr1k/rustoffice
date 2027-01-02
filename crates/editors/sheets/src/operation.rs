@@ -198,6 +198,8 @@ pub enum Operation {
         now: f64,
         seed: u64,
     },
+    /// Снимок модели данных для функций CUBE. Ячейки с ними пересчитываются.
+    SetCube(crate::CubeLink),
 }
 
 impl Model for Workbook {
@@ -311,8 +313,15 @@ impl Model for Workbook {
                 let before = std::mem::replace(&mut self.macros, macros.clone());
                 Ok(Operation::SetMacros(before))
             }
+            Operation::SetCube(cube) => Ok(Operation::SetCube(cube.apply(&mut self.book))),
             Operation::SetSources(sources) => {
                 let before = std::mem::replace(&mut self.sources, sources.clone());
+                // Меры изменились: ответы прежнего снимка уже не про эту модель.
+                if self.book.cube().is_some()
+                    && !self.sources.definition.counts_as(&before.definition)
+                {
+                    self.book.set_cube(None);
+                }
                 Ok(Operation::SetSources(before))
             }
             Operation::SetProperties(properties) => {

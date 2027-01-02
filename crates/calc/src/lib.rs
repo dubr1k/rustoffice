@@ -7,6 +7,7 @@ mod address;
 mod book;
 pub mod catalog;
 pub mod coerce;
+mod cube;
 pub mod datetime;
 mod eval;
 pub mod format;
@@ -27,6 +28,7 @@ pub use book::{
     StoredCell, Table, TableChange, TableColumn, TableUndo, ValueSource, follow_tables, link_specs,
     map_books,
 };
+pub use cube::{Cube, CubeArgument, CubeMember, CubeOrder};
 pub use eval::{Environment, Lambda, TextPlatform};
 pub use functions::{Criterion, Relation, is_implemented};
 pub use rich::{Annotation, Rich, ValueFormat};

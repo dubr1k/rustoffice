@@ -44,7 +44,9 @@ mod validation;
 mod view;
 mod workbook;
 
-pub use analysis::{Loaded, Look as GridLook, NoAccess, QueryAccess, QueryGrid, QueryRun};
+pub use analysis::{
+    CubeLink, Loaded, Look as GridLook, ModelRefresh, NoAccess, QueryAccess, QueryGrid, QueryRun,
+};
 pub use anchors::{move_corners, move_split};
 pub use book_links::SourceBook;
 pub use border::{BorderLine, BorderSides, CellBorder, CellBorders};

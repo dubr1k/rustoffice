@@ -91,6 +91,13 @@ impl Model {
             && self.reports.is_empty()
     }
 
+    /// Дают ли две модели одни и те же числа. Отчёты на расчёт не влияют.
+    pub fn counts_as(&self, other: &Self) -> bool {
+        self.tables == other.tables
+            && self.relations == other.relations
+            && self.measures == other.measures
+    }
+
     pub fn table(&self, name: &str) -> Option<&ModelTable> {
         self.tables.iter().find(|own| same(&own.name, name))
     }

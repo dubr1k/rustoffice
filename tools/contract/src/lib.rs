@@ -296,6 +296,7 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
     let analysis = json!({
         "path": book, "revision": revision(&book),
         "output": copy("Модель.xlsx"), "key": "запросы и модель",
+        "expect": ["Отчёт!D1=17"],
         "edits": [
             {"op":"set_query","name":"Группы","text":"#table({\"Код\", \"Группа\"}, {{1, \"А\"}, {2, \"Б\"}})"},
             {"op":"set_query","name":"Продажи","text":"#table({\"Код\", \"Сумма\"}, {{1, 10}, {2, 5}, {1, 7}})"},
@@ -307,7 +308,8 @@ fn steps(read: &Path, write: &Path) -> Vec<Step> {
             {"op":"set_measure","at":"Продажи","name":"Итого","formula":"SUM(Продажи[Сумма])"},
             {"op":"model_report","name":"Отчёт","plan":{"rows":["Группы[Группа]"],"values":[{"name":"Итого"}]}},
             {"op":"refresh_queries"},
-            {"op":"refresh_reports"},
+            {"op":"set_cells","at":"Отчёт!D1","values":[["=CUBEVALUE(\"ThisWorkbookDataModel\",\"[Measures].[Итого]\",\"[Группы].[Группа].&[А]\")"]]},
+            {"op":"refresh_model"},
         ],
     });
     let transform = json!({

@@ -1,19 +1,54 @@
 //! Модель данных книги: таблицы, связи, вычисляемые столбцы, меры и отчёты.
 
+use std::sync::Arc;
+
 use ro_calc::{CellKey, Range, SheetId, Value};
-use ro_i18n::Phrase;
+use ro_i18n::{Language, Localize, Phrase, tr};
 use ro_mashup::{EXCEL_EPOCH, TICKS_PER_DAY, Value as QueryValue};
 use ro_model::{
     CalculatedColumn, Dataset, Kind, Limits, Measure, Model, ModelTable, PlacedReport, Relation,
     Report, Scalar, SourceColumn, SourceTable, TableSource,
 };
 
+use super::cube::{CubeLink, ModelCube};
 use super::host::{named_range, plain};
 use super::load::Loaded;
 use super::{QueryAccess, QueryGrid, explained, model_error};
 use ro_session::Model as _;
 
-use crate::{EditError, SheetsTransaction, Workbook};
+use crate::{EditError, Operation, SheetsTransaction, Workbook};
+
+/// Что обновилось вместе с моделью.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ModelRefresh {
+    pub reports: usize,
+    /// Ячейки с функциями CUBE и сколько из них дали ошибку.
+    pub formulas: usize,
+    pub errors: usize,
+}
+
+impl Localize for ModelRefresh {
+    fn localize(&self, language: Language) -> String {
+        let Self {
+            reports,
+            formulas,
+            errors,
+        } = self;
+        let mut text = tr!(
+            language,
+            "Отчётов обновлено: {reports}, формул CUBE: {formulas}",
+            "Reports refreshed: {reports}, CUBE formulas: {formulas}"
+        );
+        if *errors > 0 {
+            text.push_str(&tr!(
+                language,
+                ", из них с ошибкой: {errors}",
+                ", with an error: {errors}"
+            ));
+        }
+        text
+    }
+}
 
 const MODEL: Phrase = Phrase::new("Модель данных", "Data model");
 
@@ -286,28 +321,22 @@ impl Workbook {
         named_range(self, &own.source, own.scope)
     }
 
-    /// Пересчитывает все отчёты на их местах одной правкой. Модель читается
-    /// один раз. Отчёты с удалённым листом пропускаются.
-    pub fn refresh_reports(
+    /// Читает источники модели заново одной правкой: пересчитывает отчёты на их
+    /// местах и формулы с функциями CUBE. Отчёты с удалённым листом
+    /// пропускаются.
+    pub fn refresh_model(
         &self,
         access: &dyn QueryAccess,
         stop: &(dyn Fn() -> bool + Sync),
-    ) -> Result<(SheetsTransaction, usize), EditError> {
-        let reports = &self.sources.definition.reports;
-        let placed: Vec<_> = reports
-            .iter()
-            .filter(|own| self.report_area(&own.area).is_some())
-            .collect();
-        if placed.is_empty() {
-            return Err(explained(
-                "в книге нет отчётов по модели",
-                "the workbook has no model reports",
-            ));
-        }
+    ) -> Result<(SheetsTransaction, ModelRefresh), EditError> {
         let data = self.load_model(access, stop)?;
         let mut draft = self.clone();
         let mut operations = Vec::new();
-        for own in &placed {
+        let mut done = ModelRefresh::default();
+        for own in &self.sources.definition.reports {
+            if self.report_area(&own.area).is_none() {
+                continue;
+            }
             let grid = data
                 .report(&own.plan, stop)
                 .map_err(|fault| model_error(&fault))?;
@@ -316,9 +345,29 @@ impl Workbook {
                 draft.apply(operation)?;
             }
             operations.extend(edit);
+            done.reports += 1;
         }
-        let label = Phrase::new("Обновление отчётов", "Refresh reports");
-        Ok((SheetsTransaction::new(label, operations), placed.len()))
+        let cube = ModelCube::new(data, self.book.settings.date_1904);
+        let cells = self.book.cube_cells();
+        done.formulas = cells.len();
+        let mut edit = vec![Operation::SetCube(CubeLink::new(Some(Arc::new(cube))))];
+        if !cells.is_empty() {
+            edit.push(Operation::Calculate {
+                all: false,
+                now: None,
+            });
+        }
+        // Здесь считаются все ответы. Сама правка возьмёт их уже готовыми.
+        for operation in &edit {
+            draft.apply(operation)?;
+        }
+        let errors = cells
+            .iter()
+            .filter(|key| draft.book.view(**key).value.is_error());
+        done.errors = errors.count();
+        operations.extend(edit);
+        let label = Phrase::new("Обновление модели", "Refresh the model");
+        Ok((SheetsTransaction::new(label, operations), done))
     }
 
     pub fn run_report(

@@ -69,6 +69,7 @@ pub(super) fn show(
     panel.header(ui, TITLE.get(language), "data model", true, |panel, ui| {
         tables(panel, ui, kit, session, output);
         if !session.model().data_model().tables.is_empty() {
+            refresh(panel, ui, kit, session, output);
             part(
                 ui,
                 language,
@@ -230,6 +231,29 @@ fn tables(
         panel.model.is_active = true;
         let edit = book.set_model_table(&name, source, date);
         panel.apply(session, edit, language, output);
+    }
+}
+
+/// Отчёты и функции CUBE видят данные на момент последнего обновления.
+fn refresh(
+    panel: &mut Panel,
+    ui: &mut Ui,
+    kit: &Kit,
+    session: &SheetsSession,
+    output: &mut Vec<Request>,
+) {
+    let language = kit.language;
+    let title = language.pick("Обновить модель", "Refresh the model");
+    let button = ui
+        .add_enabled(panel.pending.is_none(), Button::new(title))
+        .on_hover_text(language.pick(
+            "Пересчитать отчёты и формулы с функциями CUBE по текущим данным.",
+            "Recalculate the reports and the CUBE formulas from the current data.",
+        ));
+    if button.clicked() {
+        panel.model.is_active = true;
+        let task = panel.task(session, Work::RefreshModel);
+        panel.start(task, output);
     }
 }
 
@@ -510,16 +534,6 @@ fn report(
         };
         let task = panel.task(session, work);
         panel.start(task, output);
-    }
-    let book = session.model();
-    let mut reports = book.data_model().reports.iter();
-    if reports.any(|own| book.report_area(&own.area).is_some()) {
-        let title = language.pick("Обновить отчёты", "Refresh reports");
-        let is_free = panel.pending.is_none();
-        if ui.add_enabled(is_free, Button::new(title)).clicked() {
-            let task = panel.task(session, Work::RefreshReports);
-            panel.start(task, output);
-        }
     }
 }
 

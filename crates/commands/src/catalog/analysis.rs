@@ -318,11 +318,11 @@ pub(super) const OPERATIONS: &[OperationInfo] = &[
         ),
     ),
     operation(
-        "refresh_reports",
-        "Пересчитывает все отчёты по модели на их местах.",
-        "Recalculates every model report in place.",
+        "refresh_model",
+        "Читает данные модели заново, пересчитывает отчёты на их местах и формулы CUBE.",
+        "Reads the model data again, recalculates the reports in place and the CUBE formulas.",
         &[FILES],
-        Phrase::new(r#"{"op":"refresh_reports"}"#, r#"{"op":"refresh_reports"}"#),
+        Phrase::new(r#"{"op":"refresh_model"}"#, r#"{"op":"refresh_model"}"#),
     ),
     operation(
         "load_dax",

@@ -10,6 +10,7 @@ mod definition;
 mod eval;
 mod fault;
 mod functions;
+mod mdx;
 mod report;
 mod scalar;
 pub mod syntax;
@@ -21,5 +22,6 @@ pub use definition::{
 pub use eval::{Answer, AnswerColumn};
 pub use fault::Fault;
 pub use functions::names as function_names;
+pub use mdx::{Member, MemberFault, MemberOrder};
 pub use report::{Grid, Report, ReportField, ReportFilter, ReportValue};
 pub use scalar::{Kind, Scalar};

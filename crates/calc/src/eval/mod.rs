@@ -1,6 +1,7 @@
 //! Вычисление одного выражения.
 
 mod call;
+mod cube;
 mod lambda;
 mod operators;
 pub(crate) use operators::power;

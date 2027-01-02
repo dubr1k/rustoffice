@@ -603,8 +603,8 @@ pub enum Edit {
         #[serde(skip)]
         inputs: Vec<crate::QueryInput>,
     },
-    /// Пересчёт построенных отчётов на их местах.
-    RefreshReports {
+    /// Пересчёт отчётов и функций CUBE по свежим данным модели.
+    RefreshModel {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<String>,
         #[serde(skip)]
@@ -1544,7 +1544,7 @@ impl Edit {
             Self::SetRelation { .. } => "set_relation",
             Self::RemoveRelation { .. } => "remove_relation",
             Self::ModelReport { .. } => "model_report",
-            Self::RefreshReports { .. } => "refresh_reports",
+            Self::RefreshModel { .. } => "refresh_model",
             Self::LoadDax { .. } => "load_dax",
             Self::ImportCells { .. } => "import_cells",
             Self::UpdateLink { .. } => "update_link",

@@ -162,7 +162,7 @@ fn a_measure_builds_a_report() {
     // Меру изменили: отчёт обновляется на том же листе.
     fill(&mut desk, "Формула DAX", "SUM(Продажи[Сумма]) * 2");
     desk.choose("Сохранить меру");
-    desk.choose("Обновить отчёты");
+    desk.choose("Обновить модель");
     desk.wait("отчёт не обновлён", |desk| {
         let model = sheets(desk);
         let key = CellKey::new(sheet, Cell::new(3, 1));

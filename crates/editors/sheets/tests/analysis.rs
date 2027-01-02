@@ -403,11 +403,11 @@ fn a_report_is_refreshed_where_it_stands() {
     );
     let full = book.clone();
     apply(&mut book, &edit);
-    let (edit, count) = book
-        .refresh_reports(&NoAccess, &|| false)
+    let (edit, done) = book
+        .refresh_model(&NoAccess, &|| false)
         .expect("обновление");
     apply(&mut book, &edit);
-    assert_eq!(count, 1);
+    assert_eq!(done.reports, 1);
     assert_eq!(shown(&book, "A4"), text("Grand Total"));
     assert_eq!(shown(&book, "A5"), Value::Blank);
     assert_eq!(shown(&book, "D2"), text("note"));
@@ -425,10 +425,10 @@ fn a_report_is_refreshed_where_it_stands() {
     apply(&mut blocked, &edit);
     apply(&mut book, &edit);
     let error = blocked
-        .refresh_reports(&NoAccess, &|| false)
+        .refresh_model(&NoAccess, &|| false)
         .expect_err("место занято");
     assert!(error.localize(Language::English).contains("B5"));
-    let (edit, _) = book.refresh_reports(&NoAccess, &|| false).expect("рост");
+    let (edit, _) = book.refresh_model(&NoAccess, &|| false).expect("рост");
     apply(&mut book, &edit);
     assert_eq!(shown(&book, "B5"), number(49.0));
     assert_eq!(book.shown(place("B4"), Language::English).text, "15.00");
@@ -436,5 +436,124 @@ fn a_report_is_refreshed_where_it_stands() {
     // Без листа обновлять нечего.
     let edit = book.remove_sheet(sheet).expect("удаление листа");
     apply(&mut book, &edit);
-    assert!(book.refresh_reports(&NoAccess, &|| false).is_err());
+    let (_, done) = book.refresh_model(&NoAccess, &|| false).expect("модель");
+    assert_eq!(done.reports, 0);
+}
+
+const SOURCE: &str = "ThisWorkbookDataModel";
+
+#[test]
+fn cube_functions_read_the_model_and_survive_undo() {
+    let (mut book, sheet) = sample();
+    with_model(&mut book);
+    let mut session = Session::new(book);
+    let enter = |session: &mut Session<Workbook>, address: &str, formula: &str| {
+        let formula = formula.replace("$M", &format!("\"{SOURCE}\""));
+        let edit = session
+            .model()
+            .enter(key(sheet, address), &formula, Language::English)
+            .expect("формула");
+        session.commit(edit).expect("правка");
+    };
+    let shown = |session: &Session<Workbook>, address: &str| {
+        session.model().book.view(key(sheet, address)).value.clone()
+    };
+    let set = "CUBESET($M,\"[Products].[Name].Children\",\"All items\",2,\"[Measures].[Revenue]\")";
+    enter(&mut session, "H1", &format!("={set}"));
+    enter(&mut session, "H2", "=CUBESETCOUNT(H1)");
+    enter(&mut session, "H3", "=CUBERANKEDMEMBER($M,H1,G3)");
+    enter(
+        &mut session,
+        "H4",
+        "=CUBEVALUE($M,\"[Measures].[Revenue]\",H3)",
+    );
+    enter(
+        &mut session,
+        "H5",
+        "=CUBEMEMBER($M,\"[Products].[Name].&[\"&G5&\"]\",\"Chosen\")",
+    );
+    enter(
+        &mut session,
+        "H6",
+        "=CUBEVALUE($M,\"[Measures].[Revenue]\",H5)*2",
+    );
+    enter(
+        &mut session,
+        "H7",
+        "=IFERROR(CUBEVALUE($M,\"[Measures].[Nope]\"),\"no\")",
+    );
+    enter(
+        &mut session,
+        "H8",
+        "=CUBEMEMBERPROPERTY($M,H5,\"MEMBER_UNIQUE_NAME\")",
+    );
+    enter(
+        &mut session,
+        "H9",
+        "=CUBEVALUE(\"Server\",\"[Measures].[Revenue]\")",
+    );
+    enter(&mut session, "G3", "1");
+    enter(&mut session, "G5", "Box");
+    // Пока модель не загружена, ответов нет.
+    let view = session.model().book.view(key(sheet, "H4"));
+    assert!(matches!(
+        view.state,
+        ro_calc::CalculationState::Unsupported(_)
+    ));
+
+    let (edit, done) = session
+        .model()
+        .refresh_model(&NoAccess, &|| false)
+        .expect("модель");
+    assert_eq!((done.reports, done.formulas), (0, 9));
+    session.commit(edit).expect("правка");
+    assert_eq!(shown(&session, "H1"), text("All items"));
+    assert_eq!(shown(&session, "H2"), number(2.0));
+    assert_eq!(shown(&session, "H3"), text("Apple"));
+    assert_eq!(shown(&session, "H4"), number(34.0));
+    assert_eq!(shown(&session, "H5"), text("Chosen"));
+    assert_eq!(shown(&session, "H6"), number(30.0));
+    assert_eq!(shown(&session, "H7"), text("no"));
+    assert_eq!(shown(&session, "H8"), text("[Products].[Name].&[Box]"));
+    let view = session.model().book.view(key(sheet, "H9"));
+    assert!(matches!(
+        view.state,
+        ro_calc::CalculationState::Unsupported(_)
+    ));
+
+    // Ячейки-параметры действуют сразу, даже если подпись члена не меняется.
+    enter(&mut session, "G3", "2");
+    enter(&mut session, "G5", "Apple");
+    assert_eq!(shown(&session, "H4"), number(15.0));
+    assert_eq!(shown(&session, "H5"), text("Chosen"));
+    assert_eq!(shown(&session, "H6"), number(68.0));
+    enter(&mut session, "G3", "3");
+    assert!(shown(&session, "H4").is_error());
+    enter(&mut session, "G3", "2");
+
+    // Данные листа модель видит после обновления.
+    enter(&mut session, "B3", "50");
+    assert_eq!(shown(&session, "H4"), number(15.0));
+    let (edit, _) = session
+        .model()
+        .refresh_model(&NoAccess, &|| false)
+        .expect("модель");
+    session.commit(edit).expect("правка");
+    assert_eq!(shown(&session, "H3"), text("Apple"));
+    assert_eq!(shown(&session, "H4"), number(34.0));
+    assert!(session.undo());
+    assert_eq!(shown(&session, "H3"), text("Box"));
+    assert_eq!(shown(&session, "H4"), number(15.0));
+    assert!(session.redo());
+    assert_eq!(shown(&session, "H4"), number(34.0));
+
+    // Новая мера отключает прежний снимок, значения остаются.
+    let edit = session.model().set_measure("Revenue", None).expect("мера");
+    session.commit(edit).expect("правка");
+    let view = session.model().book.view(key(sheet, "H4"));
+    assert_eq!(view.value, number(34.0));
+    assert!(matches!(
+        view.state,
+        ro_calc::CalculationState::Unsupported(_)
+    ));
 }

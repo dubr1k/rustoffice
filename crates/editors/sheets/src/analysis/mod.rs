@@ -4,15 +4,18 @@
 //! Язык M вычисляет `ro-mashup`, DAX — `ro-model`. Здесь они получают ячейки
 //! книги, а их ответы становятся обычными отменяемыми правками.
 
+mod cube;
 mod grid;
 mod host;
 mod load;
 mod model;
 mod query;
 
+pub use cube::CubeLink;
 pub use grid::{Look, QueryGrid};
 pub use host::{NoAccess, QueryAccess};
 pub use load::Loaded;
+pub use model::ModelRefresh;
 pub use query::QueryRun;
 
 use ro_i18n::{Language, Phrase};

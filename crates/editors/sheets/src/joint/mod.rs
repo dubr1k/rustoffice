@@ -245,6 +245,7 @@ fn undoing(own: &Edit, over: &Edit) -> Undoing {
         | O::SetProperties(_)
         | O::SetMacros(_)
         | O::SetSources(_)
+        | O::SetCube(_)
         | O::SetVisibility { .. }
         | O::ProtectSheet { .. }
         | O::ProtectStructure(_)
@@ -380,6 +381,7 @@ fn sheet_of(operation: &Operation) -> Option<SheetId> {
         | O::SetProperties(_)
         | O::SetMacros(_)
         | O::SetSources(_)
+        | O::SetCube(_)
         | O::AttachSheet(_)
         | O::SetBookLinks(_)
         | O::ProtectStructure(_)

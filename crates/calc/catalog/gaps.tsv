@@ -1,12 +1,12 @@
 name	russian	english
 CALL	нужен вызов процедуры внешней библиотеки, исполнение кода из книги запрещено	requires a native library call, workbook code execution is disabled
-CUBEKPIMEMBER	нужны подключение OLAP и описание свойств ключевого показателя	requires an OLAP connection and KPI property metadata
-CUBEMEMBER	нужна проверка элемента или кортежа по измерениям куба	requires member or tuple resolution against cube dimensions
-CUBEMEMBERPROPERTY	нужны схема свойств измерения и доступ к элементу куба	requires a dimension property schema and access to a cube member
-CUBERANKEDMEMBER	нужен упорядоченный результат запроса MDX для выбора элемента по номеру	requires an ordered MDX result to select a member by rank
-CUBESET	нужен поставщик OLAP для выполнения выражения множества и сортировки	requires an OLAP provider to evaluate and sort a set
-CUBESETCOUNT	нужен результат CUBESET с составом множества, в подписи ячейки его нет	requires resolved CUBESET membership unavailable from a cell caption
-CUBEVALUE	нужны меры, координаты и правила агрегации куба	requires cube measures, coordinates and aggregation rules
+CUBEKPIMEMBER	нужны показатели KPI, в модели книги их нет	requires KPIs, the workbook model has none
+CUBEMEMBER	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
+CUBEMEMBERPROPERTY	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
+CUBERANKEDMEMBER	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
+CUBESET	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
+CUBESETCOUNT	нужен результат CUBESET, он появляется после команды «Обновить модель»	requires a CUBESET result, which appears after the model is refreshed
+CUBEVALUE	вычисляется после команды «Обновить модель», внешний сервер OLAP не подключается	evaluated after the model is refreshed, external OLAP servers are not connected
 DETECTLANGUAGE	нет подключения к службе определения языка Microsoft	Microsoft language detection service is not connected
 IMAGE	загрузка рисунка по URL отключена, требуется поддержка изображения как значения ячейки	URL fetching is disabled and the cell needs an image value type
 REGISTER.ID	нужна регистрация внешней процедуры, загрузка библиотек из книги запрещена	requires external procedure registration, workbook library loading is disabled

@@ -55,7 +55,7 @@ pub(crate) enum Work {
         name: String,
         plan: Box<ro_model::Report>,
     },
-    RefreshReports,
+    RefreshModel,
 }
 
 impl Work {
@@ -63,7 +63,7 @@ impl Work {
     fn is_model(&self) -> bool {
         matches!(
             self,
-            Self::RunDax(_) | Self::LoadDax { .. } | Self::Report { .. } | Self::RefreshReports
+            Self::RunDax(_) | Self::LoadDax { .. } | Self::Report { .. } | Self::RefreshModel
         )
     }
 }
@@ -177,14 +177,9 @@ fn run(
         Work::Report { name, plan } => {
             placed(book.add_report(name, plan, access, &stop)?, language)
         }
-        Work::RefreshReports => {
-            let (edit, count) = book.refresh_reports(access, &stop)?;
-            let text = tr!(
-                language,
-                "Обновлено отчётов: {count}",
-                "Reports refreshed: {count}"
-            );
-            Outcome::Edit(Box::new(edit), text)
+        Work::RefreshModel => {
+            let (edit, done) = book.refresh_model(access, &stop)?;
+            Outcome::Edit(Box::new(edit), done.localize(language))
         }
         Work::Apply(_) | Work::PickFile => Outcome::Nothing,
     })

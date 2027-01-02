@@ -449,6 +449,20 @@ impl<'a> Eval<'a> {
         result
     }
 
+    /// Значение меры в текущем контексте одним числом или текстом.
+    pub fn measure_value(&mut self, index: usize) -> Result<Scalar, Fault> {
+        match self.measure(index)? {
+            Val::Scalar(value) => Ok(value),
+            Val::Table(rel) if rel.columns.len() == 1 && rel.len() == 1 => {
+                Ok(rel.cell(self.data, 0, 0))
+            }
+            Val::Table(_) => Err(Fault::new(
+                "мера вернула таблицу",
+                "the measure returned a table",
+            )),
+        }
+    }
+
     fn bound_measure(&mut self, index: usize) -> Result<Rc<Node>, Fault> {
         if let Some(node) = self.measures.get(&index) {
             return Ok(node.clone());

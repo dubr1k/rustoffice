@@ -15,6 +15,7 @@ impl Evaluator<'_> {
             "IFNA" => self.if_error(arguments, |kind| kind == ErrorKind::Na),
             "LET" => self.let_form(arguments),
             "LAMBDA" => self.lambda_form(arguments),
+            _ if name.starts_with("CUBE") => self.cube(name, arguments),
             _ => return None,
         })
     }
