@@ -171,12 +171,26 @@ impl Inspector {
         self.cells.external_data();
     }
 
+    /// Открывает запросы или модель данных.
+    pub fn analysis(&mut self, is_model: bool) {
+        self.cells.analysis.open(is_model);
+    }
+
     pub(crate) fn range_ready(&mut self, ready: cells::transform::Ready) {
         self.cells.transform.receive(ready);
     }
 
     pub(crate) fn range_job_failed(&mut self, title: ro_i18n::Phrase) {
         self.cells.transform.job_failed(title);
+        self.cells.analysis.job_failed(title);
+    }
+
+    /// Ответ расчёта запросов. Готовую правку применяет окно.
+    pub(crate) fn analyzed(
+        &mut self,
+        done: cells::analysis::Done,
+    ) -> Option<(ro_shell::Target, Box<ro_sheets::SheetsTransaction>, String)> {
+        self.cells.analysis.receive(done)
     }
 
     /// Ставит курсор в раздел защиты листа.

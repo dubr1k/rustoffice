@@ -125,6 +125,8 @@ pub enum Request {
     SeekGoal(ro_sheets::Goal),
     /// Собрать лист с результатами всех сценариев.
     ReportScenarios(ro_calc::SheetId, Vec<ro_calc::CellKey>),
+    /// Вычислить запрос или модель, изменить их описание.
+    Analyze(Box<crate::inspector::cells::analysis::Task>),
     PreviewRange(Box<crate::inspector::cells::transform::Query>),
     ApplyRange(ro_shell::Target, Box<ro_sheets::SheetsTransaction>),
     /// Взять данные из другой книги или убрать связь с ней.

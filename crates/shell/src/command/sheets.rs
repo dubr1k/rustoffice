@@ -119,13 +119,28 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     entry(
         Command::ExternalData,
-        p(
-            "Внешние данные и Power Query…",
-            "External data and Power Query…",
-        ),
+        p("Внешние данные…", "External data…"),
         p(
             "предпросмотр диапазона группировка данные из другой книги внешние связи импорт обновить разорвать подключения запросы power query модель",
             "range preview grouping data from another workbook external links import update break connections queries power query model",
+        ),
+        None,
+    ),
+    entry(
+        Command::PowerQuery,
+        p("Запросы Power Query…", "Power Query…"),
+        p(
+            "запрос язык m csv json файл объединить таблицы свернуть столбцы обновить загрузить получить данные",
+            "query m language csv json file merge tables unpivot refresh load get data transform",
+        ),
+        None,
+    ),
+    entry(
+        Command::DataModel,
+        p("Модель данных и меры DAX…", "Data model and DAX measures…"),
+        p(
+            "power pivot dax мера связь таблиц вычисляемый столбец календарь отчёт сводная",
+            "power pivot dax measure relationship calculated column calendar report pivot",
         ),
         None,
     ),

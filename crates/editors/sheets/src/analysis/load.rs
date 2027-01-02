@@ -50,6 +50,23 @@ fn titles(columns: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Сколько первых строк учитывать при выборе ширины.
+const MEASURED_ROWS: usize = 200;
+
+/// Ширина столбцов в знаках: по заголовку и первым строкам, не шире 40.
+fn widths<'t>(
+    count: usize,
+    lines: impl Iterator<Item = Vec<std::borrow::Cow<'t, str>>>,
+) -> Vec<f64> {
+    let mut output = vec![8.0f64; count];
+    for line in lines.take(MEASURED_ROWS) {
+        for (own, text) in output.iter_mut().zip(line) {
+            *own = own.max(text.chars().count().min(38) as f64 + 2.0);
+        }
+    }
+    output
+}
+
 fn check_size(columns: usize, rows: usize) -> Result<(), EditError> {
     if columns == 0 {
         return Err(explained(
@@ -99,6 +116,16 @@ impl<'a> Writer<'a> {
             key,
             content: Content::Value(value),
         });
+    }
+
+    fn widths(&mut self, widths: Vec<f64>) {
+        for (column, width) in (0..).zip(widths) {
+            self.operations.push(Operation::SetWidth {
+                sheet: self.sheet,
+                column,
+                width: Some(width),
+            });
+        }
     }
 
     /// Даёт ячейке числовой формат. `base` — ячейка, вид которой наследуется.
@@ -248,6 +275,24 @@ impl Workbook {
                 writer.look(key, look, key);
             }
         }
+        let language = self.book.environment.language;
+        // Кнопка отбора занимает место справа от заголовка.
+        let header = titles
+            .iter()
+            .map(|own| format!("{own}   ").into())
+            .collect();
+        let lines = grid.rows.iter().map(|line| {
+            let cells = line.iter();
+            cells
+                .map(|(value, look)| {
+                    look.format(language)
+                        .render(value, language, false)
+                        .text
+                        .into()
+                })
+                .collect()
+        });
+        writer.widths(widths(titles.len(), std::iter::once(header).chain(lines)));
         // Таблице Excel нужна хотя бы одна строка данных.
         let last = Cell::new(grid.rows.len().max(1) as u32, titles.len() as u32 - 1);
         let range = Range::new(Cell::new(0, 0), last);
@@ -433,6 +478,23 @@ impl Workbook {
                 writer.look(key, &look, key);
             }
         }
+        let language = self.book.environment.language;
+        let lines = grid.cells.iter().map(|line| {
+            let cells = line.iter().enumerate();
+            cells
+                .map(|(column, value)| {
+                    let (value, mut look) = super::grid::scalar(value, false);
+                    if !grid.formats[column].is_empty() {
+                        look = Look::Custom(grid.formats[column].clone());
+                    }
+                    look.format(language)
+                        .render(&value, language, false)
+                        .text
+                        .into()
+                })
+                .collect()
+        });
+        writer.widths(widths(width, lines));
         let label = Phrase::new("Отчёт по модели", "Model report");
         Ok(Loaded {
             edit: SheetsTransaction::new(label, writer.operations)

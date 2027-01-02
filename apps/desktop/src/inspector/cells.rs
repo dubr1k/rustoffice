@@ -1,5 +1,6 @@
 //! Свойства ячейки: значение, формула и зависимости.
 
+pub(crate) mod analysis;
 mod charts;
 mod comments;
 mod draft;
@@ -47,6 +48,7 @@ pub struct State {
     what_if: what_if::Panel,
     sources: sources::Panel,
     pub(super) transform: transform::Panel,
+    pub(super) analysis: analysis::Panel,
 }
 
 impl State {
@@ -185,6 +187,7 @@ pub fn show(
     pictures::show(ui, kit, session, output);
     what_if::show(ui, kit, session, &mut state.what_if, output);
     sources::show(ui, kit, session, &mut state.sources, output);
+    state.analysis.show(ui, kit, session, output);
     state.transform.show(ui, kit.language, session, output);
     print::show(ui, kit, session, &mut state.print, output);
     protection::show(ui, kit, session, &mut state.protection, output);

@@ -1,0 +1,161 @@
+//! Запросы Power Query и модель данных в панели свойств: путь пользователя от
+//! таблицы до отчёта и вопрос о доступе к файлу.
+
+use std::fs;
+
+use egui::Key;
+use ro_calc::{Cell, CellKey, Value};
+use ro_documents::{DocumentKind, OpenDocument};
+use ro_i18n::Language;
+use ro_stage::text;
+
+use crate::desk::{COMMAND, Desk, folder, options};
+
+/// Книга с таблицей «Продажи».
+fn book(folder: &std::path::Path) -> std::path::PathBuf {
+    let document = OpenDocument::blank(DocumentKind::Sheets, &options()).unwrap();
+    let edits = serde_json::from_value(serde_json::json!([
+        {"op":"set_cells","at":"A1","values":[
+            ["Город","Сумма"],["Москва",10],["Казань",5],["Москва",7]
+        ]},
+        {"op":"create_table","at":"A1:B4","name":"Продажи","header":true},
+    ]));
+    let edits: Vec<ro_commands::Edit> = edits.unwrap();
+    let label = ro_i18n::Phrase::new("Данные", "Data");
+    let plan = ro_commands::plan(&document, &edits, label, Language::Russian);
+    let mut document = document;
+    plan.ok().unwrap().apply(&mut document).unwrap();
+    let path = folder.join("Книга.xlsx");
+    fs::write(&path, document.write().unwrap()).unwrap();
+    path
+}
+
+fn sheets(desk: &Desk) -> &ro_sheets::Workbook {
+    let OpenDocument::Sheets(opened) = desk.document() else {
+        panic!("активен не Sheets");
+    };
+    opened.session.model()
+}
+
+/// Заменяет текст поля с подписью.
+fn fill(desk: &mut Desk, label: &str, value: &str) {
+    desk.focus(label);
+    desk.press(Key::A, COMMAND);
+    desk.send(text(value));
+}
+
+#[test]
+fn a_table_becomes_a_query_a_model_and_a_report() {
+    let root = folder("analysis");
+    let path = book(&root);
+    // Высокое окно: раздел целиком помещается без прокрутки.
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    desk.wait("книга не открылась", |desk| {
+        desk.sees("Запросы Power Query")
+    });
+
+    desk.choose("Запросы Power Query");
+    desk.choose("Пустой");
+    fill(&mut desk, "Имя запроса", "Итоги");
+    fill(
+        &mut desk,
+        "Текст на языке M",
+        "Table.Group(Excel.CurrentWorkbook(){[Name=\"Продажи\"]}[Content], {\"Город\"}, {{\"Всего\", each List.Sum([Сумма]), type number}})",
+    );
+    desk.choose("Показать результат");
+    desk.wait("нет ответа", |desk| desk.sees("Строк: 2"));
+    assert!(desk.sees("Всего") && desk.sees("17"));
+    // Предпросмотр книгу не меняет.
+    assert!(sheets(&desk).sources.queries.is_empty());
+
+    desk.choose("Загрузить на лист");
+    desk.wait("нет таблицы", |desk| {
+        sheets(desk).table("Итоги").is_some()
+    });
+    let model = sheets(&desk);
+    assert_eq!(model.query("Итоги").unwrap().name, "Итоги");
+    let sheet = model.table("Итоги").unwrap().table.sheet;
+    let key = CellKey::new(sheet, Cell::new(1, 1));
+    assert_eq!(model.book.view(key).value, Value::Number(17.0));
+    desk.wait("кнопка не сменилась", |desk| {
+        desk.sees("Обновить таблицу")
+    });
+
+    // Один шаг отмены убирает и лист, и запрос.
+    desk.press(Key::Z, COMMAND);
+    assert!(sheets(&desk).table("Итоги").is_none());
+    assert!(sheets(&desk).sources.queries.is_empty());
+}
+
+#[test]
+fn a_mistake_is_explained_and_a_file_needs_consent() {
+    let root = folder("analysis-access");
+    let path = book(&root);
+    let data = root.join("курсы.csv");
+    fs::write(&data, "Валюта;Курс\nUSD;80\nEUR;90\n").unwrap();
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    desk.wait("книга не открылась", |desk| {
+        desk.sees("Запросы Power Query")
+    });
+    desk.choose("Запросы Power Query");
+    desk.choose("Пустой");
+    fill(&mut desk, "Текст на языке M", "Table.Nope(1)");
+    desk.choose("Показать результат");
+    desk.wait("нет объяснения", |desk| {
+        desk.stage.text().contains("Table.Nope не поддерживается")
+    });
+
+    let query = format!(
+        "Table.PromoteHeaders(Csv.Document(File.Contents(\"{}\"), [Delimiter=\";\"]))",
+        data.display()
+    );
+    fill(&mut desk, "Текст на языке M", &query);
+    desk.choose("Показать результат");
+    desk.wait("нет вопроса", |desk| {
+        desk.sees("Разрешить и повторить")
+    });
+    assert!(!desk.sees("EUR"));
+    desk.choose("Разрешить и повторить");
+    desk.wait("файл не прочитан", |desk| desk.sees("EUR"));
+}
+
+#[test]
+fn a_measure_builds_a_report() {
+    let root = folder("analysis-model");
+    let path = book(&root);
+    let mut desk = Desk::sized(1400.0, 2400.0, &root.join("state"), vec![path]);
+    desk.wait("книга не открылась", |desk| {
+        desk.sees("Модель данных")
+    });
+    desk.choose("Модель данных");
+    desk.choose("Добавить таблицу");
+    desk.choose("Продажи");
+    desk.wait("таблица не добавлена", |desk| {
+        !sheets(desk).data_model().tables.is_empty()
+    });
+    desk.choose("Меры");
+    fill(&mut desk, "Имя меры", "Итого");
+    fill(&mut desk, "Формула DAX", "SUM(Продажи[Сумма])");
+    desk.choose("Посчитать");
+    desk.wait("мера не посчитана", |desk| desk.sees("22"));
+    desk.choose("Сохранить меру");
+    desk.wait("мера не сохранена", |desk| {
+        sheets(desk).data_model().measure("Итого").is_some()
+    });
+    desk.choose("Отчёт");
+    fill(&mut desk, "Строки", "Продажи[Город]");
+    desk.choose("Построить отчёт");
+    desk.wait("отчёта нет", |desk| {
+        sheets(desk).layouts.len() == 2
+    });
+    let model = sheets(&desk);
+    let sheet = model.layouts[1].id;
+    let value = |row, column| {
+        model
+            .book
+            .view(CellKey::new(sheet, Cell::new(row, column)))
+            .value
+    };
+    assert_eq!(value(1, 0), Value::text("Казань"));
+    assert_eq!(value(3, 1), Value::Number(22.0));
+}

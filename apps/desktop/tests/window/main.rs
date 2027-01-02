@@ -1,6 +1,7 @@
 //! Окно целиком: клавиши и щелчки проходят тот же путь, что у пользователя.
 
 mod accessibility;
+mod analysis;
 mod assistant;
 mod code;
 mod desk;

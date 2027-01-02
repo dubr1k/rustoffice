@@ -209,6 +209,10 @@ pub enum Command {
     WhatIf,
     /// Открывает раздел внешних данных.
     ExternalData,
+    /// Открывает запросы Power Query.
+    PowerQuery,
+    /// Открывает модель данных: связи, меры, отчёты.
+    DataModel,
     Edit(Action),
 }
 
@@ -527,7 +531,9 @@ impl Command {
                 | Self::FilterRule
                 | Self::ProtectSheet
                 | Self::WhatIf
-                | Self::ExternalData,
+                | Self::ExternalData
+                | Self::PowerQuery
+                | Self::DataModel,
                 Some(document),
             ) => document.kind() == DocumentKind::Sheets && document.read_only().is_none(),
             (Self::EditNote(None), Some(document)) => {

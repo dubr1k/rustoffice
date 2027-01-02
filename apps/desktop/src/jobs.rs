@@ -58,6 +58,8 @@ pub enum Report {
     Fields(Target, Result<Box<ro_writer::WriterTransaction>, String>),
     /// Итог подбора параметра.
     Sought(Target, ro_sheets::Goal, Result<ro_sheets::Found, String>),
+    /// Ответ запроса Power Query или модели данных.
+    Analyzed(Box<crate::inspector::cells::analysis::Done>),
     /// Готовая правка книги: отчёт по сценариям или данные другой книги.
     SheetEdit(Target, Result<Box<ro_sheets::SheetsTransaction>, String>),
     RangeReady(Box<crate::inspector::cells::transform::Ready>),

@@ -319,6 +319,7 @@ impl App {
             }
             Request::SeekGoal(goal) => self.seek_goal(goal),
             Request::ReportScenarios(sheet, results) => self.report_scenarios(sheet, results),
+            Request::Analyze(task) => self.analyze(*task),
             Request::PreviewRange(query) => self.preview_range(*query),
             Request::ApplyRange(target, edit) => self.sheet_edited(&target, Ok(edit)),
             Request::SendOut(recipients, is_pdf) => self.send_out(recipients, is_pdf),
@@ -565,6 +566,10 @@ impl App {
             Command::ExternalData => {
                 self.window.panels.show_inspector();
                 self.inspector.external_data();
+            }
+            Command::PowerQuery | Command::DataModel => {
+                self.window.panels.show_inspector();
+                self.inspector.analysis(command == Command::DataModel);
             }
             Command::ProtectSheet => {
                 self.window.panels.show_inspector();
@@ -988,6 +993,7 @@ impl App {
             Report::SheetEdit(target, result) => self.sheet_edited(&target, result),
             Report::RangeReady(ready) if ready.is_local() => self.assistant.ranges.receive(*ready),
             Report::RangeReady(ready) => self.inspector.range_ready(*ready),
+            Report::Analyzed(done) => self.analyzed(ctx, *done),
             Report::Ran(done) => self.macro_done(ctx, *done),
             Report::Recorded(tab, written) => self.macro_recorded(ctx, tab, written.as_deref()),
             Report::Joined(result) => self.joined(result),

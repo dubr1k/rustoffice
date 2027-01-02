@@ -25,6 +25,13 @@ This version is in development.
 - When a local model completes a structured request with an empty answer, RustOffice retries once without the schema using the same selection.
 - AI selections are measured in characters, including Cyrillic text. Jobs cancelled before processing begins are never sent to the model.
 
+### Power Query and the data model
+
+- Sheets runs Power Query queries: it reads workbook tables, CSV, JSON, XML and other workbooks, then joins, groups and pivots rows. The result is loaded as a table, and loading again refreshes it in place. Queries are saved in the Excel format.
+- The data model, similar to Power Pivot, relates tables and evaluates DAX measures, including running totals and the previous year. A report over the measures is built on a new sheet.
+- Both sections are in the Sheets inspector. A query reads a file, folder or website only after you allow it. Opening a workbook runs nothing.
+- BESSELI, BESSELJ, BESSELK, BESSELY and XIRR are calculated the same way as in Excel. BETA.INV accepts a probability of 1.
+
 ### Working with documents
 
 - Writer splits long table rows across pages, respects merged cell formatting and preserves text when exporting multi-page tables to PDF.

@@ -1,0 +1,506 @@
+//! Запросы Power Query и модель данных в панели свойств.
+//!
+//! Расчёт идёт в фоне над снимком книги. На лист попадает ровно та правка,
+//! которую подготовил расчёт, и только если книга за это время не изменилась.
+
+mod access;
+mod model;
+mod queries;
+
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+
+use access::{Access, Outside};
+use egui::{RichText, Ui};
+use rfd::AsyncFileDialog;
+use ro_documents::OpenDocument;
+use ro_i18n::{Language, Localize, Phrase, tr};
+use ro_session::{DocumentId, Model as _, Revision};
+use ro_sheets::{EditError, Loaded, QueryGrid, SheetsSession, SheetsTransaction, Workbook};
+use ro_shell::Target;
+use ro_tasks::Cancel;
+use ro_view_kit::Kit;
+
+use crate::app::App;
+use crate::jobs::{Report, wait};
+use crate::request::Request;
+
+const TITLE: Phrase = Phrase::new("Расчёт запросов и модели", "Queries and model evaluation");
+const SHOWN_ROWS: usize = 100;
+const SHOWN_TEXT: usize = 120;
+
+/// Что нужно сделать с книгой.
+#[derive(Debug, Clone)]
+pub(crate) enum Work {
+    /// Готовая правка определений.
+    Apply(Box<SheetsTransaction>),
+    PickFile,
+    TryQuery {
+        name: String,
+        text: String,
+        step: Option<String>,
+    },
+    /// Сохраняет текст запроса и загружает ответ.
+    LoadQuery {
+        name: String,
+        text: String,
+    },
+    RefreshQueries,
+    RunDax(String),
+    LoadDax {
+        name: String,
+        text: String,
+    },
+    Report {
+        name: String,
+        plan: Box<ro_model::Report>,
+    },
+}
+
+impl Work {
+    /// Раздел, который ждёт ответа.
+    fn is_model(&self) -> bool {
+        matches!(
+            self,
+            Self::RunDax(_) | Self::LoadDax { .. } | Self::Report { .. }
+        )
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Task {
+    document: DocumentId,
+    revision: Revision,
+    work: Work,
+    allowed: Vec<Outside>,
+}
+
+/// Начало ответа готовым текстом.
+#[derive(Debug, Default)]
+struct Shown {
+    lines: Vec<Vec<String>>,
+    rows: usize,
+    errors: usize,
+    first_error: Option<String>,
+}
+
+enum Outcome {
+    Shown(Shown),
+    Edit(Box<SheetsTransaction>, String),
+    /// Имя и текст нового запроса и файл, который он читает.
+    File(String, String, PathBuf),
+    Nothing,
+}
+
+pub(crate) struct Done {
+    target: Target,
+    task: Task,
+    result: Result<Outcome, String>,
+    asked: Vec<Outside>,
+}
+
+fn shown(grid: &QueryGrid, language: Language) -> Shown {
+    let cut = |text: String| match text.char_indices().nth(SHOWN_TEXT) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    };
+    let mut lines = vec![grid.columns.iter().cloned().map(cut).collect()];
+    for row in grid.rows.iter().take(SHOWN_ROWS) {
+        let cells = row
+            .iter()
+            .map(|(value, look)| cut(look.format(language).render(value, language, false).text));
+        lines.push(cells.collect());
+    }
+    Shown {
+        lines,
+        rows: grid.rows.len(),
+        errors: grid.errors,
+        first_error: grid.first_error.as_ref().map(|(row, column, message)| {
+            tr!(
+                language,
+                "Строка {row}, столбец {column}: {message}",
+                "Row {row}, column {column}: {message}"
+            )
+        }),
+    }
+}
+
+fn placed(loaded: Loaded, language: Language) -> Outcome {
+    let (rows, errors) = (loaded.rows, loaded.errors);
+    let mut text = tr!(language, "Загружено строк: {rows}", "Rows loaded: {rows}");
+    if errors > 0 {
+        text.push_str(&tr!(
+            language,
+            ". Ячеек с ошибками: {errors}, на листе они пустые",
+            ". Cells with errors: {errors}, they are blank on the sheet"
+        ));
+    }
+    Outcome::Edit(Box::new(loaded.edit), text)
+}
+
+fn run(
+    mut book: Workbook,
+    work: &Work,
+    access: &Access,
+    language: Language,
+) -> Result<Outcome, EditError> {
+    let stop = || access.cancel.is_cancelled();
+    Ok(match work {
+        Work::TryQuery { name, text, step } => {
+            let run = book.try_query(name, text, step.as_deref(), access, &stop)?;
+            Outcome::Shown(shown(&run.grid, language))
+        }
+        Work::LoadQuery { name, text } => {
+            let saved = book.set_query(name, text)?;
+            for operation in &saved.operations {
+                book.apply(operation)?;
+            }
+            let mut loaded = book.load_query(name, None, access, &stop)?;
+            loaded.edit.operations.splice(0..0, saved.operations);
+            placed(loaded, language)
+        }
+        Work::RefreshQueries => {
+            let (edit, count) = book.refresh_queries(access, &stop)?;
+            let text = tr!(
+                language,
+                "Обновлено запросов: {count}",
+                "Queries refreshed: {count}"
+            );
+            Outcome::Edit(Box::new(edit), text)
+        }
+        Work::RunDax(text) => Outcome::Shown(shown(&book.run_dax(text, access, &stop)?, language)),
+        Work::LoadDax { name, text } => {
+            let grid = book.run_dax(text, access, &stop)?;
+            placed(book.load_grid(&grid, name, name, &stop)?, language)
+        }
+        Work::Report { name, plan } => {
+            placed(book.add_report(name, plan, access, &stop)?, language)
+        }
+        Work::Apply(_) | Work::PickFile => Outcome::Nothing,
+    })
+}
+
+impl App {
+    pub(crate) fn analyze(&mut self, task: Task) {
+        let language = self.window.language;
+        let Some(tab) = self.window.active() else {
+            return;
+        };
+        let OpenDocument::Sheets(opened) = &tab.document else {
+            return;
+        };
+        let target = tab.target();
+        if target.document != task.document || target.revision != task.revision {
+            self.complain(language.pick(
+                "Книга изменилась. Повторите расчёт.",
+                "The workbook changed. Calculate again.",
+            ));
+            return;
+        }
+        if let Work::Apply(edit) = task.work {
+            self.sheet_edited(&target, Ok(edit));
+            return;
+        }
+        if matches!(task.work, Work::PickFile) {
+            let dialog = AsyncFileDialog::new()
+                .set_title(language.pick("Файл с данными", "Data file"))
+                .add_filter(
+                    language.pick("Данные", "Data"),
+                    &[
+                        "csv", "txt", "tsv", "json", "xlsx", "xlsm", "xls", "xlsb", "ods",
+                    ],
+                );
+            let picked = dialog.pick_file();
+            self.jobs.start(TITLE, None, move || {
+                let result = match wait(picked) {
+                    Some(file) => {
+                        let path = file.path().to_owned();
+                        access::query_over(&path, language)
+                            .map(|(name, text)| Outcome::File(name, text, path))
+                    }
+                    None => Ok(Outcome::Nothing),
+                };
+                Report::Analyzed(Box::new(Done {
+                    target,
+                    task,
+                    result,
+                    asked: Vec::new(),
+                }))
+            });
+            return;
+        }
+        let book = opened.session.model().clone();
+        let cancel = Cancel::new();
+        let access = Access {
+            allowed: task.allowed.clone(),
+            asked: Mutex::default(),
+            options: self.options(),
+            cancel: cancel.clone(),
+        };
+        self.jobs.start(TITLE, Some(cancel), move || {
+            let result = run(book, &task.work, &access, language);
+            let asked = access.asked.into_inner();
+            Report::Analyzed(Box::new(Done {
+                target,
+                task,
+                result: result.map_err(|error| error.localize(language)),
+                asked: asked.unwrap_or_else(PoisonError::into_inner),
+            }))
+        });
+    }
+
+    pub(crate) fn analyzed(&mut self, ctx: &egui::Context, done: Done) {
+        let Some((target, edit, text)) = self.inspector.analyzed(done) else {
+            return;
+        };
+        self.sheet_edited(&target, Ok(edit));
+        self.say(ctx, text);
+    }
+}
+
+/// Общее состояние обоих разделов.
+#[derive(Default)]
+pub(crate) struct Panel {
+    document: Option<DocumentId>,
+    /// Источники, которые пользователь разрешил этой книге. Не сохраняются.
+    allowed: Vec<Outside>,
+    asked: Vec<Outside>,
+    pending: Option<Task>,
+    /// Последний расчёт: его повторяет разрешение источника.
+    last: Option<Task>,
+    shown: Option<Shown>,
+    problem: Option<String>,
+    queries: queries::Form,
+    model: model::Form,
+    /// Какой раздел открыть по команде: `true` — модель.
+    wanted: Option<bool>,
+}
+
+impl Panel {
+    pub(crate) fn open(&mut self, is_model: bool) {
+        self.wanted = Some(is_model);
+    }
+
+    /// Раздел просили открыть. Заголовок прокручивается в видимую часть.
+    fn header(
+        &mut self,
+        ui: &mut Ui,
+        title: &str,
+        id: &str,
+        is_model: bool,
+        content: impl FnOnce(&mut Self, &mut Ui),
+    ) {
+        let is_asked = self.wanted == Some(is_model);
+        if is_asked {
+            self.wanted = None;
+        }
+        let header = egui::CollapsingHeader::new(title)
+            .id_salt(id)
+            .open(is_asked.then_some(true))
+            .show(ui, |ui| content(self, ui));
+        if is_asked {
+            header.header_response.request_focus();
+            header.header_response.scroll_to_me(Some(egui::Align::TOP));
+        }
+    }
+
+    pub(crate) fn job_failed(&mut self, title: Phrase) {
+        if title == TITLE {
+            self.pending = None;
+        }
+    }
+
+    /// Принимает ответ. Готовую правку возвращает окну.
+    pub(crate) fn receive(
+        &mut self,
+        done: Done,
+    ) -> Option<(Target, Box<SheetsTransaction>, String)> {
+        if self.document != Some(done.target.document) || self.pending.is_none() {
+            return None;
+        }
+        self.pending = None;
+        self.asked = done.asked;
+        self.shown = None;
+        self.problem = None;
+        let is_load = matches!(done.task.work, Work::LoadQuery { .. });
+        self.last = Some(done.task);
+        match done.result {
+            Ok(Outcome::Shown(shown)) => self.shown = Some(shown),
+            Ok(Outcome::File(name, text, path)) => {
+                self.allowed.push(Outside::File(path));
+                self.queries.start(name, text);
+                self.last = None;
+            }
+            Ok(Outcome::Edit(edit, text)) => {
+                if is_load {
+                    self.queries.saved();
+                }
+                return Some((done.target, edit, text));
+            }
+            Ok(Outcome::Nothing) => self.last = None,
+            // Вопрос о доступе понятнее повтора той же ошибки.
+            Err(_) if !self.asked.is_empty() => {}
+            Err(reason) => self.problem = Some(reason),
+        }
+        None
+    }
+
+    fn task(&self, session: &SheetsSession, work: Work) -> Task {
+        Task {
+            document: session.id(),
+            revision: session.revision(),
+            work,
+            allowed: self.allowed.clone(),
+        }
+    }
+
+    fn start(&mut self, task: Task, output: &mut Vec<Request>) {
+        if !matches!(task.work, Work::Apply(_)) {
+            self.pending = Some(task.clone());
+        }
+        self.shown = None;
+        self.problem = None;
+        self.asked.clear();
+        output.push(Request::Analyze(Box::new(task)));
+    }
+
+    /// Правка определений без расчёта.
+    fn apply(
+        &mut self,
+        session: &SheetsSession,
+        edit: Result<SheetsTransaction, EditError>,
+        language: Language,
+        output: &mut Vec<Request>,
+    ) -> bool {
+        match edit {
+            Ok(edit) => {
+                let task = self.task(session, Work::Apply(Box::new(edit)));
+                self.start(task, output);
+                true
+            }
+            Err(error) => {
+                self.problem = Some(error.localize(language));
+                self.last = None;
+                false
+            }
+        }
+    }
+
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui,
+        kit: &Kit,
+        session: &SheetsSession,
+        output: &mut Vec<Request>,
+    ) {
+        if self.document != Some(session.id()) {
+            *self = Self {
+                document: Some(session.id()),
+                wanted: self.wanted,
+                ..Self::default()
+            };
+        }
+        queries::show(self, ui, kit, session, output);
+        model::show(self, ui, kit, session, output);
+    }
+
+    /// Ход расчёта, вопрос о доступе, ошибка и начало ответа. Показывается в
+    /// том разделе, который начал расчёт.
+    fn answer(
+        &mut self,
+        ui: &mut Ui,
+        kit: &Kit,
+        session: &SheetsSession,
+        is_model: bool,
+        output: &mut Vec<Request>,
+    ) {
+        let language = kit.language;
+        if let Some(task) = &self.pending {
+            if task.work.is_model() == is_model {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(language.pick("Считаю…", "Calculating…"));
+                });
+            }
+            return;
+        }
+        // Ошибка определения относится к разделу, где нажали кнопку.
+        let own = match &self.last {
+            Some(task) => task.work.is_model() == is_model,
+            None => self.model.is_active == is_model,
+        };
+        if !own {
+            return;
+        }
+        let mut agreed = None;
+        for (at, wanted) in self.asked.iter().enumerate() {
+            ui.push_id(("source", at), |ui| {
+                ui.label(wanted.question(language));
+                if ui
+                    .button(language.pick("Разрешить и повторить", "Allow and repeat"))
+                    .clicked()
+                {
+                    agreed = Some(wanted.clone());
+                }
+            });
+        }
+        if let Some(wanted) = agreed
+            && let Some(last) = self.last.take()
+        {
+            self.allowed.push(wanted);
+            let task = self.task(session, last.work);
+            self.start(task, output);
+            return;
+        }
+        if let Some(problem) = &self.problem {
+            ui.label(RichText::new(problem).color(kit.colors.error));
+        }
+        if let Some(shown) = &self.shown {
+            preview(ui, kit, shown);
+        }
+    }
+}
+
+fn preview(ui: &mut Ui, kit: &Kit, shown: &Shown) {
+    let language = kit.language;
+    let (rows, errors) = (shown.rows, shown.errors);
+    let mut text = tr!(language, "Строк: {rows}", "Rows: {rows}");
+    if rows > SHOWN_ROWS {
+        text.push_str(&tr!(
+            language,
+            ", показаны первые {SHOWN_ROWS}",
+            ", showing the first {SHOWN_ROWS}"
+        ));
+    }
+    ui.label(text);
+    if errors > 0 {
+        let text = tr!(
+            language,
+            "Ячеек с ошибками: {errors}",
+            "Cells with errors: {errors}"
+        );
+        let label = ui.label(RichText::new(text).color(kit.colors.error));
+        if let Some(first) = &shown.first_error {
+            label.on_hover_text(first);
+            ui.small(first);
+        }
+    }
+    egui::ScrollArea::both()
+        .id_salt("analysis answer")
+        .max_height(220.0)
+        .show(ui, |ui| {
+            egui::Grid::new("analysis rows")
+                .striped(true)
+                .max_col_width(150.0)
+                .show(ui, |ui| {
+                    for (index, line) in shown.lines.iter().enumerate() {
+                        for cell in line {
+                            let text = RichText::new(cell);
+                            let text = if index == 0 { text.strong() } else { text };
+                            ui.add(egui::Label::new(text).truncate());
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+}

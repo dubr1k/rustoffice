@@ -102,6 +102,31 @@ impl Desk {
         self.send(vec![Event::AccessKitActionRequest(event)]);
     }
 
+    /// Ставит курсор в поле с подписью.
+    pub fn focus(&mut self, label: &str) {
+        self.stage.ctx.enable_accesskit();
+        self.send(Vec::new());
+        let tree = self.stage.accessibility().expect("нет дерева AccessKit");
+        let named: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| [node.label(), node.value()].contains(&Some(label)))
+            .map(|(id, _)| *id)
+            .collect();
+        let found = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.labelled_by().iter().any(|id| named.contains(id)));
+        let (id, _) = found.unwrap_or_else(|| panic!("нет поля «{label}»"));
+        let event = egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_tree: tree.tree_id,
+            target_node: *id,
+            data: None,
+        };
+        self.send(vec![Event::AccessKitActionRequest(event)]);
+    }
+
     /// Копирует выделенное и возвращает текст буфера обмена.
     pub fn copy(&mut self, event: Event) -> String {
         self.stage.frame(vec![event], |ui| self.app.show(ui));

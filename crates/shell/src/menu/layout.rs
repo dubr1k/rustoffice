@@ -212,7 +212,11 @@ fn document() -> Menu {
             contextual!(
                 "Данные и расчёты",
                 "Data and calculation",
-                C::WhatIf | C::ExternalData | C::Edit(A::Recalculate)
+                C::WhatIf
+                    | C::ExternalData
+                    | C::PowerQuery
+                    | C::DataModel
+                    | C::Edit(A::Recalculate)
             ),
             contextual!(
                 "Слайды и секции",

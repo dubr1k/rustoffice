@@ -173,6 +173,8 @@ impl Tools<'_> {
                     l.pick("Получение и преобразование данных", "Get & Transform Data"),
                     |ui| {
                         self.tile(ui, Icon::Table, ExternalData, "Получить данные", "Get Data");
+                        self.tile(ui, Icon::Table, PowerQuery, "Запросы", "Queries");
+                        self.tile(ui, Icon::Table, DataModel, "Модель данных", "Data Model");
                     },
                 );
                 group(
