@@ -1,0 +1,16 @@
+[package]
+name = "ro-mashup"
+description = "Язык M из Power Query: разбор, вычисление и библиотека функций"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ro-codecs.workspace = true
+ro-i18n.workspace = true
+
+[lints]
+workspace = true

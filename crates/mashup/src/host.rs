@@ -1,0 +1,93 @@
+use crate::fault::Fault;
+use crate::table::Table;
+
+/// Таблица или имя книги для `Excel.CurrentWorkbook()`.
+#[derive(Debug, Clone)]
+pub struct CurrentItem {
+    pub name: String,
+    pub content: Table,
+}
+
+/// Лист или таблица другой книги для `Excel.Workbook(…)`.
+#[derive(Debug, Clone)]
+pub struct SheetItem {
+    pub name: String,
+    /// `Sheet`, `Table` или `DefinedName`.
+    pub kind: &'static str,
+    pub is_hidden: bool,
+    pub data: Table,
+}
+
+#[derive(Debug, Clone)]
+pub struct FileEntry {
+    pub name: String,
+    /// Папка с разделителем на конце.
+    pub folder: String,
+    pub content: Option<Vec<u8>>,
+    /// Моменты создания и изменения, доли по 100 нс.
+    pub created: Option<i64>,
+    pub modified: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WebRequest {
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub content: Option<Vec<u8>>,
+}
+
+/// Всё, что запрос может получить извне. По умолчанию закрыто.
+pub trait Host: Sync {
+    fn current_workbook(&self) -> Result<Vec<CurrentItem>, Fault> {
+        Ok(Vec::new())
+    }
+
+    fn read_file(&self, path: &str) -> Result<Vec<u8>, Fault> {
+        Err(denied(path))
+    }
+
+    /// Файлы папки. `is_deep` добавляет вложенные.
+    fn read_folder(&self, path: &str, is_deep: bool) -> Result<Vec<FileEntry>, Fault> {
+        let _ = is_deep;
+        Err(denied(path))
+    }
+
+    fn fetch(&self, request: &WebRequest) -> Result<Vec<u8>, Fault> {
+        Err(denied(&request.url))
+    }
+
+    fn open_workbook(&self, data: &[u8]) -> Result<Vec<SheetItem>, Fault> {
+        let _ = data;
+        Err(Fault::source(
+            "чтение других книг здесь недоступно",
+            "reading other workbooks is not available here",
+        ))
+    }
+
+    /// Местное время и смещение от UTC в минутах.
+    fn now(&self) -> (i64, i32);
+
+    /// Случайное число от 0 до 1.
+    fn random(&self) -> f64;
+}
+
+fn denied(what: &str) -> Fault {
+    Fault::source(
+        format!("доступ к источнику не разрешён: {what}"),
+        format!("access to the source is not allowed: {what}"),
+    )
+}
+
+/// Сторона без доступа к данным. Время постоянно, чтобы ответ повторялся.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Closed;
+
+impl Host for Closed {
+    fn now(&self) -> (i64, i32) {
+        (0, 0)
+    }
+
+    fn random(&self) -> f64 {
+        0.5
+    }
+}

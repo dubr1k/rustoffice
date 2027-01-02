@@ -5081,6 +5081,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ro-mashup"
+version = "0.1.4"
+dependencies = [
+ "ro-codecs",
+ "ro-i18n",
+]
+
+[[package]]
 name = "ro-math-format"
 version = "0.1.4"
 dependencies = [
