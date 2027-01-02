@@ -290,6 +290,8 @@ pub enum Step {
         other: String,
         columns: Vec<String>,
         join: Join,
+        /// Сколько процентов знаков должно совпасть. `None` — ключи равны.
+        likeness: Option<u32>,
     },
     /// Значения столбца становятся заголовками.
     Pivot {
@@ -478,10 +480,18 @@ impl Step {
                 other,
                 columns,
                 join,
+                likeness,
             } => {
                 let nested = quoted(query);
+                let (function, options) = match likeness {
+                    Some(percent) => (
+                        "Table.FuzzyNestedJoin",
+                        format!(", [Threshold={}]", f64::from((*percent).min(100)) / 100.0),
+                    ),
+                    None => ("Table.NestedJoin", String::new()),
+                };
                 let joined = format!(
-                    "Table.NestedJoin({from}, {{{}}}, {}, {{{}}}, {nested}, {})",
+                    "{function}({from}, {{{}}}, {}, {{{}}}, {nested}, {}{options})",
                     quoted(key),
                     quote_name(query),
                     quoted(other),

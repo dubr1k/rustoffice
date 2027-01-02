@@ -7,6 +7,7 @@ use ro_mashup::{Document, Fault};
 use ro_sheets::SheetsSession;
 use ro_view_kit::Kit;
 
+use super::access::Address;
 use super::database::Source;
 use super::steps::Builder;
 use super::{Panel, Work};
@@ -25,6 +26,7 @@ pub(super) struct Form {
     known: Option<String>,
     is_removing: bool,
     base: Source,
+    address: Address,
     pub builder: Builder,
     /// Шаг, который смотрят и правят. Без него — ответ запроса.
     current: Option<String>,
@@ -145,9 +147,30 @@ fn create(
             let task = panel.task(session, Work::PickFile);
             panel.start(task, output);
         }
+        if ui
+            .add(pill(language.pick("Из папки…", "From a folder…")))
+            .on_hover_text(language.pick(
+                "Сложить все таблицы CSV или книги папки в одну.",
+                "Stack all CSV files or workbooks of a folder into one table.",
+            ))
+            .clicked()
+        {
+            panel.model.is_active = false;
+            let task = panel.task(session, Work::PickFolder);
+            panel.start(task, output);
+        }
+        if ui
+            .add(pill(language.pick("Из интернета…", "From the web…")))
+            .clicked()
+        {
+            let form = &mut panel.queries;
+            form.address.is_open = !form.address.is_open;
+            form.base.is_open = false;
+        }
         if ui.add(pill("PostgreSQL…")).clicked() {
-            let base = &mut panel.queries.base;
-            base.is_open = !base.is_open;
+            let form = &mut panel.queries;
+            form.base.is_open = !form.base.is_open;
+            form.address.is_open = false;
         }
         if ui.add(pill(language.pick("Пустой", "Blank"))).clicked() {
             let (source, base) = language.pick(("Источник", "Запрос"), ("Source", "Query"));
@@ -157,6 +180,12 @@ fn create(
             panel.model.is_active = false;
         }
     });
+    if panel.queries.address.is_open
+        && let Some((name, text)) = panel.queries.address.show(ui, language)
+    {
+        panel.queries.start(free(session, &name), text);
+        panel.model.is_active = false;
+    }
     if panel.queries.base.is_open
         && let Some((name, text)) = panel.queries.base.show(ui, language)
     {

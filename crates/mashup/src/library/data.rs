@@ -201,6 +201,28 @@ pub(super) const TABLE: &[Row] = &[
         }
         Ok(Value::Binary(e.host.fetch(&request)?.into()))
     }),
+    ("Web.Page", 1, 1, |e, a| {
+        let data = match a.at(0) {
+            Value::Text(text) => Arc::from(text.as_bytes()),
+            _ => a.binary(0)?.clone(),
+        };
+        let pages = e.host.read_page(&data)?;
+        let mut rows = Vec::with_capacity(pages.len());
+        for own in pages {
+            let text = |own: &str| match own {
+                "" => Ok(Value::Null),
+                own => Ok(Value::text(own)),
+            };
+            rows.push(Arc::from([
+                text(&own.caption),
+                Ok(Value::text("Table")),
+                text(&own.class),
+                text(&own.id),
+                page_table(e, own.rows, own.has_header),
+            ]));
+        }
+        named(&["Caption", "Source", "ClassName", "Id", "Data"], rows)
+    }),
     ("Xml.Document", 1, 2, |_, a| {
         xml(&decoded(a.at(0), a.at(1))?)
     }),
@@ -209,6 +231,36 @@ pub(super) const TABLE: &[Row] = &[
 fn named(names: &[&str], rows: Vec<Arc<[Cell]>>) -> Cell {
     let names = Names::new(names.iter().map(|own| Arc::from(*own)).collect())?;
     Ok(Value::Table(Table::new(names, rows)))
+}
+
+/// Таблица страницы. Повторные и пустые заголовки получают номер.
+fn page_table(eval: &mut Eval<'_>, mut rows: Vec<Vec<String>>, has_header: bool) -> Cell {
+    let width = rows.first().map_or(0, Vec::len);
+    eval.spend(rows.len() * width)?;
+    let names = if has_header {
+        let mut used = std::collections::HashSet::new();
+        let titles = rows.remove(0).into_iter().enumerate();
+        let titles = titles.map(|(at, title)| {
+            let base = match title.is_empty() {
+                true => format!("Column{}", at + 1),
+                false => title,
+            };
+            let mut all = std::iter::once(base.clone())
+                .chain((1..).map(|number: u32| format!("{base}_{number}")));
+            let name = all.find(|name| used.insert(name.clone()));
+            Arc::from(name.unwrap_or(base))
+        });
+        Names::new(titles.collect())?
+    } else {
+        Names::numbered(width)
+    };
+    let text = |own: String| match own.is_empty() {
+        true => Ok(Value::Null),
+        false => Ok(Value::text(own)),
+    };
+    let rows = rows.into_iter();
+    let rows = rows.map(|row| row.into_iter().map(text).collect());
+    Ok(Value::Table(Table::new(names, rows.collect())))
 }
 
 fn files(entries: Vec<FileEntry>) -> Cell {

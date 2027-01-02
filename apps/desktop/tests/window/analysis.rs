@@ -183,6 +183,20 @@ fn a_mistake_is_explained_and_a_file_needs_consent() {
     assert!(!desk.sees("EUR"));
     desk.choose("Разрешить и повторить");
     desk.wait("файл не прочитан", |desk| desk.sees("EUR"));
+
+    // Запрос к сайту собирается по адресу и тоже ждёт согласия.
+    desk.choose("Из интернета…");
+    fill(
+        &mut desk,
+        "Адрес в интернете",
+        "http://127.0.0.1:9/rates.csv",
+    );
+    desk.choose("Создать запрос к сайту");
+    desk.choose("Показать результат");
+    desk.wait("нет вопроса о сайте", |desk| {
+        desk.sees("Запрос хочет обратиться к http://127.0.0.1:9")
+    });
+    assert!(desk.sees("Csv.Document(Web.Contents("));
 }
 
 #[test]

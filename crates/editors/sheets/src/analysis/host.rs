@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ro_calc::{CellKey, ErrorKind, Range, SheetId, Value};
 use ro_mashup::{
-    CurrentItem, DatabaseRequest, EXCEL_EPOCH, Fault, FileEntry, Host, Names, SheetItem,
+    CurrentItem, DatabaseRequest, EXCEL_EPOCH, Fault, FileEntry, Host, Names, PageTable, SheetItem,
     TICKS_PER_DAY, Table, Value as QueryValue, WebRequest,
 };
 
@@ -36,6 +36,12 @@ pub trait QueryAccess: Sync {
             format!("базу данных запрос читает только в окне RustOffice: {place}"),
             format!("a query reads a database only in the RustOffice window: {place}"),
         ))
+    }
+
+    /// Таблицы прочитанной веб-страницы.
+    fn read_page(&self, data: &[u8]) -> Result<Vec<PageTable>, Fault> {
+        let _ = data;
+        Err(denied("Web.Page"))
     }
 
     /// Открывает книгу, прочитанную из файла или сети.
@@ -111,6 +117,10 @@ impl Host for BookHost<'_> {
 
     fn read_database(&self, request: &DatabaseRequest) -> Result<Table, Fault> {
         self.access.read_database(request)
+    }
+
+    fn read_page(&self, data: &[u8]) -> Result<Vec<PageTable>, Fault> {
+        self.access.read_page(data)
     }
 
     fn open_workbook(&self, data: &[u8]) -> Result<Vec<SheetItem>, Fault> {

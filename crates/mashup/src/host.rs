@@ -18,6 +18,18 @@ pub struct SheetItem {
     pub data: Table,
 }
 
+/// Таблица веб-страницы для `Web.Page(…)`.
+#[derive(Debug, Clone, Default)]
+pub struct PageTable {
+    pub caption: String,
+    pub id: String,
+    pub class: String,
+    /// Строки текста одной ширины.
+    pub rows: Vec<Vec<String>>,
+    /// Первая строка — заголовки.
+    pub has_header: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct FileEntry {
     pub name: String,
@@ -77,6 +89,15 @@ pub trait Host: Sync {
         Err(Fault::source(
             "чтение других книг здесь недоступно",
             "reading other workbooks is not available here",
+        ))
+    }
+
+    /// Таблицы веб-страницы. Сценарии страницы не выполняются.
+    fn read_page(&self, data: &[u8]) -> Result<Vec<PageTable>, Fault> {
+        let _ = data;
+        Err(Fault::source(
+            "чтение веб-страниц здесь недоступно",
+            "reading web pages is not available here",
         ))
     }
 

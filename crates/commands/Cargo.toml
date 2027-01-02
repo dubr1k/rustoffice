@@ -15,6 +15,7 @@ ro-chart-book.workspace = true
 ro-comments.workspace = true
 ro-documents.workspace = true
 ro-i18n.workspace = true
+ro-html.workspace = true
 ro-mashup.workspace = true
 ro-model.workspace = true
 ro-inspection.workspace = true

@@ -22,7 +22,9 @@ mod value;
 pub use culture::Culture;
 pub use document::{Document, Failure, Limits};
 pub use fault::Fault;
-pub use host::{Closed, CurrentItem, DatabaseRequest, FileEntry, Host, SheetItem, WebRequest};
+pub use host::{
+    Closed, CurrentItem, DatabaseRequest, FileEntry, Host, PageTable, SheetItem, WebRequest,
+};
 pub use kind::{Base, Kind};
 pub use library::names as function_names;
 pub use moment::{EXCEL_EPOCH, TICKS_PER_DAY, day_number};

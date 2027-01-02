@@ -321,3 +321,9 @@ Web.Contents("https://example.com") => !not allowed
 Expression.Evaluate("x + 1", [x = 2]) => 3
 Function.Invoke(Text.Upper, {"a"}) => "A"
 List.Transform({"1", "x"}, each try Number.From(_) otherwise -1) => {1, -1}
+// Нечёткое соединение и группы похожих значений
+Table.ToRows(Table.ExpandTableColumn(Table.FuzzyNestedJoin(#table({"a"}, {{"Иванов Пётр"}, {"Сидров"}, {null}}), "a", #table({"b"}, {{"пётр  иванов"}, {"Сидоров"}}), "b", "N", JoinKind.LeftOuter), "N", {"b"})) => {{"Иванов Пётр", "пётр  иванов"}, {"Сидров", "Сидоров"}, {null, null}}
+Table.RowCount(Table.FuzzyNestedJoin(#table({"a"}, {{"Сидров"}}), "a", #table({"b"}, {{"Сидоров"}}), "b", "N", JoinKind.Inner, [Threshold=0.9])) => 0
+Table.FuzzyNestedJoin(#table({"a"}, {{"СПб"}}), "a", #table({"b"}, {{"Санкт-Петербург"}}), "b", "N", JoinKind.Inner, [TransformationTable=#table({"From", "To"}, {{"спб", "Санкт-Петербург"}}), SimilarityColumnName="s"]){0}[N]{0}[s] => 1
+Table.FuzzyNestedJoin(#table({"a"}, {{1}}), "a", #table({"b"}, {{"1"}}), "b", "N") => !compares text only
+Table.AddFuzzyClusterColumn(#table({"c"}, {{"Москва"}, {"Масква"}, {"Тверь"}, {"москва"}}), "c", "k")[k] => {"Москва", "Москва", "Тверь", "Москва"}

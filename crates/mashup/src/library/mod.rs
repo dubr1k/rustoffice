@@ -42,6 +42,7 @@ static LIBRARY: LazyLock<HashMap<&'static str, Value>> = LazyLock::new(|| {
         numbers::TABLE,
         records::TABLE,
         tables::columns::TABLE,
+        tables::fuzzy::TABLE,
         tables::join::TABLE,
         tables::rows::TABLE,
         tables::shape::TABLE,

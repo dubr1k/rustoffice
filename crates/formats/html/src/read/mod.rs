@@ -2,7 +2,7 @@
 
 mod css;
 mod table;
-mod tree;
+pub(crate) mod tree;
 
 use std::sync::Arc;
 

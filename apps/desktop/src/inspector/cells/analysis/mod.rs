@@ -9,7 +9,6 @@ mod model;
 mod queries;
 mod steps;
 
-use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use access::{Access, Outside};
@@ -43,6 +42,7 @@ pub(crate) enum Work {
     /// Готовая правка определений.
     Apply(Box<SheetsTransaction>),
     PickFile,
+    PickFolder,
     TryQuery {
         name: String,
         text: String,
@@ -110,8 +110,8 @@ struct Shown {
 enum Outcome {
     Shown(Shown),
     Edit(Box<SheetsTransaction>, String),
-    /// Имя и текст нового запроса и файл, который он читает.
-    File(String, String, PathBuf),
+    /// Имя и текст нового запроса и источник, который выбрал пользователь.
+    Picked(String, String, Outside),
     Nothing,
 }
 
@@ -264,7 +264,7 @@ fn run(
             }
             joined(read, book.edit_pivot_until(*id, edits, &stop)?, "")
         }
-        Work::Apply(_) | Work::PickFile => Outcome::Nothing,
+        Work::Apply(_) | Work::PickFile | Work::PickFolder => Outcome::Nothing,
     })
 }
 
@@ -327,7 +327,28 @@ impl App {
                     Some(file) => {
                         let path = file.path().to_owned();
                         access::query_over(&path, language)
-                            .map(|(name, text)| Outcome::File(name, text, path))
+                            .map(|(name, text)| Outcome::Picked(name, text, Outside::File(path)))
+                    }
+                    None => Ok(Outcome::Nothing),
+                };
+                Report::Analyzed(Box::new(Done {
+                    target,
+                    task,
+                    result,
+                    asked: Vec::new(),
+                }))
+            });
+            return;
+        }
+        if matches!(task.work, Work::PickFolder) {
+            let title = language.pick("Папка с данными", "Data folder");
+            let picked = AsyncFileDialog::new().set_title(title).pick_folder();
+            self.jobs.start(TITLE, None, move || {
+                let result = match wait(picked) {
+                    Some(folder) => {
+                        let path = folder.path().to_owned();
+                        access::query_over_folder(&path, language)
+                            .map(|(name, text)| Outcome::Picked(name, text, Outside::Folder(path)))
                     }
                     None => Ok(Outcome::Nothing),
                 };
@@ -387,8 +408,9 @@ pub(crate) struct Panel {
     last: Option<Task>,
     shown: Option<Shown>,
     problem: Option<String>,
-    /// Ответ только что пришёл: его надо показать, даже если он ниже края панели.
-    is_fresh: bool,
+    /// Сколько кадров подряд прокручивать к новому ответу, если он ниже края
+    /// панели. Таблица узнаёт свою высоту не сразу.
+    scrolls: u8,
     queries: queries::Form,
     model: model::Form,
     /// Какой раздел открыть по команде: `true` — модель.
@@ -438,7 +460,7 @@ impl Panel {
             return None;
         }
         self.pending = None;
-        self.is_fresh = true;
+        self.scrolls = 3;
         self.asked = done.asked;
         self.shown = None;
         self.problem = None;
@@ -452,8 +474,8 @@ impl Panel {
                 }
                 self.shown = Some(shown);
             }
-            Ok(Outcome::File(name, text, path)) => {
-                self.allowed.push(Outside::File(path));
+            Ok(Outcome::Picked(name, text, source)) => {
+                self.allowed.push(source);
                 self.queries.start(name, text);
                 self.last = None;
             }
@@ -635,8 +657,9 @@ impl Panel {
             opened = database::choose(ui, language, &shown.tables);
             preview(ui, kit, shown);
         }
-        if self.is_fresh && has_answer {
-            self.is_fresh = false;
+        if self.scrolls > 0 && has_answer {
+            self.scrolls -= 1;
+            ui.ctx().request_repaint();
             let area =
                 egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top());
             ui.scroll_to_rect(area, None);
@@ -686,6 +709,8 @@ fn preview(ui: &mut Ui, kit: &Kit, shown: &Shown) {
     egui::ScrollArea::both()
         .id_salt("analysis answer")
         .max_height(220.0)
+        // Иначе у нижнего края панели остаётся полторы строки.
+        .min_scrolled_height(220.0)
         .show(ui, |ui| {
             egui::Grid::new("analysis rows")
                 .striped(true)

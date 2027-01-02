@@ -7,7 +7,7 @@ use html5ever::interface::{ElemName, ElementFlags, NodeOrText, QuirksMode, TreeS
 use html5ever::tendril::{StrTendril, TendrilSink};
 use html5ever::{Attribute, LocalName, Namespace, ParseOpts, QualName, parse_document};
 
-pub(super) struct Node {
+pub(crate) struct Node {
     /// Имя элемента. У текста и служебных узлов его нет.
     name: Option<QualName>,
     attributes: Vec<Attribute>,
@@ -43,7 +43,7 @@ impl Node {
 }
 
 /// Узлы страницы. Первый — сам документ.
-pub(super) fn parse(html: &str) -> Vec<Node> {
+pub(crate) fn parse(html: &str) -> Vec<Node> {
     let sink = Sink {
         nodes: RefCell::new(vec![Node::new(None)]),
     };

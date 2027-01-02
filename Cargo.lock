@@ -4457,6 +4457,7 @@ dependencies = [
  "ro-comments",
  "ro-documents",
  "ro-fixtures",
+ "ro-html",
  "ro-i18n",
  "ro-inspection",
  "ro-latex",

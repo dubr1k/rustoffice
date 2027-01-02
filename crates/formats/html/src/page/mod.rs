@@ -4,6 +4,7 @@ mod document;
 mod markup;
 mod sheet;
 mod table;
+mod tables;
 
 use ro_codecs::charset::Charset;
 use ro_i18n::{Language, Localize, Phrase};
@@ -12,6 +13,7 @@ use ro_manuscript::Manuscript;
 use crate::read;
 
 pub use markup::page;
+pub use tables::{PageTable, page_tables};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageError {

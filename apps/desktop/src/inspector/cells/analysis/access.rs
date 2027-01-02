@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use egui::{Button, ComboBox, TextEdit, Ui};
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
-use ro_mashup::{DatabaseRequest, Fault, FileEntry, Table, WebRequest};
+use ro_mashup::{DatabaseRequest, Fault, FileEntry, PageTable, Table, WebRequest};
 use ro_sheets::{QueryAccess, Workbook};
 use ro_tasks::Cancel;
 use ureq::Agent;
@@ -218,6 +219,10 @@ impl QueryAccess for Access {
         })
     }
 
+    fn read_page(&self, data: &[u8]) -> Result<Vec<PageTable>, Fault> {
+        Ok(ro_commands::page_tables(data))
+    }
+
     fn open(&self, data: &[u8]) -> Result<Workbook, Fault> {
         match OpenDocument::open(data.to_vec(), &self.options) {
             Ok(OpenDocument::Sheets(opened)) => Ok(opened.session.model().clone()),
@@ -230,62 +235,236 @@ impl QueryAccess for Access {
     }
 }
 
-/// Запрос, который читает выбранный файл. Разделитель и кодировка CSV
-/// определяются по началу файла.
-pub(super) fn query_over(path: &Path, language: Language) -> Result<(String, String), String> {
-    let name = path.file_stem().unwrap_or_default().to_string_lossy();
-    let name: String = name
-        .chars()
-        .map(|letter| {
-            if matches!(letter, '"' | '.') {
-                '_'
-            } else {
-                letter
-            }
+/// Что лежит по адресу или в файле.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Content {
+    #[default]
+    Page,
+    Csv,
+    Json,
+    Workbook,
+}
+
+impl Content {
+    pub const ALL: [Self; 4] = [Self::Page, Self::Csv, Self::Json, Self::Workbook];
+
+    pub fn title(self, language: Language) -> &'static str {
+        match self {
+            Self::Page => language.pick("таблицу веб-страницы", "a web page table"),
+            Self::Csv => "CSV",
+            Self::Json => "JSON",
+            Self::Workbook => language.pick("книгу Excel", "an Excel workbook"),
+        }
+    }
+
+    /// По расширению имени или адреса.
+    fn of(name: &str) -> Option<Self> {
+        let (_, kind) = name.rsplit_once('.')?;
+        Some(match &*kind.to_lowercase() {
+            "csv" | "txt" | "tsv" => Self::Csv,
+            "json" => Self::Json,
+            "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => Self::Workbook,
+            "htm" | "html" => Self::Page,
+            _ => return None,
         })
-        .take(60)
-        .collect();
-    let source = language.pick("Источник", "Source");
-    let contents = format!(
-        "File.Contents(\"{}\")",
-        path.to_string_lossy().replace('"', "\"\"")
-    );
-    let kind = path.extension().unwrap_or_default().to_string_lossy();
-    let steps = match &*kind.to_lowercase() {
-        "json" => format!("    {source} = Json.Document({contents})\nin\n    {source}"),
-        "csv" | "txt" | "tsv" => {
-            use std::io::Read;
-            let mut start = Vec::new();
-            fs::File::open(path)
-                .and_then(|file| file.take(64 << 10).read_to_end(&mut start))
-                .map_err(|error| error.to_string())?;
-            let line = start.split(|byte| *byte == b'\n').next().unwrap_or(&start);
-            let count = |sign: u8| line.iter().filter(|byte| **byte == sign).count();
-            let (sign, _) = [(b',', ","), (b';', ";"), (b'\t', "#(tab)"), (b'|', "|")]
-                .map(|(byte, sign)| (sign, count(byte)))
-                .into_iter()
-                .rev()
-                .max_by_key(|(_, count)| *count)
-                .unwrap_or((",", 0));
-            // Знак на границе прочитанного куска может быть обрезан.
-            let is_utf = match std::str::from_utf8(&start) {
-                Ok(_) => true,
-                Err(error) => error.valid_up_to() + 4 > start.len(),
-            };
-            let page = if is_utf { 65001 } else { 1251 };
-            let header = language.pick("Заголовки", "Headers");
-            format!(
-                "    {source} = Csv.Document({contents}, [Delimiter=\"{sign}\", Encoding={page}]),\n    {header} = Table.PromoteHeaders({source}, [PromoteAllScalars=true])\nin\n    {header}"
-            )
-        }
-        _ => {
-            let (sheet, header) = language.pick(("Лист", "Заголовки"), ("Sheet", "Headers"));
-            format!(
-                "    {source} = Excel.Workbook({contents}),\n    {sheet} = {source}{{0}}[Data],\n    {header} = Table.PromoteHeaders({sheet}, [PromoteAllScalars=true])\nin\n    {header}"
-            )
-        }
+    }
+}
+
+/// Разделитель и кодировка CSV по началу файла.
+fn csv_options(start: &[u8]) -> String {
+    let line = start.split(|byte| *byte == b'\n').next().unwrap_or(start);
+    let count = |sign: u8| line.iter().filter(|byte| **byte == sign).count();
+    let (sign, _) = [(b',', ","), (b';', ";"), (b'\t', "#(tab)"), (b'|', "|")]
+        .map(|(byte, sign)| (sign, count(byte)))
+        .into_iter()
+        .rev()
+        .max_by_key(|(_, count)| *count)
+        .unwrap_or((",", 0));
+    // Знак на границе прочитанного куска может быть обрезан.
+    let is_utf = match std::str::from_utf8(start) {
+        Ok(_) => true,
+        Err(error) => error.valid_up_to() + 4 > start.len(),
     };
-    Ok((name, format!("let\n{steps}")))
+    let page = if is_utf { 65001 } else { 1251 };
+    format!("[Delimiter=\"{sign}\", Encoding={page}]")
+}
+
+fn start_of(path: &Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let mut start = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(64 << 10).read_to_end(&mut start))
+        .map_err(|error| error.to_string())?;
+    Ok(start)
+}
+
+/// Запрос над содержимым файла или ответом сайта.
+fn steps(contents: &str, kind: Content, start: &[u8], language: Language) -> String {
+    let source = language.pick("Источник", "Source");
+    let header = language.pick("Заголовки", "Headers");
+    let promoted = |from: &str| format!("Table.PromoteHeaders({from}, [PromoteAllScalars=true])");
+    match kind {
+        Content::Json => {
+            format!("let\n    {source} = Json.Document({contents})\nin\n    {source}")
+        }
+        Content::Csv => format!(
+            "let\n    {source} = Csv.Document({contents}, {}),\n    {header} = {}\nin\n    {header}",
+            csv_options(start),
+            promoted(source)
+        ),
+        Content::Workbook => {
+            let sheet = language.pick("Лист", "Sheet");
+            format!(
+                "let\n    {source} = Excel.Workbook({contents}),\n    {sheet} = {source}{{0}}[Data],\n    {header} = {}\nin\n    {header}",
+                promoted(sheet)
+            )
+        }
+        Content::Page => {
+            let table = language.pick("Таблица", "Table");
+            format!(
+                "let\n    {source} = Web.Page({contents}),\n    {table} = {source}{{0}}[Data]\nin\n    {table}"
+            )
+        }
+    }
+}
+
+/// Имя запроса из имени файла, папки или сайта.
+fn title(name: &str) -> String {
+    let clean = |letter| match letter {
+        '"' | '.' | '/' | '\\' | ':' => '_',
+        letter => letter,
+    };
+    name.chars().map(clean).take(60).collect()
+}
+
+fn literal(text: &str) -> String {
+    format!("\"{}\"", text.replace('"', "\"\""))
+}
+
+/// Запрос, который читает выбранный файл.
+pub(super) fn query_over(path: &Path, language: Language) -> Result<(String, String), String> {
+    let kind = Content::of(&path.to_string_lossy()).unwrap_or(Content::Workbook);
+    let start = match kind {
+        Content::Csv => start_of(path)?,
+        _ => Vec::new(),
+    };
+    let contents = format!("File.Contents({})", literal(&path.to_string_lossy()));
+    let name = title(&path.file_stem().unwrap_or_default().to_string_lossy());
+    Ok((name, steps(&contents, kind, &start, language)))
+}
+
+/// Запрос, который складывает все файлы папки в одну таблицу. Берутся файлы
+/// того вида, которого в папке больше. Имя файла попадает в последний столбец.
+pub(super) fn query_over_folder(
+    folder: &Path,
+    language: Language,
+) -> Result<(String, String), String> {
+    let files = fs::read_dir(folder).map_err(|error| error.to_string())?;
+    let mut paths: Vec<PathBuf> = files.flatten().map(|own| own.path()).collect();
+    paths.sort();
+    let mut kinds: Vec<(String, usize, PathBuf)> = Vec::new();
+    for path in paths.into_iter().filter(|own| own.is_file()) {
+        let name = path.to_string_lossy();
+        if !matches!(Content::of(&name), Some(Content::Csv | Content::Workbook)) {
+            continue;
+        }
+        let kind = path.extension().unwrap_or_default().to_string_lossy();
+        let kind = format!(".{}", kind.to_lowercase());
+        match kinds.iter_mut().find(|own| own.0 == kind) {
+            Some(own) => own.1 += 1,
+            None => kinds.push((kind, 1, path)),
+        }
+    }
+    let most = kinds.into_iter().rev().max_by_key(|own| own.1);
+    let Some((extension, _, first)) = most else {
+        return Err(language
+            .pick(
+                "в папке нет файлов CSV, TXT, TSV и книг",
+                "the folder has no CSV, TXT, TSV files or workbooks",
+            )
+            .to_owned());
+    };
+    let (source, files, file, tables, rows, column) = language.pick(
+        ("Источник", "Файлы", "файл", "Таблицы", "Строки", "Файл"),
+        ("Source", "Files", "file", "Tables", "Rows", "File"),
+    );
+    let content = format!("{file}[Content]");
+    let data = match Content::of(&extension) {
+        Some(Content::Csv) => {
+            format!(
+                "Csv.Document({content}, {})",
+                csv_options(&start_of(&first)?)
+            )
+        }
+        _ => format!("Excel.Workbook({content}){{0}}[Data]"),
+    };
+    let text = format!(
+        "let\n    {source} = Folder.Files({}),\n    \
+         {files} = Table.SelectRows({source}, each Text.Lower([Extension]) = {}),\n    \
+         {tables} = List.Transform(Table.ToRecords({files}), ({file}) => Table.AddColumn(\
+         Table.PromoteHeaders({data}, [PromoteAllScalars=true]), \"{column}\", each {file}[Name], type text)),\n    \
+         {rows} = Table.Combine({tables})\nin\n    {rows}",
+        literal(&folder.to_string_lossy()),
+        literal(&extension)
+    );
+    let name = title(&folder.file_name().unwrap_or_default().to_string_lossy());
+    Ok((name, text))
+}
+
+/// Адрес нового запроса.
+#[derive(Default)]
+pub(super) struct Address {
+    pub is_open: bool,
+    url: String,
+    kind: Content,
+    /// Адрес, по которому вид уже угадан.
+    guessed: String,
+}
+
+impl Address {
+    /// Поля нового запроса. Возвращает его имя и текст.
+    pub fn show(&mut self, ui: &mut Ui, language: Language) -> Option<(String, String)> {
+        let label = ui.label(language.pick("Адрес в интернете", "Web address"));
+        ui.add(
+            TextEdit::singleline(&mut self.url)
+                .hint_text("https://")
+                .desired_width(f32::INFINITY),
+        )
+        .labelled_by(label.id);
+        let url = self.url.trim().to_owned();
+        if url != self.guessed {
+            let path = url.split(['?', '#']).next().unwrap_or_default();
+            // Без пути точка относится к имени сайта: example.com.
+            let path = path.split_once("://").map_or("", |(_, rest)| rest);
+            let path = path.split_once('/').map_or("", |(_, path)| path);
+            self.kind = Content::of(path).unwrap_or_default();
+            self.guessed.clone_from(&url);
+        }
+        let label = ui.label(language.pick("Прочитать как", "Read as"));
+        ComboBox::from_id_salt("web content")
+            .selected_text(self.kind.title(language))
+            .show_ui(ui, |ui| {
+                for kind in Content::ALL {
+                    ui.selectable_value(&mut self.kind, kind, kind.title(language));
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        let site = site(&url);
+        let title = language.pick("Создать запрос к сайту", "Create a web query");
+        let button = ui.add_enabled(site.is_some(), Button::new(title));
+        let site = site.filter(|_| button.clicked())?;
+        self.is_open = false;
+        let contents = format!("Web.Contents({})", literal(&url));
+        // Начало ответа ещё неизвестно: CSV читается с запятой и UTF-8.
+        let text = steps(&contents, self.kind, b"", language);
+        let name = site.split_once("://").map_or("", |(_, host)| host);
+        Some((title_of_site(name), text))
+    }
+}
+
+fn title_of_site(host: &str) -> String {
+    title(host.strip_prefix("www.").unwrap_or(host))
 }
 
 #[cfg(test)]
@@ -333,5 +512,92 @@ mod tests {
                 Outside::Site("https://b.test".to_owned())
             ]
         );
+    }
+
+    #[test]
+    fn a_folder_becomes_one_query() {
+        let folder = std::env::temp_dir().join(format!("ro-folder-query-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        assert!(query_over_folder(&folder, Language::English).is_err());
+        fs::write(folder.join("a.csv"), "City;Sum\nOmsk;1\n").unwrap();
+        fs::write(folder.join("b.CSV"), "City;Sum\nTver;2\n").unwrap();
+        fs::write(folder.join("note.xlsx"), "").unwrap();
+        let (name, text) = query_over_folder(&folder, Language::English).unwrap();
+        assert!(name.starts_with("ro-folder-query"));
+        assert!(text.contains("= \".csv\"") && text.contains("[Delimiter=\";\", Encoding=65001]"));
+        let access = Access {
+            allowed: vec![Outside::Folder(folder.clone())],
+            asked: Mutex::default(),
+            options: OpenOptions::default(),
+            cancel: Cancel::new(),
+            bases: Bases::default(),
+        };
+        let book = Workbook::with_sheet("S").unwrap();
+        let run = book
+            .try_query("Q", &text, None, &access, &|| false)
+            .unwrap();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(run.grid.columns, ["City", "Sum", "File"]);
+        let cells: Vec<String> = run
+            .grid
+            .rows
+            .iter()
+            .map(|row| format!("{:?}", row.iter().map(|own| &own.0).collect::<Vec<_>>()))
+            .collect();
+        assert_eq!(cells.len(), 2);
+        assert!(cells[1].contains("Tver") && cells[1].contains("b.CSV"));
+    }
+
+    #[test]
+    fn a_web_page_table_is_read_after_consent() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let place = format!("http://{}", server.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut request = [0; 1024];
+            let _ = stream.read(&mut request).unwrap();
+            let page = "<table><tr><th>Код<th>Курс</tr><tr><td>USD<td>80</table>";
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                page.len()
+            );
+            stream.write_all((head + page).as_bytes()).unwrap();
+        });
+        let contents = format!("Web.Contents({})", literal(&format!("{place}/rates")));
+        let text = steps(&contents, Content::Page, b"", Language::Russian);
+        let access = |allowed| Access {
+            allowed,
+            asked: Mutex::default(),
+            options: OpenOptions::default(),
+            cancel: Cancel::new(),
+            bases: Bases::default(),
+        };
+        let book = Workbook::with_sheet("S").unwrap();
+        let closed = access(Vec::new());
+        assert!(
+            book.try_query("Q", &text, None, &closed, &|| false)
+                .is_err()
+        );
+        let asked = closed.asked.into_inner().unwrap();
+        assert_eq!(asked, [Outside::Site(place)]);
+        let run = book
+            .try_query("Q", &text, None, &access(asked), &|| false)
+            .unwrap();
+        served.join().unwrap();
+        assert_eq!(run.grid.columns, ["Код", "Курс"]);
+        assert_eq!(run.grid.rows[0][0].0, ro_calc::Value::text("USD"));
+    }
+
+    #[test]
+    fn every_kind_of_content_becomes_a_valid_query() {
+        for kind in Content::ALL {
+            for language in Language::ALL {
+                let text = steps("Web.Contents(\"https://a.test/x\")", kind, b"", language);
+                assert!(ro_mashup::Document::steps(&text).is_ok(), "{text}");
+            }
+        }
+        assert_eq!(Content::of("data/rates.CSV"), Some(Content::Csv));
+        assert_eq!(Content::of("page"), None);
     }
 }

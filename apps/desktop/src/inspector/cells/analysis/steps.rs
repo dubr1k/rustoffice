@@ -120,6 +120,9 @@ pub(super) struct Builder {
     total: Total,
     join: Join,
     is_descending: bool,
+    /// Объединять и похожие ключи, с опечатками.
+    is_fuzzy: bool,
+    likeness: u32,
 }
 
 impl Default for Builder {
@@ -140,6 +143,8 @@ impl Default for Builder {
             total: Total::default(),
             join: Join::default(),
             is_descending: false,
+            is_fuzzy: false,
+            likeness: 80,
         }
     }
 }
@@ -379,6 +384,18 @@ impl Builder {
                     list(ui, title, &mut self.join, &Join::ALL, |own| {
                         own.title().get(language).to_owned()
                     });
+                    let title = language.pick("Похожие ключи тоже", "Similar keys too");
+                    ui.checkbox(&mut self.is_fuzzy, title)
+                        .on_hover_text(language.pick(
+                            "Сходятся ключи с опечаткой, другим регистром и порядком слов.",
+                            "Keys with typos, another case or word order match too.",
+                        ));
+                    if self.is_fuzzy {
+                        let title = language.pick("Сходство, %", "Similarity, %");
+                        let label = ui.label(title);
+                        ui.add(egui::DragValue::new(&mut self.likeness).range(50..=100))
+                            .labelled_by(label.id);
+                    }
                     if self.join != Join::Missing {
                         let title = language
                             .pick("Взять столбцы, через ;", "Columns to take, separated by ;");
@@ -521,6 +538,7 @@ impl Builder {
                         .filter(|own| !own.is_empty())
                         .collect(),
                     join: self.join,
+                    likeness: self.is_fuzzy.then_some(self.likeness),
                 }
             }
             Action::Pivot if self.column == self.second => return None,

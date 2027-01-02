@@ -165,6 +165,7 @@ fn tables_are_grouped_joined_and_turned() {
         other: own("Имя"),
         columns,
         join,
+        likeness: None,
     };
     let found = after(step(Join::Left, vec![own("Страна")]));
     assert_eq!(found[0], "Город,Товар №,Сумма,Города и страны.Страна");
@@ -172,6 +173,22 @@ fn tables_are_grouped_joined_and_turned() {
     assert_eq!(after(step(Join::Inner, vec![own("Страна")])).len(), 3);
     assert_eq!(after(step(Join::Full, vec![own("Страна")])).len(), 6);
     assert_eq!(after(step(Join::Missing, Vec::new())).len(), 3);
+    // С опечаткой ключ находится только при нечётком сравнении.
+    let typo = TABLE
+        .replace("\"Омск\"", "\"омcк\"")
+        .replace("омcк", "Омскк");
+    let step = |likeness| Step::Merge {
+        query: own("Города и страны"),
+        key: own("Город"),
+        other: own("Имя"),
+        columns: vec![own("Страна")],
+        join: Join::Inner,
+        likeness,
+    };
+    for (likeness, rows) in [(None, 1), (Some(80), 3), (Some(95), 1)] {
+        let text = append(&typo, &step(likeness), Language::Russian).unwrap();
+        assert_eq!(run(&text).len(), rows, "{text}");
+    }
     let added = after(Step::Append(own("Города и страны")));
     assert_eq!(
         (added[0].as_str(), added.len()),

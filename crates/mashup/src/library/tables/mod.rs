@@ -1,6 +1,7 @@
 //! Функции `Table.*`: столбцы, строки, соединения и перестройка формы.
 
 pub(super) mod columns;
+pub(super) mod fuzzy;
 pub(super) mod join;
 pub(super) mod rows;
 pub(super) mod shape;

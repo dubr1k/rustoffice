@@ -126,14 +126,14 @@ pub(in crate::library) const TABLE: &[Row] = &[
     ("Table.Group", 3, 5, group),
     ("Table.Join", 4, 7, join),
     ("Table.NestedJoin", 5, 7, |e, a| {
-        let kind = a.number_or(5, 1.0)? as i32;
+        let kind = join_kind(a.number_or(5, 1.0)?)?;
         let other = right(e, a.at(2))?;
         nested(e, a.table(0)?, a.at(1), &other, a.at(3), a.text(4)?, kind)
     }),
 ];
 
 /// Правая таблица может быть функцией без аргументов.
-fn right(eval: &mut Eval<'_>, value: &Value) -> Result<Table, Fault> {
+pub(super) fn right(eval: &mut Eval<'_>, value: &Value) -> Result<Table, Fault> {
     match value {
         Value::Function(_) => as_table(&eval.call(value, &[])?),
         other => as_table(other),
@@ -176,7 +176,7 @@ fn indexed(table: &Table, places: &[usize]) -> Result<Matches, Fault> {
     Ok(output)
 }
 
-fn key_places(
+pub(super) fn key_places(
     left: &Table,
     left_key: &Value,
     right: &Table,
@@ -193,8 +193,87 @@ fn key_places(
     Ok((left, right))
 }
 
-/// Виды: 0 внутреннее, 1 левое, 2 правое, 3 полное, 4 левое анти, 5 правое
-/// анти, 6 левое полу, 7 правое полу.
+/// Вид соединения: 0 внутреннее, 1 левое, 2 правое, 3 полное, 4 левое анти, 5
+/// правое анти, 6 левое полу, 7 правое полу.
+pub(super) fn join_kind(number: f64) -> Result<i32, Fault> {
+    if (0.0..=7.0).contains(&number) {
+        return Ok(number as i32);
+    }
+    Err(Fault::expression(
+        "неизвестный вид соединения",
+        "unknown join kind",
+    ))
+}
+
+/// Соединение, которое кладёт найденные строки вложенной таблицей.
+pub(super) struct Nested<'t> {
+    left: &'t Table,
+    right: &'t Table,
+    kind: i32,
+    used: Vec<bool>,
+    rows: Vec<Line>,
+    cells: Vec<Cell>,
+}
+
+impl<'t> Nested<'t> {
+    pub fn new(left: &'t Table, right: &'t Table, kind: i32) -> Self {
+        Self {
+            left,
+            right,
+            kind,
+            used: vec![false; right.rows.len()],
+            rows: Vec::new(),
+            cells: Vec::new(),
+        }
+    }
+
+    /// Строка левой таблицы, номера найденных строк правой и сами строки.
+    pub fn add(&mut self, row: usize, found: &[usize], inner: Vec<Line>) {
+        for at in found {
+            self.used[*at] = true;
+        }
+        let keeps = match self.kind {
+            1 | 3 => true,
+            4 => found.is_empty(),
+            5 | 7 => false,
+            _ => !found.is_empty(),
+        };
+        if keeps {
+            self.rows.push(self.left.rows[row].clone());
+            let inner = self.right.with_rows(inner);
+            self.cells.push(Ok(Value::Table(inner)));
+        }
+    }
+
+    pub fn finish(mut self, name: &str) -> Cell {
+        let wanted = match self.kind {
+            7 => Some(true),
+            2 | 3 | 5 => Some(false),
+            _ => None,
+        };
+        if let Some(wanted) = wanted {
+            let rows = self.right.rows.iter().zip(&self.used);
+            let rows: Vec<Line> = rows
+                .filter(|(_, used)| **used == wanted)
+                .map(|(row, _)| row.clone())
+                .collect();
+            if wanted || !rows.is_empty() {
+                let blank = vec![Ok(Value::Null); self.left.width()];
+                self.rows.push(blank.into());
+                let inner = self.right.with_rows(rows);
+                self.cells.push(Ok(Value::Table(inner)));
+            }
+        }
+        let names = self.right.names.list().iter().cloned();
+        let inner = Kind {
+            parts: Some(names.zip(self.right.kinds.iter().cloned()).collect()),
+            ..Kind::new(Base::Table)
+        };
+        let left = self.left.with_rows(self.rows);
+        table_value(appended(&left, name, inner, self.cells)?)
+    }
+}
+
 fn nested(
     eval: &mut Eval<'_>,
     left: &Table,
@@ -207,57 +286,14 @@ fn nested(
     let (left_places, right_places) = key_places(left, left_key, right, right_key)?;
     let index = indexed(right, &right_places)?;
     eval.spend(left.rows.len() * (left.width() + 1))?;
-    let mut used = vec![false; right.rows.len()];
-    let mut rows = Vec::new();
-    let mut cells = Vec::new();
-    for row in left.rows.iter() {
+    let mut output = Nested::new(left, right, kind);
+    for (number, row) in left.rows.iter().enumerate() {
         let found = index.get(&row_key(row, &left_places)?);
-        for at in found.into_iter().flatten() {
-            used[*at] = true;
-        }
-        let keeps = match kind {
-            1 | 3 => true,
-            4 => found.is_none(),
-            5 | 7 => false,
-            _ => found.is_some(),
-        };
-        if keeps {
-            rows.push(row.clone());
-            let inner = found
-                .into_iter()
-                .flatten()
-                .map(|at| right.rows[*at].clone())
-                .collect();
-            cells.push(Ok(Value::Table(right.with_rows(inner))));
-        }
+        let found = found.map_or(&[][..], Vec::as_slice);
+        let inner = found.iter().map(|at| right.rows[*at].clone()).collect();
+        output.add(number, found, inner);
     }
-    let mut add = |at: &[usize]| {
-        rows.push(vec![Ok(Value::Null); left.width()].into());
-        let inner = at.iter().map(|at| right.rows[*at].clone()).collect();
-        cells.push(Ok(Value::Table(right.with_rows(inner))));
-    };
-    if kind == 7 {
-        let found: Vec<_> = (0..used.len()).filter(|at| used[*at]).collect();
-        add(&found);
-    } else if matches!(kind, 2 | 3 | 5) {
-        let lonely: Vec<_> = (0..used.len()).filter(|at| !used[*at]).collect();
-        if !lonely.is_empty() {
-            add(&lonely);
-        }
-    }
-    let inner = Kind {
-        parts: Some(
-            right
-                .names
-                .list()
-                .iter()
-                .cloned()
-                .zip(right.kinds.iter().cloned())
-                .collect(),
-        ),
-        ..Kind::new(Base::Table)
-    };
-    table_value(appended(&left.with_rows(rows), name, inner, cells)?)
+    output.finish(name)
 }
 
 fn join(eval: &mut Eval<'_>, a: &[Value]) -> Cell {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use ro_documents::{OpenDocument, OpenOptions};
 use ro_i18n::{Language, Localize, tr};
-use ro_mashup::{Fault, FileEntry};
+use ro_mashup::{Fault, FileEntry, PageTable};
 use ro_model::{
     Kpi, Measure, Relation, Report, ReportField, ReportFilter, ReportValue, TableSource,
 };
@@ -73,6 +73,10 @@ impl QueryAccess for Inputs<'_> {
             .collect())
     }
 
+    fn read_page(&self, data: &[u8]) -> Result<Vec<PageTable>, Fault> {
+        Ok(page_tables(data))
+    }
+
     fn open(&self, data: &[u8]) -> Result<Workbook, Fault> {
         let opened = OpenDocument::open(data.to_vec(), &OpenOptions::default());
         match opened {
@@ -84,6 +88,20 @@ impl QueryAccess for Inputs<'_> {
             )),
         }
     }
+}
+
+/// Таблицы веб-страницы для запроса. Окно читает страницы тем же разбором.
+pub fn page_tables(data: &[u8]) -> Vec<PageTable> {
+    let pages = ro_html::page_tables(data).into_iter();
+    pages
+        .map(|own| PageTable {
+            caption: own.caption,
+            id: own.id,
+            class: own.class,
+            rows: own.rows,
+            has_header: own.has_header,
+        })
+        .collect()
 }
 
 /// `Таблица[Столбец]` или `'Моя таблица'[Столбец]`.
