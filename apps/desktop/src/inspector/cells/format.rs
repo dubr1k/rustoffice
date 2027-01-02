@@ -28,27 +28,25 @@ pub(super) fn show(ui: &mut Ui, kit: &Kit, session: &SheetsSession, output: &mut
     if crate::buttons::strip(ui, &mut align, positions) {
         run(CellAction::Vertical(align));
     }
-    let mut wrap = format.wrap;
-    let label = language.pick("Переносить текст", "Wrap text");
-    if illustrated_check(ui, &mut wrap, Icon::Wrap, label).changed() {
-        run(CellAction::Wrap);
-    }
+    // Отступ стоит рядом с переносом, чтобы панель не росла в высоту.
     ui.horizontal(|ui| {
+        let mut wrap = format.wrap;
+        let label = language.pick("Переносить текст", "Wrap text");
+        if illustrated_check(ui, &mut wrap, Icon::Wrap, label).changed() {
+            run(CellAction::Wrap);
+        }
         let indent = format.shown_indent();
-        ui.label(language.pick("Отступ", "Indent"));
         let less = language.pick("Уменьшить отступ", "Decrease indent");
         let more = language.pick("Увеличить отступ", "Increase indent");
         for (sign, hint, is_enabled, is_more) in [
-            ("−", less, indent > 0, false),
-            ("+", more, indent < CellFormat::MAX_INDENT, true),
+            ("←", less, indent > 0, false),
+            ("→", more, indent < CellFormat::MAX_INDENT, true),
         ] {
             let button = ui.add_enabled(is_enabled, crate::buttons::pill(sign));
             button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, is_enabled, hint));
+            let hint = format!("{hint}: {indent}");
             if button.on_hover_text(hint).clicked() {
                 run(CellAction::Indent { more: is_more });
-            }
-            if !is_more {
-                ui.label(indent.to_string());
             }
         }
     });
